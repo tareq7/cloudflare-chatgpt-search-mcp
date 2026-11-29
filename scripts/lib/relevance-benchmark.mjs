@@ -22,17 +22,20 @@ export function summarize(rows){
  return Object.fromEntries(metrics.map(key=>[key,rows.reduce((sum,r)=>sum+r[key],0)/rows.length]));
 }
 export async function evaluateSuite(suite,ranker){
- if(!suite||!Array.isArray(suite.queries)||!suite.queries.length)throw new Error('Non-empty queries array required');
+ if(!suite||typeof suite!=='object')throw new Error('Suite object required');
+ const k=suite.k===undefined?10:suite.k;
+ if(!Number.isInteger(k)||k<1)throw new Error('k must be a positive integer');
+ if(!Array.isArray(suite.queries)||!suite.queries.length)throw new Error('Non-empty queries array required');
  const ids=new Set(),rows=[];
  for(const q of suite.queries){
   if(typeof q.id!=='string'||ids.has(q.id)||typeof q.query!=='string')throw new Error('Queries require unique IDs and query text');
   ids.add(q.id);
-  const ranking=await ranker(q);
+  const ranking=await ranker(q,k);
   if(!Array.isArray(ranking))throw new Error('Ranker must return an array');
-  rows.push({id:q.id,language:q.language||'unspecified',...scoreRanking(ranking,q.judgments,suite.k||10),ranking:ranking.map(r=>typeof r==='string'?r:r.url)});
+  rows.push({id:q.id,language:q.language||'unspecified',...scoreRanking(ranking,q.judgments,k),ranking:ranking.map(r=>typeof r==='string'?r:r.url)});
  }
  const languages=[...new Set(rows.map(r=>r.language))];
- return {schema:1,dataset:suite.name||'unnamed',k:suite.k||10,query_count:rows.length,judgment_origin:suite.judgment_origin||'unspecified',limitations:suite.limitations||[],metrics:summarize(rows),by_language:Object.fromEntries(languages.map(language=>[language,summarize(rows.filter(r=>r.language===language))])),queries:rows};
+ return {schema:1,dataset:suite.name||'unnamed',k,query_count:rows.length,judgment_origin:suite.judgment_origin||'unspecified',limitations:suite.limitations||[],metrics:summarize(rows),by_language:Object.fromEntries(languages.map(language=>[language,summarize(rows.filter(r=>r.language===language))])),queries:rows};
 }
 export function assertThresholds(report,thresholds={}){
  for(const [metric,min] of Object.entries(thresholds)){
