@@ -45,11 +45,19 @@ export async function archiveSearch(env,{url,provider='both',limit=10,collection
  const wayback=async()=>{
   const results=[],errors=[];
   try{
-   const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target,output:'json',fl:'timestamp,original,statuscode,mimetype,digest',filter:'statuscode:200',collapse:'timestamp:8',limit:n});
-   const rows=json((await read(source,{timeoutMs:7000})).text);
+   const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'statuscode:200',limit:n});
+   const rows=json((await read(source,{timeoutMs:9000})).text);
    if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Unexpected Wayback index.');
-   for(const [timestamp,original,status,mime,digest] of rows.slice(1,n+1)){try{results.push({provider:'wayback',url:publicUrl(original),capture_at:timestamp,status,mime,digest,archive_url:'https://web.archive.org/web/'+timestamp+'/'+original,index_method:'cdx'});}catch{}}
-   return {results,errors,coverage:{mode:'cdx',complete:true}};
+   if(rows.length){
+    const header=rows[0];if(!Array.isArray(header)||!['timestamp','original','statuscode'].every(k=>header.includes(k)))throw failure('INVALID_RESPONSE','Wayback index header missing required fields.');
+    const t=header.indexOf('timestamp'),u=header.indexOf('original'),s=header.indexOf('statuscode'),m=header.indexOf('mimetype'),d=header.indexOf('digest');
+    const seen=new Set();
+    for(const row of rows.slice(1,n+1)){
+     if(!Array.isArray(row)||!/^\d{14}$/.test(row[t])||String(row[s])!=='200')continue;
+     try{const original=publicUrl(row[u]),key=row[t]+' '+original;if(seen.has(key))continue;seen.add(key);results.push({provider:'wayback',url:original,capture_at:row[t],status:'200',mime:m>=0?row[m]:null,digest:d>=0?row[d]:null,archive_url:'https://web.archive.org/web/'+row[t]+'/'+row[u],source_url:source,index_method:'cdx'});}catch{}
+    }
+   }
+   return {results,errors,coverage:{mode:'cdx',complete:true,requested_limit:n,limit_reached:results.length>=n}};
   }catch(e){errors.push({provider:'wayback',endpoint:'cdx',...providerError(e)});if(!retryableArchive(e))return{results,errors,coverage:{mode:'unavailable',complete:false}};}
   try{return{results:await waybackAvailable(read,target),errors,coverage:{mode:'availability',complete:false,maximum_captures:1}};}
   catch(e){errors.push({provider:'wayback',endpoint:'availability',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',complete:false}};}
@@ -60,7 +68,7 @@ export async function archiveSearch(env,{url,provider='both',limit=10,collection
   catch(e){errors.push({provider:'common_crawl',endpoint:'catalog',...providerError(e)});primaryFailed=true;if(bulkFallback(e)){try{index=await commonCrawlLatest(read);}catch(e2){errors.push({provider:'common_crawl',endpoint:'data_catalog',...providerError(e2)});}}}
   if(!/^CC-MAIN-\d{4}-\d{2}$/.test(index||''))return{results,errors:[...errors,{provider:'common_crawl',code:'INVALID_COLLECTION'}],coverage:{mode:'unavailable',complete:false}};
   if(!primaryFailed)try{
-   const response=await read(endpoint('https://index.commoncrawl.org/'+index+'-index',{url:target,output:'json',filter:'status:200',limit:n}),{timeoutMs:6500});
+   const response=await read(endpoint('https://index.commoncrawl.org/'+index+'-index',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'status:200',limit:n}),{timeoutMs:6500});
    for(const line of response.text.trim().split(/\r?\n/).filter(Boolean).slice(0,n)){const r=json(line);try{results.push({provider:'common_crawl',url:publicUrl(r.url),capture_at:r.timestamp,collection:index,digest:r.digest,warc_file:r.filename,offset:r.offset,length:r.length,index_method:'cdx_api'});}catch{}}
    return{results,errors,coverage:{mode:'cdx_api',collection:index,complete:true}};
   }catch(e){errors.push({provider:'common_crawl',endpoint:'cdx_api',...providerError(e)});if(!bulkFallback(e))return{results,errors,coverage:{mode:'unavailable',collection:index,complete:false}};}
@@ -75,7 +83,7 @@ export async function archiveSearch(env,{url,provider='both',limit=10,collection
 export async function gdeltNews(env,{query,language,timespan='7d',limit=15}){
  const n=limitOf(limit,50),q=query+(language?' sourcelang:'+language:'');
  try{
-  const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:8000})).text);
+  const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:12000})).text);
   if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
   return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
  }catch(e){if(!bulkFallback(e))throw e;return gdeltGal(read,{query,language,timespan,limit:n},e);}

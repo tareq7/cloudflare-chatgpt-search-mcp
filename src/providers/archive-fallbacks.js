@@ -91,7 +91,7 @@ export async function commonCrawlDirect(read,target,collection,n){
  if(!candidates)throw failure('BUDGET_EXHAUSTED','Common Crawl index lookup exceeded its bounded range-search budget.');
  const results=[],seen=new Set();let examined=0;
  for(const c of candidates){
-  if(results.length>=n){if(examined<candidates.length)more=true;break;}
+  if(results.length>=n){more=true;break;}
   if(timeLeft()<3500){more=true;break;}
   if(c.length>4*1024*1024){more=true;continue;}
   const block=await range(read,root+c.file,c.offset,c.offset+c.length-1);
@@ -102,10 +102,10 @@ export async function commonCrawlDirect(read,target,collection,n){
    let r;try{r=json(line.slice(i+1));}catch{throw failure('INVALID_RESPONSE','Invalid matching Common Crawl capture.');}
    if(String(r.status)!=='200'||!/^\d{14}$/.test(line.slice(lower.length,i))||typeof r.filename!=='string'||!r.filename.startsWith('crawl-data/'+collection+'/')||!/^\d+$/.test(String(r.offset))||!/^\d+$/.test(String(r.length)))continue;
    try{const original=publicUrl(r.url),id=original+' '+line.slice(lower.length,i);if(seen.has(id))continue;seen.add(id);results.push({provider:'common_crawl',url:original,capture_at:line.slice(lower.length,i),collection,digest:r.digest,warc_file:r.filename,offset:r.offset,length:r.length,source_url:root+c.file,index_method:'direct_cdxj'});}catch{}
-   if(results.length>=n){if(examined<candidates.length)more=true;break;}
+   if(results.length>=n){more=true;break;}
   }
  }
- return {results,coverage:{mode:'direct_cdxj',collection,canonical_key:key,blocks_examined:examined,additional_blocks_possible:more,complete:false}};
+ return {results,coverage:{mode:'direct_cdxj',collection,canonical_key:key,blocks_examined:examined,additional_blocks_possible:more,canonical_key_exhausted:!more,limit_reached:results.length>=n,complete:false}};
 }
 function normalize(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();}
 function languageMatches(code,wanted){
@@ -150,7 +150,10 @@ export async function gdeltGal(read,{query,language,timespan,limit},primary){
   for(const m of header.matchAll(/<pubDate>([^<]+)<\/pubDate>/gi)){const t=Date.parse(m[1]);if(Number.isFinite(t)&&t<=minutes&&t>=earliest)observedBatches.push(Math.floor(t/60000)*60000);}
  }catch(e){errors.push({provider:'gdelt',endpoint:'gal_feed',...providerError(e)});if(e?.status===429||e?.code==='PROVIDER_COOLDOWN')return{provider:'gdelt',results,partial:true,errors,coverage:{mode:'gal_metadata',complete:false,requested_timespan:timespan,files_read:files},retrieved_at:new Date().toISOString(),note:'DOC and GAL feed unavailable; no articles were retrieved.'};}
  if(feedMatches.length>=limit)return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:feedMatches.sort((a,b)=>b.seen_at.localeCompare(a.seen_at)),partial:true,errors,coverage:{mode:'gal_rss',complete:false,requested_timespan:timespan,feed_read:true,feed_title_matches:feedMatches.length,files_read:[],matched_fields:['title']},retrieved_at:new Date().toISOString(),note:'DOC full-text search unavailable. Official GDELT rolling RSS feed title matches only, not the full requested period. Seen time is not confirmed publication time.'};
- const batches=[...new Set([anchor,...observedBatches,anchor-60000,...[15,16,30,31,45,46,60,61].map(n=>anchor-n*60000)])].filter(t=>t>=earliest&&t<=minutes).sort((a,b)=>b-a).slice(0,8);
+ const recent=[anchor,...observedBatches,anchor-60000,anchor-900000,anchor-960000,anchor-1800000];
+ // Reserve part of the bounded sample for older time strata instead of searching only the last hour.
+ const extent=Math.max(0,anchor-earliest),older=[0.25,0.5,0.75,0.95].map(f=>anchor-Math.floor(extent*f/900000)*900000);
+ const batches=[...new Set([...recent.slice(0,6),...older,...recent.slice(6)])].filter(t=>t>=earliest&&t<=minutes).slice(0,10);
  for(const observed of batches){
   if(results.length>=limit||timeLeft()<3000)break;
   const stamp=new Date(observed).toISOString().replace(/[-:T]/g,'').slice(0,12)+'00';
@@ -171,5 +174,5 @@ export async function gdeltGal(read,{query,language,timespan,limit},primary){
  if(!files.length)errors.push({provider:'gdelt',endpoint:'gal',code:'NO_DATASET_FILES_READ'});
  for(const row of feedMatches){if(results.length>=limit)break;if(!seen.has(row.url)){results.push(row);seen.add(row.url);}}
  results.sort((a,b)=>b.seen_at.localeCompare(a.seen_at));
- return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results,partial:true,errors,coverage:{mode:files.length?'gal_metadata':feedRead&&!language?'gal_rss':'unavailable',complete:false,requested_timespan:timespan,files_read:files,feed_read:feedRead,feed_title_matches:feedMatches.length,missing_batches:missing,matched_fields:files.length?['title','description']:feedRead&&!language?['title']:[]},retrieved_at:new Date().toISOString(),note:'DOC full-text search unavailable. Official GDELT Article List minute files and, for queries without a language constraint, the official rolling RSS feed are sampled, not the entire requested period. Batch seen_at is not publication time; article_date_unverified may be publication or observation time. No inferred source country.'};
+ return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results,partial:true,errors,coverage:{mode:files.length?'gal_metadata':feedRead&&!language?'gal_rss':'unavailable',complete:false,requested_timespan:timespan,files_read:files,feed_read:feedRead,feed_title_matches:feedMatches.length,missing_batches:missing,sampling_strategy:"recent_then_stratified",matched_fields:files.length?['title','description']:feedRead&&!language?['title']:[]},retrieved_at:new Date().toISOString(),note:'DOC full-text search unavailable. Official GDELT Article List minute files and, for queries without a language constraint, the official rolling RSS feed are sampled, not the entire requested period. Batch seen_at is not publication time; article_date_unverified may be publication or observation time. No inferred source country.'};
 }

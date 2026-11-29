@@ -123,3 +123,22 @@ test('research attachment schema advertises the actual Base64 and transport limi
  assert.equal(json.properties.files.description,RESEARCH_ATTACHMENT_DESCRIPTION);
  assert.equal(json.properties.files.items.properties.data.maxLength,20000);
 });
+
+test('aggregate ranks relevant evidence ahead of unrelated consensus and removes actual access-block pages',()=>{
+ const exact={url:'https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/',title:'SQLite storage API - Durable Objects',content:'Cloudflare Durable Objects SQLite API documentation'};
+ const unrelated={url:'https://example.com/other',title:'Cloud computing pricing',content:'Cloud computing overview'};
+ const blocked={url:'https://community.cloudflare.com/blocked',title:'Just a moment...',content:'Performing security verification. Cloudflare.'};
+ const ar={url:'https://example.com/error',title:'\u0646\u0639\u062a\u0630\u0631',content:'\u062d\u062f\u062b \u062e\u0637\u0623 \u0623\u062b\u0646\u0627\u0621 \u0645\u0639\u0627\u0644\u062c\u0629 \u0637\u0644\u0628\u0643'};
+ const query='Cloudflare Durable Objects SQLite storage API documentation';
+ const merged=mergeEvidence([{provider:'jina',query,results:[blocked,unrelated,ar,exact]},{provider:'tavily',query,results:[unrelated]}],10);
+ assert.equal(merged[0].url,exact.url);assert.equal(merged.length,2);assert.ok(merged[0].lexical_relevance>merged[1].lexical_relevance);
+ const legitimate={url:'https://example.com/guide',title:'Troubleshooting access denied errors',content:'How to resolve Cloudflare security verification errors'};
+ assert.equal(mergeEvidence([{provider:'jina',query:'access denied error',results:[legitimate]}]).length,1);
+});
+test('rerank sees more candidates than the requested final limit',async()=>{
+ const old=globalThis.fetch;let docs;
+ try{
+  globalThis.fetch=async (url,init)=>{const u=new URL(url);if(u.hostname==='s.jina.ai')return reply({code:200,data:Array.from({length:5},(_,i)=>({...example,url:'https://host'+i+'.example.com/',title:'Fixture '+i}))});if(u.hostname==='api.jina.ai'){docs=JSON.parse(init.body).documents;return reply({results:[{index:docs.length-1,relevance_score:0.99}]});}throw Error('unexpected provider')};
+  const x=await webSearch(env,{query:'fixture',providers:['jina'],limit:1,rerank:true});assert.equal(docs.length,5);assert.equal(x.results.length,1);assert.equal(x.reranked,true);
+ }finally{globalThis.fetch=old;}
+});

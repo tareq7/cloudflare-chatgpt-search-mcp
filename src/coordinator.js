@@ -17,7 +17,7 @@ import {cooldownUntil} from './core/retry-after.js';
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.network=new NetworkGate(4,16);this.providerNetworks=new Map();
+    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS consent_nonces (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS consent_expiry ON consent_nonces(expires);
@@ -140,17 +140,25 @@ export class SearchCoordinator extends DurableObject {
     const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,12],search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[45000,8],deep_search:[55000,24],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
-    const id=crypto.randomUUID(),now=Date.now(),deadline=now+timing[0];
-    const admissionResource='tool';
-    const admitted=this.reserve(admissionResource,id,now,deadline);if(!admitted.ok)throw failure(admitted.code,'Tool admission limit reached.');
-    try{return await this.executeAdmitted(tool,args,timing,deadline);}finally{this.finish(admissionResource,id);}
+    const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(failure('ADMISSION_TIMEOUT','Tool queue wait expired; retry when capacity is available.')),queueBudget);
+    let release;
+    try{release=await this.toolQueue.acquire(controller.signal);}finally{clearTimeout(timer);}
+    try{
+      const id=crypto.randomUUID(),now=Date.now(),remaining=timing[0]-(now-enqueued),deadline=now+remaining;
+      if(remaining<=0)throw failure('ADMISSION_TIMEOUT','Tool deadline expired in the queue.');
+      const admissionResource='tool';
+      const admitted=this.reserve(admissionResource,id,now,deadline);
+      if(!admitted.ok)throw failure(admitted.code==='BUSY'?'ADMISSION_RETRY':admitted.code,'Persisted execution leases are still active; retry after they settle.');
+      try{return await this.executeAdmitted(tool,args,[remaining,timing[1]],deadline);}finally{this.finish(admissionResource,id);}
+    }finally{release?.();}
   }
   async executeAdmitted(tool,args,timing,deadline) {
     if(tool==='fetch_page'&&args.render_js)throw failure('BROWSER_DISABLED','Browser rendering is disabled.');
     const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v10',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v11',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=this.readCache(key);if(hit)return{...hit.value,cache:{status:'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -164,7 +172,7 @@ export class SearchCoordinator extends DurableObject {
       try{
         signal.throwIfAborted();const host=new URL(url).hostname;
         resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(new URL(url).pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
-        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(['gdelt','gdelt_data','common_crawl_data'].includes(resource)?1:2,16));
+        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
         let circuit=['page'].includes(resource)?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
         if(circuit?.blocked_until>Date.now())throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((circuit.blocked_until-Date.now())/1000)),cooldownReason:circuit.reason});
@@ -223,6 +231,6 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):true,last_observed:observations[name]||null,circuit:circuits[name]||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,global_network_concurrency:4,per_provider_concurrency:2,daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }
