@@ -104,7 +104,7 @@ async function decompress(bytes,format,max){
  const chunks=[];let size=0;
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max)throw failure('RESPONSE_TOO_LARGE','Archived decompressed content exceeds byte bound.');chunks.push(value);}
- }catch(e){if(e?.code)throw e;throw failure('INVALID_WARC','Archived compressed stream is invalid.');}
+ }catch(e){if(e?.code==='RESPONSE_TOO_LARGE')throw e;throw failure('INVALID_WARC','Archived compressed stream is invalid.');}
  finally{reader.cancel().catch(()=>{});}
  const output=new Uint8Array(size);let pos=0;for(const chunk of chunks){output.set(chunk,pos);pos+=chunk.length;}return output;
 }

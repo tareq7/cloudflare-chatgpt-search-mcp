@@ -182,7 +182,8 @@ export class SearchCoordinator extends DurableObject {
         if(resource==='gdelt'){const last=this.lastProviderAttempt.has(resource)?this.lastProviderAttempt.get(resource):this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}
         releaseGlobal=await this.network.acquire(signal);
         attemptStarted=Date.now();this.lastProviderAttempt.set(resource,attemptStarted);
-        let released=false;return(status,headers)=>{if(released)return;released=true;try{
+        let released=false;return(status,headers,outcome={})=>{if(released)return;released=true;try{
+          if(!status&&(outcome.cancelled||outcome.dispatched===false)){this.recovery.abandon(resource);return;}
           this.providerNetworks.get(resource).observe(status,Date.now()-attemptStarted);
           if(resource!=='page'){
             const outcome=this.recovery.observe(resource,status,cooldownUntil(status,headers?.get('retry-after')));

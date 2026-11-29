@@ -57,7 +57,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
    const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
-   const content=String(r.content||r.snippet||'').slice(0,maxChars);
+   const content=String(r.content||r.snippet||'').slice(0,filters.retain_content_for_analysis?20000:maxChars);
    const parsed=new URL(url),title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
    // A non-root single trailing slash may be a routing alias. Require corroborating
    // title metadata and retain each original source URL; do not rewrite citation URLs.
@@ -107,7 +107,7 @@ async function runSearch(env,queries,args){
    const specialist=async()=>{
     if(provider==='you_free')return youSearch(env,{query,limit:args.limit});
     if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
-    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:({ar:'arabic',en:'english',fr:'french'})[queryLanguage]});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
+    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:({ar:'arabic',en:'english',fr:'french'})[queryLanguage],timespan:({day:'24h',week:'7d',month:'31d',year:'52w'})[args.time_range]||'7d'});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
     if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:'DOI: '+x.doi,published_date:null}))};}
     if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
     throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
@@ -122,7 +122,7 @@ async function runSearch(env,queries,args){
  if(!args.providers&&!groups.some(g=>g.results.some(r=>r&&!blockedEvidence(r)))){for(const query of queries){const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
  report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
- const outputLimit=args.limit||10;let results=mergeEvidence(groups,args.rerank?Math.max(outputLimit,16):Math.max(outputLimit*2,20),args.max_per_domain||3,args.max_chars_per_result||1000,args);
+ const outputLimit=args.limit||10;let results=mergeEvidence(groups,args.rerank?Math.max(outputLimit,16):Math.max(outputLimit*2,20),args.max_per_domain||3,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true});
  const contentBefore=results.length;if(args.content_dedup!==false)results=dedupeContent(results);const contentDuplicates=contentBefore-results.length;
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  if(args.rerank&&results.length){
@@ -132,7 +132,10 @@ async function runSearch(env,queries,args){
    results=[...ranking.results.map(r=>({...selected[r.index],relevance_score:r.relevance_score})),...selected.filter((_,i)=>!seen.has(i)),...results.slice(16)];reranked=true;
   }catch(e){errors.push({provider:'jina-rerank',...safeError(e)});}
  }
- return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:results.slice(0,outputLimit),content_duplicates_removed:contentDuplicates,...(args.verify_claims?{verification:verifyClaims(results.slice(0,outputLimit),args.claims||[])}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
+ const selectedResults=results.slice(0,outputLimit);
+ const selectedUrls=new Set(selectedResults.flatMap(r=>[r.url,...(r.source_urls||[]),...(r.alternate_urls||[])]));
+ const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
+ return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[])}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}

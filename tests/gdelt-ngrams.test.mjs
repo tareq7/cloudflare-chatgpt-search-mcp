@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 import {gdeltNgrams,ngramClauses,matchNgramRows} from '../src/providers/gdelt-ngrams.js';
-import {withDeadline} from '../src/core/deadline.js';
+import {withDeadline,currentRun} from '../src/core/deadline.js';
 
 const BATCH='20260630201600';
 const bytes=s=>new Uint8Array(gzipSync(s));
@@ -96,4 +96,43 @@ test('expired run yields partial deadline outcome without new requests',async()=
  let calls=0;
  const r=await withDeadline(500,()=>gdeltNgrams(async()=>{calls++;},{query:'news',batches:[BATCH],timespan:'999w'}));
  assert.equal(calls,0);assert.ok(r.errors.some(e=>e.code==='DEADLINE_EXCEEDED'));
+});
+
+test('direct deadline returns already retrieved NGrams matches instead of throwing away evidence',async()=>{
+ const r=await withDeadline(1700,()=>gdeltNgrams(async url=>{
+  if(url.includes('20260630201700'))return new Promise((resolve,reject)=>{
+   const signal=currentRun().signal;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  });
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?toc([{ID:1,url:'https://news.example.com/completed',lang:'en'}]):'1\tbody match found here\t1\n')};
+ },{query:'match',limit:2,batches:[BATCH,'20260630201700'],timespan:'999w'}));
+ assert.equal(r.results.length,1);assert.equal(r.results[0].url,'https://news.example.com/completed');
+ assert.ok(r.errors.some(e=>e.code==='DEADLINE_EXCEEDED'));assert.equal(r.partial,true);
+});
+test('NGrams preserves aggregate deadline callback and restores its own completed callback',async()=>{
+ await withDeadline(500,async()=>{
+  const original=()=>({aggregate:true});currentRun().onDeadline=original;
+  await gdeltNgrams(()=>{}, {query:'news',batches:[BATCH],timespan:'999w'});
+  assert.equal(currentRun().onDeadline,original);
+ });
+ await withDeadline(500,async()=>{
+  assert.equal(currentRun().onDeadline,undefined);
+  await gdeltNgrams(()=>{}, {query:'news',batches:[BATCH],timespan:'999w'});
+  assert.equal(currentRun().onDeadline,undefined);
+ });
+});
+test('automatic probes respect internal batch cap and reserve fallback time',async()=>{
+ const requests=[];
+ const r=await gdeltNgrams(fakeRead('1\tunrelated body words here\t1\n',[],requests),{query:'absent',timespan:'7d',max_batches:2});
+ assert.equal(requests.length,2);assert.equal(r.coverage.requested_batches.length,2);
+ let calls=0;
+ await withDeadline(3000,()=>gdeltNgrams(async()=>{calls++;},{query:'news',timespan:'7d',reserve_ms:2000}));
+ assert.equal(calls,0);
+ await withDeadline(10000,()=>gdeltNgrams(async(url,opts)=>{
+  assert.ok(opts.timeoutMs>250&&opts.timeoutMs<=4000);
+  return {ok:true,status:200,body:bytes('1\tunrelated body words here\t1\n')};
+ },{query:'absent',batches:[BATCH],timespan:'999w',reserve_ms:6000}));
+ for(const max_batches of [0,7,1.5])
+  await assert.rejects(gdeltNgrams(()=>{}, {query:'news',max_batches}),{code:'INVALID_ARGUMENT'});
+ for(const reserve_ms of [-1,45001,0.5])
+  await assert.rejects(gdeltNgrams(()=>{}, {query:'news',reserve_ms}),{code:'INVALID_ARGUMENT'});
 });

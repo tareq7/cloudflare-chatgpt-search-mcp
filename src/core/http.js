@@ -21,7 +21,7 @@ function abortable(promise, signal) {
 export async function httpText(raw, options = {}) {
   const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, ...init } = options;
   const run = currentRun(), parent = explicitSignal || run?.signal;
-  let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release;
+  let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false;
   if (pinnedOrigin && (new URL(url).origin !== pinnedOrigin || new URL(url).protocol !== 'https:')) throw failure('URL_BLOCKED', 'Credentialed API origin is not allowed.');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(failure('DEADLINE_EXCEEDED', 'Network response deadline exceeded.')), timeoutMs);
@@ -29,12 +29,13 @@ export async function httpText(raw, options = {}) {
   if (parent?.aborted) abort(); else parent?.addEventListener('abort', abort, { once: true });
   try {
     for (let redirects=0;;redirects++) {
-      controller.signal.throwIfAborted();
+      response=undefined;dispatched=false;controller.signal.throwIfAborted();
       if (run && run.attempts >= run.maxAttempts) throw failure('BUDGET_EXHAUSTED', 'Operation request budget exhausted.');
       if(run?.beforeFetch) release=await run.beforeFetch(url,controller.signal);
       controller.signal.throwIfAborted();
       if (run && run.attempts >= run.maxAttempts) throw failure('BUDGET_EXHAUSTED', 'Operation request budget exhausted.');
       if (run) run.attempts++;
+      dispatched=true;
       response = await abortable(fetcher(url, { ...init, headers, redirect: 'manual', signal: controller.signal }), controller.signal);
       if (![301,302,303,307,308].includes(response.status)) break;
       response.body?.cancel().catch(() => {}); release?.(response.status,response.headers); release=undefined;
@@ -64,7 +65,7 @@ export async function httpText(raw, options = {}) {
     if(binary){const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}return {status:response.status,ok:response.ok,headers:response.headers,url,body,clipped};}text += decoder.decode();
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
-    try{release?.(response?.status,response?.headers);}finally{
+    try{release?.(response?.status,response?.headers,{dispatched,cancelled:controller.signal.aborted});}finally{
     clearTimeout(timer); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});
     }

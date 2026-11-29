@@ -118,6 +118,7 @@ test('archive and GDELT fallbacks work in the actual Worker runtime and respect 
    if(u.hostname==='archive.org')return Response.json({archived_snapshots:{closest:{available:true,status:'200',timestamp:'20261129000000',url:'https://web.archive.org/web/20261129000000/https://example.com/'}}});
    if(u.hostname==='index.commoncrawl.org')return new Response('index unavailable',{status:521});
    if(u.hostname==='data.commoncrawl.org'){if(u.pathname.endsWith('index.html'))return new Response(collection);return ranged(u.pathname.endsWith('cluster.idx')?cluster:block,req);}
+   if(u.pathname.startsWith('/gdeltv5/'))return new Response('No sampled NGrams fixture',{status:404});
    if(u.hostname==='api.gdeltproject.org'){docCalls++;return new Response('Rate limited',{status:429,headers:{'retry-after':'120'}});}
    if(u.pathname.endsWith('feed.rss')){assert.equal(u.hostname,'data.gdeltproject.org');return new Response('<rss><channel><lastBuildDate>'+stamp.toUTCString()+'</lastBuildDate></channel></rss>');}assert.equal(u.hostname,'storage.googleapis.com');assert.ok(u.pathname.startsWith('/data.gdeltproject.org/gdeltv3/gal/'));return new Response(gal);
   }}));

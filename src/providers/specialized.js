@@ -73,17 +73,19 @@ export async function archiveSearch(env,args){
  return {target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Use next_cursor for Common Crawl continuation. include_content retrieves bounded archived response text from WARC references.'};
 }
 export async function gdeltNews(env,{query,language,timespan='7d',limit=15,search_in='auto',batches}){
- if(search_in==='body_ngrams')return gdeltNgrams(read,{query,language,timespan,limit,batches});
+ if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');
+ if(batches&&['doc','metadata'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
+ if(search_in==='body_ngrams'||batches)return gdeltNgrams(read,{query,language,timespan,limit,batches});
  if(search_in==='metadata')return gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});
- const n=limitOf(limit,50),q=query+(language?' sourcelang:'+language:'');
+ const n=limitOf(limit,50),q=query+(language?' sourcelang:'+(({ar:'arabic',en:'english',fr:'french'})[language.toLowerCase()]||language):'');
  try{
   const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:12000})).text);
   if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
   return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
  }catch(e){if(!bulkFallback(e)||search_in==='doc')throw e;
-   let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
+   let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches,max_batches:2,reserve_ms:15000});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
    if(body.results.length)return {...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]};
-   const metadata=await gdeltGal(read,{query,language,timespan,limit:n},e);return {...metadata,errors:[...metadata.errors,...body.errors],body_search_coverage:body.coverage||null};}
+   const metadata=await gdeltGal(read,{query,language,timespan,limit:n},e);return {...metadata,errors:[metadata.errors[0],...body.errors,...metadata.errors.slice(1)],body_search_coverage:body.coverage||null};}
 }
 export async function crossrefVerify(env,{doi,query,limit=10}){
  if(!doi&&!query)throw failure('INVALID_ARGUMENT','Provide a DOI or a query.');

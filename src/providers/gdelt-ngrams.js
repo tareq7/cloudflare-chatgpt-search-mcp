@@ -64,8 +64,10 @@ async function unzip(body){
   return text+decoder.decode();
  }finally{reader.cancel().catch(()=>{});}
 }
-async function dataset(read,url){
- const res=await read(url,{binary:true,headers:{'Accept-Encoding':'identity'},pinnedOrigin:'https://data.gdeltproject.org',timeoutMs:7000,maxBytes:COMPRESSED_MAX});
+async function dataset(read,url,reserveMs=0){
+ const run=currentRun(),remaining=run?run.deadlineAt-Date.now()-reserveMs:7000;
+ if(remaining<250)throw failure('DEADLINE_EXCEEDED','Reserved fallback time reached.');
+ const res=await read(url,{binary:true,headers:{'Accept-Encoding':'identity'},pinnedOrigin:'https://data.gdeltproject.org',timeoutMs:Math.min(7000,remaining),maxBytes:COMPRESSED_MAX});
  if(!res.ok&&res.ok!==undefined)throw Object.assign(failure('UPSTREAM_HTTP','GDELT dataset request failed.'),{status:res.status});
  if(res.clipped)throw failure('RESPONSE_TOO_LARGE','Dataset response was clipped.');
  return unzip(res.body);
@@ -83,20 +85,31 @@ function batchTimes(args,now,span){
  let anchor=Math.floor((now-300000)/900000)*900000+60000;
  if(anchor>now-300000)anchor-=900000;
  return [...new Set([anchor,anchor-60000,anchor-900000,...[0.25,0.5,0.9].map(f=>Math.floor((now-span*f)/900000)*900000+60000)])]
-  .filter(t=>t>=earliest&&t<=now).slice(0,6);
+  .filter(t=>t>=earliest&&t<=now).slice(0,args.max_batches||6);
 }
 export async function gdeltNgrams(read,args){
+ if(args.max_batches!==undefined&&(!Number.isInteger(args.max_batches)||args.max_batches<1||args.max_batches>6))throw failure('INVALID_ARGUMENT','Internal max_batches must be one to six.');
+ if(args.reserve_ms!==undefined&&(!Number.isInteger(args.reserve_ms)||args.reserve_ms<0||args.reserve_ms>45000))throw failure('INVALID_ARGUMENT','Internal reserve_ms must be zero to 45000.');
+ const reserveMs=args.reserve_ms||0;
  const clauses=ngramClauses(args.query),timespan=args.timespan||'7d',span=spanMs(timespan),now=Date.now();
  const limit=Math.max(1,Math.min(20,Number.isInteger(args.limit)?args.limit:10));
  const times=batchTimes(args,now,span),results=[],errors=[],files=[],missing=[],seen=new Set();
+ const run=currentRun(),previousDeadline=run?.onDeadline;
+ const snapshot=()=>({provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:[...results],errors:[...errors],partial:true,
+  coverage:{mode:'article_body_ngrams',complete:false,requested_timespan:timespan,requested_batches:times.map(stamp),files_read:[...files],missing_batches:[...missing],
+   sampling_strategy:args.batches?'explicit_batches':'recent_then_stratified',matched_fields:['article_body_quadgrams'],language_filter:args.language||null,limit_reached:results.length>=limit},
+  retrieved_at:new Date().toISOString(),note:'Sampled official non-consumptive GDELT quadgram histograms. All query clauses must match in the same document and batch; quoted phrases match within one quadgram. No full article text or full-window coverage. Zero sampled matches does not establish no coverage. seen_at is the dataset batch time; article_date_unverified is not a confirmed publication date.'});
+ const ownDeadline=()=>{const value=snapshot();value.errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});return value;};
+ if(run&&!previousDeadline)run.onDeadline=ownDeadline;
+ try{
  for(const time of times){
   if(results.length>=limit)break;
-  const run=currentRun();if(run&&(run.signal.aborted||run.deadlineAt-Date.now()<1500)){errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});break;}
+  const run=currentRun();if(run&&(run.signal.aborted||run.deadlineAt-Date.now()<reserveMs+1500)){errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});break;}
   const id=stamp(time),ngramsUrl=ROOT+id+'.ngrams.txt.gz',tocUrl=ROOT+id+'.toc.json.gz';
   try{
-   const matches=matchNgramRows(await dataset(read,ngramsUrl),clauses);
+   const matches=matchNgramRows(await dataset(read,ngramsUrl,reserveMs),clauses);
    if(!matches.size){files.push({batch:id,source_url:ngramsUrl,matching_document_ids:0,toc_read:false});continue;}
-   const toc=await dataset(read,tocUrl);let valid=0;
+   const toc=await dataset(read,tocUrl,reserveMs);let valid=0;
    for(const line of toc.split(/\r?\n/)){
     if(!line.trim())continue;let row;
     try{row=JSON.parse(line);}catch{throw failure('INVALID_RESPONSE','Malformed GDELT TOC JSON.');}
@@ -118,8 +131,6 @@ export async function gdeltNgrams(read,args){
   }
  }
  if(!files.length)errors.push({provider:'gdelt',endpoint:'ngrams',code:'NO_DATASET_FILES_READ'});
- return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results,errors,partial:true,
-  coverage:{mode:'article_body_ngrams',complete:false,requested_timespan:timespan,requested_batches:times.map(stamp),files_read:files,missing_batches:missing,
-   sampling_strategy:args.batches?'explicit_batches':'recent_then_stratified',matched_fields:['article_body_quadgrams'],language_filter:args.language||null,limit_reached:results.length>=limit},
-  retrieved_at:new Date().toISOString(),note:'Sampled official non-consumptive GDELT quadgram histograms. All query clauses must match in the same document and batch; quoted phrases match within one quadgram. No full article text or full-window coverage. Zero sampled matches does not establish no coverage. seen_at is the dataset batch time; article_date_unverified is not a confirmed publication date.'};
+ return snapshot();
+ }finally{if(run&&run.onDeadline===ownDeadline)run.onDeadline=previousDeadline;}
 }
