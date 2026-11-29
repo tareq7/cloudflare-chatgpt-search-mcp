@@ -163,7 +163,7 @@ export class SearchCoordinator extends DurableObject {
       let resource,reservation,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
         signal.throwIfAborted();const host=new URL(url).hostname;
-        resource=SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
+        resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(new URL(url).pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
         if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(['gdelt','gdelt_data','common_crawl_data'].includes(resource)?1:2,16));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
         let circuit=['page'].includes(resource)?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];

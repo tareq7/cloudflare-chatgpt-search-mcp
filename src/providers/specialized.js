@@ -77,8 +77,8 @@ export async function gdeltNews(env,{query,language,timespan='7d',limit=15}){
  try{
   const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:8000})).text);
   if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
-  return {provider:'gdelt',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
- }catch(e){if(!bulkFallback(e))throw e;const dataRead=(url,opts={})=>{const u=new URL(url);return env.GDELT_DATA&&u.origin==='https://data.gdeltproject.org'&&/^\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(u.pathname)?read(url,{...opts,fetcher:(target,init)=>env.GDELT_DATA.fetch(new Request(target,init))}):read(url,opts);};return gdeltGal(dataRead,{query,language,timespan,limit:n},e);}
+  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
+ }catch(e){if(!bulkFallback(e))throw e;return gdeltGal(read,{query,language,timespan,limit:n},e);}
 }
 export async function crossrefVerify(env,{doi,query,limit=10}){
  if(!doi&&!query)throw failure('INVALID_ARGUMENT','Provide a DOI or a query.');
