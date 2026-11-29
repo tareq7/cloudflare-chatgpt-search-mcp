@@ -114,7 +114,8 @@ export class SearchCoordinator extends DurableObject {
   async execute(tool,args) {
     const started=Date.now();let value,failed=0,qualityError;
     try{value=await this.executeValue(tool,args);
-      if(['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
+      // Brave Search plan permits inference but not retaining response-derived provenance.
+      if(tool!=='brave_search'&&['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
         try{const id=crypto.randomUUID(),sources=[];
           const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url','source_url','official_pdf_url'])if(sources.length<40&&typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence'])scan(x[k],depth+1);};
           scan(value);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));
