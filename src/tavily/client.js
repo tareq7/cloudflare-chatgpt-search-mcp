@@ -33,6 +33,8 @@
  * timeouts; 128 KiB output truncation preserving JSON validity.
  */
 
+import {httpText,failure} from '../core/http.js';
+
 export const TAVILY_ORIGIN = "https://api.tavily.com";
 export const TAVILY_API_BASE = TAVILY_ORIGIN;
 export const MAX_OUTPUT_BYTES = 128 * 1024; // 131072
@@ -59,6 +61,8 @@ export const LOG_ENDPOINTS = ["search", "extract", "map", "crawl", "research"];
 // ---------------------------------------------------------------------------
 
 function getApiKey(env) {
+  if(env?.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
+  if(env?.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
   const key = env?.TAVILY_API_KEY;
   if (!key || typeof key !== "string" || !key.trim()) {
     throw new Error(
@@ -171,7 +175,7 @@ export function validatePublicHttpsUrl(raw) {
   if (u.username || u.password) {
     throw new Error("URLs with embedded credentials are not allowed.");
   }
-  const hostname = u.hostname.toLowerCase();
+  const hostname = u.hostname.toLowerCase().replace(/\.$/, "");
   if (!hostname || !hostname.includes(".")) {
     // allow punycode etc but require dot for public
     throw new Error(`URL hostname must be a public DNS name: ${hostname || "(empty)"}`);
@@ -230,129 +234,23 @@ const STATUS_MESSAGES = {
   504: "Gateway timeout (504).",
 };
 
-function extractTavilyDetail(bodyText) {
-  // Try to parse Tavily error detail without leaking secrets.
-  try {
-    const obj = JSON.parse(bodyText);
-    const detail = obj?.detail;
-    if (typeof detail === "string") return detail.slice(0, 600);
-    if (detail?.error && typeof detail.error === "string") return String(detail.error).slice(0, 600);
-    if (Array.isArray(detail) && detail[0]?.msg) {
-      return detail.map((d) => `${(d.loc || []).join(".")}: ${d.msg}`).join("; ").slice(0, 800);
-    }
-    if (obj?.error && typeof obj.error === "string") return obj.error.slice(0, 600);
-  } catch {}
-  return "";
-}
-
-function sanitizedHttpError(status, bodyText, retryAfter) {
-  const base = STATUS_MESSAGES[status] || `Tavily request failed (HTTP ${status}).`;
-  const detail = extractTavilyDetail(bodyText);
-  const retry = retryAfter ? ` Retry-After: ${retryAfter}s.` : "";
-  // Never include Authorization header, key, or raw URL secrets in message.
-  const msg = detail ? `${base} Detail: ${detail}${retry}` : `${base}${retry}`;
-  const err = new Error(msg);
-  err.status = status;
-  if (retryAfter) err.retryAfter = retryAfter;
+function sanitizedHttpError(status, retryAfter) {
+  const err=failure('TAVILY_HTTP_'+status,STATUS_MESSAGES[status] || `Tavily request failed (HTTP ${status}).`);
+  err.status=status;
+  if(retryAfter)err.retryAfter=String(retryAfter).slice(0,100);
   return err;
 }
 
-// Cloudflare Workers does not support RequestInit.redirect="error".
- // Manual mode must be used so Authorization is NEVER forwarded to a
- // redirect destination. Do not expose the Location header in errors.
-function rejectUpstreamRedirect(response) {
-  if (response.status >= 300 && response.status < 400) {
-    const err = new Error("Tavily upstream redirect rejected (HTTP " + response.status + "); no credentials forwarded.");
-    err.code = "UPSTREAM_REDIRECT_REJECTED";
-    // No response headers or redirect URL included.
-    throw err;
-  }
-}
-
-// Fetch with bounds ---------------------------------------------------------
-
-async function readBodyLimited(response, maxBytes) {
-  const declared = Number(response.headers.get("content-length") || "0");
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    throw new Error(`Tavily response exceeded ${maxBytes} bytes (content-length ${declared}).`);
-  }
-  if (!response.body?.getReader) {
-    const text = await response.text();
-    const len = new TextEncoder().encode(text).byteLength;
-    if (len > maxBytes) throw new Error(`Tavily response exceeded ${maxBytes} bytes.`);
-    return text;
-  }
-  const reader = response.body.getReader();
-  let total = 0;
-  const chunks = [];
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        try { await reader.cancel(); } catch {}
-        throw new Error(`Tavily response exceeded ${maxBytes} bytes.`);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    try { reader.releaseLock(); } catch {}
-  }
-  const combined = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    combined.set(c, off);
-    off += c.length;
-  }
-  return new TextDecoder().decode(combined);
-}
-
-async function tavilyFetch(env, path, { method = "POST", body, timeoutMs = DEFAULT_TIMEOUT_MS, queryString = "" } = {}) {
-  if (!path.startsWith("/")) throw new Error("Internal: path must start with /");
-  if (path.includes("://") || path.includes("@")) throw new Error("Internal: invalid path");
-  const url = `${TAVILY_API_BASE}${path}${queryString}`;
-  // Enforce fixed origin: never allow caller to override host/auth.
-  if (!url.startsWith(TAVILY_ORIGIN + "/")) throw new Error("Internal: bad Tavily origin");
-
-  const headers = buildHeaders(env);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(100, Number(timeoutMs) || DEFAULT_TIMEOUT_MS));
-
-  try {
-    const response = await fetch(url, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      redirect: "manual",
-      signal: controller.signal,
-    });
-
-    rejectUpstreamRedirect(response);
-    // Read body bounded, including error bodies, but never log headers with secrets.
-    const retryAfter = response.headers.get("retry-after");
-    const retrySecs = retryAfter ? Number(retryAfter) : undefined;
-    const bodyText = await readBodyLimited(response, MAX_FETCH_BYTES);
-
-    if (!response.ok) {
-      throw sanitizedHttpError(response.status, bodyText, Number.isFinite(retrySecs) ? retrySecs : undefined);
-    }
-
-    let json;
-    try {
-      json = JSON.parse(bodyText);
-    } catch {
-      throw new Error("Tavily returned non-JSON response.");
-    }
-    return json;
-  } catch (err) {
-    if (err?.name === "AbortError" || controller.signal.aborted) {
-      throw new Error(`Tavily request timed out after ${timeoutMs} ms`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+async function tavilyFetch(env,path,{method="POST",body,timeoutMs=DEFAULT_TIMEOUT_MS,queryString="",projectId}={}){
+  if(!path.startsWith("/")||path.includes("://")||path.includes("@"))throw failure('URL_BLOCKED','Invalid Tavily path.');
+  const headers=buildHeaders(env);
+  if(projectId)headers["X-Project-ID"]=projectId;
+  const res=await httpText(TAVILY_API_BASE+path+queryString,{
+    method,headers,body:body===undefined?undefined:JSON.stringify(body),
+    pinnedOrigin:TAVILY_ORIGIN,timeoutMs,maxBytes:MAX_FETCH_BYTES
+  });
+  if(!res.ok)throw sanitizedHttpError(res.status,res.headers.get("retry-after"));
+  try{return JSON.parse(res.text);}catch{throw failure('TAVILY_INVALID_RESPONSE','Tavily returned invalid JSON.');}
 }
 
 // Output truncation ---------------------------------------------------------
@@ -629,10 +527,6 @@ export function clearUsageCacheForTests() {
 
 // All Tavily operations are allowed regardless of credit usage or usage API availability.
 // Vendor-enforced rejection is still possible. No internal spending ceiling is applied.
-async function creditGuardIfNeeded(_env, _operation) {
-  return;
-}
-
 // ---------------------------------------------------------------------------
 // Public API functions (called by register.js tools)
 // ---------------------------------------------------------------------------
@@ -762,8 +656,6 @@ export async function tavilyMap(env, params = {}, opts = {}) {
   if (params.timeout != null) body.timeout = Math.min(150, Math.max(10, Number(params.timeout) || 150));
   if (params.include_usage != null) body.include_usage = Boolean(params.include_usage);
 
-  await creditGuardIfNeeded(env, "map");
-
   const timeoutMs = (body.timeout || 150) * 1000 + 5000;
 
   const res = await tavilyFetch(env, "/map", { method: "POST", body, timeoutMs });
@@ -801,8 +693,6 @@ export async function tavilyCrawl(env, params = {}, opts = {}) {
   if (params.include_favicon != null) body.include_favicon = Boolean(params.include_favicon);
   if (params.timeout != null) body.timeout = Math.min(150, Math.max(10, Number(params.timeout) || 150));
   if (params.include_usage != null) body.include_usage = Boolean(params.include_usage);
-
-  await creditGuardIfNeeded(env, "crawl");
 
   const timeoutMs = (body.timeout || 150) * 1000 + 5000;
   const res = await tavilyFetch(env, "/crawl", { method: "POST", body, timeoutMs });
@@ -850,18 +740,18 @@ export async function tavilyResearch(env, params = {}, opts = {}) {
       if (!/\.(txt|md|json)$/i.test(f.name)) throw new Error(`Unsupported file type: ${f.name} (allowed .txt/.md/.json)`);
       if (f.name.length > 200) throw new Error("Filename too long.");
       // data is base64; check size: rough 80k words ~ 400k chars; we bound base64 length 600k
-      if (f.data.length > 600_000) throw new Error(`File too large: ${f.name}`);
+      if (f.data.length > 20_000) throw new Error(`File too large: ${f.name}`);
       // Estimate words: base64 length * 0.75 bytes / 5 chars per word; enforce per-file and combined 80k
+      if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(f.data)||!f.data.length)throw failure("INVALID_ARGUMENT","File data must be valid base64.");
       const estWords = Math.floor((f.data.length * 0.75) / 5);
       if (estWords > 80_000) throw new Error(`File exceeds 80,000 words limit: ${f.name}`);
       totalWords += estWords;
       if (totalWords > 80_000) throw new Error("Combined files exceed 80,000 words limit.");
       out.push({ name: f.name, data: f.data, type: "base64" });
     }
+    if(out.reduce((n,f)=>n+f.data.length,0)>20_000)throw failure("INVALID_ARGUMENT","Combined file data exceeds 20,000 base64 characters.");
     body.files = out;
   }
-
-  await creditGuardIfNeeded(env, "research");
 
   const res = await tavilyFetch(env, "/research", { method: "POST", body, timeoutMs: DEFAULT_TIMEOUT_MS });
   // Research POST returns 201 with request_id/status pending; NO auto-retry, no polling
@@ -886,41 +776,13 @@ export async function tavilyResearchStatus(env, params = {}, opts = {}) {
   return truncateOutput(res);
 }
 
-export async function tavilyUsage(env, params = {}, opts = {}) {
-  // GET /usage, optional X-Project-ID header
-  const headers = buildHeaders(env);
-  if (params.project_id) {
-    if (typeof params.project_id !== "string" || !params.project_id.trim()) {
-      throw new Error("project_id must be a non-empty string.");
-    }
-    headers["X-Project-ID"] = params.project_id.trim().slice(0, 200);
+export async function tavilyUsage(env,params={},opts={}){
+  let projectId;
+  if(params.project_id!==undefined){
+    if(typeof params.project_id!=="string"||!params.project_id.trim())throw failure('INVALID_ARGUMENT','project_id must be non-empty.');
+    projectId=params.project_id.trim().slice(0,200);
   }
-  const controller = new AbortController();
-  const timeoutMs = opts.timeoutMs || 8000;
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const url = `${TAVILY_API_BASE}/usage`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers,
-      redirect: "manual",
-      signal: controller.signal,
-    });
-    rejectUpstreamRedirect(response);
-    const bodyText = await readBodyLimited(response, MAX_FETCH_BYTES);
-    if (!response.ok) {
-      throw sanitizedHttpError(response.status, bodyText, response.headers.get("retry-after") ? Number(response.headers.get("retry-after")) : undefined);
-    }
-    let json;
-    try { json = JSON.parse(bodyText); } catch { throw new Error("Usage returned non-JSON."); }
-    // Safely return account+key plan/limits; never log raw key.
-    return truncateOutput(json);
-  } catch (err) {
-    if (err?.name === "AbortError" || controller.signal.aborted) throw new Error(`Usage request timed out after ${timeoutMs} ms`);
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+  return truncateOutput(await tavilyFetch(env,"/usage",{method:"GET",projectId,timeoutMs:opts.timeoutMs||8000}));
 }
 
 export async function tavilyLogs(env, params = {}, opts = {}) {
@@ -1016,7 +878,6 @@ export const __test = {
   validatePublicHttpsUrlList,
   isForbiddenHost,
   truncateOutput,
-  extractTavilyDetail,
   sanitizedHttpError,
   clearUsageCacheForTests,
 };

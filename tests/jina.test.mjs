@@ -15,7 +15,7 @@ test('reader uses authenticated access, retains anonymous mode, and validates pu
 test('search requires key, pins origin, deduplicates and truncates',async()=>{
  await assert.rejects(jinaSearch({},{query:'example'},()=>assert.fail('missing key must not fetch')),{code:'JINA_KEY_REQUIRED'});
  const result=await jinaSearch({JINA_API_KEY:'fixture'},{query:'example & test',max_chars_per_result:500},async(url,init)=>{
-  assert.equal(url,'https://s.jina.ai/example%20%26%20test');assert.equal(init.headers.get('authorization'),'Bearer fixture');
+  assert.equal(url,'https://s.jina.ai/example%20%26%20test?num=5');assert.equal(init.headers.get('authorization'),'Bearer fixture');
   return response([entry,entry,{...entry,url:'http://127.0.0.1/'},{...entry,url:'https://example.org/',content:'x'.repeat(800)}]);
  });
  assert.equal(result.results.length,2);assert.equal(result.results[1].content.length,500);assert.equal(result.results[1].truncated,true);

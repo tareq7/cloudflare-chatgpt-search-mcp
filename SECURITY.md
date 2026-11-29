@@ -1,17 +1,9 @@
 # Security
 
-## Reporting a vulnerability
+Report suspected vulnerabilities privately through GitHub vulnerability reporting if enabled. Never post keys or live tokens.
 
-Please use GitHub private vulnerability reporting if it is enabled for this repository. Do not include credentials or live tokens in public issues.
+Remote MCP calls require owner OAuth 2.1 with PKCE and owner-bound grants. Keep OWNER_CREDENTIAL_SHA256, OWNER_SESSION_KEY, JINA_API_KEY and TAVILY_API_KEY in Worker secrets; never commit production configuration, namespace IDs, .env/.dev.vars or tokens. Revoke or rotate compromised credentials and increase AUTH_EPOCH when invalidating old grants.
 
-## Deployment secrets
+All active providers use bounded HTTP, pinned API origins, denied credentialed redirects, and the coordinator kill switch. Keep global_fetch_strictly_public enabled; lexical public URL validation does not by itself guarantee DNS safety in local stdio. Treat all upstream content as untrusted. No implicit replay of research or feedback.
 
-Keep credentials in Cloudflare Worker secrets.
-
-- `GITHUB_TOKEN` is optional and must be stored with `wrangler secret put`.
-- Do not commit `.dev.vars`, `.env` files, OAuth tokens, Cloudflare API tokens, or production namespace IDs.
-- Review staged changes before each release.
-
-## Network safety
-
-The page-fetch tool rejects common private, local, link-local, and cloud metadata destinations. Keep Cloudflare's `global_fetch_strictly_public` compatibility flag enabled.
+Run npm audit --omit=dev, regression tests and the Wrangler dry run before releasing. Do not log raw credentials, request bodies, or user search queries. Cache only owner-bound public evidence; review retention before enabling additional data sources.

@@ -23,7 +23,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
       outboundService: async request => {
         externalCalls++;
         if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
-        if(request.url==='https://s.jina.ai/example'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');return Response.json({code:200,data:[{url:'https://example.com/',title:'Example',content:'Search fixture'}]});}
+        if(request.url==='https://s.jina.ai/example?num=5'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');return Response.json({code:200,data:[{url:'https://example.com/',title:'Example',content:'Search fixture'}]});}
         assert.equal(request.url, clientId, 'only public CIMD metadata may be fetched by these tests');
         return Response.json({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }, { headers: { 'Cache-Control': 'public,max-age=3600' } });
       },

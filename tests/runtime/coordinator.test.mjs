@@ -26,20 +26,26 @@ test('SQLite coordinator atomically reserves, persists, caps admission and bound
   const remainingClaims=await call('claimKeys',[],'orphan-claims');assert.equal(remainingClaims.length,13,'each new operation prunes at most eight expired crash claims');assert.ok(remainingClaims.includes('active-claim'),'active uncertain work is never pruned');
   const now=Date.UTC(2026,9,21,12);
   const initial=await Promise.all(Array.from({length:105},(_,i)=>call('reserve',['page','g'+i,now,now+45000])));
-  assert.equal(initial.filter(x=>x.ok).length,100,'only 100 page reservations may succeed');
+  assert.equal(initial.filter(x=>x.ok).length,105,'former daily page ceiling removed');
   assert.equal((await call('reserve',['page','g0',now,now+45000])).code,'RESERVATION_EXISTS');
   await mf.dispose();mf=new Miniflare(convertV4MiniflareOptions(options));
   const durableHit=await call('execute',['search',{query:'fixture',mode:'technical'}],'execution');assert.equal(durableHit.value.cache.status,'hit');assert.equal(providerCalls,3,'cache survives coordinator restart');
   assert.equal((await call('execute',['search',{query:'after throttle restart'}],'circuits')).code,'PROVIDER_COOLDOWN');assert.equal(providerCalls,3,'cooldown persists after restart');
   assert.equal((await call('snapshot',[],'execution')).today_tool_admissions,4,'cache hits and restart cache reads count as tool admissions');
-  assert.equal((await call('reserve',['page','after-restart',now,now+45000])).code,'QUOTA_EXHAUSTED');
+  assert.equal((await call('reserve',['page','after-restart',now,now+45000])).ok,true);
   assert.equal((await call('reserve',['page','next-utc-day',now+13*3600000,now+13*3600000+45000])).ok,true,'UTC day resets page quota');
   assert.equal((await call('reserve',['page','next-rolling-day',now+86400001,now+86445001])).ok,true);
+  for(const provider of ['jina_search','jina_reader','github','serpapi','tavily']){
+   const count=provider==='github'?505:provider==='serpapi'?205:105;
+   for(let i=0;i<count;i++){assert.equal((await call('reserve',[provider,'unlimited-'+i,now,now+15000],'unlimited')).ok,true);await call('finish',[provider,'unlimited-'+i],'unlimited');}
+  }
+  for(let i=0;i<505;i++){assert.equal((await call('reserve',['tool','unlimited-'+i,now,now+15000],'unlimited')).ok,true);await call('finish',['tool','unlimited-'+i],'unlimited');}
+  const unlimited=await call('snapshot',[],'unlimited');assert.equal(unlimited.limits.credit_limit,null);assert.equal(unlimited.limits.daily_tool_limit,null);
   const admissions=await Promise.all(Array.from({length:8},(_,i)=>call('reserve',['tool','t'+i,now,now+15000],'admission')));
   assert.equal(admissions.filter(x=>x.ok).length,4);
   assert.equal((await call('reserve',['tool','after-expiry',now+16000,now+31000],'admission')).ok,true,'expired leases release concurrency');
   for(let i=0;i<40;i++){assert.equal((await call('reserve',['serpapi','s'+i,now,now+15000],'serp')).ok,true);await call('finish',['serpapi','s'+i],'serp');}
-  assert.equal((await call('reserve',['serpapi','over-hour',now,now+15000],'serp')).code,'QUOTA_EXHAUSTED');
+  assert.equal((await call('reserve',['serpapi','over-hour',now,now+15000],'serp')).ok,true);
   for(let i=0;i<260;i++)await call('writeCache',['k'+i,{results:[{title:'fixture',url:'https://example.com/'+i}]},now,3600000],'cache');
   const state=await call('snapshot',[],'cache');assert.ok(state.cache.entries<=256);assert.ok(state.cache.bytes<=8*1024*1024);
   assert.equal(await call('readCache',['k259',now+3600001],'cache'),null);
@@ -60,5 +66,22 @@ test('owner coordinator reserves both providers and caches independent fallback 
   const repeat=await call(args);assert.equal(repeat.value.cache.status,'hit');assert.equal(dispatched.length,2);
   await call({...args,market:'SA'});assert.equal(dispatched.length,4,'market is part of shared cache key');
   await call(args,'other-owner');assert.equal(dispatched.length,6,'different coordinator owners cannot share cache');
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
+
+test('active providers share coordinator admission and cache, retain uncached mutations, expose metrics', {timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-v14-'));let mf;let calls=0;
+ try{
+ await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+ mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture'},outboundService:async req=>{calls++;const u=new URL(req.url);if(u.hostname==='api.tavily.com'){assert.equal(req.headers.get('authorization'),'Bearer fixture');await new Promise(r=>setTimeout(r,30));return Response.json({results:[{url:'https://example.com/',title:'Fixture',content:'source'}]});}if(u.hostname==='s.jina.ai')return Response.json({code:200,data:[{url:'https://example.com/',title:'Fixture',content:'source'}]});return new Response('<main>Fixture</main>',{headers:{'content-type':'text/html'}})}}));
+ const call=async(method,args=[])=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method,args,owner:'v14'})});assert.equal(r.status,200);return r.json()};
+ const args={query:'fixture'};
+ const pair=await Promise.all([call('execute',['tavily_search',args]),call('execute',['tavily_search',args])]);assert.ok(pair.every(x=>x.ok));assert.equal(calls,1);
+ assert.equal((await call('execute',['tavily_search',args])).value.cache.status,'hit');assert.equal(calls,1);
+ assert.ok((await call('execute',['tavily_search',{...args,fresh:true}])).ok);assert.equal(calls,2);
+ assert.ok((await call('execute',['tavily_search',{...args,fresh:true}])).ok);assert.equal(calls,3);
+ const combined=await call('execute',['web_search',{query:'combined'}]);assert.equal(combined.ok,true);assert.equal(combined.value.results.length,1);assert.deepEqual(combined.value.results[0].providers,['jina','tavily']);assert.equal(calls,5);
+ await call('execute',['tavily_feedback',{request_id:'fixture'}]);await call('execute',['tavily_feedback',{request_id:'fixture'}]);assert.equal(calls,7);
+ const snap=await call('snapshot');assert.equal(snap.providers.tavily.local_allowance_remaining,null);assert.ok(snap.tool_metrics.some(x=>x.tool==='tavily_search'&&x.cache_hits>=1));assert.ok(snap.tool_metrics.some(x=>x.tool==='web_search'));assert.equal(snap.providers.tavily.last_observed.reservations,6);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });

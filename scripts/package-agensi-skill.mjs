@@ -15,7 +15,8 @@ import zlib from "node:zlib";
 const SKILL_DIR = resolve("skills/cloudflare-search-mcp");
 const DIST_DIR = resolve("dist");
 const OUTPUT_ZIP = join(DIST_DIR, "cloudflare-search-mcp-skill.zip");
-const EXPECTED_TOOLS = ["search", "multi_search", "fetch_page", "github_search"];
+import {TOOL_NAMES} from "../src/catalog.js";
+const EXPECTED_TOOLS = TOOL_NAMES;
 
 console.log("==> Validating Agensi.io Skill Package...");
 

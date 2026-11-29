@@ -112,13 +112,11 @@ function errorResult(error) {
   return {
     isError: true,
     content: [{ type: "text", text: JSON.stringify({ error: sanitized }, null, 2) }],
-    ...(Number.isInteger(error?.status) ? {
-      structuredContent: { error: sanitized, tavily_http_status: error.status },
-    } : {}),
+    structuredContent: { error: sanitized, code:error?.code||"TAVILY_FAILED", ...(Number.isInteger(error?.status)?{tavily_http_status:error.status}:{}),...(error?.retryAfter?{retry_after:String(error.retryAfter).slice(0,100)}:{}) },
   };
 }
 
-export function registerTavilyTools(server, env, ownerContext, { zod: injectedZod } = {}) {
+export function registerTavilyTools(server, env, ownerContext, { zod: injectedZod, execute } = {}) {
   assertOwnerContext(ownerContext, env);
   if (!server || typeof server.registerTool !== "function") {
     throw new Error("Invalid MCP server: missing registerTool.");
@@ -134,6 +132,8 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   const zod = injectedZod || ensureZod();
   if (!zod) throw new Error("Tavily registration requires Zod: pass { zod: z } from the authenticated Worker.");
   const useZod = true;
+  if(typeof execute!=="function")throw new Error("Tavily registration requires an execution boundary.");
+  const invoke = (name,fn,args) => execute(name,args,()=>fn(env,args));
 
   // Helper to define schemas with or without zod
   const S = {
@@ -153,9 +153,10 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Search",
       description:
-        "Tavily Search with full filters: topic general/news/finance, search_depth basic/advanced/fast/ultra-fast, dates, country, domain include/exclude, language, raw content, answer, images, favicon, usage. Fixed to https://api.tavily.com/search. Uses env.TAVILY_API_KEY (Bearer). 1 credit for basic/fast/ultra-fast, 2 for advanced. Include_usage true by default for metering. Requires owner context.",
+        "Live web search with general/news/finance topics, depth, country, dates, domains, language, optional answer, raw text and images. Use freely as needed; select advanced search when research warrants it. Fresh=true bypasses cache.",
       inputSchema: useZod
         ? {
+            fresh: zod.boolean().optional().describe("Bypass cached results"),
             query: zod.string().min(1).max(12000).describe("Search query (1..12000 chars)"),
             search_depth: zod.enum(["basic", "advanced", "fast", "ultra-fast"]).optional().default("basic"),
             topic: zod.enum(["general", "news", "finance"]).optional().default("general"),
@@ -198,7 +199,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilySearch(env, args);
+        const result = await invoke("tavily_search",tavilySearch,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -214,9 +215,10 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Extract",
       description:
-        "Extract 1-20 public https:// URLs (each validated for SSRF: no private/loopback, no credentials, no IP literals, no reserved DNS). Optional query reranking, extract_depth basic/advanced (1c vs 2c per 5 successes), format markdown/text. Partial results + failed_results preserved. Fixed origin https://api.tavily.com/extract. Requires owner context.",
+        "Extract readable content from 1-20 public HTTPS URLs with optional query relevance, depth and markdown/text format. Preserves partial results and failed URLs. Use for comprehensive source retrieval; fresh=true bypasses cache.",
       inputSchema: useZod
         ? {
+            fresh: zod.boolean().optional().describe("Bypass cached results"),
             urls: zod.union([zod.string().url(), zod.array(zod.string().url()).min(1).max(20)]).describe("1-20 public https:// URLs; any invalid fails closed"),
             query: zod.string().min(1).max(4000).optional(),
             chunks_per_source: zod.number().int().min(1).max(5).optional().default(3),
@@ -234,7 +236,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyExtract(env, args);
+        const result = await invoke("tavily_extract",tavilyExtract,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -250,7 +252,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Map",
       description:
-        "Tavily Map — graph traversal to generate site maps. 1c per 10 pages, 2c per 10 with instructions. Bounded: limit 1..100, max_depth 1..5 (default 1, recommended ≤3), max_breadth 1..500, regex path/domain filters. SSRF-validated URL. No internal credit-balance restrictions; Tavily provider limits still apply. https://api.tavily.com/map",
+        "Discover public website URLs via structured traversal with depth, breadth, path/domain filters and optional instructions. Use to locate documentation, category pages or related sources. Provider timeout can be specified.",
       inputSchema: useZod
         ? {
             url: zod.string().url().describe("Root https:// URL to map (SSRF-checked)"),
@@ -274,7 +276,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyMap(env, args);
+        const result = await invoke("tavily_map",tavilyMap,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -290,7 +292,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Crawl",
       description:
-        "Tavily Crawl — map + extract with intelligent discovery. Cost = map + extract. Bounded depth/limit, regex selectors, instructions. Choose extract_depth basic/advanced, format markdown/text. SSRF-checked. No internal credit-balance restrictions; Tavily provider limits still apply. https://api.tavily.com/crawl",
+        "Discover and extract public website content in one operation with depth, page limits, domain/path filters, instructions and extraction format. Use for comprehensive site research; provider timeout can be specified.",
       inputSchema: useZod
         ? {
             url: zod.string().url(),
@@ -319,7 +321,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyCrawl(env, args);
+        const result = await invoke("tavily_crawl",tavilyCrawl,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -335,7 +337,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Research (async launch)",
       description:
-        "Launch Tavily Research task (async). Returns pending request_id; poll via tavily_research_status. Models: mini (4-110c) target-efficient, pro (15-250c) comprehensive, auto. Supports domain include/exclude (max 20 each), output_length short/standard/long, citation_format numbered/mla/apa/chicago, output_schema, and optional files (.txt/.md/.json ≤5, ≤80k words total, base64). No auto-retry, no fanout. https://api.tavily.com/research — note: research POST is async pending, GET retrieves.",
+        "Start asynchronous Tavily Research using mini, pro or auto models. Supports domain filters, citation formats, structured output and optional .txt/.md/.json attachments (20,000 Base64 characters combined; total request 32 KiB). Save request_id and use tavily_research_status; do not blindly retry ambiguous launches.",
       inputSchema: useZod
         ? {
             input: zod.string().min(1).max(12000).describe("Research task/question (≤12000 chars)"),
@@ -345,7 +347,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
             exclude_domains: zod.array(zod.string().min(1).max(253)).max(20).optional(),
             output_length: zod.enum(["short", "standard", "long"]).optional(),
             output_schema: zod.object({ properties: zod.record(zod.any()), required: zod.array(zod.string()).optional() }).passthrough().optional(),
-            files: zod.array(zod.object({ name: zod.string().min(1).max(200), data: zod.string().min(1).max(600000), type: zod.enum(["base64"]).optional().default("base64") })).max(5).optional().describe("Safe bounded files only: .txt/.md/.json, base64, ≤80k words total"),
+            files: zod.array(zod.object({ name: zod.string().min(1).max(200), data: zod.string().min(1).max(20000), type: zod.enum(["base64"]).optional().default("base64") })).max(5).optional().describe("Combined MCP request limit 32 KiB; bounded files only: .txt/.md/.json, base64, ≤80k words total"),
           }
         : {
             input: { type: "string" },
@@ -355,7 +357,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyResearch(env, args);
+        const result = await invoke("tavily_research",tavilyResearch,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -371,7 +373,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Research Status",
       description:
-        "GET https://api.tavily.com/research/{request_id} — strict request_id validation, no polling loop in single call. Returns 202 pending/in_progress or 200 completed/failed. Use include_usage for credits. One call per tool invocation; caller controls polling frequency externally. Preserves request_id/status even when truncated.",
+        "Retrieve the current status and results of a Tavily Research task by request_id. Poll appropriately until completed or failed; preserves request ID, citations and status. Use for finishing previously launched research.",
       inputSchema: useZod
         ? {
             request_id: zod.string().min(20).max(100).regex(/^[a-f0-9\-]+$/i).describe("Research request_id (UUID) from tavily_research"),
@@ -384,7 +386,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyResearchStatus(env, args);
+        const result = await invoke("tavily_research_status",tavilyResearchStatus,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -400,9 +402,10 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Usage",
       description:
-        "GET https://api.tavily.com/usage — account + key plan/limits, per-endpoint usage. Rate limited 10/10min. No secrets in output; returns sanitized plan/limit counters. Informational only: no internal credit limit blocks any Tavily tool. Quota exhaustion notices persist across MCP conversations after Tavily rejects a request.",
+        "Inspect provider-reported account/key usage and plan metadata on demand. Informational only, never a prerequisite to use other tools. No local credit or cumulative usage ceiling; fresh=true bypasses cache.",
       inputSchema: useZod
         ? {
+            fresh: zod.boolean().optional().describe("Bypass cached results"),
             project_id: zod.string().min(1).max(200).optional().describe("Optional X-Project-ID header to scope query"),
           }
         : {
@@ -412,7 +415,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyUsage(env, args);
+        const result = await invoke("tavily_usage",tavilyUsage,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -428,7 +431,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Logs",
       description:
-        "POST https://api.tavily.com/logs — filtered usage logs (availability depends on Tavily account capabilities; confirmed working on the owner's Researcher plan). Bounded limit 1..100 (API allows 10000 but we cap for MCP). Never includes request/response bodies. Fields: timestamp, endpoint, depth/model, response_time, credits, masked api_key ****abcd, request_id. Filter by dates, endpoints, project_id, filter_by_api_key.",
+        "Retrieve provider request metadata filtered by dates, endpoint, project or key, up to 100 entries. Useful for diagnostics and verifying execution; no raw request/response bodies or full API keys.",
       inputSchema: useZod
         ? {
             limit: zod.number().int().min(1).max(100).optional().default(10),
@@ -445,7 +448,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyLogs(env, args);
+        const result = await invoke("tavily_logs",tavilyLogs,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -461,7 +464,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Feedback",
       description:
-        "POST https://api.tavily.com/feedback — submit relevance feedback for a search/research request. Requires request_id or session_id (200 chars), scores, comment. Free, does not consume credits. Beta — best-effort. Marked non-readonly (mutates feedback store).",
+        "Submit explicit user-authorized relevance feedback for a Tavily search or research request/session. This changes the provider feedback store; do not send speculative or duplicate feedback.",
       inputSchema: useZod
         ? {
             request_id: zod.string().min(1).max(200).optional(),
@@ -486,7 +489,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     },
     async (args) => {
       try {
-        const result = await tavilyFeedback(env, args);
+        const result = await invoke("tavily_feedback",tavilyFeedback,args);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
