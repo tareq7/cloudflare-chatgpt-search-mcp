@@ -1,3 +1,4 @@
+import {SPECIALIZED,SPECIALIZED_HOSTS,olostepAccounts} from './providers/specialized.js';
 import {jinaRead,jinaSearch,jinaRerank} from './providers/jina.js';
 import * as tv from './tavily/client.js';
 import {webSearch,deepSearch,batchRead} from './providers/aggregate.js';
@@ -34,6 +35,8 @@ export class SearchCoordinator extends DurableObject {
         CREATE TABLE IF NOT EXISTS provider_state(resource TEXT PRIMARY KEY,blocked_until INTEGER NOT NULL,reason TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS operation_claims(key TEXT PRIMARY KEY,expires INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS claim_expiry ON operation_claims(expires);
+        CREATE TABLE IF NOT EXISTS evidence_ledger(id TEXT PRIMARY KEY, created INTEGER NOT NULL, tool TEXT NOT NULL, payload TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS evidence_created ON evidence_ledger(created);
         CREATE TABLE IF NOT EXISTS cache_meta(id INTEGER PRIMARY KEY,entries INTEGER NOT NULL,bytes INTEGER NOT NULL);
         INSERT INTO cache_meta(id,entries,bytes) VALUES(1,0,0) ON CONFLICT(id) DO NOTHING;`);
     });
@@ -67,7 +70,7 @@ export class SearchCoordinator extends DurableObject {
       ON CONFLICT(bucket) DO UPDATE SET used = used + 1 WHERE used < ? RETURNING used`, bucket, (Math.floor(now / duration) + 1) * duration, limit).toArray().length === 1;
   }
   reserve(resource,id,now=Date.now(),deadline=now+45000) {
-    const allowed=['tool','active_tool','serpapi','tavily','browser','page','github','jina_reader','jina_search','jina_rerank'];
+    const allowed=['tool','active_tool','serpapi','tavily','browser','page','github','jina_reader','jina_search','jina_rerank',...Object.values(SPECIALIZED_HOSTS)];
     if(!allowed.includes(resource)||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||!Number.isSafeInteger(now)||!Number.isSafeInteger(deadline)||deadline<=now||deadline>now+180000) return {ok:false,code:'INVALID_RESERVATION'};
     if(this.env.GLOBAL_KILL_SWITCH==='1') return {ok:false,code:'SERVICE_DISABLED'};
     return this.ctx.storage.transactionSync(()=>{
@@ -107,7 +110,15 @@ export class SearchCoordinator extends DurableObject {
   }
   async execute(tool,args) {
     const started=Date.now();let value,failed=0;
-    try{value=await this.executeValue(tool,args);return{ok:true,value};}
+    try{value=await this.executeValue(tool,args);
+      if(['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
+        try{const id=crypto.randomUUID(),sources=[];
+          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url'])if(typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence'])scan(x[k],depth+1);};
+          scan(value);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));
+          const record={id,tool,created_at:new Date().toISOString(),sources,partial:!!value.partial,result_sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),errors:(value.errors||[]).map(e=>({provider:e.provider,code:e.code,http_status:e.http_status}))};
+          const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
+        }catch{value={...value,evidence_ledger_unavailable:true};}
+      }return{ok:true,value};}
     catch(error){failed=1;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{})};}
     finally{this.snapshotMemo=null;if((TOOL_NAMES.includes(tool)||['search','multi_search'].includes(tool))){
       const elapsed=Math.max(0,Math.min(60000,Date.now()-started));
@@ -115,7 +126,10 @@ export class SearchCoordinator extends DurableObject {
     }}
   }
   async executeValue(tool,args) {
-    const timing={search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[30000,3],deep_search:[55000,12],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
+    if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
+    if(tool==='provider_health')return this.snapshot();
+    if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
+    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[n==='bright_data_search'?150000:45000,12]])),search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[45000,8],deep_search:[55000,24],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const id=crypto.randomUUID(),now=Date.now(),deadline=now+timing[0];
@@ -128,7 +142,7 @@ export class SearchCoordinator extends DurableObject {
     const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v9',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v10',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=this.readCache(key);if(hit)return{...hit.value,cache:{status:'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -141,22 +155,22 @@ export class SearchCoordinator extends DurableObject {
       let resource,reservation,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
         signal.throwIfAborted();const host=new URL(url).hostname;
-        resource=host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page';
+        resource=SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
         if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(2,16));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);releaseGlobal=await this.network.acquire(signal);
-        let circuit=resource==='page'?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
+        let circuit=['page','olostep'].includes(resource)?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
         if(circuit?.blocked_until>Date.now())throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((circuit.blocked_until-Date.now())/1000))});
         reservation=crypto.randomUUID();const result=this.reserve(resource,reservation,Date.now(),Math.max(Date.now()+1,deadline));
         if(!result.ok)throw failure(result.code,'Upstream request admission failed.');
         let released=false;return(status,headers)=>{if(released)return;released=true;try{
-          if(resource!=='page'&&(status===429||status>=500)){this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,cooldownUntil(status,headers?.get('retry-after')),status===429?'rate_limited':'unavailable');}
+          if(!['page','olostep'].includes(resource)&&(status===429||status>=500)){this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,cooldownUntil(status,headers?.get('retry-after')),status===429?'rate_limited':'unavailable');}
           this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),status>=200&&status<300?Date.now():null,status||null);
           this.finish(resource,reservation);
         }finally{release();}};
       }catch(error){release();throw error;}
     };
     const work=withDeadline(timing[0],async()=>{
-      const tasks={search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
+      const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
       if(cacheable&&!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length){
         const ttl=tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
@@ -180,6 +194,7 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_reader={configured:true,authenticated:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
     providers.jina_search={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_search||null,circuit:circuits.jina_search||null};
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
+    for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='olostep'?olostepAccounts(this.env).length>0:name==='bright_data'?!!this.env.BRIGHT_DATA_API_TOKEN:true,last_observed:observations[name]||null,circuit:circuits[name]||null,...(name==='olostep'?{configured_accounts:olostepAccounts(this.env).length}:{})};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
     return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray(),providers,limits:{concurrent_tools:4,global_network_concurrency:4,per_provider_concurrency:2,daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }

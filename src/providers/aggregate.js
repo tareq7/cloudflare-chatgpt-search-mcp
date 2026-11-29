@@ -1,3 +1,4 @@
+import {youSearch} from './specialized.js';
 import {jinaSearch,jinaRead,jinaRerank} from './jina.js';
 import {tavilySearch,truncateOutput} from '../tavily/client.js';
 import {fetchPage} from '../search.js';
@@ -76,10 +77,11 @@ async function runSearch(env,queries,args){
    groups.push({provider,query,results:result.results||[],...(result.usage?{usage:result.usage}:{})});
   }catch(e){errors.push({provider,query,...safeError(e)});}finally{pending.delete(id);}
  }));
- if(!jobs.length)throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');
+ if(!jobs.length&&args.providers)throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');
  const run=currentRun();
  if(run)run.onDeadline=()=>truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);
  await Promise.all(jobs);
+ if(!args.providers&&!groups.some(g=>g.results.length)){for(const query of queries){try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results});}catch(e){errors.push({provider:'you_free',query,...safeError(e)});}}}
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
  let results=mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args);
  let reranked=false;
