@@ -69,7 +69,7 @@ export function installTavilyCreditNotices(server, env) {
     // A successful credit-spending call proves that a prior rejection
     // is no longer a general account-wide obstacle. Do not clear on GET
     // research status or feedback: those may work with zero credits.
-    if (!result?.isError && SPEND_TOOLS.has(name) && env?.OAUTH_KV) {
+    if (!result?.isError && !["hit","coalesced"].includes(result?.structuredContent?.cache?.status) && SPEND_TOOLS.has(name) && env?.OAUTH_KV) {
       try { await env.OAUTH_KV.delete(KEY); } catch {}
     }
     let savedWarning = null;

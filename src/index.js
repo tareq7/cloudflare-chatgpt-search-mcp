@@ -3,7 +3,8 @@ import { authorizeOwner, isOwnerContext, withOwnerGuard } from './auth/owner-aut
 
 export { SearchCoordinator } from './coordinator.js';
 
-export const VERSION = '1.3.7-jina-reader-auth';
+import {VERSION,TOOL_NAMES} from './catalog.js';
+export {VERSION};
 export function createProvider(origin) {
   const resource = origin + '/mcp';
   const host = new URL(origin).hostname;
@@ -23,8 +24,8 @@ export function createProvider(origin) {
       if (request.method === 'GET' && (path === '/' || path === '/health')) return Response.json({
         ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:2, mcp: '/mcp',
         authentication: 'Owner credential + OAuth 2.1 + PKCE',
-        tools: ['fetch_page', 'github_search', 'tavily_search', 'tavily_extract', 'tavily_map', 'tavily_crawl', 'tavily_research', 'tavily_research_status', 'tavily_usage', 'tavily_logs', 'tavily_feedback', 'jina_read', 'jina_search'],
-        integration_baseline:'d0583238',integration_revision:'2026-11-29-jina-reader-auth',
+        tools: TOOL_NAMES,
+        integration_baseline:'d0583238',integration_revision:'2026-11-29-v1.4.0',
       }, { headers: { 'Cache-Control': 'no-store' } });
       return new Response('Not found', { status: 404 });
     } },

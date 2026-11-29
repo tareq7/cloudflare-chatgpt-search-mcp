@@ -2,18 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
+import {TOOL_NAMES} from "../src/catalog.js";
 import { createServer, jsonResult, errorResult } from "../src/server.js";
 
 test("createServer instantiates McpServer with all required agent tools", () => {
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.3.7-jina-reader-auth");
+  assert.equal(server.server._serverInfo.version, "1.4.0");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
   assert.equal(jsonOut.content[0].type, "text");
-  assert.ok(jsonOut.content[0].text.includes('"status": "ok"'));
+  assert.ok(jsonOut.content[0].text.includes('"status":"ok"'));
 
   // Verify errorResult helper
   const errOut = errorResult(new Error("Test failure"));
@@ -21,13 +22,17 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all thirteen production tools", () => {
+test("createServer registers all seventeen production tools", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
+  assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
   assert.deepEqual(toolNames, [
+    "batch_read",
+    "deep_search",
     "fetch_page",
     "github_search",
     "jina_read",
+    "jina_rerank",
     "jina_search",
     "tavily_crawl",
     "tavily_extract",
@@ -38,6 +43,7 @@ test("createServer registers all thirteen production tools", () => {
     "tavily_research_status",
     "tavily_search",
     "tavily_usage",
+    "web_search",
   ]);
 });
 

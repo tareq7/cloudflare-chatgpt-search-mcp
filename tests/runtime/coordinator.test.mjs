@@ -62,3 +62,19 @@ test('owner coordinator reserves both providers and caches independent fallback 
   await call(args,'other-owner');assert.equal(dispatched.length,6,'different coordinator owners cannot share cache');
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('active providers share coordinator admission and cache, retain uncached mutations, expose metrics', {timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-v14-'));let mf;let calls=0;
+ try{
+ await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+ mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture'},outboundService:async req=>{calls++;const u=new URL(req.url);if(u.hostname==='api.tavily.com'){assert.equal(req.headers.get('authorization'),'Bearer fixture');await new Promise(r=>setTimeout(r,30));return Response.json({results:[{url:'https://example.com/',title:'Fixture',content:'source'}]});}if(u.hostname==='s.jina.ai')return Response.json({code:200,data:[{url:'https://example.com/',title:'Fixture',content:'source'}]});return new Response('<main>Fixture</main>',{headers:{'content-type':'text/html'}})}}));
+ const call=async(method,args=[])=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method,args,owner:'v14'})});assert.equal(r.status,200);return r.json()};
+ const args={query:'fixture'};
+ const pair=await Promise.all([call('execute',['tavily_search',args]),call('execute',['tavily_search',args])]);assert.ok(pair.every(x=>x.ok));assert.equal(calls,1);
+ assert.equal((await call('execute',['tavily_search',args])).value.cache.status,'hit');assert.equal(calls,1);
+ assert.ok((await call('execute',['tavily_search',{...args,fresh:true}])).ok);assert.equal(calls,2);
+ const combined=await call('execute',['web_search',{query:'combined'}]);assert.equal(combined.ok,true);assert.equal(combined.value.results.length,1);assert.deepEqual(combined.value.results[0].providers,['jina','tavily']);assert.equal(calls,4);
+ await call('execute',['tavily_feedback',{request_id:'fixture'}]);await call('execute',['tavily_feedback',{request_id:'fixture'}]);assert.equal(calls,6);
+ const snap=await call('snapshot');assert.equal(snap.providers.tavily.local_allowance_remaining,null);assert.ok(snap.tool_metrics.some(x=>x.tool==='tavily_search'&&x.cache_hits>=1));assert.ok(snap.tool_metrics.some(x=>x.tool==='web_search'));assert.equal(snap.providers.tavily.last_observed.reservations,5);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});

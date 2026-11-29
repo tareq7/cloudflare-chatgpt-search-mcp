@@ -16,17 +16,33 @@ function item(data,maxChars){
  if(!data||typeof data.content!=='string')throw failure('JINA_INVALID_RESPONSE','Jina returned no text.');
  return {url:publicUrl(data.url),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:data.content.length>maxChars};
 }
-export async function jinaRead(env,{url,max_chars=10000},fetcher=globalThis.fetch){
+export async function jinaRead(env,{url,max_chars=10000,token_budget},fetcher=globalThis.fetch){
  const target=publicUrl(url);
  // Use the owner's key when configured; anonymous mode remains available without a key.
- const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:target})});
+ const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json',...(token_budget?{'X-Token-Budget':String(token_budget)}:{})},body:JSON.stringify({url:target})});
  return {provider:'jina-reader',...item(data,Math.min(max_chars,12000))};
 }
 export async function jinaSearch(env,{query,limit=5,max_chars_per_result=2000},fetcher=globalThis.fetch){
  if(!env.JINA_API_KEY)throw failure('JINA_KEY_REQUIRED','Configure the JINA_API_KEY Worker secret to enable Jina search.');
- const data=await jinaRequest('https://s.jina.ai','/'+encodeURIComponent(query),env.JINA_API_KEY,fetcher);
+ const data=await jinaRequest('https://s.jina.ai','/'+encodeURIComponent(query)+'?num='+Math.min(limit,5),env.JINA_API_KEY,fetcher);
  if(!Array.isArray(data))throw failure('JINA_INVALID_RESPONSE','Jina returned an invalid result list.');
  const results=[],seen=new Set();
  for(const entry of data){try{const result=item(entry,Math.min(max_chars_per_result,3000));if(!seen.has(result.url)){seen.add(result.url);results.push(result);}}catch{}if(results.length>=Math.min(limit,5))break;}
  return {provider:'jina-search',query,results};
+}
+
+export async function jinaRerank(env,{query,documents,top_n=documents.length},fetcher=globalThis.fetch){
+ if(!env.JINA_API_KEY)throw failure('JINA_KEY_REQUIRED','Configure the JINA_API_KEY Worker secret.');
+ const model='jina-reranker-v2-base-multilingual';
+ const res=await httpText('https://api.jina.ai/v1/rerank',{fetcher,pinnedOrigin:'https://api.jina.ai',timeoutMs:15000,maxBytes:200000,method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+env.JINA_API_KEY},body:JSON.stringify({model,query,documents,top_n:Math.min(top_n,documents.length),return_documents:false})});
+ if(res.status===401||res.status===403)throw failure('JINA_AUTH_FAILED','Jina authentication or access failed.');
+ if(res.status===402)throw failure('JINA_CREDITS_EXHAUSTED','Jina token allowance exhausted.');
+ if(res.status===429)throw failure('JINA_RATE_LIMITED','Jina rate limit reached.');
+ if(!res.ok)throw failure('JINA_UNAVAILABLE','Jina rerank request failed.');
+ let parsed;try{parsed=JSON.parse(res.text);}catch{throw failure('JINA_INVALID_RESPONSE','Jina rerank returned invalid JSON.');}
+ if(!Array.isArray(parsed.results))throw failure('JINA_INVALID_RESPONSE','Jina rerank results missing.');
+ const seen=new Set(),results=[];
+ for(const entry of parsed.results)if(Number.isInteger(entry.index)&&entry.index>=0&&entry.index<documents.length&&Number.isFinite(entry.relevance_score)&&!seen.has(entry.index)){seen.add(entry.index);results.push({index:entry.index,relevance_score:entry.relevance_score});}
+ if(!results.length)throw failure('JINA_INVALID_RESPONSE','No valid Jina rerank results.');
+ return {provider:'jina-rerank',model,results:results.slice(0,Math.min(top_n,documents.length))};
 }
