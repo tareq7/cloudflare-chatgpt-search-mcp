@@ -7,7 +7,7 @@ const err=(e)=>({code:e?.code||'PROVIDER_FAILED',...(Number.isInteger(e?.status)
 function endpoint(base,params){const u=new URL(base);for(const [k,v] of Object.entries(params))if(v!=null)u.searchParams.set(k,String(v));return u.href;}
 async function read(url,opts={}){
  const res=await httpText(url,{timeoutMs:12000,maxBytes:800000,...opts});
- if(!res.ok)throw Object.assign(failure('UPSTREAM_HTTP','Provider rejected request.'),{status:res.status});
+ if(!res.ok)throw Object.assign(failure('UPSTREAM_HTTP','Provider rejected request.'),{status:res.status,retryAfter:res.headers.get('retry-after')||undefined});
  return res;
 }
 function json(raw){try{return JSON.parse(raw);}catch{throw failure('INVALID_RESPONSE','Provider did not return valid JSON.');}}
@@ -77,8 +77,8 @@ export async function groundcheckClaim(env,{claim,max_sources=5}){
 export async function validateCitation(env,{url,quote}){
  const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000,render_js:false});
  const normalize=s=>String(s||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
- const content=normalize(page.content),needle=normalize(quote);
- return {url:target,quote_found:!!needle&&content.includes(needle),retrieved_at:now(),scope:'retrieved text only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
+ const content=normalize(page.content),title=normalize(page.title),needle=normalize(quote);
+ return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
 export function olostepAccounts(env){
  let keys=[];try{keys=JSON.parse(env.OLOSTEP_API_KEYS||'[]');}catch{}
@@ -98,8 +98,12 @@ export async function olostepSearch(env,{query,limit=10}){
 export async function brightSearch(env,{query,engine='google',country,page=1}){
  if(!env.BRIGHT_DATA_API_TOKEN)throw failure('PROVIDER_NOT_CONFIGURED','Configure owner-managed Bright Data token or use the native current connector.');
  const base=endpoint('https://mcp.brightdata.com/mcp',{token:env.BRIGHT_DATA_API_TOKEN});
- const result=await remoteTool(base,'search_engine',{query,engine,page,...(country?{country}: {})});
- return {provider:'bright_data',engine,result,retrieved_at:now()};
+ const errors=[];
+ for(const candidate of [engine,engine==='google'?'bing':'google'])try{
+  const result=await remoteTool(base,'search_engine',{query,engine:candidate,page,...(country?{country}: {})});
+  return {provider:'bright_data',engine:candidate,requested_engine:engine,result,errors,partial:errors.length>0,retrieved_at:now()};
+ }catch(e){errors.push({engine:candidate,...err(e)});if(e.code!=='REMOTE_TOOL_FAILED'&&![503].includes(e.status))break;}
+ return {provider:'bright_data',requested_engine:engine,errors,partial:true,retrieved_at:now()};
 }
 export const SPECIALIZED={you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,groundcheck_claim:groundcheckClaim,validate_citation:validateCitation,olostep_search:olostepSearch,bright_data_search:brightSearch};
 export const SPECIALIZED_HOSTS={'api.you.com':'you_free','web.archive.org':'wayback','index.commoncrawl.org':'common_crawl','api.gdeltproject.org':'gdelt','api.crossref.org':'crossref','groundcheck.seiche.info':'groundcheck','api.olostep.com':'olostep','mcp.brightdata.com':'bright_data'};
