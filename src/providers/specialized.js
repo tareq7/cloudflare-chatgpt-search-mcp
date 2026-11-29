@@ -17,9 +17,9 @@ function rpcMessage(raw,id){
  if(!result||result.error)throw failure('RPC_FAILED','Remote MCP returned an error or no matching response.');
  return result.result;
 }
-export async function remoteTool(base,name,args){
+export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
  const origin=new URL(base).origin, headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
- const send=(body)=>read(base,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin});
+ const send=(body)=>read(base,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});
  const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.5.0'}}});
  const negotiated=rpcMessage(init.text,1)?.protocolVersion;
  if(!negotiated)throw failure('RPC_FAILED','Missing protocol version.');
@@ -88,19 +88,19 @@ export async function olostepSearch(env,{query,limit=10}){
  const keys=olostepAccounts(env);if(!keys.length)throw failure('PROVIDER_NOT_CONFIGURED','Configure owner-managed OLOSTEP_API_KEYS; native ChatGPT connections are separate.');
  const errors=[];
  for(let i=0;i<keys.length;i++)try{
-  const value=json((await read('https://api.olostep.com/v1/searches',{method:'POST',headers:{Authorization:'Bearer '+keys[i],'Content-Type':'application/json'},body:JSON.stringify({query}),pinnedOrigin:'https://api.olostep.com'})).text);
+  const value=json((await read('https://api.olostep.com/v1/searches',{method:'POST',headers:{Authorization:'Bearer '+keys[i],'Content-Type':'application/json'},body:JSON.stringify({query,limit:limitOf(limit)}),pinnedOrigin:'https://api.olostep.com'})).text);
   const rows=value.result?.links;
   if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Olostep returned no link array.');
   return {provider:'olostep',account_slot:i+1,results:rows.slice(0,limitOf(limit)),errors,partial:errors.length>0,retrieved_at:now()};
  }catch(e){errors.push({account_slot:i+1,...err(e)});if(![401,402,403,429].includes(e.status))break;}
  return {provider:'olostep',results:[],errors,partial:true,retrieved_at:now()};
 }
-export async function brightSearch(env,{query,engine='google',country,page=1}){
+export async function brightSearch(env,{query,engine='bing',country,page=0}){
  if(!env.BRIGHT_DATA_API_TOKEN)throw failure('PROVIDER_NOT_CONFIGURED','Configure owner-managed Bright Data token or use the native current connector.');
- const base=endpoint('https://mcp.brightdata.com/mcp',{token:env.BRIGHT_DATA_API_TOKEN});
+ const base=endpoint('https://mcp.brightdata.com/mcp',{token:env.BRIGHT_DATA_API_TOKEN,tools:'search_engine'});
  const errors=[];
  for(const candidate of [engine,engine==='google'?'bing':'google'])try{
-  const result=await remoteTool(base,'search_engine',{query,engine:candidate,page,...(country?{country}: {})});
+  const result=await remoteTool(base,'search_engine',{query,engine:candidate,page,...(country?{country}: {})},{callTimeoutMs:58000});
   return {provider:'bright_data',engine:candidate,requested_engine:engine,result,errors,partial:errors.length>0,retrieved_at:now()};
  }catch(e){errors.push({engine:candidate,...err(e)});if(e.code!=='REMOTE_TOOL_FAILED'&&![503].includes(e.status))break;}
  return {provider:'bright_data',requested_engine:engine,errors,partial:true,retrieved_at:now()};
