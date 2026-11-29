@@ -19,7 +19,7 @@ function abortable(promise, signal) {
   });
 }
 export async function httpText(raw, options = {}) {
-  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, ...init } = options;
+  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, ...init } = options;
   const run = currentRun(), parent = explicitSignal || run?.signal;
   let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release;
   if (pinnedOrigin && (new URL(url).origin !== pinnedOrigin || new URL(url).protocol !== 'https:')) throw failure('URL_BLOCKED', 'Credentialed API origin is not allowed.');
@@ -49,19 +49,19 @@ export async function httpText(raw, options = {}) {
     }
     if (Number(response.headers.get('content-length')) > maxBytes && !allowPartial) throw failure('RESPONSE_TOO_LARGE', 'Response exceeded byte limit.');
     reader = response.body?.getReader();
-    const decoder = new TextDecoder(); let text='', bytes=0, clipped=false;
+    const decoder = new TextDecoder(); let text='', bytes=0, clipped=false; const chunks=[];
     if (reader) while (true) {
       const chunk = await abortable(reader.read(), controller.signal); if (chunk.done) break;
       const remaining=maxBytes-bytes;
       if(chunk.value.byteLength>remaining){
         if(!allowPartial)throw failure('RESPONSE_TOO_LARGE','Response exceeded byte limit.');
-        if(remaining>0)text+=decoder.decode(chunk.value.subarray(0,remaining),{stream:true});
+        if(remaining>0){if(binary)chunks.push(chunk.value.subarray(0,remaining));else text+=decoder.decode(chunk.value.subarray(0,remaining),{stream:true});}
         bytes=maxBytes;clipped=true;break;
       }
       bytes += chunk.value.byteLength;
-      text += decoder.decode(chunk.value, { stream: true });
+      if(binary)chunks.push(chunk.value);else text += decoder.decode(chunk.value, { stream: true });
     }
-    text += decoder.decode();
+    if(binary){const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}return {status:response.status,ok:response.ok,headers:response.headers,url,body,clipped};}text += decoder.decode();
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
     try{release?.(response?.status,response?.headers);}finally{

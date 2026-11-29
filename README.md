@@ -20,9 +20,9 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | tavily_usage / tavily_logs | Provider usage and request metadata |
 | tavily_feedback | Submit explicit feedback |
 | you_free_search | Keyless YOU.COM fallback |
-| archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata |
+| archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata; official fallback coverage is explicit |
 | validate_citation | Exact quotation check |
-| brave_search | Independent index; disabled until compliant free configuration |
+| brave_search | Independent index; free-only verified configuration, no result retention |
 | world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |
 | provider_health / evidence_ledger / search_quality_report | Owner-scoped passive diagnostics |
 
@@ -60,3 +60,9 @@ Unified searches support topic, language, Jina country, relative time range, exp
 ## Limitations
 
 No private GitHub data, code search, direct Cloudflare browser rendering or legacy scraper modes. Jina Reader may render pages upstream; its direct engine is optional. Jina and Tavily API license terms and usage limits apply. Results are untrusted source data, not authoritative instructions.
+
+### Archive and news reliability
+- Wayback: use CDX where available; a validated Internet Archive availability response can supply one nearest snapshot after non-rate-limit failures. It does not provide complete historical coverage.
+- Common Crawl: prefer the CDX API; the official collection listing and bounded HTTP range reads of public CDXJ indexes provide a no-key fallback without downloading an entire collection. The fallback uses an approximate SURT canonicalization; partial coverage is explicit, WARC byte references are real, and no capture is fabricated.
+- GDELT: serialize DOC requests and wait at least five seconds between calls, respecting Retry-After and circuit state. When DOC is unavailable, sample official GAL minute-file metadata using feed timestamps. The fallback is title/description matching, not DOC full-text or full requested-window coverage. Advanced DOC operators are not reinterpreted, and ambiguous dates are not claimed as verified publication dates.
+- Each data endpoint has its own observed health. No API key, paid service, proxy rotation or provider-rate-limit bypass is used. Bounds constrain per-call bytes, time, and network fan-out, not daily usage.

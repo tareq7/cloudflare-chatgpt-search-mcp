@@ -100,3 +100,31 @@ test('Brave responses are ephemeral and never enter the provenance ledger',{time
   const ledger=await call('evidence_ledger');assert.deepEqual(ledger.value.records,[]);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('archive and GDELT fallbacks work in the actual Worker runtime and respect DOC cooldown',{timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-public-fallbacks-'));let mf,docCalls=0;
+ const {gzipSync}=await import('node:zlib');
+ const collection='CC-MAIN-2026-47',capture={url:'https://example.com/',status:'200',digest:'fixture',filename:'crawl-data/'+collection+'/segments/test/warc/test.warc.gz',offset:'1',length:'10'};
+ const block=gzipSync('com,example)/ 20261101000000 '+JSON.stringify(capture)+'\n');
+ const cluster=Buffer.from('com,aaa)/ 20261101000000\tcdx-00000.gz\t0\t'+block.length+'\t1\ncom,zzz)/ 20261101000000\tcdx-00000.gz\t0\t'+block.length+'\t2\n');
+ const stamp=new Date(Date.now()-60000);stamp.setUTCSeconds(0,0);
+ const gal=gzipSync(JSON.stringify({url:'https://example.com/news',title:'Football report',lang:'en',date:stamp.toISOString()})+'\n');
+ const ranged=(bytes,req)=>{const m=/^bytes=(\d+)-(\d+)$/.exec(req.headers.get('range'));assert.ok(m);const start=+m[1],end=Math.min(+m[2],bytes.length-1);return new Response(bytes.subarray(start,end+1),{status:206,headers:{'content-range':'bytes '+start+'-'+end+'/'+bytes.length,'content-length':String(end-start+1)}})};
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'test-fallbacks'},outboundService:async req=>{
+   const u=new URL(req.url);
+   if(u.hostname==='web.archive.org')return new Response('CDX unavailable',{status:400});
+   if(u.hostname==='archive.org')return Response.json({archived_snapshots:{closest:{available:true,status:'200',timestamp:'20261129000000',url:'https://web.archive.org/web/20261129000000/https://example.com/'}}});
+   if(u.hostname==='index.commoncrawl.org')return new Response('index unavailable',{status:521});
+   if(u.hostname==='data.commoncrawl.org'){if(u.pathname.endsWith('index.html'))return new Response(collection);return ranged(u.pathname.endsWith('cluster.idx')?cluster:block,req);}
+   if(u.hostname==='api.gdeltproject.org'){docCalls++;return new Response('Rate limited',{status:429,headers:{'retry-after':'120'}});}
+   assert.equal(u.hostname,'data.gdeltproject.org');if(u.pathname.endsWith('feed.rss'))return new Response('<rss><channel><lastBuildDate>'+stamp.toUTCString()+'</lastBuildDate></channel></rss>');return new Response(gal);
+  }}));
+  const call=async(tool,args={})=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:[tool,args],owner:'fallbacks'})});assert.equal(r.status,200);return r.json()};
+  const archive=await call('archive_search',{url:'https://example.com/',limit:2});assert.equal(archive.ok,true);assert.deepEqual(archive.value.results.map(x=>x.provider),['wayback','common_crawl']);assert.equal(archive.value.partial,true);
+  const first=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(first.ok,true);assert.equal(first.value.results.length,1);assert.equal(first.value.coverage.mode,'gal_metadata');assert.equal(first.value.partial,true);
+  const again=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(again.ok,true);assert.equal(again.value.results.length,1);assert.equal(docCalls,1,'primary DOC 429 circuit prevents another upstream DOC request');assert.equal(again.value.errors[0].code,'PROVIDER_COOLDOWN');
+  const health=(await call('provider_health')).value;assert.equal(health.providers.wayback_availability.last_observed.last_status,200);assert.equal(health.providers.common_crawl_data.last_observed.last_status,206);assert.equal(health.providers.gdelt_data.last_observed.last_status,200);assert.equal(health.providers.gdelt.circuit.active,true);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
