@@ -46,7 +46,7 @@ export async function archiveSearch(env,{url,provider='both',limit=10,collection
   const results=[],errors=[];
   try{
    const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'statuscode:200',limit:n});
-   const rows=json((await read(source,{timeoutMs:9000})).text);
+   const page=await fetchPage(env,{url:source,max_chars:50000,render_js:false},{timeoutMs:9000,maxBytes:800000});if(page.truncated||page.extraction!=="text")throw failure("INVALID_RESPONSE","Wayback CDX response is truncated or not raw text.");const rows=json(page.content);
    if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Unexpected Wayback index.');
    if(rows.length){
     const header=rows[0];if(!Array.isArray(header)||!['timestamp','original','statuscode'].every(k=>header.includes(k)))throw failure('INVALID_RESPONSE','Wayback index header missing required fields.');
