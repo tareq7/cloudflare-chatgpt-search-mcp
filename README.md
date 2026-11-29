@@ -1,8 +1,41 @@
-# Cloudflare ChatGPT Search MCP
+# Cloudflare Search MCP & Agent Skill
 
-A remote, read-only Model Context Protocol (MCP) search server designed to run on **Cloudflare Workers** and connect to **ChatGPT web** over Streamable HTTP.
+A Model Context Protocol (MCP) search server and universal **Agent Skill** (`SKILL.md`) designed to provide deep, unmetered web research across **Claude Code, Cursor, GitHub Copilot, Codex CLI, Windsurf, and ChatGPT Web**.
+
+Runs on a **100% free search engine stack** (SearXNG JSON/HTML metasearch, DuckDuckGo HTML & Lite, canonicalized Bing organic HTML, Google/Bing News RSS, and GitHub API). It requires **zero paid search API keys** (no Exa or Brave billing).
+
+Supports dual-mode execution:
+1. **Remote Cloudflare Worker** (Streamable HTTP / SSE with OAuth 2.1 for ChatGPT and Bearer token auth for agents).
+2. **Local Stdio MCP Process** (zero-cloud deployment for local agents via Node.js).
+
+## Quickstart for AI Coding Agents
+
+### Claude Code (One-Liner)
+```bash
+claude mcp add tareq-search -- node ./scripts/stdio-server.mjs
+```
+
+### Cursor (`.cursor/mcp.json`)
+```json
+{
+  "mcpServers": {
+    "tareq-search": {
+      "command": "node",
+      "args": ["${workspaceFolder}/scripts/stdio-server.mjs"]
+    }
+  }
+}
+```
+
+### Agensi.io Skill Package
+To package for the [Agensi.io](https://agensi.io) marketplace:
+```bash
+npm run package:skill
+```
+The validated ZIP archive will be created at `dist/cloudflare-search-mcp-skill.zip`.
 
 ## Features
+
 
 - OAuth 2.1 + PKCE using Cloudflare's Workers OAuth Provider
 - ChatGPT CIMD allowlist: the authorization endpoint only accepts ChatGPT client metadata documents
@@ -28,6 +61,7 @@ A remote, read-only Model Context Protocol (MCP) search server designed to run o
 | `multi_search` | Run several search angles concurrently and merge results |
 | `fetch_page` | Extract a public URL directly or with Browser Run |
 | `github_search` | Search GitHub repositories, issues/PRs, or code |
+| `gemini_free_research` | Optional evidence-backed answers using independent free search sources + unbilled Gemini 3.8 Flash inference (no Google Search Grounding) |
 
 ## Security model
 
@@ -226,3 +260,46 @@ SEARXNG_HTML_ORIGINS=https://approved-html-backup.example.org
 `SEARXNG_HTML_ORIGINS` must contain exact public HTTPS origins from `SEARXNG_URL` or `SEARXNG_URLS`. Selected HTML hosts receive a **single** `GET /search?q=...` request without `format=json`. Other hosts continue using JSON. All results use the existing relevance and domain filters; timeouts, size limits, bounded sequential failover, and secret isolation still apply. **401, 403 and 429 stop the SearXNG chain**, rather than rotating to another public SearXNG host to bypass an access denial.
 
 HTML is not a guaranteed API and may have incomplete metadata. Access remains subject to the operator's rules and `robots.txt`. A browser-search page is **not** permission for automation. No public instances are enabled by default; do not configure hosts from the earlier probes without explicit permission. This optional capability requires no new hosting or paid search.
+
+## Free-tier Gemini 3.8 Flash research (NO paid Google Search Grounding)
+
+The optional gemini_free_research tool searches first using the existing independent
+free sources, then summarizes those results with gemini-3.8-flash using an API key
+from a **verified Google AI Studio Free Tier project without billing**.
+
+Google Search Grounding is NOT available for Gemini 3.8 Flash on the Free Tier,
+so the Worker does not send any google_search tool or use the paid Gemini key.
+Ordinary search, multi_search, fetch_page and github_search are unaffected.
+
+### Setup, private Worker only
+
+1. In Google AI Studio, create/select an API key in a project labeled Free tier
+   showing "Set up billing". Do not choose your paid-tier Lolly project.
+2. In the private Worker directory, run:
+       npx wrangler secret put GEMINI_FREE_API_KEY
+   Paste the new key in Wrangler, not in source control or chat.
+3. After confirming the project remains unbilled, set:
+       GEMINI_FREE_ENABLED = "1"
+       GEMINI_FREE_PROJECT_CONFIRMED = "1"
+   and deploy. Both are deliberately "0" in the reference config and until verification.
+
+The old GEMINI_API_KEY paid secret is not used and is removed from the live Worker.
+The old google_grounded_search tool is removed. The new tool never automatically
+runs within ordinary search calls and has no paid fallback.
+
+Safety: up to 12 advisory Gemini inference calls/day via Cloudflare KV, maximum
+250-character questions, five retrieved sources, 900 output tokens, a 25-second
+timeout, one in-flight call per Worker isolate, 15-second isolate cooldown, and
+no retries. Google enforces the actual Free Tier quotas; KV is not a globally
+atomic rate limiter. The model returns source identifiers corresponding to the
+MCP's independent search results, not Google-verified grounded citations.
+
+Free-tier Gemini inputs and outputs may be used by Google to improve products.
+Avoid sending private customer data or confidential supplier information.
+
+Docs: https://ai.google.dev/gemini-api/docs/pricing
+      https://ai.google.dev/gemini-api/docs/billing
+
+## Current production integration
+
+The owner-authenticated 1.3.6 release exposes 13 tools (direct page retrieval, GitHub, nine Tavily tools and two Jina tools). See [Jina integration and current tool setup](docs/jina-integration.md) for the deployed contract; legacy search modes described above are historical and are not exposed by this release.

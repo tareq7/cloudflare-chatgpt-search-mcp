@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { searchWeb, __test } from "../src/search.js";
+import { searchWeb, multiSearch, __test } from "../src/search.js";
 
 const originalFetch = globalThis.fetch;
 
@@ -485,7 +485,7 @@ test("auto reports fallback attempts even when no fallback returns results", asy
   };
 
   const result = await searchWeb(
-    { ALLOW_PAID_WEBSEARCH: "0" },
+    {},
     {
       query: "Cloudflare remote MCP Workers OAuth",
       mode: "web",
@@ -497,58 +497,12 @@ test("auto reports fallback attempts even when no fallback returns results", asy
 
   assert.equal(result.results.length, 0);
   assert.equal(result.auto.escalated, true);
-  assert.equal(result.auto.reason, "paid_fallback_disabled");
+  assert.equal(result.auto.reason, "free_fallbacks_exhausted");
   assert.deepEqual(
     result.fallbacks_attempted,
     ["duckduckgo-lite", "bing-html"],
   );
   assert.deepEqual(result.fallbacks_used, []);
-});
-
-test("auto reports when paid fallback is exhausted without recovering quality", async () => {
-  globalThis.fetch = async (input) => {
-    const url = new URL(String(input));
-    if (
-      url.hostname === "html.duckduckgo.com" ||
-      url.hostname === "lite.duckduckgo.com"
-    ) {
-      return ok("<html><body>No useful results</body></html>");
-    }
-    if (url.hostname === "www.bing.com") {
-      return ok("<html><body>No organic results</body></html>");
-    }
-    throw new Error("unexpected URL " + url);
-  };
-
-  const env = {
-    ALLOW_PAID_WEBSEARCH: "1",
-    AI: {
-      websearch: async () =>
-        new Response(JSON.stringify({
-          items: [{
-            title: "Unrelated sports page",
-            url: "https://sports.example/story",
-            description: "Football schedule",
-          }],
-        }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-    },
-  };
-
-  const result = await searchWeb(env, {
-    query: "Cloudflare remote MCP Workers OAuth",
-    mode: "web",
-    market: "global",
-    limit: 3,
-    backend: "auto",
-  });
-
-  assert.equal(result.paid_fallback_used, true);
-  assert.ok(result.fallbacks_attempted.includes("cloudflare-ceramic"));
-  assert.equal(result.auto.recovered, false);
-  assert.equal(result.auto.reason, "paid_fallback_exhausted");
 });
 
 test("market fallback variants cover China and UAE sourcing", () => {
@@ -572,3 +526,414 @@ test("market fallback variants cover China and UAE sourcing", () => {
     /الإمارات/,
   );
 });
+
+test("multiSearch executes queries concurrently and merges distinct results", async () => {
+  globalThis.fetch = async (input) => {
+    const u = new URL(String(input));
+    const query = u.searchParams.get("q") || "";
+    if (query.includes("TV straps")) {
+      return ok(ddgResult("TV safety strap listing", "https://amazon.sa/dp/B001", "Heavy duty C clamp straps"));
+    }
+    if (query.includes("Mac mini")) {
+      return ok(ddgResult("Mac mini M4 dock", "https://amazon.ae/dp/B002", "Aluminum stand hub dock"));
+    }
+    return ok("");
+  };
+
+  const res = await multiSearch({}, {
+    queries: ["TV straps", "Mac mini"],
+    mode: "web",
+    market: "global",
+    limit_per_query: 3,
+  });
+
+  assert.equal(res.queries.length, 2);
+  assert.equal(res.per_query.length, 2);
+  assert.ok(res.results.length >= 2);
+  assert.ok(res.results.some((r) => r.domain === "amazon.sa"));
+  assert.ok(res.results.some((r) => r.domain === "amazon.ae"));
+});
+
+test("multiSearch isolates errors so a failed query does not corrupt healthy query results", async () => {
+  globalThis.fetch = async (input) => {
+    const u = new URL(String(input));
+    const query = u.searchParams.get("q") || "";
+    if (query.includes("exploding query")) {
+      throw new Error("Simulated upstream network fault");
+    }
+    return ok(ddgResult("Healthy query safe result", "https://example.com/safe", "Healthy query working documentation snippet"));
+  };
+
+  const res = await multiSearch({}, {
+    queries: ["exploding query", "healthy query"],
+    mode: "web",
+    market: "global",
+    limit_per_query: 3,
+  });
+
+  assert.equal(res.queries.length, 2);
+  assert.equal(res.per_query.length, 2);
+  assert.equal(res.per_query[0].results.length, 0);
+  assert.ok(res.results.length >= 1);
+  assert.equal(res.results[0].domain, "example.com");
+});
+
+test("multiSearch handles empty queries array gracefully", async () => {
+  const res = await multiSearch({}, { queries: [] });
+  assert.deepEqual(res.queries, []);
+  assert.deepEqual(res.results, []);
+  assert.deepEqual(res.per_query, []);
+});
+
+test("relevance gate rejects generic homepages matching only one query term on multi-term queries", () => {
+  const query = "Cloudflare remote MCP Workers OAuth";
+  const processed = __test.postProcess([
+    {
+      title: "Cloudflare: Build for the agent era",
+      url: "https://www.cloudflare.com/",
+      description: "Join thousands of developers who have deployed globally with Cloudflare.",
+    },
+    {
+      title: "Cloudflare Dashboard | Manage Your Account",
+      url: "https://dash.cloudflare.com/login",
+      description: "Log in to the Cloudflare dashboard to manage your account.",
+    },
+    {
+      title: "Cloudflare Workers Remote MCP Server with OAuth",
+      url: "https://blog.cloudflare.com/remote-mcp-oauth/",
+      description: "Step-by-step documentation on building a remote Model Context Protocol server on Workers with OAuth authentication.",
+    },
+  ], query, [], 5);
+
+  assert.equal(processed.results.length, 1);
+  assert.equal(processed.results[0].url, "https://blog.cloudflare.com/remote-mcp-oauth/");
+  assert.ok(processed.quality.discarded_low_relevance >= 2);
+});
+
+test("relevance gate rejects zero-match candidates and never retains completely unrelated domains like ilovepdf", () => {
+  const query = "no drill C clamp TV anti tip safety straps";
+  const processed = __test.postProcess([
+    {
+      title: "iLovePDF | Online PDF tools for PDF lovers",
+      url: "https://www.ilovepdf.com/",
+      description: "iLovePDF is an online service to work with PDF files completely free and easy to use. Merge, split, compress.",
+    },
+    {
+      title: "Used Cars for Sale in Saudi Arabia",
+      url: "https://cars.example.com/used-cars",
+      description: "Find the best deals on pre-owned sedans and SUVs.",
+    },
+  ], query, [], 5);
+
+  assert.equal(processed.results.length, 0);
+  assert.equal(processed.quality.kept, 0);
+  assert.equal(processed.quality.top_score, 0);
+  assert.equal(processed.quality.discarded_low_relevance, 2);
+});
+
+test("multiSearch provides consistent top-level quality, backend, and error telemetry", async () => {
+  globalThis.fetch = async (input) => {
+    const u = new URL(String(input));
+    const query = u.searchParams.get("q") || "";
+    if (query.includes("straps")) {
+      return ok(ddgResult("Anti-Tip TV Straps Heavy Duty", "https://amazon.sa/dp/B001", "C clamp TV straps safety"));
+    }
+    return ok("");
+  };
+
+  const res = await multiSearch({}, {
+    queries: ["TV straps"],
+    mode: "web",
+    market: "SA",
+    limit_per_query: 3,
+    backend: "auto",
+  });
+
+  assert.equal(res.queries.length, 1);
+  assert.ok(typeof res.backend === "string");
+  assert.ok(res.quality && typeof res.quality.top_score === "number");
+  assert.ok(Array.isArray(res.errors));
+  assert.ok(Array.isArray(res.fallbacks_attempted));
+  assert.ok(Array.isArray(res.fallbacks_used));
+  assert.ok(res.results.length >= 1);
+});
+
+test("provider fetch rejects HTTP 202 bot challenge responses", async () => {
+  globalThis.fetch = async () => new Response("challenge", { status: 202 });
+  await assert.rejects(
+    () => __test.fetchText("https://html.duckduckgo.com/html/?q=test"),
+    /HTTP 202/,
+  );
+});
+
+test("isGenericHomepage detects login and index variant pages", () => {
+  assert.equal(__test.isGenericHomepage("https://example.com/signin"), true);
+  assert.equal(__test.isGenericHomepage("https://example.com/auth/login"), true);
+  assert.equal(__test.isGenericHomepage("https://example.com/index.php"), true);
+  assert.equal(__test.isGenericHomepage("https://example.com/products/c-clamp"), false);
+});
+
+test("searchDuckDuckGoLite falls back to POST if GET encounters 202 challenge", async () => {
+  const origFetch = globalThis.fetch;
+  const methods = [];
+  globalThis.fetch = async (url, init = {}) => {
+    methods.push(init.method || "GET");
+    if ((init.method || "GET") === "GET") {
+      return new Response("bots use DuckDuckGo too", { status: 202 });
+    }
+    return new Response(`
+      <table>
+        <tr>
+          <td>
+            <a class="result-link" href="https://developers.cloudflare.com/agents/mcp">Remote MCP Workers</a>
+          </td>
+        </tr>
+        <tr>
+          <td class="result-snippet">Cloudflare Workers MCP server with OAuth</td>
+        </tr>
+      </table>
+    `, { status: 200 });
+  };
+
+  try {
+    const results = await __test.searchDuckDuckGoLite("cloudflare mcp", 5);
+    assert.deepEqual(methods, ["GET", "POST"]);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].title, "Remote MCP Workers");
+    assert.equal(results[0].url, "https://developers.cloudflare.com/agents/mcp");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("ProviderQueue limits concurrency to maxConcurrent and processes tasks in order", async () => {
+  const queue = new __test.ProviderQueue({ maxConcurrent: 2, minIntervalMs: 5, jitterMs: 0 });
+  let active = 0;
+  let maxObservedActive = 0;
+  const order = [];
+
+  const makeTask = (id, delayMs) => async () => {
+    active++;
+    maxObservedActive = Math.max(maxObservedActive, active);
+    order.push(`start-${id}`);
+    await new Promise((r) => setTimeout(r, delayMs));
+    order.push(`end-${id}`);
+    active--;
+    return id;
+  };
+
+  const results = await Promise.all([
+    queue.run(makeTask(1, 25)),
+    queue.run(makeTask(2, 25)),
+    queue.run(makeTask(3, 10)),
+    queue.run(makeTask(4, 10)),
+  ]);
+
+  assert.deepEqual(results, [1, 2, 3, 4]);
+  assert.ok(maxObservedActive <= 2, `Observed concurrency ${maxObservedActive} exceeded 2`);
+});
+
+test("provider cooldown marks provider as cooled down and clears on expiry", () => {
+  __test.__clearProviderCooldownsForTests();
+  assert.equal(__test.isProviderCooldown("duckduckgo"), false);
+  __test.markProviderCooldown("duckduckgo", 50);
+  assert.equal(__test.isProviderCooldown("duckduckgo"), true);
+  __test.__clearProviderCooldownsForTests();
+  assert.equal(__test.isProviderCooldown("duckduckgo"), false);
+});
+
+test("searchWeb fails over from DDG to Bing HTML when DDG encounters 202 challenge and sets cooldown", async () => {
+  __test.__clearProviderCooldownsForTests();
+  const origFetch = globalThis.fetch;
+  const fetchedUrls = [];
+
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    fetchedUrls.push(u);
+    if (u.includes("duckduckgo.com")) {
+      return new Response("bots use DuckDuckGo too", { status: 202 });
+    }
+    if (u.includes("bing.com/search")) {
+      return new Response(`
+        <ol id="b_results">
+          <li class="b_algo">
+            <h2><a href="https://developers.cloudflare.com/workers/">Cloudflare Workers Documentation</a></h2>
+            <div class="b_caption"><p>Build serverless applications with Cloudflare Workers.</p></div>
+          </li>
+        </ol>
+      `, { status: 200, headers: { "content-type": "text/html" } });
+    }
+    return new Response("", { status: 404 });
+  };
+
+  try {
+    const res = await searchWeb({}, {
+      query: "cloudflare workers documentation",
+      backend: "free",
+      mode: "technical",
+      limit: 5,
+    });
+
+    assert.ok(res.results.length >= 1, "Expected results from Bing fallback");
+    assert.equal(res.results[0].url, "https://developers.cloudflare.com/workers/");
+    assert.ok(res.fallbacks_used.includes("bing-html"));
+    assert.equal(__test.isProviderCooldown("duckduckgo"), true, "DDG should be in cooldown after 202");
+
+    // Subsequent search should immediately use Bing without attempting DDG
+    const ddgFetchCountBefore = fetchedUrls.filter((u) => u.includes("duckduckgo.com")).length;
+    const res2 = await searchWeb({}, {
+      query: "cloudflare workers mcp",
+      backend: "free",
+      limit: 5,
+    });
+    const ddgFetchCountAfter = fetchedUrls.filter((u) => u.includes("duckduckgo.com")).length;
+    assert.equal(ddgFetchCountAfter, ddgFetchCountBefore, "Should not hit DDG while cooldown is active");
+    assert.ok(res2.results.length >= 1);
+  } finally {
+    __test.__clearProviderCooldownsForTests();
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("isOfficialDocumentation identifies documentation domains, paths, and titles", () => {
+  assert.equal(__test.isOfficialDocumentation({ domain: "docs.github.com", url: "https://docs.github.com/en", title: "GitHub Docs" }), true);
+  assert.equal(__test.isOfficialDocumentation({ domain: "developers.cloudflare.com", url: "https://developers.cloudflare.com", title: "Cloudflare Docs" }), true);
+  assert.equal(__test.isOfficialDocumentation({ domain: "example.com", url: "https://example.com/api/v1/reference", title: "API Reference" }), true);
+  assert.equal(__test.isOfficialDocumentation({ domain: "randomblog.com", url: "https://randomblog.com/my-post", title: "My Personal Blog Post" }), false);
+});
+
+test("postProcess prioritizes official documentation over generic GitHub repos on technical queries", () => {
+  const candidates = [
+    {
+      title: "GitHub - user/toy-cf-worker: A tiny test worker",
+      url: "https://github.com/user/toy-cf-worker",
+      description: "Toy repo for personal experiment",
+      source: "bing-html",
+    },
+    {
+      title: "Cloudflare Workers Developer Documentation",
+      url: "https://developers.cloudflare.com/workers/",
+      description: "Official developer guide and API documentation for Cloudflare Workers.",
+      source: "bing-html",
+    },
+  ];
+
+  const processed = __test.postProcess(
+    candidates,
+    "cloudflare workers documentation",
+    [],
+    5,
+    "technical",
+  );
+
+  assert.ok(processed.results.length >= 1);
+  assert.equal(processed.results[0].url, "https://developers.cloudflare.com/workers/");
+});
+
+test("provider health manager records successes, failures, and diagnostics", () => {
+  __test.__clearProviderCooldownsForTests();
+  const hm = __test.healthManager;
+  assert.equal(hm.isHealthy("duckduckgo"), true);
+
+  hm.recordFailure("duckduckgo", "HTTP 202 challenge", 50);
+  assert.equal(hm.isHealthy("duckduckgo"), false);
+  assert.equal(hm.isCooldown("duckduckgo"), true);
+
+  const diag = hm.getDiagnostics();
+  assert.equal(diag.duckduckgo.status, "cooling_down");
+  assert.equal(diag.duckduckgo.failures, 1);
+  assert.ok(diag.duckduckgo.last_error.includes("202"));
+
+  hm.recordSuccess("duckduckgo");
+  assert.equal(hm.isHealthy("duckduckgo"), true);
+  assert.equal(hm.isCooldown("duckduckgo"), false);
+  assert.equal(hm.getDiagnostics().duckduckgo.status, "healthy");
+  __test.__clearProviderCooldownsForTests();
+});
+
+test("searchWeb includes explicit diagnostics in errors when zero results are found", async () => {
+  __test.__clearProviderCooldownsForTests();
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("<html><body>No useful results</body></html>", { status: 200 });
+
+  try {
+    const res = await searchWeb({}, {
+      query: "nonexistent query xyz987abc",
+      backend: "free",
+      mode: "web",
+      limit: 5,
+    });
+
+    assert.equal(res.results.length, 0);
+    assert.ok(res.errors.length >= 1, "Expected explicit diagnostics in errors array");
+    assert.ok(res.errors.some((e) => e.includes("Zero results returned across attempted providers")));
+    assert.ok(res.provider_health !== undefined, "Expected provider_health in response");
+  } finally {
+    globalThis.fetch = origFetch;
+    __test.__clearProviderCooldownsForTests();
+  }
+});
+
+test("Cheerio parses Brave HTML with titles, descriptions, and direct URLs", () => {
+  const html = `
+    <div class="snippet">
+      <a href="https://developers.cloudflare.com/workers/"><span class="title">Cloudflare Workers Docs</span></a>
+      <p class="snippet-description">Build serverless apps on Cloudflare.</p>
+    </div>
+    <div data-type="web">
+      <a href="https://github.com/cloudflare/workers-sdk"><h2 class="search-snippet-title">Wrangler CLI</h2></a>
+      <div class="generic-snippet">Home to Wrangler, the CLI for Cloudflare Workers.</div>
+    </div>
+  `;
+  const results = __test.parseBraveHtml(html, 10);
+  assert.equal(results.length, 2);
+  assert.equal(results[0].title, "Cloudflare Workers Docs");
+  assert.equal(results[0].url, "https://developers.cloudflare.com/workers/");
+  assert.equal(results[0].description, "Build serverless apps on Cloudflare.");
+  assert.equal(results[0].source, "brave");
+  assert.equal(results[1].title, "Wrangler CLI");
+  assert.equal(results[1].url, "https://github.com/cloudflare/workers-sdk");
+});
+
+test("searchWeb executes Brave when backend is brave and reports backend brave", async () => {
+  __test.__clearProviderCooldownsForTests();
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("search.brave.com")) {
+      return new Response(`
+        <div class="snippet">
+          <a href="https://developers.cloudflare.com/workers/"><span class="title">Cloudflare Workers</span></a>
+          <p class="snippet-description">Official developer documentation.</p>
+        </div>
+        <div class="snippet">
+          <a href="https://developers.cloudflare.com/workers/get-started/"><span class="title">Get Started with Cloudflare Workers</span></a>
+          <p class="snippet-description">Getting started guide for Cloudflare Workers.</p>
+        </div>
+        <div class="snippet">
+          <a href="https://developers.cloudflare.com/workers/reference/"><span class="title">Cloudflare Workers API Reference</span></a>
+          <p class="snippet-description">Reference documentation and runtime APIs.</p>
+        </div>
+      `, { status: 200, headers: { "content-type": "text/html" } });
+    }
+    return new Response("", { status: 404 });
+  };
+
+  try {
+    const res = await searchWeb({}, {
+      query: "cloudflare workers documentation",
+      backend: "brave",
+      mode: "technical",
+      limit: 3,
+    });
+    assert.equal(res.backend, "brave");
+    assert.ok(res.results.length >= 3);
+    assert.equal(res.results[0].url, "https://developers.cloudflare.com/workers/");
+  } finally {
+    globalThis.fetch = origFetch;
+    __test.__clearProviderCooldownsForTests();
+  }
+});
+
+
+

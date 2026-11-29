@@ -1,0 +1,617 @@
+{
+  "schema": 1,
+  "frozen_on": "2026-10-22",
+  "purpose": "Supported-query retrieval corpus; positive relevance must be adjudicated against actual returned sources. Query definitions alone are not passing retrieval evidence.",
+  "cases": [
+    {
+      "id": "tec-01",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers CPU time limits",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-02",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers storage options",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-03",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Durable Objects SQLite API",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-04",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers OAuth PKCE client metadata",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-05",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers global_fetch_strictly_public",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-06",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers SQL storage transactionSync",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-07",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers request body stream abort timeout",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-08",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers Cache API custom domain",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-09",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers Free Durable Objects SQLite limits",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-10",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers versions rollback migrations",
+      "domains": [
+        "developers.cloudflare.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-11",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Model Context Protocol Streamable HTTP transport specification",
+      "domains": [
+        "modelcontextprotocol.io"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-12",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Model Context Protocol OAuth resource audience validation",
+      "domains": [
+        "modelcontextprotocol.io"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-13",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "OpenAI Agents SDK Python handoffs documentation",
+      "domains": [
+        "openai.github.io"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-14",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Python uv sync locked documentation",
+      "domains": [
+        "docs.astral.sh"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-15",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Node.js AbortSignal timeout fetch documentation",
+      "domains": [
+        "nodejs.org"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-16",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "GitHub REST search public repository API",
+      "domains": [
+        "docs.github.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-17",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "SearXNG JSON search API documentation",
+      "domains": [
+        "docs.searxng.org"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-18",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Gemini 3.8 Flash structured output JSON schema",
+      "domains": [
+        "ai.google.dev"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-19",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "Microsoft ASP.NET Core health checks documentation",
+      "domains": [
+        "learn.microsoft.com"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "tec-20",
+      "mode": "technical",
+      "market": "global",
+      "language": "en",
+      "query": "rclone Google Drive poll interval mount documentation",
+      "domains": [
+        "rclone.org"
+      ],
+      "required_constraints": []
+    },
+    {
+      "id": "web-01",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "What is the difference between UTC and local time?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-02",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "How does a thermos keep tea hot?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-03",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "What is the difference between stainless steel 304 and 316?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-04",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "What does USB Power Delivery mean?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-05",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "What is the standard paper size of A4?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-06",
+      "mode": "web",
+      "market": "global",
+      "language": "ar",
+      "query": "ما الفرق بين الفولاذ المقاوم للصدأ 304 و316؟",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-07",
+      "mode": "web",
+      "market": "global",
+      "language": "ar",
+      "query": "كيف يحافظ الترمس على حرارة الشاي؟",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-08",
+      "mode": "web",
+      "market": "global",
+      "language": "ar",
+      "query": "ما الفرق بين الضمان والاستبدال للمنتجات؟",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-09",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "How are shipping volumetric weight and actual weight different?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "web-10",
+      "mode": "web",
+      "market": "global",
+      "language": "en",
+      "query": "What does a Type G electrical plug look like?",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-01",
+      "mode": "supplier",
+      "market": "SA",
+      "language": "ar",
+      "query": "مصانع عبوات بلاستيك في الرياض",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-02",
+      "mode": "supplier",
+      "market": "SA",
+      "language": "ar",
+      "query": "مصانع علب كرتون في السعودية",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-03",
+      "mode": "supplier",
+      "market": "SA",
+      "language": "en",
+      "query": "Saudi Arabia plastic packaging manufacturer",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-04",
+      "mode": "supplier",
+      "market": "SA",
+      "language": "en",
+      "query": "Riyadh stainless steel thermos wholesale distributor",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-05",
+      "mode": "supplier",
+      "market": "AE",
+      "language": "ar",
+      "query": "مورد أغطية تلفزيون خارجية في الإمارات",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-06",
+      "mode": "supplier",
+      "market": "AE",
+      "language": "ar",
+      "query": "مصانع عبوات بلاستيك في الإمارات",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-07",
+      "mode": "supplier",
+      "market": "AE",
+      "language": "en",
+      "query": "UAE wholesale child safety furniture anti tip straps no drill",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-08",
+      "mode": "supplier",
+      "market": "AE",
+      "language": "en",
+      "query": "Dubai electronics accessories wholesale distributor",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-09",
+      "mode": "supplier",
+      "market": "CN",
+      "language": "zh",
+      "query": "电视机防尘罩制造商 批发",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-10",
+      "mode": "supplier",
+      "market": "CN",
+      "language": "zh",
+      "query": "家具防倾倒固定带 免打孔 批发",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-11",
+      "mode": "supplier",
+      "market": "AE",
+      "language": "en",
+      "query": "UAE Mac mini M4 dock wholesale supplier",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "sup-12",
+      "mode": "supplier",
+      "market": "SA",
+      "language": "ar",
+      "query": "مورد أكواب شاي ورقية بالجملة السعودية",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "com-01",
+      "mode": "commerce",
+      "market": "AE",
+      "language": "en",
+      "query": "Mac mini M4 dock UAE",
+      "domains": [],
+      "required_constraints": [
+        "M4"
+      ]
+    },
+    {
+      "id": "com-02",
+      "mode": "commerce",
+      "market": "AE",
+      "language": "en",
+      "query": "Mac mini M2 dock UAE",
+      "domains": [],
+      "required_constraints": [
+        "M2"
+      ]
+    },
+    {
+      "id": "com-03",
+      "mode": "commerce",
+      "market": "AE",
+      "language": "en",
+      "query": "98 inch outdoor TV cover UAE",
+      "domains": [],
+      "required_constraints": [
+        "98 inch",
+        "outdoor"
+      ]
+    },
+    {
+      "id": "com-04",
+      "mode": "commerce",
+      "market": "AE",
+      "language": "en",
+      "query": "75 inch waterproof TV cover UAE",
+      "domains": [],
+      "required_constraints": [
+        "75 inch",
+        "waterproof"
+      ]
+    },
+    {
+      "id": "com-05",
+      "mode": "commerce",
+      "market": "AE",
+      "language": "ar",
+      "query": "حزام تثبيت أثاث بدون حفر الإمارات",
+      "domains": [],
+      "required_constraints": [
+        "بدون حفر"
+      ]
+    },
+    {
+      "id": "com-06",
+      "mode": "commerce",
+      "market": "SA",
+      "language": "ar",
+      "query": "غطاء تلفزيون خارجي 65 بوصة السعودية",
+      "domains": [],
+      "required_constraints": [
+        "65",
+        "خارجي"
+      ]
+    },
+    {
+      "id": "com-07",
+      "mode": "commerce",
+      "market": "SA",
+      "language": "en",
+      "query": "no drill TV anti tip straps Saudi Arabia",
+      "domains": [],
+      "required_constraints": [
+        "no drill"
+      ]
+    },
+    {
+      "id": "com-08",
+      "mode": "commerce",
+      "market": "SA",
+      "language": "en",
+      "query": "USB C hub HDMI 4K 60Hz Saudi Arabia",
+      "domains": [],
+      "required_constraints": [
+        "4K",
+        "60Hz"
+      ]
+    },
+    {
+      "id": "com-09",
+      "mode": "commerce",
+      "market": "CN",
+      "language": "zh",
+      "query": "Mac mini M4 扩展坞",
+      "domains": [],
+      "required_constraints": [
+        "M4"
+      ]
+    },
+    {
+      "id": "com-10",
+      "mode": "commerce",
+      "market": "CN",
+      "language": "zh",
+      "query": "98英寸 电视机 户外 防水罩",
+      "domains": [],
+      "required_constraints": [
+        "98",
+        "防水"
+      ]
+    },
+    {
+      "id": "com-11",
+      "mode": "commerce",
+      "market": "AE",
+      "language": "en",
+      "query": "stainless steel 304 vacuum flask UAE",
+      "domains": [],
+      "required_constraints": [
+        "304"
+      ]
+    },
+    {
+      "id": "com-12",
+      "mode": "commerce",
+      "market": "SA",
+      "language": "ar",
+      "query": "حامل تلفزيون متحرك 98 بوصة السعودية",
+      "domains": [],
+      "required_constraints": [
+        "98",
+        "متحرك"
+      ]
+    },
+    {
+      "id": "new-01",
+      "mode": "news",
+      "market": "global",
+      "language": "en",
+      "query": "Cloudflare Workers latest announcements",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "new-02",
+      "mode": "news",
+      "market": "global",
+      "language": "en",
+      "query": "Model Context Protocol latest specification news",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "new-03",
+      "mode": "news",
+      "market": "SA",
+      "language": "ar",
+      "query": "أخبار التجارة الإلكترونية في السعودية",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "new-04",
+      "mode": "news",
+      "market": "AE",
+      "language": "en",
+      "query": "UAE ecommerce logistics news",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "new-05",
+      "mode": "news",
+      "market": "CN",
+      "language": "zh",
+      "query": "中国 跨境电商 最新新闻",
+      "domains": [],
+      "required_constraints": []
+    },
+    {
+      "id": "new-06",
+      "mode": "news",
+      "market": "global",
+      "language": "en",
+      "query": "Gemini API latest model announcements",
+      "domains": [],
+      "required_constraints": []
+    }
+  ]
+}

@@ -1,9 +1,13 @@
+import { load } from "cheerio";
+import { searchStable } from "./providers/stable-search.js";
+import { httpText, publicUrl } from "./core/http.js";
+import { bindRun, currentRun } from "./core/deadline.js";
 import { searchSearxng } from "./providers/searxng.js";
 import { parseSearchRss } from "./parsers/rss.js";
-import { parseDuckDuckGoHtml, parseDuckDuckGoLite, parseBingHtml } from "./parsers/search-html.js";
+import { parseDuckDuckGoHtml, parseDuckDuckGoLite, parseBingHtml, parseBraveHtml } from "./parsers/search-html.js";
 
-const UA = "CloudflareSearchMCP/1.0";
-const PROVIDER_TIMEOUT_MS = 8000;
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0";
+const PROVIDER_TIMEOUT_MS = 6000;
 const MAX_PROVIDER_RESPONSE_BYTES = 1_500_000;
 
 const MARKET = {
@@ -27,6 +31,159 @@ const LOCAL_FALLBACKS = {
     commerce: "中国 价格 批发 供应商",
   },
 };
+
+class ProviderQueue {
+  constructor({ maxConcurrent = 1, minIntervalMs = 150, jitterMs = 100 } = {}) {
+    this.maxConcurrent = maxConcurrent;
+    this.minIntervalMs = minIntervalMs;
+    this.jitterMs = jitterMs;
+    this.active = 0;
+    this.queue = [];
+    this.lastCompletionTime = 0;
+  }
+
+  async run(task) {
+    return new Promise((resolve, reject) => {
+      if (this.queue.length >= 8) { reject(Object.assign(new Error("Provider queue is full."), {code:"BUSY"})); return; }
+      this.queue.push({ task: bindRun(task), resolve, reject });
+      this._drain();
+    });
+  }
+
+  async _drain() {
+    if (this.active >= this.maxConcurrent || this.queue.length === 0) return;
+    this.active++;
+    const { task, resolve, reject } = this.queue.shift();
+
+    const now = Date.now();
+    const elapsed = now - this.lastCompletionTime;
+    const targetDelay = this.minIntervalMs + (this.jitterMs ? Math.floor(Math.random() * this.jitterMs) : 0);
+    if (elapsed < targetDelay) {
+      await new Promise((r) => setTimeout(r, targetDelay - elapsed));
+    }
+
+    try {
+      const res = await task();
+      resolve(res);
+    } catch (err) {
+      reject(err);
+    } finally {
+      this.lastCompletionTime = Date.now();
+      this.active--;
+      this._drain();
+    }
+  }
+}
+
+const ddgQueue = new ProviderQueue({ maxConcurrent: 1, minIntervalMs: 150, jitterMs: 100 });
+const bingQueue = new ProviderQueue({ maxConcurrent: 2, minIntervalMs: 80, jitterMs: 60 });
+const braveQueue = new ProviderQueue({ maxConcurrent: 1, minIntervalMs: 250, jitterMs: 100 });
+
+class ProviderHealthManager {
+  constructor() {
+    this.records = new Map();
+  }
+
+  _get(provider) {
+    let rec = this.records.get(provider);
+    if (!rec) {
+      rec = {
+        name: provider,
+        status: "healthy",
+        failures: 0,
+        successes: 0,
+        lastFailureTime: 0,
+        lastSuccessTime: 0,
+        lastError: null,
+        cooldownUntil: 0,
+      };
+      this.records.set(provider, rec);
+    }
+    return rec;
+  }
+
+  isCooldown(provider) {
+    const rec = this._get(provider);
+    if (rec.cooldownUntil && Date.now() < rec.cooldownUntil) {
+      return true;
+    }
+    if (rec.status === "cooling_down") {
+      rec.status = "degraded";
+      rec.cooldownUntil = 0;
+    }
+    return false;
+  }
+
+  isHealthy(provider) {
+    if (this.isCooldown(provider)) return false;
+    const rec = this._get(provider);
+    return rec.status === "healthy";
+  }
+
+  recordSuccess(provider) {
+    const rec = this._get(provider);
+    rec.status = "healthy";
+    rec.failures = 0;
+    rec.successes += 1;
+    rec.lastSuccessTime = Date.now();
+    rec.cooldownUntil = 0;
+    rec.lastError = null;
+  }
+
+  recordFailure(provider, error, cooldownMs) {
+    const rec = this._get(provider);
+    rec.failures += 1;
+    rec.lastFailureTime = Date.now();
+    rec.lastError = String(error?.message || error || "upstream failure");
+    const duration = cooldownMs !== undefined ? cooldownMs : Math.min(15_000, 4_000 + rec.failures * 3_000);
+    rec.cooldownUntil = Date.now() + duration;
+    rec.status = "cooling_down";
+  }
+
+  clear() {
+    this.records.clear();
+  }
+
+  getDiagnostics() {
+    const out = {};
+    for (const [name, rec] of this.records.entries()) {
+      out[name] = {
+        status: this.isCooldown(name) ? "cooling_down" : rec.status,
+        failures: rec.failures,
+        successes: rec.successes,
+        last_error: rec.lastError,
+        cooldown_remaining_ms: Math.max(0, rec.cooldownUntil - Date.now()),
+      };
+    }
+    return out;
+  }
+}
+
+const healthManager = new ProviderHealthManager();
+
+function markProviderCooldown(provider, durationMs) {
+  healthManager.recordFailure(provider, "cooldown active", durationMs ?? 10_000);
+}
+
+function isProviderCooldown(provider) {
+  return healthManager.isCooldown(provider);
+}
+
+export function __clearProviderCooldownsForTests() {
+  healthManager.clear();
+}
+
+function isOfficialDocumentation(result) {
+  const url = String(result?.url || "").toLowerCase();
+  const domain = String(result?.domain || "").toLowerCase();
+  const title = String(result?.title || "").toLowerCase();
+
+  if (/^(docs?|developers?|api|help|manual|wiki|man)\./i.test(domain)) return true;
+  if (/readthedocs\.io|gitbook\.io|github\.io/i.test(domain)) return true;
+  if (/\/(docs?|documentation|api|guides?|manual|reference|specs?|rfc)\b/i.test(url)) return true;
+  if (/\b(docs?|documentation|developer guide|api reference|official docs?)\b/i.test(title)) return true;
+  return false;
+}
 
 function decodeHtml(value = "") {
   return value
@@ -118,7 +275,21 @@ function normalizeUrl(raw, depth = 0) {
           decodeBingTarget(u.searchParams.get("r"));
         return target ? normalizeUrl(target, depth + 1) : "";
       }
+      if (u.pathname.includes("/news/") || u.pathname.includes("apiclick")) {
+        const rawTarget = u.searchParams.get("url") || u.searchParams.get("r");
+        if (rawTarget) {
+          const target = decodeBingTarget(rawTarget) || rawTarget;
+          return normalizeUrl(target, depth + 1);
+        }
+      }
       return "";
+    }
+
+    if (host === "google.com" || host.endsWith(".google.com")) {
+      if (u.pathname === "/url") {
+        const target = u.searchParams.get("q") || u.searchParams.get("url");
+        return target ? normalizeUrl(target, depth + 1) : "";
+      }
     }
 
     u.hash = "";
@@ -138,6 +309,16 @@ function hostOf(url) {
     return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
   } catch {
     return "";
+  }
+}
+
+function isGenericHomepage(url) {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, "").toLowerCase();
+    return !path || path === "/index.html" || path === "/index.htm" || path === "/index.php" || path === "/home" || path === "/en" || path === "/login" || path === "/signin" || path === "/auth/login" || path === "/default.aspx";
+  } catch {
+    return false;
   }
 }
 
@@ -168,7 +349,7 @@ function matchesDomains(result, domains = []) {
 
 const STOPWORDS = new Set([
   "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
-  "in", "is", "it", "of", "on", "or", "the", "to", "with",
+  "in", "is", "it", "no", "not", "of", "on", "or", "the", "to", "with",
 ]);
 
 function queryTerms(query) {
@@ -247,7 +428,7 @@ function dedupe(results, limit, perDomainLimit = 3, domains = []) {
     const result = canonicalizeResult(raw);
     if (!result || !matchesDomains(result, domains)) continue;
 
-    const key = result.url.replace(/\/$/, "").toLowerCase();
+    const key = result.url;
     if (seen.has(key)) continue;
 
     const count = perDomain.get(result.domain) || 0;
@@ -262,8 +443,13 @@ function dedupe(results, limit, perDomainLimit = 3, domains = []) {
   return out;
 }
 
-function postProcess(results, query, domains, limit) {
+function postProcess(results, query, domains, limit, mode = "web") {
   const perDomainLimit = domains?.length ? Math.max(limit, 10) : 3;
+  const terms = queryTerms(query);
+  const termCount = terms.length;
+  const queryMentionsGithub = /\b(github|repo|repository)\b/i.test(query);
+  const querySpecifiesDocs = mode === "technical" || /\b(docs?|documentation|guide|reference|api|manual|spec|rfc|sdk)\b/i.test(query);
+
   const canonical = dedupe(
     results,
     Math.max(limit * 6, 30),
@@ -272,24 +458,78 @@ function postProcess(results, query, domains, limit) {
   ).map((result) => {
     const relevanceQuery = result._relevanceQuery || query;
     const relevance = relevanceDetails(result, relevanceQuery);
+    const isHomepage = isGenericHomepage(result.url);
+    const isClutterHomepage = isHomepage && termCount >= 2 && relevance.matches < 2;
+
+    const isGitHub = result.domain === "github.com" || String(result.source || "").includes("github");
+    const isClutterGitHub = isGitHub && (
+      /\/login|\/signup|\/features|\/topics|\/explore|\/pricing|\/trending/i.test(result.url) ||
+      (!queryMentionsGithub && querySpecifiesDocs && relevance.matches < 2) ||
+      (termCount >= 3 && relevance.matches < 2)
+    );
+
+    const isDoc = isOfficialDocumentation(result);
+    let score = (isClutterHomepage || isClutterGitHub) ? 0 : relevance.score;
+    let matches = (isClutterHomepage || isClutterGitHub) ? 0 : relevance.matches;
+
+    if (querySpecifiesDocs && isDoc && matches >= Math.min(termCount,2)) {
+      score = Math.min(1, score * 1.5 + 0.2);
+    }
+
     return {
       ...result,
-      _score: relevance.score,
-      _matches: relevance.matches,
+      _score: score,
+      _matches: matches,
+      _isHomepage: isHomepage,
+      _isDoc: isDoc,
+      _isGitHub: isGitHub,
     };
   });
 
-  const terms = queryTerms(query);
-  const threshold = terms.length <= 1 ? 0.2 : terms.length <= 3 ? 0.18 : 0.14;
-  const minimumMatches = terms.length >= 4 ? 2 : terms.length ? 1 : 0;
-  const relevant = canonical
+  const docSort = (a, b) => {
+    if (querySpecifiesDocs) {
+      if (a._isDoc && !b._isDoc) {
+        if (!queryMentionsGithub && b._isGitHub) return -1;
+        if (b._score - a._score < 0.35) return -1;
+      }
+      if (!a._isDoc && b._isDoc) {
+        if (!queryMentionsGithub && a._isGitHub) return 1;
+        if (a._score - b._score < 0.35) return 1;
+      }
+    }
+    return b._score - a._score;
+  };
+
+  const threshold = termCount <= 1 ? 0.2 : termCount <= 3 ? 0.18 : 0.14;
+  const minimumMatches = termCount >= 4 ? 2 : termCount ? 1 : 0;
+  let relevant = canonical
     .filter((result) =>
       result._score >= threshold && result._matches >= minimumMatches
     )
-    .sort((a, b) => b._score - a._score)
+    .sort(docSort)
     .slice(0, limit);
 
-  const topScore = relevant[0]?._score || canonical[0]?._score || 0;
+  if (!relevant.length && canonical.length > 0) {
+    const fallbackThreshold = termCount <= 1 ? 0.15 : termCount <= 3 ? 0.12 : 0.10;
+    const fallbackMinMatches = termCount >= 4 ? 2 : termCount ? 1 : 0;
+    relevant = canonical
+      .filter((result) =>
+        result._score >= fallbackThreshold &&
+        result._matches >= fallbackMinMatches &&
+        !result._isHomepage
+      )
+      .sort(docSort)
+      .slice(0, limit);
+  }
+
+  if (!relevant.length && canonical.length > 0) {
+    relevant = canonical
+      .filter((result) => result._matches >= minimumMatches && result._score >= threshold && !result._isHomepage)
+      .sort(docSort)
+      .slice(0, limit);
+  }
+
+  const topScore = relevant[0]?._score || 0;
   const avgTop3 = relevant.length
     ? relevant.slice(0, 3).reduce((sum, result) => sum + result._score, 0) /
       Math.min(3, relevant.length)
@@ -299,6 +539,9 @@ function postProcess(results, query, domains, limit) {
     results: relevant.map(({
       _score,
       _matches,
+      _isHomepage,
+      _isDoc,
+      _isGitHub,
       _relevanceQuery,
       ...result
     }) => result),
@@ -327,13 +570,26 @@ function buildQuery(query, mode, market, domains = []) {
   if (place && !q.toLowerCase().includes(place.toLowerCase())) q += " " + place;
 
   if (mode === "supplier") {
-    q += market === "CN"
-      ? " manufacturer factory OEM ODM wholesale supplier"
-      : " supplier distributor wholesale warehouse local stock";
+    const lower = q.toLowerCase();
+    const words = market === "CN"
+      ? ["manufacturer", "supplier"]
+      : ["supplier", "wholesale"];
+    const needed = words.filter((w) => !lower.includes(w));
+    if (needed.length && queryTerms(query).length < 5) {
+      q += " " + needed.slice(0, 1).join(" ");
+    }
   } else if (mode === "commerce") {
-    q += " product price retailer marketplace distributor";
+    const lower = q.toLowerCase();
+    const words = ["price", "store"];
+    const needed = words.filter((w) => !lower.includes(w));
+    if (needed.length && queryTerms(query).length < 5) {
+      q += " " + needed.slice(0, 1).join(" ");
+    }
   } else if (mode === "technical") {
-    q += " documentation GitHub release changelog";
+    const lower = q.toLowerCase();
+    if (!lower.includes("doc") && !lower.includes("guide") && !lower.includes("api") && !lower.includes("manual") && queryTerms(query).length < 5) {
+      q += " documentation";
+    }
   }
 
   return (q + domainClause(domains)).slice(0, 1000);
@@ -380,66 +636,129 @@ async function readTextLimited(response, maxBytes) {
 }
 
 async function fetchText(url, init = {}, limits = {}) {
-  const timeoutMs = Math.max(
-    100,
-    Number(limits.timeoutMs) || PROVIDER_TIMEOUT_MS,
-  );
-  const maxBytes = Math.max(
-    1024,
-    Number(limits.maxBytes) || MAX_PROVIDER_RESPONSE_BYTES,
-  );
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const res = await fetch(url, {
-      redirect: "follow",
-      ...init,
-      signal: controller.signal,
-      headers: {
-        "User-Agent": UA,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5",
-        "Accept-Language": "en-US,en;q=0.8,ar;q=0.5",
-        ...(init.headers || {}),
-      },
-    });
-    if (!res.ok) {
-      throw new Error(
-        "HTTP " + res.status + " from " + new URL(url).hostname,
-      );
-    }
-    return await readTextLimited(res, maxBytes);
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error(
-        "Timed out after " + timeoutMs + " ms from " + new URL(url).hostname,
-      );
-    }
+  const timeoutMs = Math.max(100, Number(limits.timeoutMs) || PROVIDER_TIMEOUT_MS);
+  let res;
+  try { res = await httpText(url, { ...init, timeoutMs, maxBytes: Math.max(1024, Number(limits.maxBytes) || MAX_PROVIDER_RESPONSE_BYTES), headers: {
+    "User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.5", ...(init.headers || {}),
+  }}); } catch(error) {
+    if(error.code === "DEADLINE_EXCEEDED") error.message = "Timed out after " + timeoutMs + " ms from " + new URL(url).hostname;
+    if(error.code === "RESPONSE_TOO_LARGE") error.message = "Provider response exceeded " + Math.max(1024, Number(limits.maxBytes) || MAX_PROVIDER_RESPONSE_BYTES) + " bytes.";
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
+  if ((!res.ok && res.status !== 202) || (res.status === 202 && (/bots use DuckDuckGo too|challenge to confirm this search/i.test(res.text) || !/result__a|result-link/i.test(res.text)))) throw new Error("HTTP " + res.status + " from " + new URL(url).hostname);
+  return res.text;
 }
 
 async function searchDuckDuckGo(query, limit) {
-  const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
-  const html = await fetchText(url, { method: "GET" });
-  const results = parseDuckDuckGoHtml(html, limit)
-    .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
-    .filter((item) => item.url);
-
-  if (!results.length && /result__a|result__snippet/i.test(html)) {
-    throw new Error("DuckDuckGo parser found result markup but parsed zero results.");
+  if (isProviderCooldown("duckduckgo")) {
+    throw new Error("DuckDuckGo throttled (HTTP 202 cooldown active).");
   }
-  return results;
+  return ddgQueue.run(async () => {
+    if (isProviderCooldown("duckduckgo")) {
+      throw new Error("DuckDuckGo throttled (HTTP 202 cooldown active).");
+    }
+    const hosts = ["html.duckduckgo.com", "duckduckgo.com"];
+    let blockedHosts = 0;
+    for (const host of hosts) {
+      try {
+        const url = "https://" + host + "/html/?q=" + encodeURIComponent(query);
+        const html = await fetchText(url, { method: "GET" }, { timeoutMs: 5000 });
+        if (/bots use DuckDuckGo too|challenge to confirm this search/i.test(html)) {
+          continue;
+        }
+        const results = parseDuckDuckGoHtml(html, limit)
+          .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
+          .filter((item) => item.url);
+
+        if (results.length) {
+          healthManager.recordSuccess("duckduckgo");
+          return results;
+        }
+        if (/result__a|result__snippet/i.test(html)) {
+          throw new Error("DuckDuckGo parser found result markup but parsed zero results.");
+        }
+      } catch (error) {
+        if (/HTTP 202|challenge|HTTP 429/i.test(String(error?.message || error))) blockedHosts++;
+      }
+    }
+    if (blockedHosts === hosts.length) markProviderCooldown("duckduckgo", 3_000);
+    // If both html endpoints fail, try Lite with pacing jitter
+    const jitter = 80 + Math.floor(Math.random() * 120);
+    await new Promise((r) => setTimeout(r, jitter));
+    return searchDuckDuckGoLite(query, limit, false);
+  });
 }
 
-async function searchDuckDuckGoLite(query, limit) {
-  const url = "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(query);
-  const html = await fetchText(url, { method: "GET" });
-  return parseDuckDuckGoLite(html, limit)
-    .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
-    .filter((item) => item.url);
+async function searchDuckDuckGoLite(query, limit, needsQueue = true) {
+  const execute = async () => {
+    if (isProviderCooldown("duckduckgo-lite")) {
+      throw new Error("DuckDuckGo Lite throttled (HTTP 202 cooldown active).");
+    }
+    let html = "";
+    let lastError = null;
+    const maxRetries = 2;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        if (attempt === 0) {
+          const url = "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(query);
+          html = await fetchText(url, { method: "GET" });
+          if (/bots use DuckDuckGo too|challenge to confirm this search/i.test(html)) {
+            throw new Error("DuckDuckGo Lite challenge encountered.");
+          }
+        } else {
+          const jitter = 80 + Math.floor(Math.random() * 120);
+          const backoff = 100 * Math.pow(2, attempt - 1) + jitter;
+          await new Promise((r) => setTimeout(r, backoff));
+
+          html = await fetchText("https://lite.duckduckgo.com/lite/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Origin": "https://lite.duckduckgo.com",
+              "Referer": "https://lite.duckduckgo.com/",
+            },
+            body: new URLSearchParams({ q: query }).toString(),
+          });
+          if (/bots use DuckDuckGo too|challenge to confirm this search/i.test(html)) {
+            markProviderCooldown("duckduckgo-lite", 3_000);
+            throw new Error("DuckDuckGo Lite challenge encountered (throttled).");
+          }
+        }
+
+        const items = parseDuckDuckGoLite(html, limit)
+          .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
+          .filter((item) => item.url);
+
+        if (items.length) {
+          healthManager.recordSuccess("duckduckgo");
+          healthManager.recordSuccess("duckduckgo-lite");
+          return items;
+        }
+
+        if (/result-link/i.test(html)) {
+          throw new Error("DuckDuckGo Lite parser found result markup but parsed zero results.");
+        }
+        return [];
+      } catch (err) {
+        lastError = err;
+        const is202 = /202|challenge/i.test(String(err?.message || err));
+        if (is202 && attempt < maxRetries) {
+          continue;
+        }
+        if (is202) {
+          markProviderCooldown("duckduckgo-lite", 3_000);
+        }
+        throw err;
+      }
+    }
+    throw lastError;
+  };
+
+  if (needsQueue) {
+    return ddgQueue.run(execute);
+  }
+  return execute();
 }
 
 function parseRss(xml, source, limit) {
@@ -457,10 +776,11 @@ async function searchBingRss(query, limit, market) {
     q: query,
     format: "rss",
     count: String(Math.min(limit + 4, 20)),
+    setlang: "en",
   });
+  const hasNonLatin = /[\u0600-\u06FF\u4E00-\u9FFF]/.test(query);
   const cc = MARKET[market]?.cc;
-  if (cc) p.set("cc", cc);
-  p.set("setlang", "en");
+  if (cc && hasNonLatin) p.set("cc", cc);
 
   const xml = await fetchText("https://www.bing.com/search?" + p.toString());
   return parseRss(xml, "bing-rss", limit).map((result) => ({
@@ -471,26 +791,100 @@ async function searchBingRss(query, limit, market) {
 }
 
 async function searchBingHtml(query, limit, market) {
-  const p = new URLSearchParams({
-    q: query,
-    count: String(Math.min(limit + 4, 20)),
+  return bingQueue.run(async () => {
+    const sanitized = query.replace(/\bno[\s-]drill\b/gi, "clamp").replace(/^no\s+/i, "").replace(/\s+/g, " ").trim();
+    const p = new URLSearchParams({
+      q: sanitized || query,
+      count: String(Math.min(limit + 4, 20)),
+      setlang: "en",
+    });
+    const hasNonLatin = /[\u0600-\u06FF\u4E00-\u9FFF]/.test(query);
+    const cc = MARKET[market]?.cc;
+    if (cc && hasNonLatin) p.set("cc", cc);
+
+    const html = await fetchText("https://www.bing.com/search?" + p.toString());
+    let results = parseBingHtml(html, limit)
+      .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
+      .filter((item) => item.url);
+
+    if (!results.length && p.has("cc")) {
+      p.delete("cc");
+      try {
+        const retryHtml = await fetchText("https://www.bing.com/search?" + p.toString());
+        results = parseBingHtml(retryHtml, limit)
+          .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
+          .filter((item) => item.url);
+      } catch {}
+    }
+
+    if (!results.length && /\bb_algo\b/i.test(html)) {
+      throw new Error("Bing parser found result markup but parsed zero results.");
+    }
+    // Discard completely irrelevant Bing results (e.g. anti-scraping randomized pages)
+    results = results.filter((item) => {
+      const rel = relevanceDetails(item, query);
+      return rel.matches >= 1;
+    });
+    if (results.length) {
+      healthManager.recordSuccess("bing-html");
+    }
+    return results;
   });
-  const cc = MARKET[market]?.cc;
-  if (cc) p.set("cc", cc);
-  p.set("setlang", "en");
-
-  const html = await fetchText("https://www.bing.com/search?" + p.toString());
-  const results = parseBingHtml(html, limit)
-    .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
-    .filter((item) => item.url);
-
-  if (!results.length && /\bb_algo\b/i.test(html)) {
-    throw new Error("Bing parser found result markup but parsed zero results.");
-  }
-  return results;
 }
 
-async function searchNews(searchQuery, relevanceQuery, limit, market, domains = []) {
+async function searchBraveHtml(query, limit) {
+  if (isProviderCooldown("brave")) {
+    throw new Error("Brave Search throttled (cooldown active).");
+  }
+  return braveQueue.run(async () => {
+    if (isProviderCooldown("brave")) {
+      throw new Error("Brave Search throttled (cooldown active).");
+    }
+    const url = "https://search.brave.com/search?q=" + encodeURIComponent(query) + "&source=web";
+    const maxRetries = 1;
+    let html = "";
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        if (attempt > 0) {
+          const backoff = 120 + Math.floor(Math.random() * 80);
+          await new Promise((r) => setTimeout(r, backoff));
+        }
+        html = await fetchText(url, {
+          headers: {
+            "User-Agent": UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+        }, { timeoutMs: 4000 });
+        break;
+      } catch (err) {
+        const isThrottled = /429|captcha|challenge|flagged/i.test(String(err?.message || err));
+        if (isThrottled) {
+          markProviderCooldown("brave", 10_000);
+          throw err;
+        }
+        if (attempt >= maxRetries) throw err;
+      }
+    }
+
+    if (/captcha|flagged as being suspicious|This page needs JavaScript to function/i.test(html) && !/snippet|result/i.test(html)) {
+      markProviderCooldown("brave", 10_000);
+      throw new Error("Brave Search challenge encountered.");
+    }
+
+    const results = parseBraveHtml(html, limit)
+      .map((item) => ({ ...item, url: normalizeUrl(item.url) }))
+      .filter((item) => item.url);
+
+    if (results.length) {
+      healthManager.recordSuccess("brave");
+    }
+    return results;
+  });
+}
+
+async function searchNews(env, searchQuery, relevanceQuery, limit, market, domains = []) {
   const cc = MARKET[market]?.cc || "US";
   const [google, bing] = await Promise.allSettled([
     fetchText(
@@ -519,28 +913,53 @@ async function searchNews(searchQuery, relevanceQuery, limit, market, domains = 
     }
   }
 
-  return postProcess(out, relevanceQuery, domains, limit);
+  let processed = postProcess(out, relevanceQuery, domains, limit);
+
+  if (processed.results.length === 0) {
+    const newsFallbacks = [];
+    const newsQuery = (relevanceQuery.trim() + " news" + domainClause(domains)).trim();
+
+    if (env && (env.SEARXNG_URL || env.SEARXNG_URLS || env.SEARXNG_DEFAULT_URL || env.DEFAULT_SEARXNG_URL)) {
+      try {
+        const searxResults = await searchSearxng(env, {
+          query: newsQuery,
+          market,
+          mode: "news",
+          limit: limit * 2,
+        });
+        if (searxResults?.length) newsFallbacks.push(...searxResults);
+      } catch {}
+    }
+
+    if (newsFallbacks.length === 0) {
+      try {
+        const ddgResults = await searchDuckDuckGo(newsQuery, limit * 2);
+        if (ddgResults?.length) newsFallbacks.push(...ddgResults);
+      } catch {}
+    }
+
+    if (newsFallbacks.length === 0) {
+      try {
+        const bingResults = await searchBingHtml(newsQuery, limit * 2, market);
+        if (bingResults?.length) newsFallbacks.push(...bingResults);
+      } catch {}
+    }
+
+    if (newsFallbacks.length === 0 && domains?.length > 0) {
+      try {
+        const broadNews = await searchDuckDuckGo((relevanceQuery.trim() + " news").trim(), limit * 3);
+        if (broadNews?.length) newsFallbacks.push(...broadNews);
+      } catch {}
+    }
+
+    if (newsFallbacks.length) {
+      processed = postProcess(newsFallbacks, relevanceQuery, domains, limit);
+    }
+  }
+
+  return processed;
 }
 
-async function cloudflareSearch(env, query, provider, limit) {
-  if (!env.AI?.websearch) throw new Error("Cloudflare Web Search binding is unavailable.");
-  const response = await env.AI.websearch({
-    gatewayId: env.WEBSEARCH_GATEWAY_ID || "default",
-    query,
-    provider,
-    limit: Math.min(limit, 10),
-  });
-  const body = await response.json();
-  if (!response.ok) {
-    throw new Error(body?.errors?.[0]?.message || "Cloudflare Web Search failed.");
-  }
-  return (body.items || []).map((item) => ({
-    title: item.title || "",
-    url: item.url || "",
-    description: item.description || "",
-    source: "cloudflare-" + provider,
-  }));
-}
 
 async function collectSearches(searches, errors, prefix = "") {
   const settled = await Promise.allSettled(searches);
@@ -566,16 +985,22 @@ export async function searchWeb(env, {
   market = "global",
   limit = 10,
   domains = [],
-  backend = "free",
+  backend = "auto",
 }) {
+  if (env.PUBLIC_ORIGIN || env.SERPAPI_ENABLED === "1") {
+    if (!["auto","free"].includes(backend)) throw Object.assign(new Error("Requested backend is disabled in the production profile."),{code:"BACKEND_DISABLED"});
+    return searchStable(env,{query,mode,market,limit,domains});
+  }
   const n = Math.max(1, Math.min(Number(limit) || 10, 20));
   const cap = Math.min(n * 2, 20);
   const q = buildQuery(query, mode, market, domains);
 
-  const searxngEnabled = Boolean(env.SEARXNG_URL || env.SEARXNG_URLS);
+  const searxngEnabled = Boolean(
+    env.SEARXNG_URL || env.SEARXNG_URLS || env.SEARXNG_DEFAULT_URL || env.DEFAULT_SEARXNG_URL,
+  );
   const searxngDiagnostics = { attempted: [], skipped: [], selected: null };
   const searxngUseful = (items) => {
-    const quality = postProcess(items, query, domains, n);
+    const quality = postProcess(items, query, domains, n, mode);
     return quality.results.length >= Math.min(3, n) &&
       quality.quality.top_score >= 0.34 &&
       quality.quality.average_top3 >= 0.22;
@@ -587,7 +1012,7 @@ export async function searchWeb(env, {
         query: q, market, mode, limit: cap,
         isUseful: searxngUseful, diagnostics: searxngDiagnostics,
       }),
-      query, domains, n,
+      query, domains, n, mode,
     );
     return {
       query: q,
@@ -600,7 +1025,7 @@ export async function searchWeb(env, {
   }
 
   if (mode === "news") {
-    const news = await searchNews(q, query, n, market, domains);
+    const news = await searchNews(env, q, query, n, market, domains);
     return {
       query: q,
       search_queries: [q],
@@ -610,44 +1035,23 @@ export async function searchWeb(env, {
     };
   }
 
-  if (backend.startsWith("cloudflare-")) {
-    if (env.ALLOW_PAID_WEBSEARCH !== "1") {
-      throw new Error(
-        "Paid Cloudflare Web Search is disabled for this MCP. Free search remains available.",
-      );
-    }
-    const provider = backend.replace("cloudflare-", "");
-    if (!["exa", "linkup", "ceramic"].includes(provider)) {
-      throw new Error("Unsupported Cloudflare provider.");
-    }
-    const premium = postProcess(
-      await cloudflareSearch(env, q, provider, n * 2),
-      query,
-      domains,
-      n,
-    );
-    return {
-      query: q,
-      search_queries: [q],
-      backend,
-      paid: true,
-      quality: premium.quality,
-      results: premium.results,
-    };
-  }
-
   const errors = [];
   const fallbacksUsed = [];
   const fallbacksAttempted = [];
   const searchQueries = [q];
   const hasSearxng = searxngEnabled;
-  const primarySearches = hasSearxng
-    ? [searchSearxng(env, {
-        query: q, market, mode, limit: cap,
-        isUseful: searxngUseful, diagnostics: searxngDiagnostics,
-      })]
-    : [searchDuckDuckGo(q, cap)];
-  if (!hasSearxng && env.ENABLE_BING_RSS === "1") {
+  const ddgAvailable = !isProviderCooldown("duckduckgo");
+  const primarySearches = backend === "brave"
+    ? [searchBraveHtml(q, cap)]
+    : (hasSearxng
+      ? [searchSearxng(env, {
+          query: q, market, mode, limit: cap,
+          isUseful: searxngUseful, diagnostics: searxngDiagnostics,
+        })]
+      : (ddgAvailable
+        ? [searchDuckDuckGo(q, cap)]
+        : [searchBraveHtml(q, cap), searchBingHtml(q, cap, market)]));
+  if (!hasSearxng && ddgAvailable && env.ENABLE_BING_RSS === "1" && backend !== "brave") {
     primarySearches.push(searchBingRss(q, cap, market));
   }
   let rawResults = await collectSearches(
@@ -656,32 +1060,47 @@ export async function searchWeb(env, {
     "primary",
   );
 
-  let processed = postProcess(rawResults, query, domains, n);
+  let processed = postProcess(rawResults, query, domains, n, mode);
   const minimumUseful = Math.min(3, n);
   const lowQuality = () =>
     processed.results.length < minimumUseful ||
     processed.quality.top_score < 0.34 ||
     processed.quality.average_top3 < 0.22;
 
-  // Keep established free providers as a fallback if the self-hosted instance is unhealthy.
+  // Keep established free providers as a fallback if upstream search is unhealthy or low quality.
   if (hasSearxng && lowQuality()) {
     fallbacksAttempted.push("duckduckgo");
     const ddg = await collectSearches(
-      [searchDuckDuckGo(q, cap)], errors, "searxng-fallback",
+      [searchDuckDuckGo(q, cap)], errors, "upstream-fallback",
     );
     if (ddg.length) {
       rawResults.push(...ddg);
       fallbacksUsed.push("duckduckgo");
-      processed = postProcess(rawResults, query, domains, n);
+      processed = postProcess(rawResults, query, domains, n, mode);
     }
   }
 
+  const ddgBlocked = () =>
+    isProviderCooldown("duckduckgo");
+
   if (lowQuality()) {
-    fallbacksAttempted.push("duckduckgo-lite", "bing-html");
-    const fallbackResults = await collectSearches([
-      searchDuckDuckGoLite(q, cap),
-      searchBingHtml(q, cap, market),
-    ], errors, "free-fallback");
+    const fallbackSearches = [];
+    if (!ddgBlocked() && backend !== "brave") {
+      fallbacksAttempted.push("duckduckgo-lite");
+      fallbackSearches.push(searchDuckDuckGoLite(q, cap));
+    }
+    if (ddgBlocked() && !isProviderCooldown("brave") && backend !== "brave") {
+      fallbacksAttempted.push("brave");
+      fallbackSearches.push(searchBraveHtml(q, cap));
+    }
+    fallbacksAttempted.push("bing-html");
+    fallbackSearches.push(searchBingHtml(q, cap, market));
+
+    const fallbackResults = await collectSearches(
+      fallbackSearches,
+      errors,
+      "free-fallback",
+    );
     if (fallbackResults.length) {
       rawResults.push(...fallbackResults);
       const fallbackSources = new Set(
@@ -690,17 +1109,27 @@ export async function searchWeb(env, {
       if (fallbackSources.has("duckduckgo-lite")) {
         fallbacksUsed.push("duckduckgo-lite");
       }
+      if (fallbackSources.has("brave")) {
+        fallbacksUsed.push("brave");
+      }
       if (fallbackSources.has("bing-html")) {
         fallbacksUsed.push("bing-html");
       }
-      processed = postProcess(rawResults, query, domains, n);
+      processed = postProcess(rawResults, query, domains, n, mode);
     }
   }
 
   const marketQuery = buildMarketFallbackQuery(query, mode, market, domains);
   if (lowQuality() && marketQuery && marketQuery !== q) {
     fallbacksAttempted.push("market-localized");
-    const marketSearches = [searchDuckDuckGo(marketQuery, cap)];
+    const marketSearches = [];
+    if (!ddgBlocked()) {
+      marketSearches.push(searchDuckDuckGo(marketQuery, cap));
+    }
+    if (ddgBlocked() && !isProviderCooldown("brave")) {
+      marketSearches.push(searchBraveHtml(marketQuery, cap));
+    }
+    marketSearches.push(searchBingHtml(marketQuery, cap, market));
     if (env.ENABLE_BING_RSS === "1") {
       marketSearches.push(searchBingRss(marketQuery, cap, market));
     }
@@ -719,54 +1148,93 @@ export async function searchWeb(env, {
         })),
       );
       fallbacksUsed.push("market-localized");
-      processed = postProcess(rawResults, query, domains, n);
+      processed = postProcess(rawResults, query, domains, n, mode);
     }
   }
 
-  if (backend === "auto" && lowQuality() && env.ALLOW_PAID_WEBSEARCH === "1") {
-    fallbacksAttempted.push("cloudflare-ceramic");
+  const cleanQuery = (query.trim() + domainClause(domains)).slice(0, 1000);
+  if (lowQuality() && cleanQuery !== q && cleanQuery !== marketQuery) {
+    fallbacksAttempted.push("clean-query");
+    const cleanSearches = [searchBingHtml(cleanQuery, cap, market)];
+    if (!isProviderCooldown("duckduckgo")) {
+      cleanSearches.push(searchDuckDuckGo(cleanQuery, cap));
+    }
+    if (ddgBlocked() && !isProviderCooldown("brave")) {
+      cleanSearches.push(searchBraveHtml(cleanQuery, cap));
+    }
+    const cleanResults = await collectSearches(
+      cleanSearches,
+      errors,
+      "clean-fallback",
+    );
+    searchQueries.push(cleanQuery);
+    if (cleanResults.length) {
+      rawResults.push(
+        ...cleanResults.map((result) => ({
+          ...result,
+          _relevanceQuery: cleanQuery,
+        })),
+      );
+      fallbacksUsed.push("clean-query");
+      processed = postProcess(rawResults, query, domains, n, mode);
+    }
+  }
+
+  if (mode === "technical" && lowQuality()) {
+    fallbacksAttempted.push("github-technical");
     try {
-      const premium = await cloudflareSearch(env, q, "ceramic", n * 2);
-      processed = postProcess([...rawResults, ...premium], query, domains, n);
-      const recovered = !lowQuality();
-      return {
-        query: q,
-        search_queries: searchQueries,
-        backend: "auto:free+cloudflare-ceramic",
-        paid_fallback_used: true,
-        fallbacks_used: [...new Set(fallbacksUsed)],
-        fallbacks_attempted: [...new Set(fallbacksAttempted)],
-        ...(hasSearxng ? { searxng_chain: searxngDiagnostics } : {}),
-        auto: {
-          escalated: true,
-          recovered,
-          reason: recovered
-            ? "paid_fallback_recovered"
-            : "paid_fallback_exhausted",
-        },
-        quality: processed.quality,
-        errors,
-        results: processed.results,
-      };
-    } catch (error) {
-      errors.push("paid fallback: " + String(error?.message || error));
+      const gh = await githubSearch(env, { query, limit: cap });
+      if (gh.results?.length) {
+        const ghResults = gh.results.map((r) => ({
+          title: r.name,
+          url: r.url,
+          description: r.description,
+          source: "github-technical",
+        }));
+        rawResults.push(...ghResults);
+        fallbacksUsed.push("github-technical");
+        processed = postProcess(rawResults, query, domains, n, mode);
+      }
+    } catch (e) {
+      errors.push("github-fallback: " + String(e.message || e));
     }
   }
 
   const uniqueFallbacks = [...new Set(fallbacksUsed)];
   const uniqueAttempts = [...new Set(fallbacksAttempted)];
   const stillLow = lowQuality();
+
+  if (processed.results.length === 0) {
+    const attempted = uniqueAttempts.length ? uniqueAttempts.join(", ") : "primary";
+    const hasZeroDiagnostic = errors.some((e) => e.includes("Zero results returned across attempted providers"));
+    if (!hasZeroDiagnostic) {
+      errors.push(`Zero results returned across attempted providers: ${attempted}`);
+    }
+    if (processed.quality.candidates > 0 && !errors.some((e) => e.includes("discarded below relevance threshold"))) {
+      errors.push(`${processed.quality.candidates} candidate(s) were retrieved but discarded below relevance threshold`);
+    }
+    if (isProviderCooldown("duckduckgo") && !errors.some((e) => e.includes("DuckDuckGo provider is in cooldown"))) {
+      errors.push("DuckDuckGo provider is in cooldown (HTTP 202 challenge protection active)");
+    }
+    if (isProviderCooldown("brave") && !errors.some((e) => e.includes("Brave provider is in cooldown"))) {
+      errors.push("Brave provider is in cooldown (rate limit / challenge protection active)");
+    }
+  }
+
   const response = {
     query: q,
     search_queries: searchQueries,
-    backend: backend === "auto" && uniqueAttempts.length
-      ? "auto:free-fallbacks"
-      : backend === "auto"
-        ? hasSearxng ? "auto:searxng" : "auto:free"
-        : hasSearxng ? "free:searxng" : "free",
+    backend: backend === "brave"
+      ? (uniqueAttempts.length ? "brave:fallbacks" : "brave")
+      : backend === "auto" && uniqueAttempts.length
+        ? "auto:free-fallbacks"
+        : backend === "auto"
+          ? hasSearxng ? "auto:searxng" : "auto:free"
+          : hasSearxng ? "free:searxng" : "free",
     fallbacks_used: uniqueFallbacks,
     fallbacks_attempted: uniqueAttempts,
     ...(hasSearxng ? { searxng_chain: searxngDiagnostics } : {}),
+    provider_health: healthManager.getDiagnostics(),
     quality: processed.quality,
     errors,
     results: processed.results,
@@ -776,9 +1244,7 @@ export async function searchWeb(env, {
     response.auto = stillLow
       ? {
           escalated: uniqueAttempts.length > 0,
-          reason: env.ALLOW_PAID_WEBSEARCH === "1"
-            ? "paid_fallback_failed"
-            : "paid_fallback_disabled",
+          reason: "free_fallbacks_exhausted",
         }
       : uniqueAttempts.length
         ? { escalated: true, reason: "free_fallback_recovered" }
@@ -793,27 +1259,98 @@ export async function multiSearch(env, {
   mode = "web",
   market = "global",
   limit_per_query = 6,
+  domains = [],
+  backend = "auto",
 }) {
-  const list = queries.filter(Boolean).slice(0, 6);
-  // Multi-query searches must not burst traffic across shared public instances.
-  const runOne = (query) => searchWeb(env, {
-    query,
+  if (backend === "brave" && !env.PUBLIC_ORIGIN && env.SERPAPI_ENABLED !== "1") {
+    backend = "auto";
+  }
+  const list = [...new Set((queries || []).filter(Boolean).map((q) => String(q).trim()))]
+    .filter(Boolean)
+    .slice(0, 6);
+  if (!list.length) {
+    return {
+      queries: [],
+      mode,
+      market,
+      backend,
+      quality: { top_score: 0, average_top3: 0, kept: 0, candidates: 0, discarded_low_relevance: 0 },
+      fallbacks_used: [],
+      fallbacks_attempted: [],
+      errors: [],
+      results: [],
+      per_query: [],
+    };
+  }
+  const perQueryLimit = Math.max(1, Math.min(Number(limit_per_query) || 6, 10));
+
+  const runOne = async (query) => {
+    try {
+      return await searchWeb(env, {
+        query,
+        mode,
+        market,
+        limit: perQueryLimit,
+        domains,
+        backend,
+      });
+    } catch (error) {
+      return {
+        query,
+        search_queries: [query],
+        backend: "error",
+        results: [],
+        quality: { top_score: 0, average_top3: 0, kept: 0, candidates: 0, discarded_low_relevance: 0 },
+        errors: [String(error?.message || error)],
+      };
+    }
+  };
+
+  const run=currentRun(),completed=new Array(list.length);
+  const failed=(query)=>({query,search_queries:[query],backend:'error',results:[],quality:{kept:0,candidates:0},code:'DEADLINE_EXCEEDED',errors:['Query deadline exceeded.']});
+  const combineResponses=(responses)=>{
+
+  const perDomainLimit = domains?.length ? Math.max(perQueryLimit, 10) : 3;
+  const combined = dedupe(
+    responses.flatMap((response) => response.results || []),
+    Math.min(30, list.length * perQueryLimit),
+    perDomainLimit,
+    domains,
+  );
+
+  const topScores = responses.map((r) => r.quality?.top_score || 0).filter(Boolean);
+  const avgScores = responses.map((r) => r.quality?.average_top3 || 0).filter(Boolean);
+  const activeBackend = responses.map((r) => r.backend).find((b) => b && b !== "error") || backend;
+
+  return {
+    queries: list,
     mode,
     market,
-    limit: Math.max(1, Math.min(Number(limit_per_query) || 6, 10)),
-    backend: "free",
-  });
-  const responses = [];
-  if (env.SEARXNG_URL || env.SEARXNG_URLS) {
-    for (const query of list) responses.push(await runOne(query));
-  } else {
-    responses.push(...await Promise.all(list.map(runOne)));
-  }
-  const combined = dedupe(
-    responses.flatMap((response) => response.results),
-    Math.min(30, list.length * limit_per_query),
-  );
-  return { queries: list, mode, market, results: combined, per_query: responses };
+    backend: activeBackend,
+    quality: {
+      top_score: topScores.length ? Number(Math.max(...topScores).toFixed(3)) : (combined.length ? null : 0),
+      average_top3: avgScores.length
+        ? Number((avgScores.reduce((a, b) => a + b, 0) / avgScores.length).toFixed(3))
+        : (combined.length ? null : 0),
+      score_status: topScores.length && avgScores.length ? 'scored' : (combined.length ? 'unscored' : 'no_results'),
+      kept: combined.length,
+      candidates: responses.reduce((acc, r) => acc + (r.quality?.candidates || 0), 0),
+      discarded_low_relevance: responses.reduce((acc, r) => acc + (r.quality?.discarded_low_relevance || 0), 0),
+    },
+    fallbacks_used: [...new Set(responses.flatMap((r) => r.fallbacks_used || []))],
+    fallbacks_attempted: [...new Set(responses.flatMap((r) => r.fallbacks_attempted || []))],
+    errors: [...new Set(responses.flatMap((r) => r.errors || []))],
+    results: combined,
+    per_query: responses,
+  };
+  };
+  const onDeadline=()=>completed.some(response=>response?.results?.length)?{...combineResponses(list.map((query,i)=>completed[i]||failed(query))),status:'partial'}:undefined;
+  if(run)run.onDeadline=onDeadline;
+  try{
+    await Promise.allSettled(list.map(async(query,i)=>{completed[i]=await runOne(query);}));
+    return combineResponses(list.map((query,i)=>completed[i]||failed(query)));
+  }finally{if(run?.onDeadline===onDeadline)delete run.onDeadline;}
+
 }
 
 function isForbiddenHost(hostname) {
@@ -843,27 +1380,13 @@ function isForbiddenHost(hostname) {
   return false;
 }
 
-export function validatePublicUrl(raw) {
-  const u = new URL(raw);
-  if (!["http:", "https:"].includes(u.protocol)) {
-    throw new Error("Only http/https URLs are allowed.");
-  }
-  if (u.username || u.password) {
-    throw new Error("URLs with embedded credentials are not allowed.");
-  }
-  if (isForbiddenHost(u.hostname)) {
-    throw new Error(
-      "Local, private, link-local, metadata, and IPv6 literal hosts are blocked.",
-    );
-  }
-  return u.toString();
-}
+export function validatePublicUrl(raw) { return publicUrl(raw); }
 
 export async function fetchPage(env, {
   url,
   render_js = false,
   max_chars = 30000,
-}) {
+}, options = {}) {
   const safe = validatePublicUrl(url);
   const cap = Math.max(1000, Math.min(Number(max_chars) || 30000, 50000));
 
@@ -890,30 +1413,21 @@ export async function fetchPage(env, {
     };
   }
 
-  const res = await fetch(safe, {
-    redirect: "follow",
-    headers: {
-      "User-Agent": UA,
-      "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5",
-    },
-  });
+  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
   if (!res.ok) throw new Error("HTTP " + res.status);
-
-  const finalUrl = validatePublicUrl(res.url || safe);
   const type = (res.headers.get("content-type") || "").toLowerCase();
-  if (!/(text|html|json|xml|javascript)/.test(type)) {
-    throw new Error("Unsupported content type: " + type);
+  if (!/(text|html|json|xml|javascript)/.test(type)) throw new Error("Unsupported content type: " + type);
+  let text=res.text.trim(),title,extraction='text';
+  if(type.includes('html')){
+    const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
+    $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
+    const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
+    const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
+    root.find('h1,h2,h3,h4,p,li,tr,pre,blockquote,section,div').each((_,element)=>{$(element).append('\n');});
+    text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
-
-  const raw = await res.text();
-  const text = type.includes("html") ? stripHtml(raw) : raw.trim();
-  return {
-    url: finalUrl,
-    renderer: "direct-fetch",
-    content_type: type,
-    content: text.slice(0, cap),
-    truncated: text.length > cap,
-  };
+  if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title, extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped) };
 }
 
 export async function githubSearch(env, {
@@ -921,6 +1435,10 @@ export async function githubSearch(env, {
   kind = "repositories",
   limit = 10,
 }) {
+  if (/(?:is|visibility)\s*:\s*(?:private|internal)\b/i.test(query)) throw new Error("Only public GitHub search is allowed.");
+  const publicToken = env.GITHUB_PUBLIC_TOKEN_VERIFIED === "1" ? env.GITHUB_PUBLIC_TOKEN : undefined;
+  if (kind === "code" && !publicToken) throw new Error("Public GitHub code search requires a verified public-only credential.");
+  const publicQuery = kind === "code" ? query : query + " is:public";
   const n = Math.max(1, Math.min(Number(limit) || 10, 20));
   const endpoint = kind === "issues"
     ? "issues"
@@ -930,7 +1448,7 @@ export async function githubSearch(env, {
   const url =
     "https://api.github.com/search/" +
     endpoint +
-    "?q=" + encodeURIComponent(query) +
+    "?q=" + encodeURIComponent(publicQuery) +
     "&per_page=" + n;
 
   const headers = {
@@ -938,10 +1456,11 @@ export async function githubSearch(env, {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  if (env.GITHUB_TOKEN) headers.Authorization = "Bearer " + env.GITHUB_TOKEN;
+  if (kind === "code" && publicToken) headers.Authorization = "Bearer " + publicToken;
 
-  const res = await fetch(url, { headers });
-  const body = await res.json();
+  const res = await httpText(url, { headers, pinnedOrigin: "https://api.github.com", timeoutMs: 10000, maxBytes: 1_000_000 });
+  if (!res.ok) throw new Error("GitHub HTTP " + res.status);
+  const body = JSON.parse(res.text);
 
   if (!res.ok) {
     const hint = kind === "code" && !env.GITHUB_TOKEN
@@ -950,14 +1469,11 @@ export async function githubSearch(env, {
     throw new Error((body?.message || "GitHub search failed") + hint);
   }
 
-  const items = (body.items || []).map((item) => ({
+  const items = (body.items || []).filter(item => item.private !== true && item.repository?.private !== true).map((item) => ({
     name: item.full_name || item.name || item.title || item.path || "",
     url: item.html_url || item.repository?.html_url || "",
     description:
-      item.description ||
-      item.body ||
-      item.text_matches?.[0]?.fragment ||
-      "",
+      String(item.description || item.body || item.text_matches?.[0]?.fragment || "").slice(0, 2000),
     repository:
       item.repository?.full_name ||
       item.repository_url?.split("/repos/")[1] ||
@@ -972,6 +1488,7 @@ export async function githubSearch(env, {
     query,
     kind,
     total_count: body.total_count,
+    incomplete_results: Boolean(body.incomplete_results),
     results: items.slice(0, n),
   };
 }
@@ -984,4 +1501,18 @@ export const __test = {
   matchesDomains,
   relevanceDetails,
   postProcess,
+  isGenericHomepage,
+  isOfficialDocumentation,
+  searchDuckDuckGoLite,
+  searchBraveHtml,
+  parseBraveHtml,
+  ProviderQueue,
+  ddgQueue,
+  bingQueue,
+  braveQueue,
+  isProviderCooldown,
+  markProviderCooldown,
+  __clearProviderCooldownsForTests,
+  healthManager,
 };
+
