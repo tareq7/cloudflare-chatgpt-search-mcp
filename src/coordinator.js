@@ -1,3 +1,4 @@
+import {braveConfigured} from './providers/official.js';
 import {SPECIALIZED,SPECIALIZED_HOSTS,olostepAccounts} from './providers/specialized.js';
 import {jinaRead,jinaSearch,jinaRerank} from './providers/jina.js';
 import * as tv from './tavily/client.js';
@@ -113,7 +114,7 @@ export class SearchCoordinator extends DurableObject {
     try{value=await this.executeValue(tool,args);
       if(['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
         try{const id=crypto.randomUUID(),sources=[];
-          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url'])if(typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence'])scan(x[k],depth+1);};
+          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url','source_url','official_pdf_url'])if(sources.length<40&&typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence'])scan(x[k],depth+1);};
           scan(value);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));
           const record={id,tool,created_at:new Date().toISOString(),sources,partial:!!value.partial,result_sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),errors:(value.errors||[]).map(e=>({provider:e.provider,code:e.code,http_status:e.http_status}))};
           const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
@@ -194,7 +195,7 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_reader={configured:true,authenticated:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
     providers.jina_search={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_search||null,circuit:circuits.jina_search||null};
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
-    for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='olostep'?olostepAccounts(this.env).length>0:name==='bright_data'?!!this.env.BRIGHT_DATA_API_TOKEN:true,last_observed:observations[name]||null,circuit:circuits[name]||null,...(name==='olostep'?{configured_accounts:olostepAccounts(this.env).length}:{})};
+    for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):name==='olostep'?olostepAccounts(this.env).length>0:name==='bright_data'?!!this.env.BRIGHT_DATA_API_TOKEN:true,last_observed:observations[name]||null,circuit:circuits[name]||null,...(name==='olostep'?{configured_accounts:olostepAccounts(this.env).length}:{})};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
     return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray(),providers,limits:{concurrent_tools:4,global_network_concurrency:4,per_provider_concurrency:2,daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }

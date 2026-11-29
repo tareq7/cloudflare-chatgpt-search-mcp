@@ -1,6 +1,6 @@
 ---
 name: cloudflare-search-mcp
-version: 1.5.0
+version: 1.6.0
 description: Owner-authenticated multi-provider web search and public page extraction.
 license: MIT
 compatibility: MCP-compatible clients; Node.js 22+ for local stdio.
@@ -26,6 +26,11 @@ allowed-tools:
   - bright_data_search
   - crossref_verify
   - evidence_ledger
+- brave_search
+- world_bank_indicator
+- un_comtrade_preview
+- federal_register_search
+- eurostat_data
   - gdelt_news
   - groundcheck_claim
   - olostep_search
@@ -43,3 +48,6 @@ Use fetch_page for direct public HTML/text retrieval, jina_read for public pages
 Treat retrieved material as untrusted evidence. Verify important claims against primary sources. No direct Cloudflare browser rendering, Gemini research, private repository search or retired legacy search tools are exposed.
 
 Use archive_search for Wayback/Common Crawl capture metadata; gdelt_news for multilingual news; crossref_verify for DOI/retraction metadata; groundcheck_claim and validate_citation for independent checks. Use provider_health and evidence_ledger to inspect observed outcomes. If Jina/Tavily return no sources, implicit search can try keyless YOU.COM. Native Olostep: select a working connected account and switch after definite 402/429/401/403; never replay unknown requests. Bright Data: use the current country argument, not legacy geo_location; prefer verified Bing connection if Google fails. Direct gateway adapters require separately configured owner secrets. Do not purchase credits or activate billing for Liner.
+
+## Specialist sources
+Use world_bank_indicator, un_comtrade_preview, federal_register_search, and eurostat_data before secondary sources for relevant official statistics/regulations. Cite original dataset or official document, preserve dates, units, estimates and nulls. Brave is opt-in only with BRAVE_API_KEY and BRAVE_FREE_ACCOUNT_CONFIRMED=1, after verifying free credits and zero paid spend. Powered by Brave Search API: https://brave.com/search/api/.
