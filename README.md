@@ -26,7 +26,7 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |
 | provider_health / evidence_ledger / search_quality_report | Owner-scoped passive diagnostics |
 
-**Standalone-only policy:** Bright Data, Olostep, SerpApi and Groundcheck use independent MCPs; no production dispatch or duplicate tool exposure. Keyless YOU.COM remains because the standalone balance is zero. Brave remains inactive pending compliant activation. Do not integrate working standalone MCPs except the explicitly approved public GitHub search. Historical telemetry is preserved, not presented as active providers.
+**Standalone-only policy:** Bright Data, Olostep, SerpApi and Groundcheck use independent MCPs; no production dispatch or duplicate tool exposure. Keyless YOU.COM remains because the standalone balance is zero. Brave is available only with owner-confirmed free-only credits and no paid spend. Brave responses are not cached or retained in the evidence ledger; use for immediate inference only. Do not integrate working standalone MCPs except the explicitly approved public GitHub search. Historical telemetry is preserved, not presented as active providers.
 
 ## Architecture and security
 

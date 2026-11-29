@@ -88,3 +88,15 @@ test('active providers share coordinator admission and cache, retain uncached mu
  const snap=await call('snapshot');assert.equal(snap.providers.tavily.local_allowance_remaining,null);assert.ok(snap.tool_metrics.some(x=>x.tool==='tavily_search'&&x.cache_hits>=1));assert.ok(snap.tool_metrics.some(x=>x.tool==='web_search'));assert.equal(snap.providers.tavily.last_observed.reservations,6);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('Brave responses are ephemeral and never enter the provenance ledger',{timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-brave-'));let mf,calls=0;
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'brave-test',BRAVE_FREE_ACCOUNT_CONFIRMED:'1',BRAVE_API_KEY:'fixture'},outboundService:async req=>{assert.equal(new URL(req.url).hostname,'api.search.brave.com');assert.equal(req.headers.get('X-Subscription-Token'),'fixture');calls++;return Response.json({type:'search',web:{results:[{url:'https://example.com/brave-fixture',title:'Fixture',description:'Transient content'}]}});}}));
+  const call=async(tool,args={})=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:[tool,args],owner:'brave'})});assert.equal(r.status,200);return r.json();};
+  const first=await call('brave_search',{query:'fixture'});assert.equal(first.ok,true);assert.equal(first.value.results.length,1);assert.equal(first.value.evidence_id,undefined);assert.equal(first.value.cache,undefined);
+  const second=await call('brave_search',{query:'fixture'});assert.equal(second.ok,true);assert.equal(calls,2);assert.equal(second.value.evidence_id,undefined);
+  const ledger=await call('evidence_ledger');assert.deepEqual(ledger.value.records,[]);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
