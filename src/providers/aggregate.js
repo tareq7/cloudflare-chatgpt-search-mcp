@@ -57,7 +57,8 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
    const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
-   const content=String(r.content||r.snippet||'').slice(0,filters.retain_content_for_analysis?20000:maxChars);
+   const rawContent=String(r.content||r.snippet||'');
+   const content=rawContent.slice(0,filters.retain_content_for_analysis?20000:maxChars),content_truncated=!!r.truncated||rawContent.length>content.length;
    const parsed=new URL(url),title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
    // A non-root single trailing slash may be a routing alias. Require corroborating
    // title metadata and retain each original source URL; do not rewrite citation URLs.
@@ -65,13 +66,13 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
      ?JSON.stringify([parsed.origin,parsed.pathname.replace(/\/$/,''),parsed.search,normalizedTitle]):null;
    let e=entries.get(url);
    if(!e&&slashKey)e=slashAliases.get(slashKey);
-   if(!e){e={url,title,content,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
+   if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
    entries.set(url,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
    if(!e.providers.includes(provider))e.providers.push(provider);
    if(!e.queries.includes(query))e.queries.push(query);
-   if(content.length>e.content.length)e.content=content;
+   if(content.length>e.content.length){e.content=content;e.content_truncated=content_truncated;}
    const day=publishedDay(r.published_date);
    if(day&&!e.publication_dates.some(d=>d.provider===provider&&d.date===day))e.publication_dates.push({provider,date:day});
    e.lexical_relevance=Math.max(e.lexical_relevance,lexicalScore({title,content,url},query));if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
@@ -112,7 +113,7 @@ async function runSearch(env,queries,args){
     if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
     throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
    };
-   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
+   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:args.content_dedup!==false||args.verify_claims?3000:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial,...(result.usage?{usage:result.usage}:{})});
   }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));

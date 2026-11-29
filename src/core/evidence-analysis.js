@@ -28,6 +28,7 @@ function sensitiveTokens(text) {
   return (normalizeContent(text).match(/[-+]?\d+(?:[.,]\d+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).sort().join('|');
 }
 function mirrors(a, b) {
+  if(a.content_truncated||b.content_truncated||a.truncated||b.truncated)return null;
   const at = normalizeContent(contentOf(a)), bt = normalizeContent(contentOf(b));
   const aw = words(at), bw = words(bt);
   // Short search snippets and headlines cannot establish duplicated articles.
