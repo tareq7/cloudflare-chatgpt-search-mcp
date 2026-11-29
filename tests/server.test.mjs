@@ -9,7 +9,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.8.0");
+  assert.equal(server.server._serverInfo.version, "1.8.1");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -22,7 +22,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all twenty-nine production tools", () => {
+test("createServer registers all thirty production tools", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
   assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
@@ -37,6 +37,7 @@ test("createServer registers all twenty-nine production tools", () => {
     "federal_register_search",
     "fetch_page",
     "gdelt_news",
+    "github_search",
     "jina_read",
     "jina_rerank",
     "jina_search",
@@ -135,6 +136,6 @@ test('production tools use the owner coordinator and preserve response byte reje
 
 test('reduced tool schemas exclude unavailable modes', () => {
  const tools=createServer({})._registeredTools;
- for(const name of ['bright_data_search','olostep_search','groundcheck_claim','github_search','search','multi_search','serpapi_search'])assert.equal(name in tools,false);
+ for(const name of ['bright_data_search','olostep_search','groundcheck_claim','search','multi_search','serpapi_search'])assert.equal(name in tools,false);
  assert.equal('render_js' in tools.fetch_page.inputSchema.shape,false);
 });
