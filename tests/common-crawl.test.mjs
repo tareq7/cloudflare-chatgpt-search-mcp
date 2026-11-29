@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {commonCrawlSearch,extractWarc} from '../src/providers/common-crawl.js';
+import {commonCrawlSearch,extractWarc,boundArchiveResult} from '../src/providers/common-crawl.js';
 
 const first='CC-MAIN-2026-47',second='CC-MAIN-2026-43',target='https://example.com/';
 const row=(id,collection=first,extra={})=>({url:target,status:'200',timestamp:'202611'+String(id).padStart(2,'0')+'000000',filename:'crawl-data/'+collection+'/segments/123/warc/page.warc.gz',offset:String(id*100),length:'50',digest:'ABC',...extra});
@@ -147,4 +147,43 @@ test('Common Crawl preserves large capture metadata while extraction rejects ove
  let called=false;
  await assert.rejects(extractWarc(async()=>{called=true;throw new Error('must not fetch');},x.results[0]),e=>['RESPONSE_TOO_LARGE','INVALID_ARGUMENT'].includes(e.code));
  assert.equal(called,false);
+});
+
+test('WARC extraction reports archive-level truncation even when output fits max_chars',async()=>{
+ const {read,capture}=archived({warcHeaders:{'WARC-Truncated':'length'}});
+ const x=await extractWarc(read,capture);
+ assert.equal(x.truncated,true);assert.equal(x.warc_truncated,'length');assert.equal(x.content,'Actual historical page content.');
+});
+test('Common Crawl retry cursor stays on a malformed row until parsing succeeds',async()=>{
+ const read=api({[first]:[[row(1),row(2),row(3)]]});
+ const broken=async(url,options)=>{
+  const response=await read(url,options);
+  if(new URL(url).searchParams.has('page'))response.text=[JSON.stringify(row(1)),'{bad json',JSON.stringify(row(3))].join('\n');
+  return response;
+ };
+ const a=await commonCrawlSearch(broken,target,{collection:first});
+ assert.equal(a.results.length,1);assert.equal(a.errors[0].code,'INVALID_RESPONSE');assert.equal(a.coverage.next_cursor.row_offset,1);
+ const b=await commonCrawlSearch(read,target,{cursor:a.coverage.next_cursor});
+ assert.deepEqual(b.results.map(r=>r.capture_at),[row(2).timestamp,row(3).timestamp]);
+ assert.equal(b.coverage.complete,true);
+});
+test('Archive output byte budget safely shortens two CJK pages and flags partial text',()=>{
+ const original={target,results:[1,2].map(i=>({url:target+'?id='+i,page:{url:target+'?id='+i,content:'漢字'.repeat(6000),truncated:false}})),errors:[],partial:false,coverage:{common_crawl:{complete:true}}};
+ const x=boundArchiveResult(original),bytes=new TextEncoder().encode(JSON.stringify(x)).byteLength;
+ assert.ok(bytes<=50000);assert.equal(x.results.length,2);assert.equal(x.response_truncated,true);assert.equal(x.partial,true);
+ assert.ok(x.results.every(r=>r.page.truncated&&r.page.response_truncated&&r.page.content.length>0));
+ assert.equal(original.partial,false);assert.equal(original.results[0].page.content.length,12000);
+ const envelope={content:[{type:'text',text:JSON.stringify(x)}],structuredContent:x};
+ assert.ok(new TextEncoder().encode(JSON.stringify(envelope)).byteLength<131072);
+});
+test('Archive byte budget preserves valid surrogate pairs and bounds metadata-only oversized records',()=>{
+ const x=boundArchiveResult({results:[{page:{content:'😀'.repeat(20000)}}]},1024);
+ assert.ok(new TextEncoder().encode(JSON.stringify(x)).byteLength<=1024);
+ assert.ok(!/[\uD800-\uDBFF]$/.test(x.results[0].page.content));
+ const y=boundArchiveResult({target,results:[{url:target,digest:'Z'.repeat(60000)}],coverage:{common_crawl:{complete:true,next_cursor:{target,collections:[first],collection_index:0,page:1,row_offset:0,page_size:1}}}},1024);
+ assert.ok(new TextEncoder().encode(JSON.stringify(y)).byteLength<=1024);assert.equal(y.partial,true);assert.equal(y.response_truncated,true);assert.equal(y.response_omitted_results,1);assert.equal(y.coverage.common_crawl.next_cursor.page,1);
+});
+test('Archive byte budget bounds excessive metadata even when results are empty',()=>{
+ const x=boundArchiveResult({target,results:[],coverage:{huge:'x'.repeat(100000)},note:'x'.repeat(100000)},1024);
+ assert.ok(new TextEncoder().encode(JSON.stringify(x)).byteLength<=1024);assert.equal(x.partial,true);assert.equal(x.response_truncated,true);
 });
