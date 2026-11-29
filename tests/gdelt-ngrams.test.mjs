@@ -178,3 +178,10 @@ test('unclipped corrupt gzip remains an explicit error rather than accepted pref
  const r=await gdeltNgrams(async()=>({ok:true,status:200,body:corrupt}),{query:'disease',batches:[BATCH],timespan:'999w'});
  assert.equal(r.results.length,0);assert.equal(r.errors[0].code,'INVALID_RESPONSE');
 });
+
+test('punctuation-only and whitespace quadgrams are legitimate nonmatches',()=>{
+ const raw='41\t_   \t1\n42\t    \t1\n43\t!!! . _ ?\t1\n44\tdisease present here now\t1\n';
+ assert.equal(matchNgramRows(raw,ngramClauses('disease')).size,1);
+ assert.equal(matchNgramRows(raw,ngramClauses('unseen')).size,0);
+ assert.throws(()=>matchNgramRows('41\t_   \tNaN\n',ngramClauses('disease')),{code:'INVALID_RESPONSE'});
+});

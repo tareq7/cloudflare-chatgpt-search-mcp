@@ -37,7 +37,7 @@ function addNgramLine(line,clauses,matches,needles=clauses.flat()){
  if(!line.trim())return -1;
  const row=line.replace(/\r$/,'').split('\t');
  if(row.length!==3||!/^\d+$/.test(row[0])||!/^[1-9]\d*$/.test(row[2])||!Number.isSafeInteger(Number(row[2])))throw failure('INVALID_RESPONSE','Malformed GDELT quadgram row.');
- const text=normalize(row[1]);if(!text.trim())throw failure('INVALID_RESPONSE','Empty GDELT quadgram text.');
+ const text=normalize(row[1]);if(!text.trim())return 0;
  // Most histogram rows cannot match even one query term. Avoid Unicode token
  // arrays and clause comparisons for those rows during bounded prefix scans.
  if(!needles.some(word=>text.includes(word)))return 0;
@@ -120,7 +120,7 @@ async function scanNgrams(read,url,clauses,limit,reserveMs){
   if(added===1)complete++;
   return complete<candidateLimit;
  },reserveMs);
- if(!valid)throw failure('INVALID_RESPONSE','GDELT NGrams prefix contains no complete valid rows.');
+ if(!valid)throw failure(scan.stop_reason==='fallback_time_reserved'?'DEADLINE_EXCEEDED':'INVALID_RESPONSE','GDELT NGrams prefix contains no complete valid rows.');
  return {matches:new Map([...matches].filter(([,m])=>m.matched.every(Boolean))),scan};
 }
 function batchTimes(args,now,span){
