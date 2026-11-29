@@ -100,3 +100,26 @@ test('Jina rerank malformed responses and network failures stay typed and saniti
  await assert.rejects(jinaRerank(env,{query:'q',documents:['a']},async()=>reply({results:[null]})),{code:'JINA_INVALID_RESPONSE'});
  await assert.rejects(jinaRerank(env,{query:'q',documents:['a']},async()=>{throw new Error('fixture private value')}),e=>e.code==='JINA_UNAVAILABLE'&&!e.message.includes('fixture private value'));
 });
+
+test('matching-title slash variants merge provenance and preserve real citation URLs; distinct routes remain separate',()=>{
+ const a={title:'Official API reference',url:'https://example.com/docs/',content:'reference excerpt'};
+ const b={...a,url:'https://example.com/docs',content:'another reference excerpt'};
+ const merged=mergeEvidence([{provider:'jina',query:'q',results:[a,b]},{provider:'tavily',query:'q',results:[b]}]);
+ assert.equal(merged.length,1);
+ assert.equal(merged[0].url,a.url);assert.deepEqual(merged[0].alternate_urls,[b.url]);
+ assert.deepEqual(merged[0].providers,['jina','tavily']);
+ assert.equal(merged[0].rank_score,Number((2/61).toFixed(6)));
+ const distinct=mergeEvidence([{provider:'jina',query:'q',results:[a,{...b,title:'Different endpoint'},{...a,url:'https://example.com/Docs/'},{...a,url:'https://example.com/docs/?id=1'},{...a,url:'https://example.com/docs//'},{...a,url:'http://example.com/docs'}]}],10,10);
+ assert.equal(distinct.length,6);
+});
+test('research attachment schema advertises the actual Base64 and transport limits',async()=>{
+ const {RESEARCH_ATTACHMENT_DESCRIPTION,MAX_RESEARCH_BASE64_CHARS}=await import('../src/tavily/attachments.js');
+ assert.match(RESEARCH_ATTACHMENT_DESCRIPTION,/20,000 Base64 characters combined/);
+ assert.match(RESEARCH_ATTACHMENT_DESCRIPTION,/32 KiB/);
+ assert.equal(MAX_RESEARCH_BASE64_CHARS,20000);
+ const server=createServer(env);
+ const schema=server._registeredTools.tavily_research.inputSchema;
+ const json=schema.toJSONSchema();
+ assert.equal(json.properties.files.description,RESEARCH_ATTACHMENT_DESCRIPTION);
+ assert.equal(json.properties.files.items.properties.data.maxLength,20000);
+});

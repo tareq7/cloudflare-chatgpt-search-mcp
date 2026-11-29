@@ -24,24 +24,33 @@ function sourceKind(host){
  return 'other_domain';
 }
 export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filters={}){
- const entries=new Map();
+ const entries=new Map();const slashAliases=new Map();
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
   const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
    const r=results[i];let url;try{url=canonicalSource(r.url);}catch{continue;}
    const content=String(r.content||r.snippet||'').slice(0,maxChars);
+   const parsed=new URL(url),title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
+   // A non-root single trailing slash may be a routing alias. Require corroborating
+   // title metadata and retain each original source URL; do not rewrite citation URLs.
+   const slashKey=parsed.pathname!=='/'&&!parsed.pathname.endsWith('//')&&normalizedTitle
+     ?JSON.stringify([parsed.origin,parsed.pathname.replace(/\/$/,''),parsed.search,normalizedTitle]):null;
    let e=entries.get(url);
-   if(!e){e={url,title:String(r.title||'').slice(0,300),content,providers:[],queries:[],rank_score:0,source_kind:sourceKind(new URL(url).hostname),publication_dates:[]};entries.set(url,e);}
+   if(!e&&slashKey)e=slashAliases.get(slashKey);
+   if(!e){e={url,title,content,providers:[],queries:[],rank_score:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
+   if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
+   entries.set(url,e);
+   if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
    if(!e.providers.includes(provider))e.providers.push(provider);
    if(!e.queries.includes(query))e.queries.push(query);
    if(content.length>e.content.length)e.content=content;
    const day=publishedDay(r.published_date);
    if(day&&!e.publication_dates.some(d=>d.provider===provider&&d.date===day))e.publication_dates.push({provider,date:day});
-   if(!scored.has(url)){e.rank_score+=1/(60+i+1);scored.add(url);}
+   if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
   }
  }
  const counts=new Map(),out=[];
- for(const e of [...entries.values()].sort((a,b)=>b.rank_score-a.rank_score||a.url.localeCompare(b.url))){
+ for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score-a.rank_score||a.url.localeCompare(b.url))){
   const host=new URL(e.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=maxPerDomain)continue;
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';

@@ -128,7 +128,7 @@ export class SearchCoordinator extends DurableObject {
     const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v8',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v9',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=this.readCache(key);if(hit)return{...hit.value,cache:{status:'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();

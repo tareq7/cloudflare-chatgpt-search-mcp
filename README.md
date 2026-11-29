@@ -2,7 +2,7 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and GitHub discovery.
 
-## Current tools (v1.4.0)
+## Current tools (v1.4.1)
 
 | Tool | Purpose |
 | --- | --- |
