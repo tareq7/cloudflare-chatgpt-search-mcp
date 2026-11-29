@@ -100,18 +100,19 @@ async function runSearch(env,queries,args){
  const run=currentRun();let reported=false;
  const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
- const jobs=queries.flatMap(query=>providers.filter(p=>available[p]).map(async provider=>{
+ const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&(!['gdelt','github','crossref','federal_register'].includes(p)||routing.explicit||queryIndex===0)).map(async provider=>{
+  const queryLanguage=expansion.expansions.find(x=>x.query===query)?.language||args.language;
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
    const specialist=async()=>{
     if(provider==='you_free')return youSearch(env,{query,limit:args.limit});
     if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
-    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:({ar:'arabic',en:'english',fr:'french'})[args.language]});return {...r,results:r.results.map(x=>({...x,content:x.description||'',published_date:null}))};}
+    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:({ar:'arabic',en:'english',fr:'french'})[queryLanguage]});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
     if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:'DOI: '+x.doi,published_date:null}))};}
     if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
     throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
    };
-   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:args.language,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:args.language,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
+   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial,...(result.usage?{usage:result.usage}:{})});
   }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));

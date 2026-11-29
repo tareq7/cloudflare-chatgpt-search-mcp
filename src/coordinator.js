@@ -169,7 +169,7 @@ export class SearchCoordinator extends DurableObject {
       if(!claimed)throw failure('BUSY','Identical operation is still pending.');
     }
     const beforeFetch=async(url,signal)=>{
-      let resource,circuit,attemptStarted,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
+      let resource,circuit,attemptStarted,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
         signal.throwIfAborted();const host=new URL(url).hostname;
         resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(new URL(url).pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
@@ -177,7 +177,7 @@ export class SearchCoordinator extends DurableObject {
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
         if(resource!=='page'){
           if(!this.circuitMemo.has(resource))this.circuitMemo.set(resource,this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0]||null);
-          circuit=this.circuitMemo.get(resource);this.recovery.admit(resource,circuit);
+          circuit=this.circuitMemo.get(resource);this.recovery.admit(resource,circuit);recoveryAdmitted=true;
         }
         if(resource==='gdelt'){const last=this.lastProviderAttempt.has(resource)?this.lastProviderAttempt.get(resource):this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}
         releaseGlobal=await this.network.acquire(signal);
@@ -192,7 +192,7 @@ export class SearchCoordinator extends DurableObject {
           this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),status>=200&&status<300?Date.now():null,status||null);
           
         }finally{release();}};
-      }catch(error){if(resource)this.recovery.abandon(resource);release();throw error;}
+      }catch(error){if(recoveryAdmitted)this.recovery.abandon(resource);release();throw error;}
     };
     const work=withDeadline(timing[0],async()=>{
       const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
