@@ -3,7 +3,7 @@ import {publicUrl} from './http.js';
 // Pure, local-only measurements. No raw queries, result bodies, titles or URLs leave
 // the function; only bounded numeric counters are persisted by the coordinator.
 export const QUALITY_FIELDS=Object.freeze(['samples','successes','errors','skipped','partial','empty','latency_samples','latency_ms','returned','valid_urls','distinct_urls','duplicates','official_domain_urls','dated_urls','recent_urls','comparable_urls','exclusive_urls']);
-const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_search:'you_free',brave_search:'brave',gdelt_news:'gdelt',federal_register_search:'federal_register',crossref_verify:'crossref'});
+const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_search:'you_free',brave_search:'brave',gdelt_news:'gdelt',federal_register_search:'federal_register',github_search:'github',crossref_verify:'crossref'});
 const PROVIDERS=new Set(Object.values(DIRECT));
 const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
 const DAY=86400000;
@@ -11,7 +11,7 @@ export const qualityDay=now=>Math.floor(now/DAY);
 export const blankQuality=()=>Object.fromEntries(QUALITY_FIELDS.map(k=>[k,0]));
 export function qualityDimensions(tool,args={}){
  const topic=['general','news','finance','technical'].includes(args.topic)?args.topic:undefined;
- const category=({gdelt_news:'news',federal_register_search:'regulatory',crossref_verify:'scholarly'})[tool]||topic||(args.mode==='technical'?'technical':'general');
+ const category=({gdelt_news:'news',federal_register_search:'regulatory',crossref_verify:'scholarly',github_search:'technical'})[tool]||topic||(args.mode==='technical'?'technical':'general');
  const lang=String(args.language||'').toLowerCase(), names={arabic:'ar',english:'en',french:'fr',hebrew:'he',german:'de',spanish:'es',chinese:'zh',russian:'ru',japanese:'ja'};
  const code=names[lang]||lang;
  return {category,language:!code?'unspecified':['ar','en','fr','he','de','es','zh','ru','ja'].includes(code)?code:'other'};
