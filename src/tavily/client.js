@@ -656,7 +656,7 @@ export async function tavilyMap(env, params = {}, opts = {}) {
   if (params.timeout != null) body.timeout = Math.min(150, Math.max(10, Number(params.timeout) || 150));
   if (params.include_usage != null) body.include_usage = Boolean(params.include_usage);
 
-  const timeoutMs = (body.timeout || 40) * 1000 + 5000;
+  const timeoutMs = (body.timeout || 150) * 1000 + 5000;
 
   const res = await tavilyFetch(env, "/map", { method: "POST", body, timeoutMs });
   return truncateOutput(res);
@@ -694,7 +694,7 @@ export async function tavilyCrawl(env, params = {}, opts = {}) {
   if (params.timeout != null) body.timeout = Math.min(150, Math.max(10, Number(params.timeout) || 150));
   if (params.include_usage != null) body.include_usage = Boolean(params.include_usage);
 
-  const timeoutMs = (body.timeout || 40) * 1000 + 5000;
+  const timeoutMs = (body.timeout || 150) * 1000 + 5000;
   const res = await tavilyFetch(env, "/crawl", { method: "POST", body, timeoutMs });
   return truncateOutput(res);
 }

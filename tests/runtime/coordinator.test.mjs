@@ -79,8 +79,9 @@ test('active providers share coordinator admission and cache, retain uncached mu
  const pair=await Promise.all([call('execute',['tavily_search',args]),call('execute',['tavily_search',args])]);assert.ok(pair.every(x=>x.ok));assert.equal(calls,1);
  assert.equal((await call('execute',['tavily_search',args])).value.cache.status,'hit');assert.equal(calls,1);
  assert.ok((await call('execute',['tavily_search',{...args,fresh:true}])).ok);assert.equal(calls,2);
- const combined=await call('execute',['web_search',{query:'combined'}]);assert.equal(combined.ok,true);assert.equal(combined.value.results.length,1);assert.deepEqual(combined.value.results[0].providers,['jina','tavily']);assert.equal(calls,4);
- await call('execute',['tavily_feedback',{request_id:'fixture'}]);await call('execute',['tavily_feedback',{request_id:'fixture'}]);assert.equal(calls,6);
- const snap=await call('snapshot');assert.equal(snap.providers.tavily.local_allowance_remaining,null);assert.ok(snap.tool_metrics.some(x=>x.tool==='tavily_search'&&x.cache_hits>=1));assert.ok(snap.tool_metrics.some(x=>x.tool==='web_search'));assert.equal(snap.providers.tavily.last_observed.reservations,5);
+ assert.ok((await call('execute',['tavily_search',{...args,fresh:true}])).ok);assert.equal(calls,3);
+ const combined=await call('execute',['web_search',{query:'combined'}]);assert.equal(combined.ok,true);assert.equal(combined.value.results.length,1);assert.deepEqual(combined.value.results[0].providers,['jina','tavily']);assert.equal(calls,5);
+ await call('execute',['tavily_feedback',{request_id:'fixture'}]);await call('execute',['tavily_feedback',{request_id:'fixture'}]);assert.equal(calls,7);
+ const snap=await call('snapshot');assert.equal(snap.providers.tavily.local_allowance_remaining,null);assert.ok(snap.tool_metrics.some(x=>x.tool==='tavily_search'&&x.cache_hits>=1));assert.ok(snap.tool_metrics.some(x=>x.tool==='web_search'));assert.equal(snap.providers.tavily.last_observed.reservations,6);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });

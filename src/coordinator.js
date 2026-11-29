@@ -128,7 +128,7 @@ export class SearchCoordinator extends DurableObject {
     const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v7',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',!!this.env.TAVILY_API_KEY,!!this.env.JINA_API_KEY,tool,canonical(args)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v8',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=this.readCache(key);if(hit)return{...hit.value,cache:{status:'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -145,7 +145,7 @@ export class SearchCoordinator extends DurableObject {
         if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(2,16));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);releaseGlobal=await this.network.acquire(signal);
         let circuit=resource==='page'?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
-        if(circuit?.blocked_until>Date.now())throw failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.');
+        if(circuit?.blocked_until>Date.now())throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((circuit.blocked_until-Date.now())/1000))});
         reservation=crypto.randomUUID();const result=this.reserve(resource,reservation,Date.now(),Math.max(Date.now()+1,deadline));
         if(!result.ok)throw failure(result.code,'Upstream request admission failed.');
         let released=false;return(status,headers)=>{if(released)return;released=true;try{
@@ -158,7 +158,7 @@ export class SearchCoordinator extends DurableObject {
     const work=withDeadline(timing[0],async()=>{
       const tasks={search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
-      if(cacheable&&!value.errors?.length&&!value.failed_results?.length){
+      if(cacheable&&!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length){
         const ttl=tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
         this.writeCache(key,value,Date.now(),ttl);
       }

@@ -4,7 +4,7 @@ import {fetchPage} from '../search.js';
 import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 
-const safeError=(e)=>({code:e?.code||'PROVIDER_FAILED',message:'Provider or source request failed.'});
+const safeError=(e)=>({code:e?.code||'PROVIDER_FAILED',message:'Provider or source request failed.',...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:String(e.retryAfter).slice(0,100)}:{})});
 export function canonicalSource(raw){
  const u=new URL(publicUrl(raw));
  for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['fbclid','gclid','msclkid'].includes(k.toLowerCase()))u.searchParams.delete(k);
@@ -26,6 +26,7 @@ function sourceKind(host){
 export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filters={}){
  const entries=new Map();
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
+  const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
    const r=results[i];let url;try{url=canonicalSource(r.url);}catch{continue;}
    const content=String(r.content||r.snippet||'').slice(0,maxChars);
@@ -36,7 +37,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    if(content.length>e.content.length)e.content=content;
    const day=publishedDay(r.published_date);
    if(day&&!e.publication_dates.some(d=>d.provider===provider&&d.date===day))e.publication_dates.push({provider,date:day});
-   e.rank_score+=1/(60+i+1);
+   if(!scored.has(url)){e.rank_score+=1/(60+i+1);scored.add(url);}
   }
  }
  const counts=new Map(),out=[];
@@ -56,7 +57,7 @@ async function runSearch(env,queries,args){
  if(args.start_date&&!publishedDay(args.start_date)||args.end_date&&!publishedDay(args.end_date)||args.start_date&&args.end_date&&args.start_date>args.end_date)throw failure('INVALID_DATE_RANGE','Specify a valid non-future YYYY-MM-DD date range.');
  const retrieved_at=new Date().toISOString();
  const available={tavily:!!env.TAVILY_API_KEY&&env.TAVILY_ENABLED!=='0',jina:!!env.JINA_API_KEY};
- const providers=[...new Set(args.providers||['tavily','jina'])];
+ const providers=[...new Set(args.providers||Object.keys(available).filter(p=>available[p]))];
  const errors=[],groups=[];const pending=new Map();
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
  const jobs=queries.flatMap(query=>providers.filter(p=>available[p]).map(async provider=>{
@@ -68,7 +69,7 @@ async function runSearch(env,queries,args){
  }));
  if(!jobs.length)throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');
  const run=currentRun();
- if(run)run.onDeadline=()=>({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false});
+ if(run)run.onDeadline=()=>truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);
  await Promise.all(jobs);
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
  let results=mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args);
@@ -85,7 +86,7 @@ async function runSearch(env,queries,args){
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}
 export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
- const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>({provider,results:[...completed],errors:[...errors,{code:"DEADLINE_EXCEEDED"}],partial:true});
+ const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>truncateOutput({provider,results:[...completed],errors:[...errors,{code:"DEADLINE_EXCEEDED"}],partial:true},40000);
  const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}):fetchPage(env,{url,max_chars,render_js:false}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
  return truncateOutput({provider,results:reads.filter(Boolean),errors,partial:errors.length>0},40000);
 }
