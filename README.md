@@ -302,4 +302,4 @@ Docs: https://ai.google.dev/gemini-api/docs/pricing
 
 ## Current production integration
 
-The owner-authenticated 1.3.6 release exposes 13 tools (direct page retrieval, GitHub, nine Tavily tools and two Jina tools). See [Jina integration and current tool setup](docs/jina-integration.md) for the deployed contract; legacy search modes described above are historical and are not exposed by this release.
+The owner-authenticated 1.3.7 release exposes 13 tools (direct page retrieval, GitHub, nine Tavily tools and two Jina tools). See [Jina integration and current tool setup](docs/jina-integration.md) for the deployed contract; legacy search modes described above are historical and are not exposed by this release.

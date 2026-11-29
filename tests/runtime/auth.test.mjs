@@ -22,7 +22,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
       bindings: { PUBLIC_ORIGIN: origin, OWNER_ID: 'owner-1', AUTH_EPOCH: '2', OWNER_CREDENTIAL_SHA256: digest, OWNER_SESSION_KEY: 'b'.repeat(64), JINA_API_KEY: 'fixture-jina-key', TAVILY_API_KEY:'fixture-tavily-key' },
       outboundService: async request => {
         externalCalls++;
-        if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),null);assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
+        if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
         if(request.url==='https://s.jina.ai/example'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');return Response.json({code:200,data:[{url:'https://example.com/',title:'Example',content:'Search fixture'}]});}
         assert.equal(request.url, clientId, 'only public CIMD metadata may be fetched by these tests');
         return Response.json({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }, { headers: { 'Cache-Control': 'public,max-age=3600' } });
@@ -74,7 +74,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     const search=await invokeTool('jina_search',{query:'example'});assert.equal(search.isError,undefined);assert.equal(search.structuredContent.results[0].content,'Search fixture');
     const callsBeforeReadiness=externalCalls;
     const readinessResponse=await invoke('/mcp/readiness',{headers:{Authorization:'Bearer '+credentials.access_token}});
-    assert.equal(readinessResponse.status,200);const readiness=await readinessResponse.json();assert.equal(readiness.providers.serpapi.configured,false);assert.equal(readiness.providers.jina_search.configured,true);assert.equal(readiness.upstream_probes_performed,false);assert.equal(externalCalls,callsBeforeReadiness,'readiness never probes providers');
+    assert.equal(readinessResponse.status,200);const readiness=await readinessResponse.json();assert.equal(readiness.providers.serpapi.configured,false);assert.equal(readiness.providers.jina_search.configured,true);assert.equal(readiness.providers.jina_reader.authenticated,true);assert.equal(readiness.upstream_probes_performed,false);assert.equal(externalCalls,callsBeforeReadiness,'readiness never probes providers');
     const refreshed = await invoke('/oauth/token', postForm(refresh(credentials.refresh_token)));
     assert.equal(refreshed.status, 200); const renewed = await refreshed.json();
     assert.equal((await toolList(renewed.access_token)).status, 200);

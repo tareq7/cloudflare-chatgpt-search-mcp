@@ -169,7 +169,7 @@ export class SearchCoordinator extends DurableObject {
       const used=sql.exec('SELECT COUNT(*) AS used FROM reservations WHERE resource=? AND created>?',name,now-31*86400000).one().used;
       providers[name]={configured:this.env[enabled]==='1'&&!!this.env[secret],...(name==='tavily'?{free_account_verified:this.env.TAVILY_FREE_ACCOUNT_CONFIRMED==='1'}:{}),rolling31day_reserved:used,local_allowance_remaining:Math.max(0,limit-used),last_observed:observations[name]||null,circuit:circuits[name]||null};
     }
-    providers.jina_reader={configured:true,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
+    providers.jina_reader={configured:true,authenticated:!!this.env.JINA_API_KEY,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
     providers.jina_search={configured:!!this.env.JINA_API_KEY,last_observed:observations.jina_search||null,circuit:circuits.jina_search||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
     return this.snapshotMemo={schema:2,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray(),providers,limits:{tool_day:500,serpapi_rolling31days:200,serpapi_hour:40,tavily_rolling31days:800},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};

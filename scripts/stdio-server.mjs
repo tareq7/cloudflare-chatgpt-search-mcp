@@ -6,7 +6,7 @@
  * for native local integration with Claude Code, Cursor, Codex, Windsurf,
  * Roo Code, VS Code Copilot, and other MCP-compliant agents.
  *
- * Direct page retrieval, GitHub search and anonymous Jina Reader need no provider key.
+ * Direct page retrieval, GitHub search and anonymous Jina Reader need no provider key. Reader uses the Jina key when configured.
  * Authenticated Jina search and Tavily require the corresponding environment secret.
  */
 import { serveStdio } from "@modelcontextprotocol/server/stdio";

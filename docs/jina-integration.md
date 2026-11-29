@@ -1,8 +1,8 @@
-# Jina integration (1.3.6-jina)
+# Jina integration (1.3.7-jina-reader-auth)
 
 The owner-authenticated Worker retains public page extraction, GitHub search, and all nine Tavily tools. Jina adds two tools:
 
-- `jina_read`: public HTTP(S) pages and PDFs; anonymous Reader, no Jina key required. Inputs: `url`, optional `max_chars` (1,000?12,000).
+- `jina_read`: public HTTP(S) pages and PDFs; authenticated Reader when the Worker secret is configured; anonymous when absent. Authenticated calls consume tokens. Inputs: `url`, optional `max_chars` (1,000?12,000).
 - `jina_search`: authenticated Jina Search, up to five results. Inputs: `query`, optional `limit` (1?5), `max_chars_per_result` (500?3,000). Each search consumes Jina tokens.
 
 Set `JINA_API_KEY` as an encrypted Worker secret, for example using the documented interactive `wrangler secret put JINA_API_KEY --config <production-config>` command or the Cloudflare dashboard. Never store it in the repository or send it as an MCP argument. The Worker adds the upstream Authorization header itself. For local stdio, provide the key through a protected environment variable.

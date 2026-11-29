@@ -8,7 +8,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.3.6-jina");
+  assert.equal(server.server._serverInfo.version, "1.3.7-jina-reader-auth");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
