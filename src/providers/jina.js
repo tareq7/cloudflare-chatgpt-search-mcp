@@ -4,7 +4,7 @@ async function jinaRequest(origin,path,key,fetcher,options={}) {
  const headers={Accept:'application/json','X-Timeout':'10','X-Retain-Images':'none'};
  if(key)headers.Authorization='Bearer '+key;
  let res;
- try {res=await httpText(origin+path,{fetcher,pinnedOrigin:origin,timeoutMs:15000,maxBytes:1500000,headers,...options});}
+ try {res=await httpText(origin+path,{fetcher,pinnedOrigin:origin,timeoutMs:15000,maxBytes:1500000,...options,headers:{...headers,...options.headers}});}
  catch(e){if(['QUOTA_EXHAUSTED','PROVIDER_COOLDOWN','BUSY','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','SERVICE_DISABLED'].includes(e?.code))throw e;throw failure('JINA_UNAVAILABLE','Jina request failed.');}
  if(res.status===401||res.status===403)throw failure('JINA_AUTH_FAILED','Jina authentication or access failed.');
  if(res.status===402)throw failure('JINA_CREDITS_EXHAUSTED','Jina token allowance exhausted.');
@@ -18,8 +18,8 @@ function item(data,maxChars){
 }
 export async function jinaRead(env,{url,max_chars=10000},fetcher=globalThis.fetch){
  const target=publicUrl(url);
- // Basic Reader is anonymous; do not consume the authenticated token balance.
- const data=await jinaRequest('https://r.jina.ai','/',null,fetcher,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-Timeout':'10','X-Retain-Images':'none'},body:JSON.stringify({url:target})});
+ // Use the owner's key when configured; anonymous mode remains available without a key.
+ const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:target})});
  return {provider:'jina-reader',...item(data,Math.min(max_chars,12000))};
 }
 export async function jinaSearch(env,{query,limit=5,max_chars_per_result=2000},fetcher=globalThis.fetch){

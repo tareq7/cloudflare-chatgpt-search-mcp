@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {jinaRead,jinaSearch} from '../src/providers/jina.js';
 const entry={url:'https://example.com/',title:'Example',content:'Example content'};
 const response=(data,status=200)=>Response.json({code:status,data},{status});
-test('reader is anonymous and validates public URL',async()=>{
+test('reader uses authenticated access, retains anonymous mode, and validates public URL',async()=>{
  const result=await jinaRead({JINA_API_KEY:'fixture'},{url:'https://example.com/'},async(url,init)=>{
-  assert.equal(url,'https://r.jina.ai/');assert.equal(init.headers.has('authorization'),false);
+  assert.equal(url,'https://r.jina.ai/');assert.equal(init.headers.get('authorization'),'Bearer fixture');assert.equal(init.headers.get('content-type'),'application/json');
   assert.equal(JSON.parse(init.body).url,'https://example.com/');return response(entry);
  });
  assert.equal(result.content,entry.content);
+ const anonymous=await jinaRead({},{url:'https://example.com/'},async(url,init)=>{assert.equal(init.headers.has('authorization'),false);return response(entry);});assert.equal(anonymous.content,entry.content);
  await assert.rejects(jinaRead({},{url:'http://127.0.0.1/'},()=>assert.fail('blocked target must not fetch')),{code:'URL_BLOCKED'});
 });
 test('search requires key, pins origin, deduplicates and truncates',async()=>{
@@ -26,3 +27,5 @@ test('auth errors and redirects are sanitized; no credential forwarded',async()=
  await assert.rejects(jinaSearch(env,{query:'example'},async()=>response('fixture',429)),{code:'JINA_RATE_LIMITED'});
  let count=0;await assert.rejects(jinaSearch(env,{query:'example'},async()=>{count++;return new Response(null,{status:302,headers:{location:'https://evil.example/'}})}),{code:'JINA_UNAVAILABLE'});assert.equal(count,1);
 });
+
+test('authenticated Reader fails closed without leaking the key or retrying anonymously',async()=>{const env={JINA_API_KEY:'fixture'};for(const [status,code] of [[401,'JINA_AUTH_FAILED'],[402,'JINA_CREDITS_EXHAUSTED'],[429,'JINA_RATE_LIMITED']]){let count=0;await assert.rejects(jinaRead(env,{url:'https://example.com/'},async(url,init)=>{count++;assert.equal(init.headers.get('authorization'),'Bearer fixture');return response('fixture',status);}),{code});assert.equal(count,1);}let count=0;await assert.rejects(jinaRead(env,{url:'https://example.com/'},async()=>{count++;return new Response(null,{status:302,headers:{location:'https://evil.example/'}})}),{code:'JINA_UNAVAILABLE'});assert.equal(count,1);});

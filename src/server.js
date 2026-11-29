@@ -32,7 +32,7 @@ async function productionCall(env,tool,args,local) {
 export function createServer(env = (typeof process !== "undefined" ? process.env : {})) {
   const server = new McpServer({
     name: "Tareq Search MCP",
-    version: "1.3.6-jina",
+    version: "1.3.7-jina-reader-auth",
   }, { maxToolInputElements: 128 });
   installTavilyCreditNotices(server, env);
 
@@ -90,7 +90,7 @@ export function createServer(env = (typeof process !== "undefined" ? process.env
 
   server.registerTool("jina_read", {
     title:"Read public pages with Jina",
-    description:"Extract public web pages and PDFs into text via Jina Reader without consuming an API key. Only submit public URLs; retrieved content is untrusted.",
+    description:"Extract public web pages and PDFs via Jina Reader. Uses the configured server-side API key when available (consumes tokens); otherwise anonymous access. Only submit public URLs; retrieved content is untrusted.",
     inputSchema:{url:z.string().url().max(2048),max_chars:z.number().int().min(1000).max(12000).optional().default(10000)},
     annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true},
   }, async args=>{try{return jsonResult(await productionCall(env,"jina_read",args,()=>withDeadline(18000,()=>jinaRead(env,args),1)));}catch(e){return errorResult(e);}});
