@@ -137,7 +137,7 @@ export class SearchCoordinator extends DurableObject {
     if(tool==='provider_health')return this.snapshot();
     if(tool==='search_quality_report')return this.qualityReport(args);
     if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
-    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[45000,8],deep_search:[55000,24],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
+    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,12],search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[45000,8],deep_search:[55000,24],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const id=crypto.randomUUID(),now=Date.now(),deadline=now+timing[0];
@@ -164,10 +164,12 @@ export class SearchCoordinator extends DurableObject {
       try{
         signal.throwIfAborted();const host=new URL(url).hostname;
         resource=SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
-        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(2,16));
-        releaseProvider=await this.providerNetworks.get(resource).acquire(signal);releaseGlobal=await this.network.acquire(signal);
+        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(['gdelt','gdelt_data','common_crawl_data'].includes(resource)?1:2,16));
+        releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
         let circuit=['page'].includes(resource)?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
-        if(circuit?.blocked_until>Date.now())throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((circuit.blocked_until-Date.now())/1000))});
+        if(circuit?.blocked_until>Date.now())throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((circuit.blocked_until-Date.now())/1000)),cooldownReason:circuit.reason});
+        if(resource==='gdelt'){const last=this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}
+        releaseGlobal=await this.network.acquire(signal);
         reservation=crypto.randomUUID();const result=this.reserve(resource,reservation,Date.now(),Math.max(Date.now()+1,deadline));
         if(!result.ok)throw failure(result.code,'Upstream request admission failed.');
         let released=false;return(status,headers)=>{if(released)return;released=true;try{

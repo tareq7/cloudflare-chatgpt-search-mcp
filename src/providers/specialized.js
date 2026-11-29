@@ -1,10 +1,10 @@
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
+import {waybackAvailable,commonCrawlLatest,commonCrawlDirect,gdeltGal,retryableArchive,bulkFallback,providerError} from './archive-fallbacks.js';
 
 const now=()=>new Date().toISOString();
 const limitOf=(n,cap=20)=>Math.max(1,Math.min(cap,n||10));
-const err=(e)=>({code:e?.code||'PROVIDER_FAILED',...(Number.isInteger(e?.status)?{http_status:e.status}:{})});
 function endpoint(base,params){const u=new URL(base);for(const [k,v] of Object.entries(params))if(v!=null)u.searchParams.set(k,String(v));return u.href;}
 async function read(url,opts={}){
  const res=await httpText(url,{timeoutMs:12000,maxBytes:800000,...opts});
@@ -41,25 +41,44 @@ export async function youSearch(env,{query,limit=10}){
  return {provider:'you_free',results:rows.slice(0,limitOf(limit)).flatMap(r=>{try{return [{url:publicUrl(r.url),title:String(r.title||'').slice(0,300),content:String(r.description||r.snippets?.join(' ')||'').slice(0,1500),published_date:r.published_date||null}];}catch{return [];}}),retrieved_at:now()};
 }
 export async function archiveSearch(env,{url,provider='both',limit=10,collection}){
- const target=publicUrl(url),n=limitOf(limit),results=[],errors=[];
- if(provider!=='common_crawl')try{
-  const rows=json((await read(endpoint('https://web.archive.org/cdx/search/cdx',{url:target,output:'json',fl:'timestamp,original,statuscode,mimetype,digest',filter:'statuscode:200',collapse:'timestamp:8',limit:n}))).text);
-  if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Unexpected Wayback index.');
-  for(const [timestamp,original,status,mime,digest] of rows.slice(1,n+1)){try{results.push({provider:'wayback',url:publicUrl(original),capture_at:timestamp,status,mime,digest,archive_url:'https://web.archive.org/web/'+timestamp+'/'+original});}catch{}}
- }catch(e){errors.push({provider:'wayback',...err(e)});}
- if(provider!=='wayback')try{
-  const index=collection||json((await read('https://index.commoncrawl.org/collinfo.json')).text)?.[0]?.id;
-  if(!/^CC-MAIN-\d{4}-\d{2}$/.test(index||''))throw failure('INVALID_COLLECTION','Specify a valid Common Crawl collection.');
-  const response=await read(endpoint('https://index.commoncrawl.org/'+index+'-index',{url:target,output:'json',filter:'status:200',limit:n}));
-  for(const line of response.text.trim().split(/\r?\n/).filter(Boolean).slice(0,n)){const r=json(line);try{results.push({provider:'common_crawl',url:publicUrl(r.url),capture_at:r.timestamp,collection:index,digest:r.digest,warc_file:r.filename,offset:r.offset,length:r.length});}catch{}}
- }catch(e){errors.push({provider:'common_crawl',...err(e)});}
- return {target,results,errors,partial:errors.length>0,retrieved_at:now(),note:'Exact URL capture indexes; Common Crawl returns WARC references, not full archived page content.'};
+ const target=publicUrl(url),n=limitOf(limit);
+ const wayback=async()=>{
+  const results=[],errors=[];
+  try{
+   const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target,output:'json',fl:'timestamp,original,statuscode,mimetype,digest',filter:'statuscode:200',collapse:'timestamp:8',limit:n});
+   const rows=json((await read(source,{timeoutMs:7000})).text);
+   if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Unexpected Wayback index.');
+   for(const [timestamp,original,status,mime,digest] of rows.slice(1,n+1)){try{results.push({provider:'wayback',url:publicUrl(original),capture_at:timestamp,status,mime,digest,archive_url:'https://web.archive.org/web/'+timestamp+'/'+original,index_method:'cdx'});}catch{}}
+   return {results,errors,coverage:{mode:'cdx',complete:true}};
+  }catch(e){errors.push({provider:'wayback',endpoint:'cdx',...providerError(e)});if(!retryableArchive(e))return{results,errors,coverage:{mode:'unavailable',complete:false}};}
+  try{return{results:await waybackAvailable(read,target),errors,coverage:{mode:'availability',complete:false,maximum_captures:1}};}
+  catch(e){errors.push({provider:'wayback',endpoint:'availability',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',complete:false}};}
+ };
+ const crawl=async()=>{
+  const errors=[],results=[];let index=collection,primaryFailed=false;
+  if(!index)try{index=json((await read('https://index.commoncrawl.org/collinfo.json',{timeoutMs:5000})).text)?.[0]?.id;}
+  catch(e){errors.push({provider:'common_crawl',endpoint:'catalog',...providerError(e)});primaryFailed=true;if(bulkFallback(e)){try{index=await commonCrawlLatest(read);}catch(e2){errors.push({provider:'common_crawl',endpoint:'data_catalog',...providerError(e2)});}}}
+  if(!/^CC-MAIN-\d{4}-\d{2}$/.test(index||''))return{results,errors:[...errors,{provider:'common_crawl',code:'INVALID_COLLECTION'}],coverage:{mode:'unavailable',complete:false}};
+  if(!primaryFailed)try{
+   const response=await read(endpoint('https://index.commoncrawl.org/'+index+'-index',{url:target,output:'json',filter:'status:200',limit:n}),{timeoutMs:6500});
+   for(const line of response.text.trim().split(/\r?\n/).filter(Boolean).slice(0,n)){const r=json(line);try{results.push({provider:'common_crawl',url:publicUrl(r.url),capture_at:r.timestamp,collection:index,digest:r.digest,warc_file:r.filename,offset:r.offset,length:r.length,index_method:'cdx_api'});}catch{}}
+   return{results,errors,coverage:{mode:'cdx_api',collection:index,complete:true}};
+  }catch(e){errors.push({provider:'common_crawl',endpoint:'cdx_api',...providerError(e)});if(!bulkFallback(e))return{results,errors,coverage:{mode:'unavailable',collection:index,complete:false}};}
+  try{const data=await commonCrawlDirect(read,target,index,n);return{...data,errors};}
+  catch(e){errors.push({provider:'common_crawl',endpoint:'direct_cdxj',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',collection:index,complete:false}};}
+ };
+ const jobs=[];if(provider!=='common_crawl')jobs.push(['wayback',wayback()]);if(provider!=='wayback')jobs.push(['common_crawl',crawl()]);
+ const completed=await Promise.all(jobs.map(async([name,p])=>[name,await p]));
+ const results=completed.flatMap(([,r])=>r.results),errors=completed.flatMap(([,r])=>r.errors),coverage=Object.fromEntries(completed.map(([name,r])=>[name,r.coverage]));
+ return {target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Common Crawl returns WARC references, not full archived page content.'};
 }
 export async function gdeltNews(env,{query,language,timespan='7d',limit=15}){
- const q=query+(language?' sourcelang:'+language:'');
- const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:limitOf(limit,50)}))).text);
- if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
- return {provider:'gdelt',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,limitOf(limit,50)),retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
+ const n=limitOf(limit,50),q=query+(language?' sourcelang:'+language:'');
+ try{
+  const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:8000})).text);
+  if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
+  return {provider:'gdelt',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
+ }catch(e){if(!bulkFallback(e))throw e;return gdeltGal(read,{query,language,timespan,limit:n},e);}
 }
 export async function crossrefVerify(env,{doi,query,limit=10}){
  if(!doi&&!query)throw failure('INVALID_ARGUMENT','Provide a DOI or a query.');
@@ -78,4 +97,4 @@ export async function validateCitation(env,{url,quote}){
  return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
 export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation};
-export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','index.commoncrawl.org':'common_crawl','api.gdeltproject.org':'gdelt','api.crossref.org':'crossref'};
+export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','archive.org':'wayback_availability','index.commoncrawl.org':'common_crawl','data.commoncrawl.org':'common_crawl_data','api.gdeltproject.org':'gdelt','data.gdeltproject.org':'gdelt_data','api.crossref.org':'crossref'};
