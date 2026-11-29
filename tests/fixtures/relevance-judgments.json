@@ -1,0 +1,311 @@
+{
+  "schema": 1,
+  "name": "synthetic-multilingual-ranking-v1",
+  "judgment_origin": "Hand-authored synthetic regression judgments, not independently annotated real search results.",
+  "limitations": [
+    "Measures ranking on these six constructed candidate sets only.",
+    "Does not measure live-provider retrieval recall, factual correctness, general user relevance or multilingual translation quality.",
+    "Replace or supplement with independently judged query-result pools before claiming production relevance gains."
+  ],
+  "thresholds": {
+    "ndcg_at_k": 0.9,
+    "mrr_at_k": 1
+  },
+  "k": 3,
+  "queries": [
+    {
+      "id": "en-technical",
+      "language": "en",
+      "query": "Cloudflare Durable Objects SQLite storage API",
+      "judgments": {
+        "https://evidence.example.com/en-technical/relevant": 3,
+        "https://related.example.com/en-technical/partial": 1,
+        "https://other.example.com/en-technical/irrelevant": 0
+      },
+      "groups": [
+        {
+          "provider": "jina",
+          "query": "Cloudflare Durable Objects SQLite storage API",
+          "results": [
+            {
+              "url": "https://other.example.com/en-technical/irrelevant",
+              "title": "Cloudflare community meetup",
+              "content": "Community events and cloud computing discussion."
+            },
+            {
+              "url": "https://evidence.example.com/en-technical/relevant",
+              "title": "Durable Objects SQLite storage API",
+              "content": "Use Cloudflare Durable Objects SQL storage and transactionSync."
+            },
+            {
+              "url": "https://related.example.com/en-technical/partial",
+              "title": "Durable Objects overview",
+              "content": "Introduction to Durable Objects persistence."
+            }
+          ]
+        },
+        {
+          "provider": "tavily",
+          "query": "Cloudflare Durable Objects SQLite storage API",
+          "results": [
+            {
+              "url": "https://evidence.example.com/en-technical/relevant",
+              "title": "Durable Objects SQLite storage API",
+              "content": "Use Cloudflare Durable Objects SQL storage and transactionSync."
+            },
+            {
+              "url": "https://related.example.com/en-technical/partial",
+              "title": "Durable Objects overview",
+              "content": "Introduction to Durable Objects persistence."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ar-commerce",
+      "language": "ar",
+      "query": "واقي شاشة تلفزيون اكريليك السعودية",
+      "judgments": {
+        "https://evidence.example.com/ar-commerce/relevant": 3,
+        "https://related.example.com/ar-commerce/partial": 1,
+        "https://other.example.com/ar-commerce/irrelevant": 0
+      },
+      "groups": [
+        {
+          "provider": "jina",
+          "query": "واقي شاشة تلفزيون اكريليك السعودية",
+          "results": [
+            {
+              "url": "https://other.example.com/ar-commerce/irrelevant",
+              "title": "أسعار الهواتف",
+              "content": "أخبار هواتف جديدة وتطبيقات للموبايل."
+            },
+            {
+              "url": "https://evidence.example.com/ar-commerce/relevant",
+              "title": "واقي شاشة تلفزيون اكريليك في السعودية",
+              "content": "مقاسات واقي الشاشة المصنوع من الاكريليك وخيارات الشراء في السعودية."
+            },
+            {
+              "url": "https://related.example.com/ar-commerce/partial",
+              "title": "ملحقات التلفزيون",
+              "content": "معلومات عامة عن الملحقات والحماية."
+            }
+          ]
+        },
+        {
+          "provider": "tavily",
+          "query": "واقي شاشة تلفزيون اكريليك السعودية",
+          "results": [
+            {
+              "url": "https://evidence.example.com/ar-commerce/relevant",
+              "title": "واقي شاشة تلفزيون اكريليك في السعودية",
+              "content": "مقاسات واقي الشاشة المصنوع من الاكريليك وخيارات الشراء في السعودية."
+            },
+            {
+              "url": "https://related.example.com/ar-commerce/partial",
+              "title": "ملحقات التلفزيون",
+              "content": "معلومات عامة عن الملحقات والحماية."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr-archive",
+      "language": "fr",
+      "query": "archives web Common Crawl extraction WARC",
+      "judgments": {
+        "https://evidence.example.com/fr-archive/relevant": 3,
+        "https://related.example.com/fr-archive/partial": 1,
+        "https://other.example.com/fr-archive/irrelevant": 0
+      },
+      "groups": [
+        {
+          "provider": "jina",
+          "query": "archives web Common Crawl extraction WARC",
+          "results": [
+            {
+              "url": "https://other.example.com/fr-archive/irrelevant",
+              "title": "Protection des animaux",
+              "content": "Une association organise une rencontre régionale."
+            },
+            {
+              "url": "https://evidence.example.com/fr-archive/relevant",
+              "title": "Extraire une page archivée WARC de Common Crawl",
+              "content": "Archives web : télécharger un enregistrement WARC et lire le contenu de la page."
+            },
+            {
+              "url": "https://related.example.com/fr-archive/partial",
+              "title": "Index des archives Common Crawl",
+              "content": "Présentation des captures et métadonnées disponibles."
+            }
+          ]
+        },
+        {
+          "provider": "tavily",
+          "query": "archives web Common Crawl extraction WARC",
+          "results": [
+            {
+              "url": "https://evidence.example.com/fr-archive/relevant",
+              "title": "Extraire une page archivée WARC de Common Crawl",
+              "content": "Archives web : télécharger un enregistrement WARC et lire le contenu de la page."
+            },
+            {
+              "url": "https://related.example.com/fr-archive/partial",
+              "title": "Index des archives Common Crawl",
+              "content": "Présentation des captures et métadonnées disponibles."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "en-news",
+      "language": "en",
+      "query": "GDELT news article body ngrams quadgrams",
+      "judgments": {
+        "https://evidence.example.com/en-news/relevant": 3,
+        "https://related.example.com/en-news/partial": 1,
+        "https://other.example.com/en-news/irrelevant": 0
+      },
+      "groups": [
+        {
+          "provider": "jina",
+          "query": "GDELT news article body ngrams quadgrams",
+          "results": [
+            {
+              "url": "https://other.example.com/en-news/irrelevant",
+              "title": "New restaurant opening",
+              "content": "Local restaurant menu and opening times."
+            },
+            {
+              "url": "https://evidence.example.com/en-news/relevant",
+              "title": "GDELT article body quadgram search",
+              "content": "Search news article body terms with GDELT ngrams quadgrams and article identifiers."
+            },
+            {
+              "url": "https://related.example.com/en-news/partial",
+              "title": "GDELT news datasets",
+              "content": "Available news metadata and dataset catalogs."
+            }
+          ]
+        },
+        {
+          "provider": "tavily",
+          "query": "GDELT news article body ngrams quadgrams",
+          "results": [
+            {
+              "url": "https://evidence.example.com/en-news/relevant",
+              "title": "GDELT article body quadgram search",
+              "content": "Search news article body terms with GDELT ngrams quadgrams and article identifiers."
+            },
+            {
+              "url": "https://related.example.com/en-news/partial",
+              "title": "GDELT news datasets",
+              "content": "Available news metadata and dataset catalogs."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ar-technical",
+      "language": "ar",
+      "query": "توثيق واجهة برمجة تطبيقات بايثون",
+      "judgments": {
+        "https://evidence.example.com/ar-technical/relevant": 3,
+        "https://related.example.com/ar-technical/partial": 1,
+        "https://other.example.com/ar-technical/irrelevant": 0
+      },
+      "groups": [
+        {
+          "provider": "jina",
+          "query": "توثيق واجهة برمجة تطبيقات بايثون",
+          "results": [
+            {
+              "url": "https://other.example.com/ar-technical/irrelevant",
+              "title": "تنظيم المطبخ",
+              "content": "اقتراحات لترتيب الأدوات المنزلية."
+            },
+            {
+              "url": "https://evidence.example.com/ar-technical/relevant",
+              "title": "توثيق واجهة برمجة تطبيقات بايثون",
+              "content": "مرجع رسمي لاستخدام واجهة برمجة تطبيقات بايثون مع أمثلة للوظائف."
+            },
+            {
+              "url": "https://related.example.com/ar-technical/partial",
+              "title": "تعلم بايثون",
+              "content": "مقدمة للمبتدئين في لغة البرمجة."
+            }
+          ]
+        },
+        {
+          "provider": "tavily",
+          "query": "توثيق واجهة برمجة تطبيقات بايثون",
+          "results": [
+            {
+              "url": "https://evidence.example.com/ar-technical/relevant",
+              "title": "توثيق واجهة برمجة تطبيقات بايثون",
+              "content": "مرجع رسمي لاستخدام واجهة برمجة تطبيقات بايثون مع أمثلة للوظائف."
+            },
+            {
+              "url": "https://related.example.com/ar-technical/partial",
+              "title": "تعلم بايثون",
+              "content": "مقدمة للمبتدئين في لغة البرمجة."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr-data",
+      "language": "fr",
+      "query": "Eurostat indice prix consommation données",
+      "judgments": {
+        "https://evidence.example.com/fr-data/relevant": 3,
+        "https://related.example.com/fr-data/partial": 1,
+        "https://other.example.com/fr-data/irrelevant": 0
+      },
+      "groups": [
+        {
+          "provider": "jina",
+          "query": "Eurostat indice prix consommation données",
+          "results": [
+            {
+              "url": "https://other.example.com/fr-data/irrelevant",
+              "title": "Calendrier sportif",
+              "content": "Résultats du championnat de football."
+            },
+            {
+              "url": "https://evidence.example.com/fr-data/relevant",
+              "title": "Données Eurostat indice des prix à la consommation",
+              "content": "Séries statistiques de l’indice des prix à la consommation, périodes et dimensions Eurostat."
+            },
+            {
+              "url": "https://related.example.com/fr-data/partial",
+              "title": "Présentation de la statistique européenne",
+              "content": "Présentation générale des enquêtes statistiques."
+            }
+          ]
+        },
+        {
+          "provider": "tavily",
+          "query": "Eurostat indice prix consommation données",
+          "results": [
+            {
+              "url": "https://evidence.example.com/fr-data/relevant",
+              "title": "Données Eurostat indice des prix à la consommation",
+              "content": "Séries statistiques de l’indice des prix à la consommation, périodes et dimensions Eurostat."
+            },
+            {
+              "url": "https://related.example.com/fr-data/partial",
+              "title": "Présentation de la statistique européenne",
+              "content": "Présentation générale des enquêtes statistiques."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
