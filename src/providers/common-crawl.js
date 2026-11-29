@@ -37,7 +37,7 @@ function capture(raw,target,collection,source){
  if(crawlKey(url)!==crawlKey(target))return null;
  const file=String(raw.filename||'');
  if(!file.startsWith('crawl-data/'+collection+'/')||!/^crawl-data\/CC-MAIN-\d{4}-\d{2}\/[A-Za-z0-9._/-]+\.warc\.gz$/.test(file)||file.split('/').some(x=>x==='..'||x==='.'))return null;
- const offset=integer(raw.offset,0,Number.MAX_SAFE_INTEGER,'capture offset'),length=integer(raw.length,1,4*1024*1024,'capture length');
+ const offset=integer(raw.offset,0,Number.MAX_SAFE_INTEGER,'capture offset'),length=integer(raw.length,1,Number.MAX_SAFE_INTEGER,'capture length');
  if(!Number.isSafeInteger(offset+length))return null;
  return {provider:'common_crawl',url,capture_at:raw.timestamp,collection,digest:raw.digest||null,warc_file:file,offset:String(offset),length:String(length),source_url:source,index_method:'cdx_api'};
 }
@@ -162,7 +162,7 @@ export async function extractWarc(read,capture,maxChars=6000){
  if(!/^\d+$/.test(rawLength||''))throw failure('INVALID_WARC','Missing archive record length.');
  const blockLength=Number(rawLength),start=wend+4;
  if(!Number.isSafeInteger(blockLength)||blockLength<1||start+blockLength>bytes.length)throw failure('INVALID_WARC','Archive record payload is truncated.');
- if([...bytes.subarray(start+blockLength)].some(b=>b!==13&&b!==10))throw failure('INVALID_WARC','Unexpected additional archive records.');
+ if(bytes.subarray(start+blockLength).some(b=>b!==13&&b!==10))throw failure('INVALID_WARC','Unexpected additional archive records.');
  const block=bytes.subarray(start,start+blockLength),hend=headerEnd(block),http=headers(block,0,hend);
  if(!/^HTTP\/1\.[01] 200(?: |$)/.test(http.first))throw failure('UNSUPPORTED_HTTP_STATUS','Only archived HTTP 200 responses can be extracted.');
  const mime=(http.values.get('content-type')||'').split(';')[0].trim().toLowerCase();
