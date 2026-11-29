@@ -118,8 +118,8 @@ function headers(bytes,start,end){
  for(const line of lines){
   const p=line.indexOf(':');if(p<1||/^[ \t]/.test(line))throw failure('INVALID_WARC','Malformed archived header.');
   const name=line.slice(0,p).toLowerCase(),value=line.slice(p+1).trim();
-  if(!/^[a-z0-9-]+$/.test(name)||values.has(name))throw failure('INVALID_WARC','Duplicate or invalid archived header.');
-  values.set(name,value);
+  if(!/^[a-z0-9!#$%&'*+.^_`|~-]+$/.test(name)||values.has(name)&&['content-length','transfer-encoding','content-type','content-encoding','warc-type','warc-target-uri'].includes(name))throw failure('INVALID_WARC','Duplicate structural or invalid archived header.');
+  values.set(name,values.has(name)?values.get(name)+', '+value:value);
  }
  return {first,values};
 }
