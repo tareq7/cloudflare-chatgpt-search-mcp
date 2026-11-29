@@ -139,3 +139,12 @@ test('WARC extraction permits repeated non-framing HTTP headers but rejects dupl
  const b=archived({httpHeaders:{'X-Fixture':'ok\r\nContent-Length: 1'}});
  await assert.rejects(extractWarc(b.read,b.capture),e=>e.code==='INVALID_WARC');
 });
+
+test('Common Crawl preserves large capture metadata while extraction rejects oversized downloads',async()=>{
+ const length=String(5*1024*1024);
+ const x=await commonCrawlSearch(api({[first]:[[row(1,first,{length})]]}),target,{collection:first});
+ assert.equal(x.results.length,1);assert.equal(x.results[0].length,length);assert.equal(x.coverage.complete,true);
+ let called=false;
+ await assert.rejects(extractWarc(async()=>{called=true;throw new Error('must not fetch');},x.results[0]),e=>['RESPONSE_TOO_LARGE','INVALID_ARGUMENT'].includes(e.code));
+ assert.equal(called,false);
+});
