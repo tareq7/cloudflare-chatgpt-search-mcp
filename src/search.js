@@ -1,3 +1,7 @@
+import { load } from "cheerio";
+import { searchStable } from "./providers/stable-search.js";
+import { httpText, publicUrl } from "./core/http.js";
+import { bindRun, currentRun } from "./core/deadline.js";
 import { searchSearxng } from "./providers/searxng.js";
 import { parseSearchRss } from "./parsers/rss.js";
 import { parseDuckDuckGoHtml, parseDuckDuckGoLite, parseBingHtml, parseBraveHtml } from "./parsers/search-html.js";
@@ -40,7 +44,8 @@ class ProviderQueue {
 
   async run(task) {
     return new Promise((resolve, reject) => {
-      this.queue.push({ task, resolve, reject });
+      if (this.queue.length >= 8) { reject(Object.assign(new Error("Provider queue is full."), {code:"BUSY"})); return; }
+      this.queue.push({ task: bindRun(task), resolve, reject });
       this._drain();
     });
   }
@@ -423,7 +428,7 @@ function dedupe(results, limit, perDomainLimit = 3, domains = []) {
     const result = canonicalizeResult(raw);
     if (!result || !matchesDomains(result, domains)) continue;
 
-    const key = result.url.replace(/\/$/, "").toLowerCase();
+    const key = result.url;
     if (seen.has(key)) continue;
 
     const count = perDomain.get(result.domain) || 0;
@@ -467,7 +472,7 @@ function postProcess(results, query, domains, limit, mode = "web") {
     let score = (isClutterHomepage || isClutterGitHub) ? 0 : relevance.score;
     let matches = (isClutterHomepage || isClutterGitHub) ? 0 : relevance.matches;
 
-    if (querySpecifiesDocs && isDoc && matches >= 1) {
+    if (querySpecifiesDocs && isDoc && matches >= Math.min(termCount,2)) {
       score = Math.min(1, score * 1.5 + 0.2);
     }
 
@@ -519,7 +524,7 @@ function postProcess(results, query, domains, limit, mode = "web") {
 
   if (!relevant.length && canonical.length > 0) {
     relevant = canonical
-      .filter((result) => result._matches >= 1 && !result._isHomepage)
+      .filter((result) => result._matches >= minimumMatches && result._score >= threshold && !result._isHomepage)
       .sort(docSort)
       .slice(0, limit);
   }
@@ -631,56 +636,17 @@ async function readTextLimited(response, maxBytes) {
 }
 
 async function fetchText(url, init = {}, limits = {}) {
-  const timeoutMs = Math.max(
-    100,
-    Number(limits.timeoutMs) || PROVIDER_TIMEOUT_MS,
-  );
-  const maxBytes = Math.max(
-    1024,
-    Number(limits.maxBytes) || MAX_PROVIDER_RESPONSE_BYTES,
-  );
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const res = await fetch(url, {
-      redirect: "follow",
-      ...init,
-      signal: controller.signal,
-      headers: {
-        "User-Agent": UA,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.5",
-        ...(init.headers || {}),
-      },
-    });
-    if (!res.ok && res.status !== 202) {
-      throw new Error(
-        "HTTP " + res.status + " from " + new URL(url).hostname,
-      );
-    }
-    const text = await readTextLimited(res, maxBytes);
-    if (res.status === 202) {
-      if (
-        /bots use DuckDuckGo too|challenge to confirm this search/i.test(text) ||
-        !/result__a|result-link/i.test(text)
-      ) {
-        throw new Error(
-          "HTTP " + res.status + " from " + new URL(url).hostname,
-        );
-      }
-    }
-    return text;
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error(
-        "Timed out after " + timeoutMs + " ms from " + new URL(url).hostname,
-      );
-    }
+  const timeoutMs = Math.max(100, Number(limits.timeoutMs) || PROVIDER_TIMEOUT_MS);
+  let res;
+  try { res = await httpText(url, { ...init, timeoutMs, maxBytes: Math.max(1024, Number(limits.maxBytes) || MAX_PROVIDER_RESPONSE_BYTES), headers: {
+    "User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.5", ...(init.headers || {}),
+  }}); } catch(error) {
+    if(error.code === "DEADLINE_EXCEEDED") error.message = "Timed out after " + timeoutMs + " ms from " + new URL(url).hostname;
+    if(error.code === "RESPONSE_TOO_LARGE") error.message = "Provider response exceeded " + Math.max(1024, Number(limits.maxBytes) || MAX_PROVIDER_RESPONSE_BYTES) + " bytes.";
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
+  if ((!res.ok && res.status !== 202) || (res.status === 202 && (/bots use DuckDuckGo too|challenge to confirm this search/i.test(res.text) || !/result__a|result-link/i.test(res.text)))) throw new Error("HTTP " + res.status + " from " + new URL(url).hostname);
+  return res.text;
 }
 
 async function searchDuckDuckGo(query, limit) {
@@ -1021,6 +987,10 @@ export async function searchWeb(env, {
   domains = [],
   backend = "auto",
 }) {
+  if (env.PUBLIC_ORIGIN || env.SERPAPI_ENABLED === "1") {
+    if (!["auto","free"].includes(backend)) throw Object.assign(new Error("Requested backend is disabled in the production profile."),{code:"BACKEND_DISABLED"});
+    return searchStable(env,{query,mode,market,limit,domains});
+  }
   const n = Math.max(1, Math.min(Number(limit) || 10, 20));
   const cap = Math.min(n * 2, 20);
   const q = buildQuery(query, mode, market, domains);
@@ -1292,7 +1262,7 @@ export async function multiSearch(env, {
   domains = [],
   backend = "auto",
 }) {
-  if (backend === "brave") {
+  if (backend === "brave" && !env.PUBLIC_ORIGIN && env.SERPAPI_ENABLED !== "1") {
     backend = "auto";
   }
   const list = [...new Set((queries || []).filter(Boolean).map((q) => String(q).trim()))]
@@ -1336,19 +1306,9 @@ export async function multiSearch(env, {
     }
   };
 
-  const settled = await Promise.allSettled(list.map(runOne));
-  const responses = settled.map((s, i) =>
-    s.status === "fulfilled"
-      ? s.value
-      : {
-          query: list[i],
-          search_queries: [list[i]],
-          backend: "error",
-          results: [],
-          quality: { top_score: 0, average_top3: 0, kept: 0, candidates: 0, discarded_low_relevance: 0 },
-          errors: [String(s.reason?.message || s.reason)],
-        }
-  );
+  const run=currentRun(),completed=new Array(list.length);
+  const failed=(query)=>({query,search_queries:[query],backend:'error',results:[],quality:{kept:0,candidates:0},code:'DEADLINE_EXCEEDED',errors:['Query deadline exceeded.']});
+  const combineResponses=(responses)=>{
 
   const perDomainLimit = domains?.length ? Math.max(perQueryLimit, 10) : 3;
   const combined = dedupe(
@@ -1368,10 +1328,11 @@ export async function multiSearch(env, {
     market,
     backend: activeBackend,
     quality: {
-      top_score: topScores.length ? Number(Math.max(...topScores).toFixed(3)) : 0,
+      top_score: topScores.length ? Number(Math.max(...topScores).toFixed(3)) : (combined.length ? null : 0),
       average_top3: avgScores.length
         ? Number((avgScores.reduce((a, b) => a + b, 0) / avgScores.length).toFixed(3))
-        : 0,
+        : (combined.length ? null : 0),
+      score_status: topScores.length && avgScores.length ? 'scored' : (combined.length ? 'unscored' : 'no_results'),
       kept: combined.length,
       candidates: responses.reduce((acc, r) => acc + (r.quality?.candidates || 0), 0),
       discarded_low_relevance: responses.reduce((acc, r) => acc + (r.quality?.discarded_low_relevance || 0), 0),
@@ -1382,6 +1343,14 @@ export async function multiSearch(env, {
     results: combined,
     per_query: responses,
   };
+  };
+  const onDeadline=()=>completed.some(response=>response?.results?.length)?{...combineResponses(list.map((query,i)=>completed[i]||failed(query))),status:'partial'}:undefined;
+  if(run)run.onDeadline=onDeadline;
+  try{
+    await Promise.allSettled(list.map(async(query,i)=>{completed[i]=await runOne(query);}));
+    return combineResponses(list.map((query,i)=>completed[i]||failed(query)));
+  }finally{if(run?.onDeadline===onDeadline)delete run.onDeadline;}
+
 }
 
 function isForbiddenHost(hostname) {
@@ -1411,27 +1380,13 @@ function isForbiddenHost(hostname) {
   return false;
 }
 
-export function validatePublicUrl(raw) {
-  const u = new URL(raw);
-  if (!["http:", "https:"].includes(u.protocol)) {
-    throw new Error("Only http/https URLs are allowed.");
-  }
-  if (u.username || u.password) {
-    throw new Error("URLs with embedded credentials are not allowed.");
-  }
-  if (isForbiddenHost(u.hostname)) {
-    throw new Error(
-      "Local, private, link-local, metadata, and IPv6 literal hosts are blocked.",
-    );
-  }
-  return u.toString();
-}
+export function validatePublicUrl(raw) { return publicUrl(raw); }
 
 export async function fetchPage(env, {
   url,
   render_js = false,
   max_chars = 30000,
-}) {
+}, options = {}) {
   const safe = validatePublicUrl(url);
   const cap = Math.max(1000, Math.min(Number(max_chars) || 30000, 50000));
 
@@ -1458,35 +1413,21 @@ export async function fetchPage(env, {
     };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
-  try {
-    const res = await fetch(safe, {
-      redirect: "follow",
-      signal: controller.signal,
-      headers: {
-        "User-Agent": UA,
-        "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5",
-      },
-    });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const finalUrl = validatePublicUrl(res.url || safe);
-    const type = (res.headers.get("content-type") || "").toLowerCase();
-    if (!/(text|html|json|xml|javascript)/.test(type)) {
-      throw new Error("Unsupported content type: " + type);
-    }
-    const raw = await readTextLimited(res, 2_000_000);
-    const text = type.includes("html") ? stripHtml(raw) : raw.trim();
-    return {
-      url: finalUrl,
-      renderer: "direct-fetch",
-      content_type: type,
-      content: text.slice(0, cap),
-      truncated: text.length > cap,
-    };
-  } finally {
-    clearTimeout(timer);
+  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const type = (res.headers.get("content-type") || "").toLowerCase();
+  if (!/(text|html|json|xml|javascript)/.test(type)) throw new Error("Unsupported content type: " + type);
+  let text=res.text.trim(),title,extraction='text';
+  if(type.includes('html')){
+    const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
+    $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
+    const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
+    const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
+    root.find('h1,h2,h3,h4,p,li,tr,pre,blockquote,section,div').each((_,element)=>{$(element).append('\n');});
+    text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title, extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped) };
 }
 
 export async function githubSearch(env, {
@@ -1494,6 +1435,10 @@ export async function githubSearch(env, {
   kind = "repositories",
   limit = 10,
 }) {
+  if (/(?:is|visibility)\s*:\s*(?:private|internal)\b/i.test(query)) throw new Error("Only public GitHub search is allowed.");
+  const publicToken = env.GITHUB_PUBLIC_TOKEN_VERIFIED === "1" ? env.GITHUB_PUBLIC_TOKEN : undefined;
+  if (kind === "code" && !publicToken) throw new Error("Public GitHub code search requires a verified public-only credential.");
+  const publicQuery = kind === "code" ? query : query + " is:public";
   const n = Math.max(1, Math.min(Number(limit) || 10, 20));
   const endpoint = kind === "issues"
     ? "issues"
@@ -1503,7 +1448,7 @@ export async function githubSearch(env, {
   const url =
     "https://api.github.com/search/" +
     endpoint +
-    "?q=" + encodeURIComponent(query) +
+    "?q=" + encodeURIComponent(publicQuery) +
     "&per_page=" + n;
 
   const headers = {
@@ -1511,10 +1456,11 @@ export async function githubSearch(env, {
     "Accept": "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  if (env.GITHUB_TOKEN) headers.Authorization = "Bearer " + env.GITHUB_TOKEN;
+  if (kind === "code" && publicToken) headers.Authorization = "Bearer " + publicToken;
 
-  const res = await fetch(url, { headers });
-  const body = await res.json();
+  const res = await httpText(url, { headers, pinnedOrigin: "https://api.github.com", timeoutMs: 10000, maxBytes: 1_000_000 });
+  if (!res.ok) throw new Error("GitHub HTTP " + res.status);
+  const body = JSON.parse(res.text);
 
   if (!res.ok) {
     const hint = kind === "code" && !env.GITHUB_TOKEN
@@ -1523,14 +1469,11 @@ export async function githubSearch(env, {
     throw new Error((body?.message || "GitHub search failed") + hint);
   }
 
-  const items = (body.items || []).map((item) => ({
+  const items = (body.items || []).filter(item => item.private !== true && item.repository?.private !== true).map((item) => ({
     name: item.full_name || item.name || item.title || item.path || "",
     url: item.html_url || item.repository?.html_url || "",
     description:
-      item.description ||
-      item.body ||
-      item.text_matches?.[0]?.fragment ||
-      "",
+      String(item.description || item.body || item.text_matches?.[0]?.fragment || "").slice(0, 2000),
     repository:
       item.repository?.full_name ||
       item.repository_url?.split("/repos/")[1] ||
@@ -1545,6 +1488,7 @@ export async function githubSearch(env, {
     query,
     kind,
     total_count: body.total_count,
+    incomplete_results: Boolean(body.incomplete_results),
     results: items.slice(0, n),
   };
 }

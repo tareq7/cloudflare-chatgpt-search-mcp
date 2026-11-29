@@ -3,7 +3,10 @@
   "name": "cloudflare-chatgpt-search-mcp",
   "main": "src/index.js",
   "compatibility_date": "2026-10-07",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
   "workers_dev": true,
   "kv_namespaces": [
     {
@@ -11,15 +14,32 @@
       "id": "00000000000000000000000000000000"
     }
   ],
-  "ai": { "binding": "AI" },
-  "browser": { "binding": "BROWSER" },
   "vars": {
     "ALLOW_PAID_WEBSEARCH": "0",
+    "SERPAPI_ENABLED": "1",
+    "TAVILY_ENABLED": "0",
+    "TAVILY_FREE_ACCOUNT_CONFIRMED": "0",
+    "GLOBAL_KILL_SWITCH": "0",
     "ENABLE_BING_RSS": "0",
     "WEBSEARCH_GATEWAY_ID": "default",
-    "GEMINI_GROUNDING_ENABLED": "0",
-    "GEMINI_OUTBOUND_ENABLED": "0",
-    "GEMINI_FREE_ENABLED": "0",
-    "GEMINI_FREE_PROJECT_CONFIRMED": "0"
-  }
+    "PUBLIC_ORIGIN": "https://your-worker.your-subdomain.workers.dev",
+    "OWNER_ID": "primary-owner",
+    "AUTH_EPOCH": "2"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SEARCH_COORDINATOR",
+        "class_name": "SearchCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "owner-security-v1",
+      "new_sqlite_classes": [
+        "SearchCoordinator"
+      ]
+    }
+  ]
 }

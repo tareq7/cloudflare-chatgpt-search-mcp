@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { Miniflare,convertV4MiniflareOptions } from 'miniflare';
+import { mkdtemp,rm,readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import {join} from 'node:path';
+test('SQLite coordinator atomically reserves, persists, caps admission and bounds cache', {timeout:60000}, async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-quota-'));let mf,providerCalls=0,providerStatus=200;
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  const options={modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},resourcePersistencePath:join(root,'state'),bindings:{OWNER_ID:'test-owner',SERPAPI_ENABLED:'1',SERPAPI_API_KEY:'fixture-key'},outboundService:async request=>{const host=new URL(request.url).hostname;if(host==='bad.example.com')return new Response('down',{status:500});if(host==='good.example.com')return new Response('<main><h1>Healthy page</h1><p>Source text.</p></main>',{headers:{'content-type':'text/html'}});assert.equal(host,'serpapi.com');providerCalls++;await new Promise(r=>setTimeout(r,20));if(providerStatus!==200)return new Response('fixture throttle',{status:providerStatus,headers:{'retry-after':'3600'}});return Response.json({organic_results:[{title:'Official documentation',link:'https://docs.example.com/api',snippet:'Raw source snippet'}]});}};
+  mf=new Miniflare(convertV4MiniflareOptions(options));
+  const call=async(method,args=[],owner='one')=>{const r=await mf.dispatchFetch('https://test.example/',{method:'POST',body:JSON.stringify({method,args,owner})});assert.equal(r.status,200);return r.json();};
+  const pair=await Promise.all([call('execute',['search',{query:'fixture',mode:'technical'}],'execution'),call('execute',['search',{query:'fixture',mode:'technical'}],'execution')]);
+  assert.ok(pair.every(r=>r.ok));assert.equal(providerCalls,1,'identical in-flight requests coalesce');
+  const cached=await call('execute',['search',{mode:'technical',query:'fixture'}],'execution');assert.equal(cached.value.cache.status,'hit');assert.equal(providerCalls,1,'cache prevents a second dispatch');
+  assert.equal((await call('execute',['fetch_page',{url:'https://bad.example.com/'}],'pages')).ok,false);
+  const healthy=await call('execute',['fetch_page',{url:'https://good.example.com/'}],'pages');assert.equal(healthy.ok,true,'one failed page host cannot pause unrelated sites');assert.ok(healthy.value.content.includes('Healthy page'));
+  providerStatus=429;const beforeThrottle=providerCalls;
+  assert.equal((await call('execute',['search',{query:'throttle'}],'circuits')).code,'PROVIDER_RATE_LIMITED');
+  assert.equal((await call('execute',['search',{query:'different throttle'}],'circuits')).code,'PROVIDER_COOLDOWN');assert.equal(providerCalls,beforeThrottle+1,'cooldown prevents another external dispatch');providerStatus=200;
+  assert.ok((await call('snapshot',[],'circuits')).providers.serpapi.circuit.blocked_until>=Date.now()+3599000,'one-hour Retry-After is not shortened to thirty minutes');
+  await call('seedClaims',[[...Array.from({length:20},(_,i)=>['expired-'+i,Date.now()-1000]),['active-claim',Date.now()+45000]]],'orphan-claims');
+  await call('execute',['search',{query:'fixture'}],'orphan-claims');
+  const remainingClaims=await call('claimKeys',[],'orphan-claims');assert.equal(remainingClaims.length,13,'each new operation prunes at most eight expired crash claims');assert.ok(remainingClaims.includes('active-claim'),'active uncertain work is never pruned');
+  const now=Date.UTC(2026,9,21,12);
+  const initial=await Promise.all(Array.from({length:105},(_,i)=>call('reserve',['page','g'+i,now,now+45000])));
+  assert.equal(initial.filter(x=>x.ok).length,100,'only 100 page reservations may succeed');
+  assert.equal((await call('reserve',['page','g0',now,now+45000])).code,'RESERVATION_EXISTS');
+  await mf.dispose();mf=new Miniflare(convertV4MiniflareOptions(options));
+  const durableHit=await call('execute',['search',{query:'fixture',mode:'technical'}],'execution');assert.equal(durableHit.value.cache.status,'hit');assert.equal(providerCalls,3,'cache survives coordinator restart');
+  assert.equal((await call('execute',['search',{query:'after throttle restart'}],'circuits')).code,'PROVIDER_COOLDOWN');assert.equal(providerCalls,3,'cooldown persists after restart');
+  assert.equal((await call('snapshot',[],'execution')).today_tool_admissions,4,'cache hits and restart cache reads count as tool admissions');
+  assert.equal((await call('reserve',['page','after-restart',now,now+45000])).code,'QUOTA_EXHAUSTED');
+  assert.equal((await call('reserve',['page','next-utc-day',now+13*3600000,now+13*3600000+45000])).ok,true,'UTC day resets page quota');
+  assert.equal((await call('reserve',['page','next-rolling-day',now+86400001,now+86445001])).ok,true);
+  const admissions=await Promise.all(Array.from({length:8},(_,i)=>call('reserve',['tool','t'+i,now,now+15000],'admission')));
+  assert.equal(admissions.filter(x=>x.ok).length,4);
+  assert.equal((await call('reserve',['tool','after-expiry',now+16000,now+31000],'admission')).ok,true,'expired leases release concurrency');
+  for(let i=0;i<40;i++){assert.equal((await call('reserve',['serpapi','s'+i,now,now+15000],'serp')).ok,true);await call('finish',['serpapi','s'+i],'serp');}
+  assert.equal((await call('reserve',['serpapi','over-hour',now,now+15000],'serp')).code,'QUOTA_EXHAUSTED');
+  for(let i=0;i<260;i++)await call('writeCache',['k'+i,{results:[{title:'fixture',url:'https://example.com/'+i}]},now,3600000],'cache');
+  const state=await call('snapshot',[],'cache');assert.ok(state.cache.entries<=256);assert.ok(state.cache.bytes<=8*1024*1024);
+  assert.equal(await call('readCache',['k259',now+3600001],'cache'),null);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
+test('owner coordinator reserves both providers and caches independent fallback results',{timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-fallback-'));let mf;const dispatched=[];
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'test-owner',SERPAPI_ENABLED:'1',SERPAPI_API_KEY:'fixture',TAVILY_ENABLED:'1',TAVILY_FREE_ACCOUNT_CONFIRMED:'1',TAVILY_API_KEY:'fixture'},outboundService:async request=>{
+   const host=new URL(request.url).hostname;dispatched.push(host);
+   if(host==='serpapi.com')return Response.json({organic_results:[{title:'Out of domain',link:'https://other.example.com/'}]});
+   assert.equal(host,'api.tavily.com');const body=await request.json();assert.equal(body.search_depth,'basic');assert.equal(body.auto_parameters,false);assert.equal(body.include_answer,false);assert.equal(request.headers.get('authorization'),'Bearer fixture');return Response.json({results:[{title:'Limits',url:'https://docs.example.com/limits',content:'CPU source'}]});
+  }}));
+  const args={query:'CPU limits',mode:'technical',domains:['docs.example.com'],limit:3};
+  const call=async(a,owner='owner')=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['search',a],owner})});assert.equal(r.status,200);return r.json();};
+  const first=await call(args);assert.equal(first.ok,true);assert.equal(first.value.backend,'tavily-basic');assert.equal(first.value.results.length,1);assert.deepEqual(dispatched,['serpapi.com','api.tavily.com']);
+  const repeat=await call(args);assert.equal(repeat.value.cache.status,'hit');assert.equal(dispatched.length,2);
+  await call({...args,market:'SA'});assert.equal(dispatched.length,4,'market is part of shared cache key');
+  await call(args,'other-owner');assert.equal(dispatched.length,6,'different coordinator owners cannot share cache');
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});

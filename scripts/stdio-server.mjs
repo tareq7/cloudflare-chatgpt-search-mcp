@@ -6,8 +6,8 @@
  * for native local integration with Claude Code, Cursor, Codex, Windsurf,
  * Roo Code, VS Code Copilot, and other MCP-compliant agents.
  *
- * Uses the 100% free search stack (SearXNG, DuckDuckGo HTML/Lite, Bing HTML,
- * GitHub public search, fetch_page). No Cloudflare account or paid API keys required.
+ * Direct page retrieval, GitHub search and anonymous Jina Reader need no provider key.
+ * Authenticated Jina search and Tavily require the corresponding environment secret.
  */
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { createServer } from "../src/server.js";

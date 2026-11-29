@@ -8,7 +8,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.0.0");
+  assert.equal(server.server._serverInfo.version, "1.3.6-jina");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -21,30 +21,24 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers search, multi_search, fetch_page, and github_search tools", () => {
+test("createServer registers all thirteen production tools", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
   assert.deepEqual(toolNames, [
     "fetch_page",
-    "gemini_free_research",
     "github_search",
-    "multi_search",
-    "search",
+    "jina_read",
+    "jina_search",
+    "tavily_crawl",
+    "tavily_extract",
+    "tavily_feedback",
+    "tavily_logs",
+    "tavily_map",
+    "tavily_research",
+    "tavily_research_status",
+    "tavily_search",
+    "tavily_usage",
   ]);
-});
-
-test("fetch_page tool returns controlled error when render_js=true without browser binding", async () => {
-  const server = createServer({});
-  const fetchTool = server._registeredTools["fetch_page"];
-  assert.ok(fetchTool, "fetch_page tool registered");
-
-  const result = await fetchTool.handler({
-    url: "https://example.com/test",
-    render_js: true,
-  });
-
-  assert.equal(result.isError, true);
-  assert.ok(result.content[0].text.includes("Browser Run binding is unavailable"));
 });
 
 test("SKILL.md frontmatter matches registered tools in createServer", () => {
@@ -95,33 +89,6 @@ test("skills directory documentation does not contain broken tool names", () => 
   checkDir(skillDir);
 });
 
-test("search and multi_search tools accept backend brave and domains parameter without schema error", async () => {
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } });
-  try {
-    const server = createServer({});
-    const searchTool = server._registeredTools["search"];
-    const multiTool = server._registeredTools["multi_search"];
-
-    const searchRes = await searchTool.handler({
-      query: "test query",
-      backend: "brave",
-      domains: ["example.com"],
-    });
-    assert.equal(searchRes.isError, undefined);
-
-    const multiRes = await multiTool.handler({
-      queries: ["test 1", "test 2"],
-      backend: "brave",
-      domains: ["example.com"],
-    });
-    assert.equal(multiRes.isError, undefined);
-  } finally {
-    globalThis.fetch = origFetch;
-  }
-});
-
-
 test("fetch_page includes structured content and preserves text for MCP clients", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("<html><body><main>Reliable extraction payload</main></body></html>", {
@@ -139,4 +106,18 @@ test("fetch_page includes structured content and preserves text for MCP clients"
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('production tools use the owner coordinator and preserve response byte rejection',async()=>{
+ const calls=[];const server=createServer({PUBLIC_ORIGIN:'https://example.com',OWNER_ID:'owner',SEARCH_COORDINATOR:{getByName(owner){assert.equal(owner,'owner');return{async execute(tool,args){calls.push(tool);return{ok:true,value:{content:'æ¼¢'.repeat(50000)}};}};}}});
+ const result=await server._registeredTools.fetch_page.handler({url:'https://example.com',max_chars:50000});
+ assert.deepEqual(calls,['fetch_page']);assert.equal(result.isError,true);assert.equal(result.structuredContent.code,'RESPONSE_TOO_LARGE');assert.ok(new TextEncoder().encode(JSON.stringify(result)).byteLength<131072);
+});
+
+test('reduced tool schemas exclude unavailable modes', () => {
+ const tools=createServer({})._registeredTools;
+ assert.equal(tools.github_search.inputSchema.shape.kind.safeParse('code').success,false);
+ assert.equal(tools.github_search.inputSchema.shape.kind.safeParse('repositories').success,true);
+ assert.equal(tools.github_search.inputSchema.shape.kind.safeParse('issues').success,true);
+ assert.equal('render_js' in tools.fetch_page.inputSchema.shape,false);
 });
