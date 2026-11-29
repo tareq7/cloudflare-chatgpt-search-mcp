@@ -136,3 +136,44 @@ test('automatic probes respect internal batch cap and reserve fallback time',asy
  for(const reserve_ms of [-1,45001,0.5])
   await assert.rejects(gdeltNgrams(()=>{}, {query:'news',reserve_ms}),{code:'INVALID_ARGUMENT'});
 });
+
+test('clipped compressed prefix preserves completed body matches and reports scan bounds',async()=>{
+ const raw='1\tdisease from body here\t1\n'+('2\tunrelated words repeat here\t1\n').repeat(60000);
+ const zipped=bytes(raw),prefix=zipped.subarray(0,Math.floor(zipped.length/2));
+ const r=await gdeltNgrams(async(url,opts)=>{
+  assert.equal(opts.allowPartial,true);assert.ok(opts.maxBytes<=4*1024*1024);
+  if(url.endsWith('.toc.json.gz'))return {ok:true,status:200,body:bytes(toc([{ID:1,url:'https://news.example.com/body-match',title:'Unrelated title',lang:'en'}]))};
+  return {ok:true,status:200,clipped:true,body:prefix};
+ },{query:'disease',batches:[BATCH],timespan:'999w',limit:1});
+ assert.equal(r.results.length,1);assert.equal(r.results[0].document_id,1);
+ assert.equal(r.coverage.sampled_prefix,true);
+ const scan=r.coverage.files_read[0].ngrams_scan;
+ assert.equal(scan.response_clipped,true);assert.equal(scan.gzip_integrity_verified,false);
+ assert.equal(scan.stop_reason,'truncated_gzip_prefix');
+ assert.ok(scan.compressed_bytes<=4*1024*1024);assert.ok(scan.decompressed_bytes<=16*1024*1024);
+ assert.ok(scan.complete_lines>0);
+});
+test('large decompressed files stop at bounded prefix without allocating whole text',async()=>{
+ const line='2\tunrelated words repeat here\t1\n';
+ const raw='1\tdisease from body here\t1\n'+line.repeat(Math.ceil(17*1024*1024/line.length));
+ const r=await gdeltNgrams(async url=>({ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?toc([{ID:1,url:'https://news.example.com/bounded',lang:'en'}]):raw)}),
+  {query:'disease',batches:[BATCH],timespan:'999w',limit:1});
+ assert.equal(r.results.length,1);assert.equal(r.errors.length,0);
+ const scan=r.coverage.files_read[0].ngrams_scan;
+ assert.equal(scan.stop_reason,'decompressed_byte_bound');assert.equal(scan.sampled_prefix,true);
+ assert.equal(scan.decompressed_bytes,16*1024*1024);
+});
+test('candidate cap stops quadgram scan early and complete lines keep document identities',async()=>{
+ const raw=Array.from({length:1000},(_,i)=>(i+1)+'\tdisease from body here\t1\n').join('');
+ const rows=Array.from({length:1000},(_,i)=>({ID:i+1,url:'https://news.example.com/'+(i+1),lang:'en'}));
+ const r=await gdeltNgrams(fakeRead(raw,rows),{query:'disease',batches:[BATCH],timespan:'999w',limit:1});
+ assert.equal(r.results.length,1);assert.equal(r.results[0].document_id,1);
+ assert.equal(r.coverage.files_read[0].matching_document_ids,20);
+ assert.equal(r.coverage.files_read[0].ngrams_scan.stop_reason,'candidate_limit');
+ assert.equal(r.coverage.files_read[0].ngrams_scan.complete_lines,20);
+});
+test('unclipped corrupt gzip remains an explicit error rather than accepted prefix evidence',async()=>{
+ const raw=bytes('1\tdisease from body here\t1\n'),corrupt=raw.subarray(0,raw.length-8);
+ const r=await gdeltNgrams(async()=>({ok:true,status:200,body:corrupt}),{query:'disease',batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results.length,0);assert.equal(r.errors[0].code,'INVALID_RESPONSE');
+});
