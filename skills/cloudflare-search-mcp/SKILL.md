@@ -1,6 +1,6 @@
 ---
 name: cloudflare-search-mcp
-version: 1.6.0
+version: 1.7.0
 description: Owner-authenticated multi-provider web search and public page extraction.
 license: MIT
 compatibility: MCP-compatible clients; Node.js 22+ for local stdio.
@@ -26,6 +26,7 @@ allowed-tools:
   - bright_data_search
   - crossref_verify
   - evidence_ledger
+- search_quality_report
 - brave_search
 - world_bank_indicator
 - un_comtrade_preview
@@ -51,3 +52,6 @@ Use archive_search for Wayback/Common Crawl capture metadata; gdelt_news for mul
 
 ## Specialist sources
 Use world_bank_indicator, un_comtrade_preview, federal_register_search, and eurostat_data before secondary sources for relevant official statistics/regulations. Cite original dataset or official document, preserve dates, units, estimates and nulls. Brave is opt-in only with BRAVE_API_KEY and BRAVE_FREE_ACCOUNT_CONFIRMED=1, after verifying free credits and zero paid spend. Powered by Brave Search API: https://brave.com/search/api/.
+
+## Passive quality monitoring
+Call search_quality_report to inspect ordinary-search quality counters by provider, requested language and category, with summary or daily trends. No benchmark requests, AI evaluation, credit spend, or raw query/result retention. Use the metrics as descriptive signals, not automatic routing or accuracy scores. Cache hits and coalesced requests are excluded; low sample counts and differences in query mix limit comparisons.

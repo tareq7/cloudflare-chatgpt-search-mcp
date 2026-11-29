@@ -9,7 +9,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.6.0");
+  assert.equal(server.server._serverInfo.version, "1.7.0");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -22,7 +22,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all thirty-two production tools", () => {
+test("createServer registers all thirty-three production tools", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
   assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
@@ -45,6 +45,7 @@ test("createServer registers all thirty-two production tools", () => {
     "jina_search",
     "olostep_search",
     "provider_health",
+    "search_quality_report",
     "tavily_crawl",
     "tavily_extract",
     "tavily_feedback",

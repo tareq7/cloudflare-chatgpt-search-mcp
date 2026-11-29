@@ -25,7 +25,7 @@ export function createProvider(origin) {
         ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:2, mcp: '/mcp',
         authentication: 'Owner credential + OAuth 2.1 + PKCE',
         tools: TOOL_NAMES,
-        integration_baseline:'d0583238',integration_revision:'2026-11-29-v1.6.0',
+        integration_baseline:'d0583238',integration_revision:'2026-11-29-v1.7.0',
       }, { headers: { 'Cache-Control': 'no-store' } });
       return new Response('Not found', { status: 404 });
     } },

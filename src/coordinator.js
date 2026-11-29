@@ -1,4 +1,5 @@
 import {braveConfigured} from './providers/official.js';
+import {QUALITY_FIELDS,qualityDay,qualityRates,directQuality,aggregateQuality} from './core/search-quality.js';
 import {SPECIALIZED,SPECIALIZED_HOSTS,olostepAccounts} from './providers/specialized.js';
 import {jinaRead,jinaSearch,jinaRerank} from './providers/jina.js';
 import * as tv from './tavily/client.js';
@@ -38,6 +39,7 @@ export class SearchCoordinator extends DurableObject {
         CREATE INDEX IF NOT EXISTS claim_expiry ON operation_claims(expires);
         CREATE TABLE IF NOT EXISTS evidence_ledger(id TEXT PRIMARY KEY, created INTEGER NOT NULL, tool TEXT NOT NULL, payload TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS evidence_created ON evidence_ledger(created);
+        CREATE TABLE IF NOT EXISTS search_quality(day INTEGER NOT NULL,provider TEXT NOT NULL,category TEXT NOT NULL,language TEXT NOT NULL,samples INTEGER NOT NULL,successes INTEGER NOT NULL,errors INTEGER NOT NULL,skipped INTEGER NOT NULL,partial INTEGER NOT NULL,empty INTEGER NOT NULL,latency_samples INTEGER NOT NULL,latency_ms INTEGER NOT NULL,returned INTEGER NOT NULL,valid_urls INTEGER NOT NULL,distinct_urls INTEGER NOT NULL,duplicates INTEGER NOT NULL,official_domain_urls INTEGER NOT NULL,dated_urls INTEGER NOT NULL,recent_urls INTEGER NOT NULL,comparable_urls INTEGER NOT NULL,exclusive_urls INTEGER NOT NULL,PRIMARY KEY(day,provider,category,language));
         CREATE TABLE IF NOT EXISTS cache_meta(id INTEGER PRIMARY KEY,entries INTEGER NOT NULL,bytes INTEGER NOT NULL);
         INSERT INTO cache_meta(id,entries,bytes) VALUES(1,0,0) ON CONFLICT(id) DO NOTHING;`);
     });
@@ -110,7 +112,7 @@ export class SearchCoordinator extends DurableObject {
     });
   }
   async execute(tool,args) {
-    const started=Date.now();let value,failed=0;
+    const started=Date.now();let value,failed=0,qualityError;
     try{value=await this.executeValue(tool,args);
       if(['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
         try{const id=crypto.randomUUID(),sources=[];
@@ -120,8 +122,8 @@ export class SearchCoordinator extends DurableObject {
           const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
         }catch{value={...value,evidence_ledger_unavailable:true};}
       }return{ok:true,value};}
-    catch(error){failed=1;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{})};}
-    finally{this.snapshotMemo=null;if((TOOL_NAMES.includes(tool)||['search','multi_search'].includes(tool))){
+    catch(error){failed=1;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{})};}
+    finally{if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&(TOOL_NAMES.includes(tool)||['search','multi_search'].includes(tool))){
       const elapsed=Math.max(0,Math.min(60000,Date.now()-started));
       try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics VALUES(?,1,?,?,?,?) ON CONFLICT(tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',tool,failed,['hit','coalesced'].includes(value?.cache?.status)?1:0,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
     }}
@@ -129,6 +131,7 @@ export class SearchCoordinator extends DurableObject {
   async executeValue(tool,args) {
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     if(tool==='provider_health')return this.snapshot();
+    if(tool==='search_quality_report')return this.qualityReport(args);
     if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
     const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[n==='bright_data_search'?150000:45000,12]])),search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[45000,8],deep_search:[55000,24],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
@@ -178,10 +181,25 @@ export class SearchCoordinator extends DurableObject {
         this.writeCache(key,value,Date.now(),ttl);
       }
       return cacheable?{...value,cache:{status:'miss',age_ms:0}}:value;
-    },timing[1],{forceNew:true,beforeFetch}).finally(()=>{
+    },timing[1],{forceNew:true,beforeFetch,observeQuality:(groups,errors)=>{try{this.recordQuality(aggregateQuality(tool,args,groups,errors));}catch{/* Telemetry is best-effort. */}}}).finally(()=>{
       if(cacheable){this.inFlight.delete(key);this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key=?',key);}
     });
     if(cacheable)this.inFlight.set(key,work);return work;
+  }
+  recordQuality(rows,now=Date.now()) {
+    if(!rows.length)return;
+    const day=qualityDay(now),sql=this.ctx.storage.sql;
+    if(this.qualityPrunedDay!==day){sql.exec('DELETE FROM search_quality WHERE day<?',day-89);this.qualityPrunedDay=day;}
+    const fields=QUALITY_FIELDS.join(','), placeholders=QUALITY_FIELDS.map(()=>'?').join(','), updates=QUALITY_FIELDS.map(k=>k+'='+k+'+excluded.'+k).join(',');
+    for(const row of rows)sql.exec('INSERT INTO search_quality(day,provider,category,language,'+fields+') VALUES(?,?,?,?,'+placeholders+') ON CONFLICT(day,provider,category,language) DO UPDATE SET '+updates,day,row.provider,row.category,row.language,...QUALITY_FIELDS.map(k=>row[k]));
+  }
+  qualityReport(args={},now=Date.now()) {
+    const days=Math.min(90,Math.max(1,args.days||30)),limit=Math.min(40,Math.max(1,args.limit||30)),day=qualityDay(now);
+    const filters=['day>=?','day<=?'],bindings=[day-days+1,day];
+    for(const k of ['provider','category','language'])if(args[k]){filters.push(k+'=?');bindings.push(args[k]);}
+    const dimensions=(args.view==='daily'?'day,':'')+'provider,category,language',sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
+    const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
+    return {schema:1,mode:'passive_only',days,retention_days:90,view:args.view||'summary',generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes, no inference, no routing changes.','Only supported normalized URL-list tools included; specialized numeric datasets and raw Bright Data payloads are excluded. No data until ordinary searches occur.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
