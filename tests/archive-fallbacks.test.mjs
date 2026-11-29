@@ -48,7 +48,7 @@ test('Common Crawl retries a wrongly cached entire-object response with an expli
  },async()=>{const x=await archiveSearch({},{url:target,provider:'common_crawl',collection,limit:1});assert.equal(x.results.length,1);assert.ok(rangeRetry>0);});
 });
 
-test('Wayback accepts primary default CDX header ordering and validates capture status',async()=>mock(async url=>{
+test('Wayback accepts primary default CDX header ordering and validates capture status',async()=>mock(async (url,init)=>{assert.match(new Headers(init.headers).get('accept'),/application\/json/);
  const u=new URL(url);assert.equal(u.hostname,'web.archive.org');assert.equal(u.searchParams.get('url'),'example.com/');assert.equal(u.searchParams.get('filter'),'statuscode:200');assert.equal(u.searchParams.has('fl'),false);
  return j([['urlkey','timestamp','original','mimetype','statuscode','digest','length'],['com,example)/','20260101000000','http://example.com:80/','text/html','200','ABC','10'],['com,example)/','20260102000000','https://example.com/','text/html','200','DEF','20']]);
 },async()=>{const x=await archiveSearch({},{url:'https://example.com/',provider:'wayback',limit:2});assert.equal(x.results.length,2);assert.equal(x.coverage.wayback.mode,'cdx');assert.equal(x.partial,false);assert.equal(x.results[0].status,'200');assert.equal(x.results[0].mime,'text/html');assert.equal(x.results[0].digest,'ABC');}));

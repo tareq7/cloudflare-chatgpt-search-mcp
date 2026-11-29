@@ -1,6 +1,6 @@
 import { load } from "cheerio";
 import { searchStable } from "./providers/stable-search.js";
-import { httpText, publicUrl } from "./core/http.js";
+import { httpText, publicUrl, failure } from "./core/http.js";
 import { bindRun, currentRun } from "./core/deadline.js";
 import { searchSearxng } from "./providers/searxng.js";
 import { parseSearchRss } from "./parsers/rss.js";
@@ -1414,7 +1414,7 @@ export async function fetchPage(env, {
   }
 
   const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
-  if (!res.ok) throw new Error("HTTP " + res.status);
+  if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
   const type = (res.headers.get("content-type") || "").toLowerCase();
   if (!/(text|html|json|xml|javascript)/.test(type)) throw new Error("Unsupported content type: " + type);
   let text=res.text.trim(),title,extraction='text';
