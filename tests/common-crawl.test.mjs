@@ -132,3 +132,10 @@ test('WARC extraction refuses invalid gzip and outer decompression bombs',async(
  const b=archived({outerBytes:gzipSync(Buffer.alloc(13*1024*1024,120))});
  await assert.rejects(extractWarc(b.read,b.capture),e=>e.code==='RESPONSE_TOO_LARGE');
 });
+
+test('WARC extraction permits repeated non-framing HTTP headers but rejects duplicated lengths',async()=>{
+ const a=archived({httpHeaders:{'Set-Cookie':'a=1\r\nSet-Cookie: b=2','Vary':'Accept-Encoding\r\nVary: Accept-Language'}});
+ assert.equal((await extractWarc(a.read,a.capture)).content,'Actual historical page content.');
+ const b=archived({httpHeaders:{'X-Fixture':'ok\r\nContent-Length: 1'}});
+ await assert.rejects(extractWarc(b.read,b.capture),e=>e.code==='INVALID_WARC');
+});
