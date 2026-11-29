@@ -401,7 +401,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
     {
       title: "Tavily Usage",
       description:
-        "GET https://api.tavily.com/usage — account + key plan/limits, per-endpoint usage. Provider rate limits apply; successful usage reads may be cached. No secrets in output; returns sanitized plan/limit counters. Informational only: no internal credit limit blocks any Tavily tool. Quota exhaustion notices persist across MCP conversations after Tavily rejects a request.",
+        "GET https://api.tavily.com/usage — account + key plan/limits, per-endpoint usage. Provider rate limits apply; successful usage reads may be cached. No secrets in output; returns sanitized plan/limit counters. Informational only: no internal credit limit blocks any Tavily tool. Provider errors are reported on the current request; no credit preflight or local usage ceiling.",
       inputSchema: useZod
         ? {
             fresh: zod.boolean().optional().describe("Bypass cached results"),

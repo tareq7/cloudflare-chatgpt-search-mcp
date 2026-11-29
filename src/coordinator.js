@@ -67,8 +67,8 @@ export class SearchCoordinator extends DurableObject {
       ON CONFLICT(bucket) DO UPDATE SET used = used + 1 WHERE used < ? RETURNING used`, bucket, (Math.floor(now / duration) + 1) * duration, limit).toArray().length === 1;
   }
   reserve(resource,id,now=Date.now(),deadline=now+45000) {
-    const policy={tool:{day:500},serpapi:{rolling:200,hour:40},tavily:{},browser:{day:6},page:{day:100},github:{day:500},jina_reader:{day:100},jina_search:{day:100},jina_rerank:{},active_tool:{}}[resource];
-    if(!policy||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||!Number.isSafeInteger(now)||!Number.isSafeInteger(deadline)||deadline<=now||deadline>now+180000) return {ok:false,code:'INVALID_RESERVATION'};
+    const allowed=['tool','active_tool','serpapi','tavily','browser','page','github','jina_reader','jina_search','jina_rerank'];
+    if(!allowed.includes(resource)||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||!Number.isSafeInteger(now)||!Number.isSafeInteger(deadline)||deadline<=now||deadline>now+180000) return {ok:false,code:'INVALID_RESERVATION'};
     if(this.env.GLOBAL_KILL_SWITCH==='1') return {ok:false,code:'SERVICE_DISABLED'};
     return this.ctx.storage.transactionSync(()=>{
       const sql=this.ctx.storage.sql,key=resource+':'+id;
@@ -76,13 +76,12 @@ export class SearchCoordinator extends DurableObject {
       sql.exec('DELETE FROM reservations WHERE id IN (SELECT id FROM reservations WHERE expires<=? ORDER BY expires LIMIT 8)',now);
       sql.exec('DELETE FROM counters WHERE id IN (SELECT id FROM counters WHERE expires<=? ORDER BY expires LIMIT 8)',now);
       if(['tool','active_tool'].includes(resource)&&sql.exec("SELECT id FROM reservations WHERE resource IN ('tool','active_tool') AND state='active' AND deadline>? LIMIT 4",now).toArray().length>=4)return{ok:false,code:'BUSY'};
-      const windows=[];
-      if(policy.day)windows.push([resource+':day:'+Math.floor(now/86400000),policy.day,(Math.floor(now/86400000)+1)*86400000]);
-      if(policy.hour)windows.push([resource+':hour:'+Math.floor(now/3600000),policy.hour,(Math.floor(now/3600000)+1)*3600000]);
-      for(const [window,limit]of windows){const used=sql.exec('SELECT used FROM counters WHERE id=?',window).toArray()[0]?.used||0;if(used>=limit)return{ok:false,code:'QUOTA_EXHAUSTED'};}
-      for(const [period,limit]of [[86400000,policy.rollingDay],[31*86400000,policy.rolling]])if(limit){const used=sql.exec('SELECT COUNT(*) AS used FROM reservations WHERE resource=? AND created>?',resource,now-period).one().used;if(used>=limit)return{ok:false,code:'QUOTA_EXHAUSTED'};}
-      sql.exec("INSERT INTO reservations VALUES(?,?,?,?,?,'active')",key,resource,now,now+(['active_tool','tavily','jina_rerank'].includes(resource)?300000:32*86400000),deadline);
-      for(const [window,,expires]of windows)sql.exec('INSERT INTO counters VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET used=used+1',window,expires);
+      // Short-lived execution leases are not credit quotas. Count admissions for telemetry only.
+      sql.exec("INSERT INTO reservations VALUES(?,?,?,?,?,'active')",key,resource,now,now+300000,deadline);
+      if(['tool','active_tool'].includes(resource)){
+        const day=Math.floor(now/86400000);
+        sql.exec('INSERT INTO counters VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET used=used+1','tool:day:'+day,(day+1)*86400000);
+      }
       return{ok:true};
     });
   }
@@ -120,7 +119,7 @@ export class SearchCoordinator extends DurableObject {
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const id=crypto.randomUUID(),now=Date.now(),deadline=now+timing[0];
-    const admissionResource=tool.startsWith('tavily_')||['web_search','deep_search','batch_read','jina_rerank'].includes(tool)?'active_tool':'tool';
+    const admissionResource='tool';
     const admitted=this.reserve(admissionResource,id,now,deadline);if(!admitted.ok)throw failure(admitted.code,'Tool admission limit reached.');
     try{return await this.executeAdmitted(tool,args,timing,deadline);}finally{this.finish(admissionResource,id);}
   }
@@ -148,7 +147,7 @@ export class SearchCoordinator extends DurableObject {
         let circuit=resource==='page'?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
         if(circuit?.blocked_until>Date.now())throw failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.');
         reservation=crypto.randomUUID();const result=this.reserve(resource,reservation,Date.now(),Math.max(Date.now()+1,deadline));
-        if(!result.ok)throw failure(result.code,'Upstream request allowance exhausted.');
+        if(!result.ok)throw failure(result.code,'Upstream request admission failed.');
         let released=false;return(status,headers)=>{if(released)return;released=true;try{
           if(resource!=='page'&&(status===429||status>=500)){this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,cooldownUntil(status,headers?.get('retry-after')),status===429?'rate_limited':'unavailable');}
           this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),status>=200&&status<300?Date.now():null,status||null);
@@ -175,14 +174,13 @@ export class SearchCoordinator extends DurableObject {
     const observations=Object.fromEntries(sql.exec('SELECT * FROM provider_observations').toArray().map(row=>[row.resource,row]));
     const circuits=Object.fromEntries(sql.exec('SELECT * FROM provider_state').toArray().map(row=>[row.resource,{blocked_until:row.blocked_until,reason:row.reason,active:row.blocked_until>now}]));
     const providers={};
-    for(const [name,enabled,secret,limit]of [['serpapi','SERPAPI_ENABLED','SERPAPI_API_KEY',200],['tavily','TAVILY_ENABLED','TAVILY_API_KEY',null]]){
-      const used=limit===null?null:sql.exec('SELECT COUNT(*) AS used FROM reservations WHERE resource=? AND created>?',name,now-31*86400000).one().used;
-      providers[name]={configured:this.env[enabled]==='1'&&!!this.env[secret],...(name==='tavily'?{free_account_verified:this.env.TAVILY_FREE_ACCOUNT_CONFIRMED==='1'}:{}),rolling31day_reserved:used,local_allowance_remaining:limit===null?null:Math.max(0,limit-used),last_observed:observations[name]||null,circuit:circuits[name]||null};
+    for(const [name,enabled,secret]of [['serpapi','SERPAPI_ENABLED','SERPAPI_API_KEY'],['tavily','TAVILY_ENABLED','TAVILY_API_KEY']]){
+      providers[name]={configured:this.env[enabled]!=='0'&&!!this.env[secret],local_allowance_remaining:null,last_observed:observations[name]||null,circuit:circuits[name]||null};
     }
-    providers.jina_reader={configured:true,authenticated:!!this.env.JINA_API_KEY,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
-    providers.jina_search={configured:!!this.env.JINA_API_KEY,last_observed:observations.jina_search||null,circuit:circuits.jina_search||null};
-    providers.jina_rerank={configured:!!this.env.JINA_API_KEY,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
+    providers.jina_reader={configured:true,authenticated:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
+    providers.jina_search={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_search||null,circuit:circuits.jina_search||null};
+    providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray(),providers,limits:{concurrent_tools:4,global_network_concurrency:4,per_provider_concurrency:2,legacy_tool_day:500,tool_day:500,serpapi_rolling31days:200,serpapi_hour:40,tavily_rolling31days:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray(),providers,limits:{concurrent_tools:4,global_network_concurrency:4,per_provider_concurrency:2,daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }

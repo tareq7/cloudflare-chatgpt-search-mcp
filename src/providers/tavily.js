@@ -1,7 +1,7 @@
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {canonicalDomains} from './serpapi.js';
 export async function searchTavily(env,{query,mode='web',market='global',limit=10,domains=[]},fetcher=globalThis.fetch){
- if(env.TAVILY_ENABLED!=='1'||env.TAVILY_FREE_ACCOUNT_CONFIRMED!=='1'||!env.TAVILY_API_KEY)throw failure('PROVIDER_UNAVAILABLE','Free fallback provider is not configured.');
+ if(env.TAVILY_ENABLED!=='1'||!env.TAVILY_API_KEY)throw failure('PROVIDER_UNAVAILABLE','Fallback provider is not configured.');
  const allowed=canonicalDomains(domains),retrieved_at=new Date().toISOString();
  const parameters={query,search_depth:'basic',auto_parameters:false,include_answer:false,include_raw_content:false,include_images:false,include_usage:true,max_results:Math.max(1,Math.min(limit,20)),topic:mode==='news'?'news':'general',include_domains:allowed,...(allowed.length?{include_domains_mode:'restrict'}:{})};
  const country={SA:'saudi arabia',AE:'united arab emirates',CN:'china'}[market];if(country&&mode!=='news')parameters.country=country;

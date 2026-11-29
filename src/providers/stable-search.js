@@ -9,7 +9,7 @@ export async function searchStable(env,args,fetcher=globalThis.fetch){
  let primary,primaryError;
  try{primary=qualify(await searchSerpapi(env,candidateArgs,fetcher));if(primary.results.length)return primary;}
  catch(error){if(!fallbackCodes.has(error?.code))throw error;primaryError=error;}
- if(env.TAVILY_ENABLED!=='1'||env.TAVILY_FREE_ACCOUNT_CONFIRMED!=='1'||!env.TAVILY_API_KEY){if(primaryError)throw primaryError;return primary;}
+ if(env.TAVILY_ENABLED!=='1'||!env.TAVILY_API_KEY){if(primaryError)throw primaryError;return primary;}
  const fallback=qualify(await searchTavily(env,{...candidateArgs,query:fallbackQuery(args)},fetcher));
  return{...fallback,query:args.query,search_queries:[...new Set([...(primary?.search_queries||[]),...fallback.search_queries])],fallbacks_attempted:['tavily-basic'],fallbacks_used:fallback.results.length?['tavily-basic']:[],primary_status:primaryError?.code||(primary?.quality.rejected_relevance?'NO_RELEVANT_RESULTS':'NO_ALLOWED_RESULTS'),...(primary?{primary_quality:primary.quality}:{})};
 }

@@ -14,17 +14,22 @@ async function jinaRequest(origin,path,key,fetcher,options={}) {
 }
 function item(data,maxChars){
  if(!data||typeof data.content!=='string')throw failure('JINA_INVALID_RESPONSE','Jina returned no text.');
- return {url:publicUrl(data.url),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:data.content.length>maxChars};
+ const date=data.publishedTime||data.published_date||data.publishedDate;
+ return {url:publicUrl(data.url),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:data.content.length>maxChars,...(typeof date==='string'?{published_date:date.slice(0,80)}:{})};
 }
-export async function jinaRead(env,{url,max_chars=10000,token_budget},fetcher=globalThis.fetch){
+export async function jinaRead(env,{url,max_chars=10000,token_budget,engine,respond_with,target_selector},fetcher=globalThis.fetch){
  const target=publicUrl(url);
  // Use the owner's key when configured; anonymous mode remains available without a key.
- const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json',...(token_budget?{'X-Token-Budget':String(token_budget)}:{})},body:JSON.stringify({url:target})});
+ const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json',...(token_budget?{'X-Token-Budget':String(token_budget)}:{}),...(engine?{'X-Engine':engine}:{}),...(respond_with?{'X-Respond-With':respond_with}:{}),...(target_selector?{'X-Target-Selector':target_selector}:{})},body:JSON.stringify({url:target})});
  return {provider:'jina-reader',...item(data,Math.min(max_chars,12000))};
 }
-export async function jinaSearch(env,{query,limit=5,max_chars_per_result=2000},fetcher=globalThis.fetch){
+export async function jinaSearch(env,{query,limit=5,max_chars_per_result=2000,country,language,time_range},fetcher=globalThis.fetch){
  if(!env.JINA_API_KEY)throw failure('JINA_KEY_REQUIRED','Configure the JINA_API_KEY Worker secret to enable Jina search.');
- const data=await jinaRequest('https://s.jina.ai','/'+encodeURIComponent(query)+'?num='+Math.min(limit,5),env.JINA_API_KEY,fetcher);
+ const params=new URLSearchParams({num:String(Math.min(limit,5))});
+ if(country)params.set('gl',country.toLowerCase());
+ if(language)params.set('hl',language.toLowerCase());
+ if(time_range)params.set('tbs','qdr:'+{day:'d',week:'w',month:'m',year:'y'}[time_range]);
+ const data=await jinaRequest('https://s.jina.ai','/'+encodeURIComponent(query)+'?'+params,env.JINA_API_KEY,fetcher);
  if(!Array.isArray(data))throw failure('JINA_INVALID_RESPONSE','Jina returned an invalid result list.');
  const results=[],seen=new Set();
  for(const entry of data){try{const result=item(entry,Math.min(max_chars_per_result,3000));if(!seen.has(result.url)){seen.add(result.url);results.push(result);}}catch{}if(results.length>=Math.min(limit,5))break;}

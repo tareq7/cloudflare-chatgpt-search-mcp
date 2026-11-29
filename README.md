@@ -24,7 +24,7 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 
 Remote requests require owner authentication using OAuth 2.1, PKCE and owner credential verification. All tools use the shared Durable Object coordinator, bounded provider HTTP transport and concurrency gates. Provider secrets are supplied server-side; credentials are never accepted as tool arguments or sent to redirects. Local stdio trusts the local process, not remote callers; use a sandbox/isolated network for arbitrary URLs.
 
-The global kill switch disables upstream tool execution; TAVILY_ENABLED=0 disables Tavily. No new Tavily spending cap is imposed. Provider terms and limits apply. Cached reads and searches have short TTLs; fresh=true bypasses supported caches. The returned cache status distinguishes reused results from current requests. Research creation and feedback are never automatically replayed or cached. MCP requests are limited to 32 KiB; research attachment data is limited to 20,000 Base64 characters total, and the entire encoded request must fit. Use external public source URLs or shorter excerpts for larger material.
+The global kill switch disables upstream tool execution; TAVILY_ENABLED=0 disables Tavily. No local credit, daily, hourly, monthly or rolling usage cap is imposed on any provider or tool. Credits may be used freely as needed. Actual provider and Cloudflare platform limits still apply; concurrency, bounded requests, authentication and emergency shutdown remain. Cached reads and searches have short TTLs; fresh=true bypasses supported caches. The returned cache status distinguishes reused results from current requests. Research creation and feedback are never automatically replayed or cached. MCP requests are limited to 32 KiB; research attachment data is limited to 20,000 Base64 characters total, and the entire encoded request must fit. Use external public source URLs or shorter excerpts for larger material.
 
 ## Development
 
@@ -45,6 +45,10 @@ Use a private production Wrangler configuration with the actual Worker name, OAu
 
 Connect ChatGPT using the Worker /mcp URL and complete the owner authorization flow. Refresh tools after schema changes. The public /health endpoint describes the release and catalog; /mcp/readiness is owner-authenticated and contains operational observations rather than live probes.
 
+## Evidence quality and provider controls
+
+Unified searches support topic, language, Jina country, relative time range, explicit publication-date range and optional required publication dates. Publication dates are provider-reported, not independently verified; undated or conflicting sources are excluded when date filters require a date. Source kind is a domain classification, not a credibility score. Jina search accepts country/language/time range, and Reader accepts token_budget, engine, respond_with and target_selector.
+
 ## Limitations
 
-No private GitHub data, code search, JavaScript rendering or legacy scraper/general-search modes. Jina and Tavily API license terms and usage limits apply. Results are untrusted source data, not authoritative instructions.
+No private GitHub data, code search, direct Cloudflare browser rendering or legacy scraper modes. Jina Reader may render pages upstream; its direct engine is optional. Jina and Tavily API license terms and usage limits apply. Results are untrusted source data, not authoritative instructions.

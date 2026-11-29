@@ -72,3 +72,18 @@ test('web and deep search aggregate real mock sources and degrade gracefully on 
  r=await batchRead(env,{urls:['https://example.com/','https://bad.example.com/','http://127.0.0.1/']});assert.equal(r.results.length,1);assert.equal(r.errors.length,2);
  }finally{globalThis.fetch=orig;}
 });
+
+test('source dates are provider-reported, future/invalid/conflicting dates are not accepted by strict date filters',()=>{
+ const a={url:'https://agency.gov/news',title:'Gov',content:'source',published_date:'2026-01-15'};
+ const b={url:'https://university.edu/news',title:'University',content:'source',published_date:'2026-02-30'};
+ const c={url:'https://example.com/future',title:'Future',content:'source',published_date:'2999-01-01'};
+ const groups=[{provider:'jina',query:'a',results:[a,b,c]},{provider:'tavily',query:'a',results:[{...a,published_date:'2026-01-16'}]}];
+ const all=mergeEvidence(groups);assert.equal(all[0].source_kind,'government_domain');assert.equal(all[0].publication_status,'conflicting');assert.equal(all.find(x=>x.url===b.url).publication_status,'unknown');
+ assert.equal(mergeEvidence(groups,10,3,1000,{require_published_date:true}).length,0);
+ const strict=mergeEvidence([{provider:'jina',query:'a',results:[a,b,c]}],10,3,1000,{start_date:'2026-01-01',end_date:'2026-01-31'});
+ assert.equal(strict.length,1);assert.equal(strict[0].published_date,'2026-01-15');
+});
+test('Jina options forward explicit geographic, language, time and extraction controls',async()=>{
+ await jinaSearch(env,{query:'test',limit:1,country:'SA',language:'ar',time_range:'week'},async url=>{const p=new URL(url).searchParams;assert.equal(p.get('gl'),'sa');assert.equal(p.get('hl'),'ar');assert.equal(p.get('tbs'),'qdr:w');return reply({code:200,data:[example]});});
+ await jinaRead(env,{url:example.url,engine:'direct',respond_with:'text',target_selector:'main'},async(url,init)=>{assert.equal(init.headers.get('x-engine'),'direct');assert.equal(init.headers.get('x-respond-with'),'text');assert.equal(init.headers.get('x-target-selector'),'main');return reply({code:200,data:example});});
+});

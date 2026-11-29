@@ -527,10 +527,6 @@ export function clearUsageCacheForTests() {
 
 // All Tavily operations are allowed regardless of credit usage or usage API availability.
 // Vendor-enforced rejection is still possible. No internal spending ceiling is applied.
-async function creditGuardIfNeeded(_env, _operation) {
-  return;
-}
-
 // ---------------------------------------------------------------------------
 // Public API functions (called by register.js tools)
 // ---------------------------------------------------------------------------
@@ -660,8 +656,6 @@ export async function tavilyMap(env, params = {}, opts = {}) {
   if (params.timeout != null) body.timeout = Math.min(150, Math.max(10, Number(params.timeout) || 150));
   if (params.include_usage != null) body.include_usage = Boolean(params.include_usage);
 
-  await creditGuardIfNeeded(env, "map");
-
   const timeoutMs = (body.timeout || 40) * 1000 + 5000;
 
   const res = await tavilyFetch(env, "/map", { method: "POST", body, timeoutMs });
@@ -699,8 +693,6 @@ export async function tavilyCrawl(env, params = {}, opts = {}) {
   if (params.include_favicon != null) body.include_favicon = Boolean(params.include_favicon);
   if (params.timeout != null) body.timeout = Math.min(150, Math.max(10, Number(params.timeout) || 150));
   if (params.include_usage != null) body.include_usage = Boolean(params.include_usage);
-
-  await creditGuardIfNeeded(env, "crawl");
 
   const timeoutMs = (body.timeout || 40) * 1000 + 5000;
   const res = await tavilyFetch(env, "/crawl", { method: "POST", body, timeoutMs });
@@ -760,8 +752,6 @@ export async function tavilyResearch(env, params = {}, opts = {}) {
     if(out.reduce((n,f)=>n+f.data.length,0)>20_000)throw failure("INVALID_ARGUMENT","Combined file data exceeds 20,000 base64 characters.");
     body.files = out;
   }
-
-  await creditGuardIfNeeded(env, "research");
 
   const res = await tavilyFetch(env, "/research", { method: "POST", body, timeoutMs: DEFAULT_TIMEOUT_MS });
   // Research POST returns 201 with request_id/status pending; NO auto-retry, no polling

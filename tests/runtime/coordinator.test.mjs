@@ -26,20 +26,26 @@ test('SQLite coordinator atomically reserves, persists, caps admission and bound
   const remainingClaims=await call('claimKeys',[],'orphan-claims');assert.equal(remainingClaims.length,13,'each new operation prunes at most eight expired crash claims');assert.ok(remainingClaims.includes('active-claim'),'active uncertain work is never pruned');
   const now=Date.UTC(2026,9,21,12);
   const initial=await Promise.all(Array.from({length:105},(_,i)=>call('reserve',['page','g'+i,now,now+45000])));
-  assert.equal(initial.filter(x=>x.ok).length,100,'only 100 page reservations may succeed');
+  assert.equal(initial.filter(x=>x.ok).length,105,'former daily page ceiling removed');
   assert.equal((await call('reserve',['page','g0',now,now+45000])).code,'RESERVATION_EXISTS');
   await mf.dispose();mf=new Miniflare(convertV4MiniflareOptions(options));
   const durableHit=await call('execute',['search',{query:'fixture',mode:'technical'}],'execution');assert.equal(durableHit.value.cache.status,'hit');assert.equal(providerCalls,3,'cache survives coordinator restart');
   assert.equal((await call('execute',['search',{query:'after throttle restart'}],'circuits')).code,'PROVIDER_COOLDOWN');assert.equal(providerCalls,3,'cooldown persists after restart');
   assert.equal((await call('snapshot',[],'execution')).today_tool_admissions,4,'cache hits and restart cache reads count as tool admissions');
-  assert.equal((await call('reserve',['page','after-restart',now,now+45000])).code,'QUOTA_EXHAUSTED');
+  assert.equal((await call('reserve',['page','after-restart',now,now+45000])).ok,true);
   assert.equal((await call('reserve',['page','next-utc-day',now+13*3600000,now+13*3600000+45000])).ok,true,'UTC day resets page quota');
   assert.equal((await call('reserve',['page','next-rolling-day',now+86400001,now+86445001])).ok,true);
+  for(const provider of ['jina_search','jina_reader','github','serpapi','tavily']){
+   const count=provider==='github'?505:provider==='serpapi'?205:105;
+   for(let i=0;i<count;i++){assert.equal((await call('reserve',[provider,'unlimited-'+i,now,now+15000],'unlimited')).ok,true);await call('finish',[provider,'unlimited-'+i],'unlimited');}
+  }
+  for(let i=0;i<505;i++){assert.equal((await call('reserve',['tool','unlimited-'+i,now,now+15000],'unlimited')).ok,true);await call('finish',['tool','unlimited-'+i],'unlimited');}
+  const unlimited=await call('snapshot',[],'unlimited');assert.equal(unlimited.limits.credit_limit,null);assert.equal(unlimited.limits.daily_tool_limit,null);
   const admissions=await Promise.all(Array.from({length:8},(_,i)=>call('reserve',['tool','t'+i,now,now+15000],'admission')));
   assert.equal(admissions.filter(x=>x.ok).length,4);
   assert.equal((await call('reserve',['tool','after-expiry',now+16000,now+31000],'admission')).ok,true,'expired leases release concurrency');
   for(let i=0;i<40;i++){assert.equal((await call('reserve',['serpapi','s'+i,now,now+15000],'serp')).ok,true);await call('finish',['serpapi','s'+i],'serp');}
-  assert.equal((await call('reserve',['serpapi','over-hour',now,now+15000],'serp')).code,'QUOTA_EXHAUSTED');
+  assert.equal((await call('reserve',['serpapi','over-hour',now,now+15000],'serp')).ok,true);
   for(let i=0;i<260;i++)await call('writeCache',['k'+i,{results:[{title:'fixture',url:'https://example.com/'+i}]},now,3600000],'cache');
   const state=await call('snapshot',[],'cache');assert.ok(state.cache.entries<=256);assert.ok(state.cache.bytes<=8*1024*1024);
   assert.equal(await call('readCache',['k259',now+3600001],'cache'),null);

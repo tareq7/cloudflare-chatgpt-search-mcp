@@ -1,16 +1,10 @@
-# Jina integration (1.3.7-jina-reader-auth)
+# Jina integration (v1.4.0)
 
-The owner-authenticated Worker retains public page extraction, GitHub search, and all nine Tavily tools. Jina adds two tools:
+Use JINA_API_KEY as an encrypted Worker secret. Reader uses the key when present and anonymous access only when no key is configured. Search and reranking require the key. Authenticated requests consume provider tokens; no local token or request ceiling applies. Provider terms and enforced limits still apply.
 
-- `jina_read`: public HTTP(S) pages and PDFs; authenticated Reader when the Worker secret is configured; anonymous when absent. Authenticated calls consume tokens. Inputs: `url`, optional `max_chars` (1,000?12,000).
-- `jina_search`: authenticated Jina Search, up to five results. Inputs: `query`, optional `limit` (1?5), `max_chars_per_result` (500?3,000). Each search consumes Jina tokens.
+- jina_read: public URL, max_chars, fresh, token_budget, engine (direct/browser), respond_with (markdown/text/html), target_selector.
+- jina_search: query, limit, max_chars_per_result, fresh, optional country/language and time_range. Limit is forwarded upstream.
+- jina_rerank: query, documents, optional top_n. Returns validated source indices and relevance scores; document echoes are omitted.
+- web_search / deep_search: combine Jina and Tavily, deduplicate URLs, annotate source provenance, optionally rerank.
 
-Set `JINA_API_KEY` as an encrypted Worker secret, for example using the documented interactive `wrangler secret put JINA_API_KEY --config <production-config>` command or the Cloudflare dashboard. Never store it in the repository or send it as an MCP argument. The Worker adds the upstream Authorization header itself. For local stdio, provide the key through a protected environment variable.
-
-The Jina client pins credentialed upstream origins, disallows redirects, rejects reserved URL destinations, bounds response size and time, and returns sanitized errors. Existing owner OAuth, global disable switch, Durable Object admission control, and Tavily settings are unchanged. New Jina tools use existing global admission limits and 100 requests/day each; these are operational limits, not a guarantee about Jina's token allowance. Search fails closed without its key. Review provider licensing before commercial use.
-
-## Release provenance
-
-The live 1.3.5 release was recovered from its published Worker bundle and source map. The three Tavily modules and direct-page partial-response behavior are reconciled into source alongside the new Jina provider. This makes the source buildable again without committing production bundles, credentials, or operational logs.
-
-Validate with `npm ci --ignore-scripts --no-audit --no-fund`, `npm run check`, `npm test`, and `npm run check:deploy`. Refresh the ChatGPT MCP tool catalog after deployment.
+All upstream origins are pinned, credentials are sent only via the Authorization header, redirects are denied, output and deadlines are bounded. Cache keys are owner-bound; fresh=true bypasses the supported caches. Publication dates are provider-reported, not independently verified. No provider secrets or production configuration are tracked.
