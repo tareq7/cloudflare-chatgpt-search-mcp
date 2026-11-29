@@ -9,7 +9,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.7.0");
+  assert.equal(server.server._serverInfo.version, "1.8.0");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -22,7 +22,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all thirty-three production tools", () => {
+test("createServer registers all twenty-nine production tools", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
   assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
@@ -30,7 +30,6 @@ test("createServer registers all thirty-three production tools", () => {
     "archive_search",
     "batch_read",
     "brave_search",
-    "bright_data_search",
     "crossref_verify",
     "deep_search",
     "eurostat_data",
@@ -38,12 +37,9 @@ test("createServer registers all thirty-three production tools", () => {
     "federal_register_search",
     "fetch_page",
     "gdelt_news",
-    "github_search",
-    "groundcheck_claim",
     "jina_read",
     "jina_rerank",
     "jina_search",
-    "olostep_search",
     "provider_health",
     "search_quality_report",
     "tavily_crawl",
@@ -72,6 +68,7 @@ test("SKILL.md frontmatter matches registered tools in createServer", () => {
   const match = content.match(/allowed-tools:\r?\n([\s\S]*?)(?:\r?\n\w|$)/);
   assert.ok(match, "allowed-tools found in SKILL.md");
 
+  assert.deepEqual(match[1].split(/\r?\n/).map(l=>l.trim()).filter(l=>l.startsWith("- ")).map(l=>l.slice(2)).sort(),registered.sort());
   for (const name of registered) {
     assert.ok(
       match[1].includes(`- ${name}`),
@@ -138,8 +135,6 @@ test('production tools use the owner coordinator and preserve response byte reje
 
 test('reduced tool schemas exclude unavailable modes', () => {
  const tools=createServer({})._registeredTools;
- assert.equal(tools.github_search.inputSchema.shape.kind.safeParse('code').success,false);
- assert.equal(tools.github_search.inputSchema.shape.kind.safeParse('repositories').success,true);
- assert.equal(tools.github_search.inputSchema.shape.kind.safeParse('issues').success,true);
+ for(const name of ['bright_data_search','olostep_search','groundcheck_claim','github_search','search','multi_search','serpapi_search'])assert.equal(name in tools,false);
  assert.equal('render_js' in tools.fetch_page.inputSchema.shape,false);
 });

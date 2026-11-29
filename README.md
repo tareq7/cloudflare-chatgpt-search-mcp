@@ -1,8 +1,8 @@
 # Tareq Search MCP
 
-Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and GitHub discovery.
+Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.4.1)
+## Current tools (v1.8.0)
 
 | Tool | Purpose |
 | --- | --- |
@@ -10,7 +10,6 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | deep_search | Up to four query angles, optional Jina reranking |
 | batch_read | Extract up to four public pages |
 | fetch_page | Direct public HTML/text/JSON/XML extraction |
-| github_search | Public repositories, issues, pull requests |
 | jina_read | Public pages/PDFs, authenticated when key configured |
 | jina_search | Authenticated web search |
 | jina_rerank | Rank supplied text evidence |
@@ -19,6 +18,14 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | tavily_research / tavily_research_status | Start asynchronous research and retrieve status |
 | tavily_usage / tavily_logs | Provider usage and request metadata |
 | tavily_feedback | Submit explicit feedback |
+| you_free_search | Keyless YOU.COM fallback |
+| archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata |
+| validate_citation | Exact quotation check |
+| brave_search | Independent index; disabled until compliant free configuration |
+| world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |
+| provider_health / evidence_ledger / search_quality_report | Owner-scoped passive diagnostics |
+
+**Standalone-only policy:** Bright Data, Olostep, SerpApi, GitHub and Groundcheck use independent MCPs; no production dispatch or duplicate tool exposure. Keyless YOU.COM remains because the standalone balance is zero. Brave remains inactive pending compliant activation. Do not integrate working standalone MCPs. Historical telemetry is preserved, not presented as active providers.
 
 ## Architecture and security
 
@@ -37,7 +44,7 @@ npm run package:skill
 npm run check:deploy
 ```
 
-Local stdio: `npm run start:stdio`. Configure JINA_API_KEY and TAVILY_API_KEY as protected environment variables, not in tracked files. Direct page and public GitHub discovery need neither.
+Local stdio: `npm run start:stdio`. Configure JINA_API_KEY and TAVILY_API_KEY as protected environment variables, not in tracked files. Direct public page extraction needs neither.
 
 ## Deployment
 

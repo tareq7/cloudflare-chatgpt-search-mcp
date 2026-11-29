@@ -21,7 +21,7 @@ function rpcMessage(raw,id){
 export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
  const origin=new URL(base).origin, headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
  const send=(body)=>read(base,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});
- const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.6.0'}}});
+ const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.8.0'}}});
  const negotiated=rpcMessage(init.text,1)?.protocolVersion;
  if(!negotiated)throw failure('RPC_FAILED','Missing protocol version.');
  headers['MCP-Protocol-Version']=negotiated;
@@ -71,40 +71,11 @@ export async function crossrefVerify(env,{doi,query,limit=10}){
  if(!Array.isArray(rows)||rows.some(r=>!r))throw failure('INVALID_RESPONSE','Unexpected Crossref metadata.');
  return {provider:'crossref',results:rows.map(r=>{const updates=r['updated-by']||[],updatesTo=r['update-to']||[];return {doi:r.DOI,url:r.URL,title:r.title?.[0],published:r.published,updates,updates_to:updatesTo,retraction_indicated:[...updates,...updatesTo].some(x=>/retract/i.test(String(x.type||x['update-type']||'')))};}),retrieved_at:now(),note:'Crossref incorporates Retraction Watch metadata. No reported update is not proof that a work is unretracted; inspect linked notices.'};
 }
-export async function groundcheckClaim(env,{claim,max_sources=5}){
- const result=await remoteTool('https://groundcheck.seiche.info/mcp','verify_claim',{claim,max_sources});
- return {provider:'groundcheck',result,retrieved_at:now(),note:'A provider verdict is not proof; inspect evidence and limitations.'};
-}
 export async function validateCitation(env,{url,quote}){
  const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000,render_js:false});
  const normalize=s=>String(s||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
  const content=normalize(page.content),title=normalize(page.title),needle=normalize(quote);
  return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
-export function olostepAccounts(env){
- let keys=[];try{keys=JSON.parse(env.OLOSTEP_API_KEYS||'[]');}catch{}
- return Array.isArray(keys)?[...new Set(keys.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))]:[];
-}
-export async function olostepSearch(env,{query,limit=10}){
- const keys=olostepAccounts(env);if(!keys.length)throw failure('PROVIDER_NOT_CONFIGURED','Configure owner-managed OLOSTEP_API_KEYS; native ChatGPT connections are separate.');
- const errors=[];
- for(let i=0;i<keys.length;i++)try{
-  const value=json((await read('https://api.olostep.com/v1/searches',{method:'POST',headers:{Authorization:'Bearer '+keys[i],'Content-Type':'application/json'},body:JSON.stringify({query,limit:limitOf(limit)}),pinnedOrigin:'https://api.olostep.com'})).text);
-  const rows=value.result?.links;
-  if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Olostep returned no link array.');
-  return {provider:'olostep',account_slot:i+1,results:rows.slice(0,limitOf(limit)),errors,partial:errors.length>0,retrieved_at:now()};
- }catch(e){errors.push({account_slot:i+1,...err(e)});if(![401,402,403,429].includes(e.status))break;}
- return {provider:'olostep',results:[],errors,partial:true,retrieved_at:now()};
-}
-export async function brightSearch(env,{query,engine='bing',country,page=0}){
- if(!env.BRIGHT_DATA_API_TOKEN)throw failure('PROVIDER_NOT_CONFIGURED','Configure owner-managed Bright Data token or use the native current connector.');
- const base=endpoint('https://mcp.brightdata.com/mcp',{token:env.BRIGHT_DATA_API_TOKEN,tools:'search_engine'});
- const errors=[];
- for(const candidate of [engine,engine==='google'?'bing':'google'])try{
-  const result=await remoteTool(base,'search_engine',{query,engine:candidate,page,...(country?{country}: {})},{callTimeoutMs:58000});
-  return {provider:'bright_data',engine:candidate,requested_engine:engine,result,errors,partial:errors.length>0,retrieved_at:now()};
- }catch(e){errors.push({engine:candidate,...err(e)});if(e.code!=='REMOTE_TOOL_FAILED'&&![503].includes(e.status))break;}
- return {provider:'bright_data',requested_engine:engine,errors,partial:true,retrieved_at:now()};
-}
-export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,groundcheck_claim:groundcheckClaim,validate_citation:validateCitation,olostep_search:olostepSearch,bright_data_search:brightSearch};
-export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','index.commoncrawl.org':'common_crawl','api.gdeltproject.org':'gdelt','api.crossref.org':'crossref','groundcheck.seiche.info':'groundcheck','api.olostep.com':'olostep','mcp.brightdata.com':'bright_data'};
+export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation};
+export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','index.commoncrawl.org':'common_crawl','api.gdeltproject.org':'gdelt','api.crossref.org':'crossref'};
