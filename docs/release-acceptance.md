@@ -28,7 +28,7 @@ node scripts/relevance-benchmark.mjs --dataset /path/to/judged-pool.json --outpu
 node scripts/relevance-benchmark.mjs --baseline /tmp/ranking-previous.json --check
 ```
 
-A dataset follows the committed schema: name, k, explicit limitations, judgment_origin, optional thresholds, and queries with unique id, language, query, URL-to-grade judgments, plus either provider groups (processed by the current mergeEvidence function) or a supplied ranking of URLs. The last option scores separately collected live snapshots without issuing any requests. Baseline comparison requires the same dataset name, k and query IDs; archive the exact immutable dataset alongside both reports.
+A dataset follows the committed schema: name, k, explicit limitations, judgment_origin, optional thresholds, and queries with unique id, language, query, URL-to-grade judgments, plus either provider groups (processed by the current mergeEvidence function) or a supplied ranking of URLs. The last option scores separately collected live snapshots without issuing any requests. Baseline comparison requires the same SHA-256 dataset hash, name, k and query IDs; archive the exact immutable dataset alongside both reports.
 
 The six-query fixture cannot establish a production relevance improvement, factual accuracy, translation quality or live retrieval recall. A production comparison needs a larger frozen query set, independently annotated pooled candidate results, consistent source snapshots and filters, and a held-out evaluation set. Review disagreements and unjudged coverage before using metric differences to make routing decisions. Passive search_quality_report telemetry remains distinct from relevance evaluation.
 
