@@ -33,11 +33,15 @@ function contains(tokens,clause){
 }
 // Return -1 for an empty line, 0 for a valid row, 1 when a DOCID first
 // satisfies every clause. Keep only bounded matching state, never full bodies.
-function addNgramLine(line,clauses,matches){
+function addNgramLine(line,clauses,matches,needles=clauses.flat()){
  if(!line.trim())return -1;
  const row=line.replace(/\r$/,'').split('\t');
  if(row.length!==3||!/^\d+$/.test(row[0])||!/^[1-9]\d*$/.test(row[2])||!Number.isSafeInteger(Number(row[2])))throw failure('INVALID_RESPONSE','Malformed GDELT quadgram row.');
- const tokens=words(row[1]);if(!tokens.length)throw failure('INVALID_RESPONSE','Empty GDELT quadgram text.');
+ const text=normalize(row[1]);if(!text.trim())return 0;
+ // Most histogram rows cannot match even one query term. Avoid Unicode token
+ // arrays and clause comparisons for those rows during bounded prefix scans.
+ if(!needles.some(word=>text.includes(word)))return 0;
+ const tokens=text.match(/[\p{L}\p{N}]+/gu)||[];
  const found=clauses.map(c=>contains(tokens,c));if(!found.some(Boolean))return 0;
  let m=matches.get(row[0]);
  if(!m){if(matches.size>=20000)throw failure('RESPONSE_TOO_LARGE','Too many matching document IDs in one sampled batch.');m={matched:clauses.map(()=>false),quadgrams:[]};matches.set(row[0],m);}
@@ -47,8 +51,8 @@ function addNgramLine(line,clauses,matches){
  return !before&&m.matched.every(Boolean)?1:0;
 }
 export function matchNgramRows(text,clauses){
- const matches=new Map();let valid=0;
- for(const line of text.split(/\r?\n/)){currentRun()?.signal.throwIfAborted();if(addNgramLine(line,clauses,matches)>=0)valid++;}
+ const matches=new Map(),needles=clauses.flat();let valid=0;
+ for(const line of text.split(/\r?\n/)){currentRun()?.signal.throwIfAborted();if(addNgramLine(line,clauses,matches,needles)>=0)valid++;}
  if(!valid)throw failure('INVALID_RESPONSE','GDELT NGrams file contains no valid rows.');
  return new Map([...matches].filter(([,m])=>m.matched.every(Boolean)));
 }
@@ -109,14 +113,14 @@ async function scanLines(res,onLine,reserveMs=0){
   sampled_prefix:reason!=='complete',stop_reason:reason,gzip_integrity_verified:done&&!res.clipped};
 }
 async function scanNgrams(read,url,clauses,limit,reserveMs){
- const res=await datasetPrefix(read,url,reserveMs),matches=new Map();let complete=0,valid=0;
+ const res=await datasetPrefix(read,url,reserveMs),matches=new Map(),needles=clauses.flat();let complete=0,valid=0;
  const candidateLimit=Math.min(80,Math.max(20,4*limit));
  const scan=await scanLines(res,line=>{
-  const added=addNgramLine(line,clauses,matches);if(added>=0)valid++;
+  const added=addNgramLine(line,clauses,matches,needles);if(added>=0)valid++;
   if(added===1)complete++;
   return complete<candidateLimit;
  },reserveMs);
- if(!valid)throw failure('INVALID_RESPONSE','GDELT NGrams prefix contains no complete valid rows.');
+ if(!valid)throw failure(scan.stop_reason==='fallback_time_reserved'?'DEADLINE_EXCEEDED':'INVALID_RESPONSE','GDELT NGrams prefix contains no complete valid rows.');
  return {matches:new Map([...matches].filter(([,m])=>m.matched.every(Boolean))),scan};
 }
 function batchTimes(args,now,span){

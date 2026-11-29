@@ -32,6 +32,7 @@ test('Unicode words normalize Arabic diacritics and hamza without substring fals
  assert.equal(matchNgramRows('1\tnotice disease nearby here\t1\n',ngramClauses('ease')).size,0);
  assert.equal(matchNgramRows('1\tle chômage en France\t1\n',ngramClauses('"chômage en France"')).size,1);
  assert.equal(matchNgramRows('1\tCOVID-19 rates rise sharply\t1\n',ngramClauses('COVID-19')).size,1);
+ assert.equal(matchNgramRows('1\tclimate, change effects today\t1\n',ngramClauses('"climate change"')).size,1);
 });
 test('all query clauses match within one document; phrases cannot span separated quadgrams',()=>{
  const raw='1\tworld economic growth today\t1\n2\tFrench central bank rate\t1\n1\tFrench central bank rate\t1\n';
@@ -176,4 +177,11 @@ test('unclipped corrupt gzip remains an explicit error rather than accepted pref
  const raw=bytes('1\tdisease from body here\t1\n'),corrupt=raw.subarray(0,raw.length-8);
  const r=await gdeltNgrams(async()=>({ok:true,status:200,body:corrupt}),{query:'disease',batches:[BATCH],timespan:'999w'});
  assert.equal(r.results.length,0);assert.equal(r.errors[0].code,'INVALID_RESPONSE');
+});
+
+test('punctuation-only and whitespace quadgrams are legitimate nonmatches',()=>{
+ const raw='41\t_   \t1\n42\t    \t1\n43\t!!! . _ ?\t1\n44\tdisease present here now\t1\n';
+ assert.equal(matchNgramRows(raw,ngramClauses('disease')).size,1);
+ assert.equal(matchNgramRows(raw,ngramClauses('unseen')).size,0);
+ assert.throws(()=>matchNgramRows('41\t_   \tNaN\n',ngramClauses('disease')),{code:'INVALID_RESPONSE'});
 });
