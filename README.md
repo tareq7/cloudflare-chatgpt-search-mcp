@@ -67,10 +67,8 @@ No private GitHub data, code search, direct Cloudflare browser rendering or lega
 - GDELT: serialize DOC requests and wait at least five seconds between calls, respecting Retry-After and circuit state. When DOC is unavailable, sample official GAL minute-file metadata using feed timestamps; use official RSS title matches when no language filter is requested. The fallback is title/description matching, not DOC full-text or full requested-window coverage. Advanced DOC operators are not reinterpreted, and ambiguous dates are not claimed as verified publication dates.
 - Each data endpoint has its own observed health. No API key, paid service, proxy rotation or provider-rate-limit bypass is used. Bounds constrain per-call bytes, time, and network fan-out, not daily usage.
 
-For production Cloudflare transport, deploy the optional private GAL data Worker
-using the checked-in wrangler.gdelt-data.jsonc configuration before binding it
-to the main Worker with services: [{ binding: "GDELT_DATA", service:
-"tareq-search-gdelt-data" }] in the private production configuration.
-It has no public route, only permits GET on the official GAL minute-file path,
-and never dispatches DOC calls. If unbound, the direct dataset path remains
-available. No separate paid plan or secrets are required.
+GAL minute files are read from GDELT's public Google Cloud Storage origin
+bucket (storage.googleapis.com/data.gdeltproject.org), rather than the website
+CDN, to avoid stale missing-object responses. The official rolling feed
+provides observed batch timestamps. No Google credentials or billable query
+service are needed, and the response includes canonical dataset provenance.
