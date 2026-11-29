@@ -1,3 +1,4 @@
+import {MAX_RESEARCH_FILE_COUNT,MAX_RESEARCH_BASE64_CHARS} from "./attachments.js";
 /**
  * Tavily API client — isolated, security-hardened, owner-only.
  *
@@ -730,26 +731,19 @@ export async function tavilyResearch(env, params = {}, opts = {}) {
   }
   if (params.files) {
     if (!Array.isArray(params.files)) throw new Error("files must be an array.");
-    if (params.files.length > 5) throw new Error("files max 5 entries.");
+    if (params.files.length > MAX_RESEARCH_FILE_COUNT) throw failure("INVALID_ARGUMENT","Too many research attachments.");
     const out = [];
-    let totalWords = 0;
     for (const f of params.files) {
       if (!f || typeof f.name !== "string" || typeof f.data !== "string") {
         throw new Error("Each file must have {name, data} strings.");
       }
       if (!/\.(txt|md|json)$/i.test(f.name)) throw new Error(`Unsupported file type: ${f.name} (allowed .txt/.md/.json)`);
       if (f.name.length > 200) throw new Error("Filename too long.");
-      // data is base64; check size: rough 80k words ~ 400k chars; we bound base64 length 600k
-      if (f.data.length > 20_000) throw new Error(`File too large: ${f.name}`);
-      // Estimate words: base64 length * 0.75 bytes / 5 chars per word; enforce per-file and combined 80k
+      if (f.data.length > MAX_RESEARCH_BASE64_CHARS) throw failure("INVALID_ARGUMENT","File exceeds 20,000 Base64 characters.");
       if(!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(f.data)||!f.data.length)throw failure("INVALID_ARGUMENT","File data must be valid base64.");
-      const estWords = Math.floor((f.data.length * 0.75) / 5);
-      if (estWords > 80_000) throw new Error(`File exceeds 80,000 words limit: ${f.name}`);
-      totalWords += estWords;
-      if (totalWords > 80_000) throw new Error("Combined files exceed 80,000 words limit.");
       out.push({ name: f.name, data: f.data, type: "base64" });
     }
-    if(out.reduce((n,f)=>n+f.data.length,0)>20_000)throw failure("INVALID_ARGUMENT","Combined file data exceeds 20,000 base64 characters.");
+    if(out.reduce((n,f)=>n+f.data.length,0)>MAX_RESEARCH_BASE64_CHARS)throw failure("INVALID_ARGUMENT","Combined file data exceeds 20,000 Base64 characters.");
     body.files = out;
   }
 

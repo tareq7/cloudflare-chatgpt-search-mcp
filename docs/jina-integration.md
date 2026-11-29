@@ -1,4 +1,4 @@
-# Jina integration (v1.4.0)
+# Jina integration (v1.4.1)
 
 Use JINA_API_KEY as an encrypted Worker secret. Reader uses the key when present and anonymous access only when no key is configured. Search and reranking require the key. Authenticated requests consume provider tokens; no local token or request ceiling applies. Provider terms and enforced limits still apply.
 

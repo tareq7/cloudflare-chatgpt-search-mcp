@@ -1,3 +1,4 @@
+import {MAX_RESEARCH_FILE_COUNT,MAX_RESEARCH_BASE64_CHARS,RESEARCH_ATTACHMENT_DESCRIPTION} from "./attachments.js";
 /**
  * Tavily MCP tool registration — owner-authenticated only.
  *
@@ -347,7 +348,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
             exclude_domains: zod.array(zod.string().min(1).max(253)).max(20).optional(),
             output_length: zod.enum(["short", "standard", "long"]).optional(),
             output_schema: zod.object({ properties: zod.record(zod.any()), required: zod.array(zod.string()).optional() }).passthrough().optional(),
-            files: zod.array(zod.object({ name: zod.string().min(1).max(200), data: zod.string().min(1).max(20000), type: zod.enum(["base64"]).optional().default("base64") })).max(5).optional().describe("Combined MCP request limit 32 KiB; bounded files only: .txt/.md/.json, base64, ≤80k words total"),
+            files: zod.array(zod.object({ name: zod.string().min(1).max(200), data: zod.string().min(1).max(MAX_RESEARCH_BASE64_CHARS), type: zod.enum(["base64"]).optional().default("base64") })).max(MAX_RESEARCH_FILE_COUNT).optional().describe(RESEARCH_ATTACHMENT_DESCRIPTION),
           }
         : {
             input: { type: "string" },
