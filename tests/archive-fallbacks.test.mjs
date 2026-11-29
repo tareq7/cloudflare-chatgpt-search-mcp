@@ -34,3 +34,16 @@ test('GDELT recovers from 429 via official GAL files, uses feed timestamp, langu
  },async()=>{const x=await gdeltNews({},{query:'climate change',language:'english',timespan:'7d',limit:1});assert.equal(doc,1);assert.equal(gal,1);assert.equal(x.results.length,1);assert.equal(x.results[0].url,'https://example.com/climate');assert.equal(x.results[0].seen_at,stamp.toISOString());assert.equal(x.results[0].source_country,null);assert.equal(x.coverage.mode,'gal_metadata');assert.equal(x.errors[0].retry_after,'120');assert.equal(x.partial,true);assert.equal(x.coverage.complete,false);});});
 test('GDELT refuses to reinterpret advanced DOC query operators when DOC is unavailable',async()=>{let calls=0;await mock(async()=>{calls++;return j({},429);},async()=>{const x=await gdeltNews({},{query:'domain:example.com OR climate'});assert.equal(x.partial,true);assert.equal(x.errors.at(-1).code,'FALLBACK_UNSUPPORTED_QUERY');assert.equal(calls,1);});});
 test('Binary HTTP transport preserves exact bytes, enforces bounds and does not send private option to fetch',async()=>mock(async(_url,init)=>{assert.equal(init.binary,undefined);return new Response(Uint8Array.from([0,31,139,255]));},async()=>{const r=await httpText('https://example.com/',{binary:true,maxBytes:4});assert.deepEqual([...r.body],[0,31,139,255]);await assert.rejects(httpText('https://example.com/',{binary:true,maxBytes:3}),e=>e.code==='RESPONSE_TOO_LARGE');}));
+
+test('GDELT uses official RSS title matches immediately when DOC is unavailable and no language filter is requested',async()=>{
+ const seen=new Date(Date.now()-60000);seen.setUTCSeconds(0,0);let rawRequests=0;
+ await mock(async url=>{const u=new URL(url);if(u.hostname==='api.gdeltproject.org')return j({},429);if(u.pathname.endsWith('feed.rss'))return new Response('<rss><channel><lastBuildDate>'+seen.toUTCString()+'</lastBuildDate><item><title>Football &amp; sport</title><link>https://example.com/football?a=1&amp;b=2</link><pubDate>'+seen.toUTCString()+'</pubDate></item></channel></rss>');rawRequests++;return j({},404);},async()=>{
+ const x=await gdeltNews({},{query:'football',timespan:'1h',limit:1});assert.equal(x.results.length,1);assert.equal(x.results[0].title,'Football & sport');assert.equal(x.results[0].url,'https://example.com/football?a=1&b=2');assert.equal(x.results[0].language,null);assert.equal(x.coverage.mode,'gal_rss');assert.equal(x.partial,true);assert.equal(rawRequests,0);
+ });
+});
+test('Common Crawl retries a wrongly cached entire-object response with an explicit byte-range cache key',async()=>{
+ let rangeRetry=0;await mock(async(url,init)=>{const u=new URL(url);if(u.hostname==='index.commoncrawl.org')return j({},521);
+ if(u.pathname.endsWith('cluster.idx')){if(!u.searchParams.has('mcp_range'))return new Response(null,{status:200,headers:{'content-length':'99999999'}});rangeRetry++;assert.equal(new Headers(init.headers).get('accept-encoding'),'identity');assert.equal(init.cache,'no-store');return partial(cluster,init);}
+ return partial(gzip,init);
+ },async()=>{const x=await archiveSearch({},{url:target,provider:'common_crawl',collection,limit:1});assert.equal(x.results.length,1);assert.ok(rangeRetry>0);});
+});

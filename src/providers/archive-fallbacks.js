@@ -40,7 +40,9 @@ export function crawlKey(raw){
  return (host+')'+path+(query?'?'+query:'')).toLowerCase().replace(/%([a-f0-9]{2})/g,(m,h)=>{const c=String.fromCharCode(parseInt(h,16));return /[a-z0-9_.~-]/i.test(c)?c:m;});
 }
 async function range(read,url,start,end){
- const res=await read(url,{binary:true,headers:{Range:'bytes='+start+'-'+end},timeoutMs:7000,maxBytes:end-start+1});
+ const opts={binary:true,headers:{Range:'bytes='+start+'-'+end,'Accept-Encoding':'identity'},cache:'no-store',timeoutMs:7000,maxBytes:end-start+1};
+ let res;try{res=await read(url,opts);}catch(e){if(e?.code!=='RESPONSE_TOO_LARGE')throw e;res=await read(url+'?mcp_range='+start+'-'+end,opts);}
+ if(res.status===200)res=await read(url+'?mcp_range='+start+'-'+end,opts);
  const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('content-range')||'');
  if(res.status!==206||!m||+m[1]!==start||+m[2]!==Math.min(end,+m[3]-1)||!Number.isSafeInteger(+m[3])||+m[3]<=+m[2]||res.body.byteLength!==+m[2]-start+1)throw failure('INVALID_RESPONSE','Official archive did not return the requested byte range.');
  return {body:res.body,total:+m[3],end:+m[2]};
@@ -115,6 +117,21 @@ function simpleTerms(query){
  const terms=[...query.matchAll(/"([^"]+)"|([^\s"]+)/g)].map(x=>normalize(x[1]||x[2])).filter(Boolean);
  return terms.length?terms:null;
 }
+function xmlText(raw){
+ const cdata=/^<!\[CDATA\[([\s\S]*)\]\]>$/.exec(raw.trim());if(cdata)return cdata[1];
+ return raw.replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi,(m,v)=>{const named={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};if(v.toLowerCase() in named)return named[v.toLowerCase()];const n=v[1]?.toLowerCase()==='x'?parseInt(v.slice(2),16):Number(v.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):m;});
+}
+function rssMatches(xml,terms,earliest,now,limit){
+ const results=[],seen=new Set();if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw failure('INVALID_RESPONSE','Unexpected GDELT RSS document type.');
+ for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){
+  const item=m[1],title=xmlText(item.match(/<title>([\s\S]*?)<\/title>/)?.[1]||'');
+  if(!title||!terms.every(t=>normalize(title).includes(t)))continue;
+  const rawDate=item.match(/<pubDate>([^<]+)<\/pubDate>/)?.[1],date=Date.parse(rawDate||'');if(!Number.isFinite(date)||date<earliest||date>now)continue;
+  try{const url=publicUrl(xmlText(item.match(/<link>([\s\S]*?)<\/link>/)?.[1]||'').trim());if(seen.has(url))continue;seen.add(url);results.push({url,title:clip(title),seen_at:new Date(date).toISOString(),language:null,source_country:null,domain:new URL(url).hostname,source_url:GAL+'feed.rss'});}catch{}
+  if(results.length>=limit)break;
+ }
+ return results;
+}
 export async function gdeltGal(read,{query,language,timespan,limit},primary){
  const terms=simpleTerms(query),errors=[{provider:'gdelt',endpoint:'doc',...providerError(primary)}];
  const span=/^(\d{1,3})([hdw])$/.exec(timespan);
@@ -124,20 +141,21 @@ export async function gdeltGal(read,{query,language,timespan,limit},primary){
  const results=[],seen=new Set(),files=[],missing=[];
  // The minute files arrive in bursts. The official RSS header identifies the most
  // recent published batch without having to download and parse the entire feed.
- let anchor=minutes-15*60000;const observedBatches=[];
+ let anchor=minutes-15*60000;const observedBatches=[];let feedMatches=[],feedRead=false;
  try{
-  const header=(await read(GAL+'feed.rss',{timeoutMs:5000,maxBytes:131072,allowPartial:true})).text;
+  const header=(await read(GAL+'feed.rss',{cache:'no-store',timeoutMs:7000,maxBytes:language?131072:2000000,allowPartial:true})).text;feedRead=true;if(!language)feedMatches=rssMatches(header,terms,earliest,now,limit);
   const parsed=Date.parse(header.match(/<lastBuildDate>([^<]+)<\/lastBuildDate>/i)?.[1]||'');
   if(Number.isFinite(parsed)&&parsed<=minutes&&parsed>=earliest)anchor=Math.floor(parsed/60000)*60000;
   for(const m of header.matchAll(/<pubDate>([^<]+)<\/pubDate>/gi)){const t=Date.parse(m[1]);if(Number.isFinite(t)&&t<=minutes&&t>=earliest)observedBatches.push(Math.floor(t/60000)*60000);}
  }catch(e){errors.push({provider:'gdelt',endpoint:'gal_feed',...providerError(e)});if(e?.status===429||e?.code==='PROVIDER_COOLDOWN')return{provider:'gdelt',results,partial:true,errors,coverage:{mode:'gal_metadata',complete:false,requested_timespan:timespan,files_read:files},retrieved_at:new Date().toISOString(),note:'DOC and GAL feed unavailable; no articles were retrieved.'};}
+ if(feedMatches.length>=limit)return {provider:'gdelt',results:feedMatches.sort((a,b)=>b.seen_at.localeCompare(a.seen_at)),partial:true,errors,coverage:{mode:'gal_rss',complete:false,requested_timespan:timespan,feed_read:true,feed_title_matches:feedMatches.length,files_read:[],matched_fields:['title']},retrieved_at:new Date().toISOString(),note:'DOC full-text search unavailable. Official GDELT rolling RSS feed title matches only, not the full requested period. Seen time is not confirmed publication time.'};
  const batches=[...new Set([anchor,...observedBatches,anchor-60000,...[15,16,30,31,45,46,60,61].map(n=>anchor-n*60000)])].filter(t=>t>=earliest&&t<=minutes).sort((a,b)=>b-a).slice(0,8);
  for(const observed of batches){
   if(results.length>=limit||timeLeft()<3000)break;
   const stamp=new Date(observed).toISOString().replace(/[-:T]/g,'').slice(0,12)+'00';
   const source=GAL+stamp+'.gal.json.gz';
   try{
-   const res=await read(source,{binary:true,timeoutMs:5000,maxBytes:3*1024*1024});
+   const res=await read(source+'?mcp_dataset=gal',{binary:true,headers:{Accept:'application/octet-stream','Accept-Encoding':'identity'},cache:'no-store',timeoutMs:6500,maxBytes:3*1024*1024});
    const raw=await inflate(res.body,12*1024*1024);let valid=0;
    for(const line of raw.split(/\r?\n/)){if(!line.trim())continue;let r;try{r=JSON.parse(line);}catch{continue;}if(!r||typeof r.url!=='string')continue;valid++;
     if(!languageMatches(r.lang,language)||!r.title)continue;
@@ -150,5 +168,7 @@ export async function gdeltGal(read,{query,language,timespan,limit},primary){
   }catch(e){if(e?.status===404){missing.push(stamp);continue;}errors.push({provider:'gdelt',endpoint:'gal',...providerError(e)});if(e?.status===429||e?.code==='PROVIDER_COOLDOWN'||e?.status>=500)break;}
  }
  if(!files.length)errors.push({provider:'gdelt',endpoint:'gal',code:'NO_DATASET_FILES_READ'});
- return {provider:'gdelt',results,partial:true,errors,coverage:{mode:'gal_metadata',complete:false,requested_timespan:timespan,files_read:files,missing_batches:missing,matched_fields:['title','description']},retrieved_at:new Date().toISOString(),note:'DOC full-text search unavailable. Official GDELT Article List metadata sampled from recent minute batches only, not the entire requested period. Batch seen_at is not publication time; article_date_unverified may be publication or observation time. No inferred source country.'};
+ for(const row of feedMatches){if(results.length>=limit)break;if(!seen.has(row.url)){results.push(row);seen.add(row.url);}}
+ results.sort((a,b)=>b.seen_at.localeCompare(a.seen_at));
+ return {provider:'gdelt',results,partial:true,errors,coverage:{mode:files.length?'gal_metadata':feedRead&&!language?'gal_rss':'unavailable',complete:false,requested_timespan:timespan,files_read:files,feed_read:feedRead,feed_title_matches:feedMatches.length,missing_batches:missing,matched_fields:files.length?['title','description']:feedRead&&!language?['title']:[]},retrieved_at:new Date().toISOString(),note:'DOC full-text search unavailable. Official GDELT Article List minute files and, for queries without a language constraint, the official rolling RSS feed are sampled, not the entire requested period. Batch seen_at is not publication time; article_date_unverified may be publication or observation time. No inferred source country.'};
 }
