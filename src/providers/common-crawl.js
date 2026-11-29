@@ -71,7 +71,7 @@ export async function commonCrawlSearch(read,target,args={}){
    pagesRead++;
    examined.push({collection,page,page_size:pageSize,total_pages:pageCount,rows:lines.length});
    while(rowOffset<lines.length){
-    const raw=parse(lines[rowOffset++]);let row;
+    const raw=parse(lines[rowOffset]);rowOffset++;let row;
     try{row=capture(raw,target,collection,source({page:String(page)}));}catch{row=null;}
     if(!row)continue;
     const id=row.collection+' '+row.url+' '+row.capture_at;
@@ -187,5 +187,42 @@ export async function extractWarc(read,capture,maxChars=6000){
   $('script,style,noscript,template,svg,nav,footer,header,aside').remove();
   content=($('main').first().text()||$('article').first().text()||$('body').text()).replace(/\s+/g,' ').trim();
  }
- return {url:target,title,content:content.slice(0,maxChars),content_type:mime,truncated:content.length>maxChars,extraction:'warc',collection,warc_file:file,offset:String(offset),length:String(length),source_url:source,capture_at:capture.capture_at||null,warc_date:warc.values.get('warc-date')||null,digest_verified:false,note:'Content comes from the indexed archived HTTP response. Content digests and publication dates are not independently verified.'};
+ return {url:target,title,content:content.slice(0,maxChars),content_type:mime,truncated:content.length>maxChars||warc.values.has('warc-truncated'),...(warc.values.has('warc-truncated')?{warc_truncated:warc.values.get('warc-truncated').slice(0,200)}:{}),extraction:'warc',collection,warc_file:file,offset:String(offset),length:String(length),source_url:source,capture_at:capture.capture_at||null,warc_date:warc.values.get('warc-date')||null,digest_verified:false,note:'Content comes from the indexed archived HTTP response. Content digests and publication dates are not independently verified.'};
+}
+
+
+// Keep the serialized value comfortably below MCP's duplicated text/structured
+// envelope limit. Byte bounds matter for CJK and escaped characters, not only
+// JavaScript character counts. All discarded content is explicitly marked.
+export function boundArchiveResult(value,maxBytes=50000){
+ maxBytes=integer(maxBytes,1024,50000,'archive output byte budget');
+ const encoder=new TextEncoder(),size=x=>encoder.encode(JSON.stringify(x)).byteLength;
+ if(size(value)<=maxBytes)return value;
+ const root=JSON.parse(JSON.stringify(value));root.partial=true;root.response_truncated=true;
+ const pages=(root.results||[]).flatMap(row=>row?.page&&typeof row.page.content==='string'?[{page:row.page,text:row.page.content,truncated:!!row.page.truncated}]:[]);
+ const prefix=(text,n)=>{let result=text.slice(0,n);if(/[\uD800-\uDBFF]$/.test(result))result=result.slice(0,-1);return result;};
+ const apply=n=>{for(const {page,text,truncated} of pages){page.content=prefix(text,n);page.truncated=truncated||page.content.length<text.length;if(page.content.length<text.length)page.response_truncated=true;else delete page.response_truncated;}};
+ if(pages.length){
+  let low=0,high=Math.max(...pages.map(p=>p.text.length));apply(0);
+  if(size(root)<=maxBytes){
+   while(low<high){const mid=Math.ceil((low+high)/2);apply(mid);if(size(root)<=maxBytes)low=mid;else high=mid-1;}
+   apply(low);if(size(root)<=maxBytes)return root;
+  }
+ }
+ // Metadata can exceed the budget independently of text. Preserve a prefix of
+ // complete records rather than returning a transport error or breaking JSON.
+ const total=Array.isArray(root.results)?root.results.length:0;
+ if(total){
+  root.response_omitted_results=0;
+  while(root.results.length&&size(root)>maxBytes){root.results.pop();root.response_omitted_results++;}
+ }
+ while(Array.isArray(root.errors)&&root.errors.length&&size(root)>maxBytes){root.errors.pop();root.response_omitted_errors=(root.response_omitted_errors||0)+1;}
+ if(size(root)<=maxBytes)return root;
+ // A malformed or unusually verbose metadata object must still be bounded.
+ // Retain continuation only when it fits the same serialized byte contract.
+ const minimal={target:typeof root.target==='string'?prefix(root.target,2048):undefined,results:[],errors:[],partial:true,response_truncated:true,response_omitted_results:total,note:'Archive metadata and content exceeded the response byte budget.'};
+ const cursor=root.coverage?.common_crawl?.next_cursor??root.coverage?.next_cursor;
+ if(cursor){const candidate={...minimal,coverage:{complete:false,next_cursor:cursor}};if(size(candidate)<=maxBytes)return candidate;}
+ if(size(minimal)<=maxBytes)return minimal;
+ delete minimal.target;return minimal;
 }
