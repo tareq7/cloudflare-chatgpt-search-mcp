@@ -54,6 +54,7 @@ export async function commonCrawlSearch(read,target,args={}){
  const pageSize=integer(cursor?.page_size??args.page_size??1,1,5,'page size');
  if(cursor&&(cursor.target!==target||args.collections&&JSON.stringify(ids(args.collections))!==JSON.stringify(chosen)||args.collection&&chosen[0]!==args.collection||args.page_size&&args.page_size!==pageSize))throw failure('INVALID_CURSOR','Cursor does not match the archive query.');
  let ci=integer(cursor?.collection_index??0,0,chosen.length-1,'collection position'),page=integer(cursor?.page??0,0,1000000,'page'),rowOffset=integer(cursor?.row_offset??0,0,1000000,'row offset'),pagesRead=0,fallback=false;
+ const pageCounts=new Map();
  const next=()=>({target,collections:chosen,collection_index:ci,page,row_offset:rowOffset,page_size:pageSize});
  while(ci<chosen.length&&results.length<n&&pagesRead<maxPages&&left()>3000){
   const collection=chosen[ci],base=INDEX+'/'+collection+'-index';
@@ -61,8 +62,8 @@ export async function commonCrawlSearch(read,target,args={}){
   const source=(extra={})=>base+'?'+new URLSearchParams({...query,...extra});
   let pageCount;
   try{
-   const meta=parse((await read(source({showNumPages:'true'}),{timeoutMs:6500,maxBytes:65536})).text);
-   pageCount=integer(meta.pages,0,1000000,'upstream page count');
+   pageCount=pageCounts.get(collection);
+   if(pageCount===undefined){const meta=parse((await read(source({showNumPages:'true'}),{timeoutMs:6500,maxBytes:65536})).text);pageCount=integer(meta.pages,0,1000000,'upstream page count');pageCounts.set(collection,pageCount);}
    if(page>=pageCount){ci++;page=0;rowOffset=0;continue;}
    const response=await read(source({page:String(page)}),{timeoutMs:6500,maxBytes:3*1024*1024});
    const lines=response.text.split(/\r?\n/).filter(Boolean);
