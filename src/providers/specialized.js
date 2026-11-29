@@ -1,3 +1,4 @@
+import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
 
@@ -20,7 +21,7 @@ function rpcMessage(raw,id){
 export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
  const origin=new URL(base).origin, headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
  const send=(body)=>read(base,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});
- const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.5.0'}}});
+ const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.6.0'}}});
  const negotiated=rpcMessage(init.text,1)?.protocolVersion;
  if(!negotiated)throw failure('RPC_FAILED','Missing protocol version.');
  headers['MCP-Protocol-Version']=negotiated;
@@ -105,5 +106,5 @@ export async function brightSearch(env,{query,engine='bing',country,page=0}){
  }catch(e){errors.push({engine:candidate,...err(e)});if(e.code!=='REMOTE_TOOL_FAILED'&&![503].includes(e.status))break;}
  return {provider:'bright_data',requested_engine:engine,errors,partial:true,retrieved_at:now()};
 }
-export const SPECIALIZED={you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,groundcheck_claim:groundcheckClaim,validate_citation:validateCitation,olostep_search:olostepSearch,bright_data_search:brightSearch};
-export const SPECIALIZED_HOSTS={'api.you.com':'you_free','web.archive.org':'wayback','index.commoncrawl.org':'common_crawl','api.gdeltproject.org':'gdelt','api.crossref.org':'crossref','groundcheck.seiche.info':'groundcheck','api.olostep.com':'olostep','mcp.brightdata.com':'bright_data'};
+export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,groundcheck_claim:groundcheckClaim,validate_citation:validateCitation,olostep_search:olostepSearch,bright_data_search:brightSearch};
+export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','index.commoncrawl.org':'common_crawl','api.gdeltproject.org':'gdelt','api.crossref.org':'crossref','groundcheck.seiche.info':'groundcheck','api.olostep.com':'olostep','mcp.brightdata.com':'bright_data'};

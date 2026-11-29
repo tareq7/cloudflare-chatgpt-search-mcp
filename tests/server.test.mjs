@@ -9,7 +9,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.5.0");
+  assert.equal(server.server._serverInfo.version, "1.6.0");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -22,17 +22,20 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all twenty-seven production tools", () => {
+test("createServer registers all thirty-two production tools", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
   assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
   assert.deepEqual(toolNames, [
     "archive_search",
     "batch_read",
+    "brave_search",
     "bright_data_search",
     "crossref_verify",
     "deep_search",
+    "eurostat_data",
     "evidence_ledger",
+    "federal_register_search",
     "fetch_page",
     "gdelt_news",
     "github_search",
@@ -51,8 +54,10 @@ test("createServer registers all twenty-seven production tools", () => {
     "tavily_research_status",
     "tavily_search",
     "tavily_usage",
+    "un_comtrade_preview",
     "validate_citation",
     "web_search",
+    "world_bank_indicator",
     "you_free_search",
   ]);
 });
