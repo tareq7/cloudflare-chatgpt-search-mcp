@@ -32,6 +32,7 @@ test('Unicode words normalize Arabic diacritics and hamza without substring fals
  assert.equal(matchNgramRows('1\tnotice disease nearby here\t1\n',ngramClauses('ease')).size,0);
  assert.equal(matchNgramRows('1\tle chômage en France\t1\n',ngramClauses('"chômage en France"')).size,1);
  assert.equal(matchNgramRows('1\tCOVID-19 rates rise sharply\t1\n',ngramClauses('COVID-19')).size,1);
+ assert.equal(matchNgramRows('1\tclimate, change effects today\t1\n',ngramClauses('"climate change"')).size,1);
 });
 test('all query clauses match within one document; phrases cannot span separated quadgrams',()=>{
  const raw='1\tworld economic growth today\t1\n2\tFrench central bank rate\t1\n1\tFrench central bank rate\t1\n';
