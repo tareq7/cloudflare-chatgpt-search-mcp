@@ -69,19 +69,21 @@ async function runSearch(env,queries,args){
  const available={tavily:!!env.TAVILY_API_KEY&&env.TAVILY_ENABLED!=='0',jina:!!env.JINA_API_KEY};
  const providers=[...new Set(args.providers||Object.keys(available).filter(p=>available[p]))];
  const errors=[],groups=[];const pending=new Map();
+ const run=currentRun();let reported=false;
+ const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
  const jobs=queries.flatMap(query=>providers.filter(p=>available[p]).map(async provider=>{
-  const id=provider+":"+query;pending.set(id,{provider,query});
+  const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
    const result=provider==='jina'?await jinaSearch(env,{query,limit:Math.min(args.limit||10,5),max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:args.language,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(args.limit||10,20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:args.language,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
-   groups.push({provider,query,results:result.results||[],...(result.usage?{usage:result.usage}:{})});
-  }catch(e){errors.push({provider,query,...safeError(e)});}finally{pending.delete(id);}
+   groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial,...(result.usage?{usage:result.usage}:{})});
+  }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));
- if(!jobs.length&&args.providers)throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');
- const run=currentRun();
- if(run)run.onDeadline=()=>truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);
+ if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
+ if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
  await Promise.all(jobs);
- if(!args.providers&&!groups.some(g=>g.results.length)){for(const query of queries){try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results});}catch(e){errors.push({provider:'you_free',query,...safeError(e)});}}}
+ if(!args.providers&&!groups.some(g=>g.results.length)){for(const query of queries){const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
+ report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
  let results=mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args);
  let reranked=false;
