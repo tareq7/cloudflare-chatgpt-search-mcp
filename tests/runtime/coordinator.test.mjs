@@ -128,3 +128,13 @@ test('archive and GDELT fallbacks work in the actual Worker runtime and respect 
   const health=(await call('provider_health')).value;assert.equal(health.providers.wayback_availability.last_observed.last_status,200);assert.equal(health.providers.common_crawl_data.last_observed.last_status,206);assert.equal(health.providers.gdelt_data.last_observed.last_status,200);assert.equal(health.providers.gdelt.circuit.active,true);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('production admission queues a 12-call burst without exceeding four execution leases or two page requests',{timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-tool-queue-'));let mf,active=0,peak=0,count=0;
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'queue-test'},outboundService:async req=>{count++;active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,80));active--;return new Response('<main><h1>Fixture page</h1><p>Body.</p></main>',{headers:{'content-type':'text/html'}});}}));
+  const call=async(i)=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['fetch_page',{url:'https://example.com/page-'+i,fresh:true}],owner:'queue'})});assert.equal(r.status,200);return r.json()};
+  const results=await Promise.all(Array.from({length:12},(_,i)=>call(i)));assert.equal(results.filter(x=>x.ok).length,12,JSON.stringify(results.filter(x=>!x.ok)));assert.equal(count,12);assert.ok(peak<=2);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});

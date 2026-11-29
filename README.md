@@ -72,3 +72,6 @@ bucket (storage.googleapis.com/data.gdeltproject.org), rather than the website
 CDN, to avoid stale missing-object responses. The official rolling feed
 provides observed batch timestamps. No Google credentials or billable query
 service are needed, and the response includes canonical dataset provenance.
+
+### Admission and result quality
+Tool execution uses a bounded FIFO admission queue (four active, up to 32 queued, wait within the tool deadline). Provider and global network concurrency bounds remain intact; an overloaded queue or expired wait is explicit, not a daily usage ceiling. Aggregate search removes clear access-denied/security-challenge pages, blends query/title/content lexical evidence with reciprocal rank fusion, and reranks an expanded candidate pool before applying the requested final limit. Lexical relevance is a heuristic, not verified relevance. Wayback uses default CDX fields and validates headers and capture status. GDELT samples older time strata when recent files do not supply enough matches; coverage remains explicitly partial.

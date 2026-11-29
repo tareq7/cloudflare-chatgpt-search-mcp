@@ -24,12 +24,35 @@ function sourceKind(host){
  if(host==='github.com'||host.endsWith('.github.com'))return 'repository_platform';
  return 'other_domain';
 }
+const STOP=new Set(['a','an','and','are','as','at','by','for','from','in','is','of','on','or','the','to','with','official','best','what','how','\u0641\u064a','\u0645\u0646','\u0639\u0644\u0649','\u0627\u0644\u0649','\u0639\u0646','\u0648','de','du','des','le','la','les','et']);
+const normalizeText=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[\u0622\u0623\u0625]/g,'\u0627');
+function terms(s){return [...new Set((normalizeText(s).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>t.length>=2&&!STOP.has(t)))];}
+function present(text,tokenSet,t){
+ if(tokenSet.has(t))return true;
+ if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
+ const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
+}
+export function blockedEvidence(r){
+ const title=normalizeText(r.title).trim(),content=normalizeText(r.content||r.snippet).slice(0,700);
+ // Use page-state indicators, not a bare mention in an otherwise relevant article.
+ return /^(?:just a moment[.!\u2026 ]*|access denied[.! ]*|request blocked[.! ]*|attention required[! ]*|403 forbidden|verify you are human|captcha|\u0646\u0639\u062a\u0630\u0631[! ]*|\u0639\u0630\u0631\u0627[! ]*)$/iu.test(title)
+   && /security verification|checking your browser|enable javascript and cookies|cloudflare|permission to access|request (?:was )?blocked|captcha|\u062d\u062f\u062b \u062e\u0637\u0627|\u0645\u0639\u0627\u0644\u062c[\u0647\u0629] \u0637\u0644\u0628\u0643|access denied/.test(content)
+   || /^(?:access denied|403 forbidden|just a moment[.!\u2026 ]*)$/iu.test(title)&&content.length<50;
+}
+function lexicalScore(r,query){
+ const q=terms(query);if(q.length<2)return 0.5;
+ const title=normalizeText(r.title),content=normalizeText(r.content||r.snippet),url=normalizeText(r.url);
+ const tt=new Set(terms(title)),ct=new Set(terms(content)),ut=new Set(terms(url));
+ let weight=0,matched=0;
+ for(const t of q){if(present(title,tt,t)){weight+=1;matched++;}else if(present(content,ct,t)){weight+=0.65;matched++;}else if(present(url,ut,t)){weight+=0.20;matched++;}}
+ return Math.min(1,0.7*weight/q.length+0.3*matched/q.length);
+}
 export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filters={}){
  const entries=new Map();const slashAliases=new Map();
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
   const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
-   const r=results[i];let url;try{url=canonicalSource(r.url);}catch{continue;}
+   const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
    const content=String(r.content||r.snippet||'').slice(0,maxChars);
    const parsed=new URL(url),title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
    // A non-root single trailing slash may be a routing alias. Require corroborating
@@ -38,7 +61,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
      ?JSON.stringify([parsed.origin,parsed.pathname.replace(/\/$/,''),parsed.search,normalizedTitle]):null;
    let e=entries.get(url);
    if(!e&&slashKey)e=slashAliases.get(slashKey);
-   if(!e){e={url,title,content,providers:[],queries:[],rank_score:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
+   if(!e){e={url,title,content,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
    entries.set(url,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
@@ -47,11 +70,11 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    if(content.length>e.content.length)e.content=content;
    const day=publishedDay(r.published_date);
    if(day&&!e.publication_dates.some(d=>d.provider===provider&&d.date===day))e.publication_dates.push({provider,date:day});
-   if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
+   e.lexical_relevance=Math.max(e.lexical_relevance,lexicalScore({title,content,url},query));if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
   }
  }
  const counts=new Map(),out=[];
- for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score-a.rank_score||a.url.localeCompare(b.url))){
+ for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score*(0.45+1.55*b.lexical_relevance)-a.rank_score*(0.45+1.55*a.lexical_relevance)||a.url.localeCompare(b.url))){
   const host=new URL(e.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=maxPerDomain)continue;
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';
@@ -59,7 +82,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   if((filters.require_published_date||filters.start_date||filters.end_date)&&!published_date)continue;
   if(published_date&&(filters.start_date&&published_date<filters.start_date||filters.end_date&&published_date>filters.end_date))continue;
   e.publication_status=publication_status;e.published_date=published_date;
-  counts.set(host,(counts.get(host)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6))});if(out.length>=limit)break;
+  counts.set(host,(counts.get(host)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6)),lexical_relevance:Number(e.lexical_relevance.toFixed(3))});if(out.length>=limit)break;
  }
  return out;
 }
@@ -75,18 +98,18 @@ async function runSearch(env,queries,args){
  const jobs=queries.flatMap(query=>providers.filter(p=>available[p]).map(async provider=>{
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
-   const result=provider==='jina'?await jinaSearch(env,{query,limit:Math.min(args.limit||10,5),max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:args.language,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(args.limit||10,20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:args.language,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
+   const result=provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:args.language,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:args.language,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial,...(result.usage?{usage:result.usage}:{})});
   }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));
  if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
  if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
  await Promise.all(jobs);
- if(!args.providers&&!groups.some(g=>g.results.length)){for(const query of queries){const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
+ if(!args.providers&&!groups.some(g=>g.results.some(r=>r&&!blockedEvidence(r)))){for(const query of queries){const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
  report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
- let results=mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args);
- let reranked=false;
+ const outputLimit=args.limit||10;let results=mergeEvidence(groups,args.rerank?Math.max(outputLimit,16):outputLimit,args.max_per_domain||3,args.max_chars_per_result||1000,args);
+ const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  if(args.rerank&&results.length){
   try{
    const selected=results.slice(0,16),ranking=await jinaRerank(env,{query:queries.join(' ').slice(0,500),documents:selected.map(r=>(r.title+'\n'+r.content).slice(0,1500)),top_n:selected.length});
@@ -94,7 +117,7 @@ async function runSearch(env,queries,args){
    results=[...ranking.results.map(r=>({...selected[r.index],relevance_score:r.relevance_score})),...selected.filter((_,i)=>!seen.has(i)),...results.slice(16)];reranked=true;
   }catch(e){errors.push({provider:'jina-rerank',...safeError(e)});}
  }
- return truncateOutput({queries,retrieved_at,results,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0,reranked},40000);
+ return truncateOutput({queries,retrieved_at,results:results.slice(0,outputLimit),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}
