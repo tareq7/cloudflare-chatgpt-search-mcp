@@ -1,3 +1,5 @@
+import {commonCrawlSearch,extractWarc} from './common-crawl.js';
+import {gdeltNgrams} from './gdelt-ngrams.js';
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
@@ -40,7 +42,8 @@ export async function youSearch(env,{query,limit=10}){
  if(!Array.isArray(data.web)&&!Array.isArray(data.news))throw failure('INVALID_RESPONSE','YOU.COM response does not contain search results.');
  return {provider:'you_free',results:rows.slice(0,limitOf(limit)).flatMap(r=>{try{return [{url:publicUrl(r.url),title:String(r.title||'').slice(0,300),content:String(r.description||r.snippets?.join(' ')||'').slice(0,1500),published_date:r.published_date||null}];}catch{return [];}}),retrieved_at:now()};
 }
-export async function archiveSearch(env,{url,provider='both',limit=10,collection}){
+export async function archiveSearch(env,args){
+ const {url,provider='both',limit=10}=args;
  const target=publicUrl(url),n=limitOf(limit);
  const wayback=async()=>{
   const results=[],errors=[];
@@ -62,31 +65,25 @@ export async function archiveSearch(env,{url,provider='both',limit=10,collection
   try{return{results:await waybackAvailable(read,target),errors,coverage:{mode:'availability',complete:false,maximum_captures:1}};}
   catch(e){errors.push({provider:'wayback',endpoint:'availability',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',complete:false}};}
  };
- const crawl=async()=>{
-  const errors=[],results=[];let index=collection,primaryFailed=false;
-  if(!index)try{index=json((await read('https://index.commoncrawl.org/collinfo.json',{timeoutMs:5000})).text)?.[0]?.id;}
-  catch(e){errors.push({provider:'common_crawl',endpoint:'catalog',...providerError(e)});primaryFailed=true;if(bulkFallback(e)){try{index=await commonCrawlLatest(read);}catch(e2){errors.push({provider:'common_crawl',endpoint:'data_catalog',...providerError(e2)});}}}
-  if(!/^CC-MAIN-\d{4}-\d{2}$/.test(index||''))return{results,errors:[...errors,{provider:'common_crawl',code:'INVALID_COLLECTION'}],coverage:{mode:'unavailable',complete:false}};
-  if(!primaryFailed)try{
-   const response=await read(endpoint('https://index.commoncrawl.org/'+index+'-index',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'status:200',limit:n}),{timeoutMs:6500});
-   for(const line of response.text.trim().split(/\r?\n/).filter(Boolean).slice(0,n)){const r=json(line);try{results.push({provider:'common_crawl',url:publicUrl(r.url),capture_at:r.timestamp,collection:index,digest:r.digest,warc_file:r.filename,offset:r.offset,length:r.length,index_method:'cdx_api'});}catch{}}
-   return{results,errors,coverage:{mode:'cdx_api',collection:index,complete:true}};
-  }catch(e){errors.push({provider:'common_crawl',endpoint:'cdx_api',...providerError(e)});if(!bulkFallback(e))return{results,errors,coverage:{mode:'unavailable',collection:index,complete:false}};}
-  try{const data=await commonCrawlDirect(read,target,index,n);return{...data,errors};}
-  catch(e){errors.push({provider:'common_crawl',endpoint:'direct_cdxj',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',collection:index,complete:false}};}
- };
+ const crawl=()=>commonCrawlSearch(read,target,args);
  const jobs=[];if(provider!=='common_crawl')jobs.push(['wayback',wayback()]);if(provider!=='wayback')jobs.push(['common_crawl',crawl()]);
  const completed=await Promise.all(jobs.map(async([name,p])=>[name,await p]));
  const results=completed.flatMap(([,r])=>r.results),errors=completed.flatMap(([,r])=>r.errors),coverage=Object.fromEntries(completed.map(([name,r])=>[name,r.coverage]));
- return {target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Common Crawl returns WARC references, not full archived page content.'};
+ if(args.include_content){for(const capture of results.filter(r=>r.provider==='common_crawl').slice(0,args.content_limit||1)){try{capture.page=await extractWarc(read,capture,args.max_chars||6000);}catch(e){capture.content_error=providerError(e);errors.push({provider:'common_crawl',endpoint:'warc',...providerError(e)});}}}
+ return {target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Use next_cursor for Common Crawl continuation. include_content retrieves bounded archived response text from WARC references.'};
 }
-export async function gdeltNews(env,{query,language,timespan='7d',limit=15}){
+export async function gdeltNews(env,{query,language,timespan='7d',limit=15,search_in='auto',batches}){
+ if(search_in==='body_ngrams')return gdeltNgrams(read,{query,language,timespan,limit,batches});
+ if(search_in==='metadata')return gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});
  const n=limitOf(limit,50),q=query+(language?' sourcelang:'+language:'');
  try{
   const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:12000})).text);
   if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
   return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
- }catch(e){if(!bulkFallback(e))throw e;return gdeltGal(read,{query,language,timespan,limit:n},e);}
+ }catch(e){if(!bulkFallback(e)||search_in==='doc')throw e;
+   let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
+   if(body.results.length)return {...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]};
+   const metadata=await gdeltGal(read,{query,language,timespan,limit:n},e);return {...metadata,errors:[...metadata.errors,...body.errors],body_search_coverage:body.coverage||null};}
 }
 export async function crossrefVerify(env,{doi,query,limit=10}){
  if(!doi&&!query)throw failure('INVALID_ARGUMENT','Provide a DOI or a query.');

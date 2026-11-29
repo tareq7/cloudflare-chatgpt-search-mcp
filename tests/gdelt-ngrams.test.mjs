@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+import {gdeltNgrams,ngramClauses,matchNgramRows} from '../src/providers/gdelt-ngrams.js';
+import {withDeadline} from '../src/core/deadline.js';
+
+const BATCH='20260630201600';
+const bytes=s=>new Uint8Array(gzipSync(s));
+const toc=(rows)=>rows.map(r=>JSON.stringify(r)).join('\n');
+function fakeRead(ngrams,rows,requests=[]){
+ return async(url,options)=>{
+  requests.push({url,options});
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?toc(rows):ngrams)};
+ };
+}
+test('NGrams finds article-body terms absent from title and joins correct DOCID',async()=>{
+ const requests=[];
+ const r=await gdeltNgrams(fakeRead('56\tdiseases such as measles,\t1\n91\tother irrelevant words here\t1\n',[
+  {ID:56,url:'https://news.example.com/article',title:'Health alert',lang:'en',date:'2026-06-30T20:16:00.000Z'},
+  {ID:91,url:'https://news.example.com/other',title:'Diseases measles',lang:'en'}
+ ],requests),{query:'"such as measles"',batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results.length,1);assert.equal(r.results[0].document_id,56);
+ assert.deepEqual(r.results[0].matched_quadgrams,['diseases such as measles,']);
+ assert.equal(r.partial,true);assert.equal(r.coverage.complete,false);
+ assert.equal(r.results[0].published_date,undefined);
+ assert.equal(requests.length,2);
+ assert.equal(requests[0].options.pinnedOrigin,'https://data.gdeltproject.org');
+ assert.equal(requests[0].options.binary,true);
+});
+test('Unicode words normalize Arabic diacritics and hamza without substring false matches',()=>{
+ assert.equal(matchNgramRows('1\tأَخْبَارُ السَّلَامِ من العالم\t1\n',ngramClauses('اخبار السلام')).size,1);
+ assert.equal(matchNgramRows('1\tnotice disease nearby here\t1\n',ngramClauses('ease')).size,0);
+ assert.equal(matchNgramRows('1\tle chômage en France\t1\n',ngramClauses('"chômage en France"')).size,1);
+ assert.equal(matchNgramRows('1\tCOVID-19 rates rise sharply\t1\n',ngramClauses('COVID-19')).size,1);
+});
+test('all query clauses match within one document; phrases cannot span separated quadgrams',()=>{
+ const raw='1\tworld economic growth today\t1\n2\tFrench central bank rate\t1\n1\tFrench central bank rate\t1\n';
+ assert.equal(matchNgramRows(raw,ngramClauses('growth bank')).size,1);
+ assert.equal(matchNgramRows(raw,ngramClauses('"growth bank"')).size,0);
+});
+test('unsupported DOC query operators and overlong phrases are explicit errors',()=>{
+ for(const q of ['site:bbc.com','a OR b','a AND b','-disease','"five very long phrase words"','"unclosed','(news)','a\nb',''])
+  assert.throws(()=>ngramClauses(q),{code:'UNSUPPORTED_QUERY'});
+});
+test('ISO and English language filters work and missing language cannot pass',async()=>{
+ const read=fakeRead('1\téconomie en France aujourd’hui\t1\n2\téconomie en France demain\t1\n',[
+  {ID:1,url:'https://news.example.com/fr',lang:'fr',title:'A'},
+  {ID:2,url:'https://news.example.com/unknown',title:'B'}
+ ]);
+ const r=await gdeltNgrams(read,{query:'économie',language:'French',batches:[BATCH],timespan:'999w'});
+ assert.deepEqual(r.results.map(x=>x.url),['https://news.example.com/fr']);
+});
+test('document IDs never join across batches and output URLs are deduplicated',async()=>{
+ let calls=0;
+ const r=await gdeltNgrams(async url=>{
+  calls++;
+  const second=url.includes('20260630201700');
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?toc([{ID:second?9:1,url:'https://news.example.com/article',lang:'en'}]):(second?'1\tother content here today\t1\n':'1\tbody match present today\t1\n'))};
+ },{query:'match',batches:[BATCH,'20260630201700'],timespan:'999w'});
+ assert.equal(r.results.length,1);
+ assert.equal(r.results[0].batch,BATCH);
+ assert.equal(calls,3); // Second batch has no matches, therefore no TOC download.
+});
+test('404 batches and zero matches are reported as partial samples',async()=>{
+ const r=await gdeltNgrams(async()=>{throw Object.assign(new Error('missing'),{status:404});},{query:'news',batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results.length,0);assert.deepEqual(r.coverage.missing_batches,[BATCH]);
+ assert.ok(r.errors.some(e=>e.code==='NO_DATASET_FILES_READ'));assert.equal(r.partial,true);
+});
+test('rate limits stop sample fanout and preserve Retry-After',async()=>{
+ let calls=0;
+ const r=await gdeltNgrams(async()=>{calls++;throw Object.assign(new Error('limited'),{status:429,retryAfter:'30',code:'UPSTREAM_HTTP'});},{query:'news',batches:[BATCH,'20260630201700'],timespan:'999w'});
+ assert.equal(calls,1);assert.equal(r.errors[0].http_status,429);assert.equal(r.errors[0].retry_after,'30');
+});
+test('malformed TSV, invalid gzip and decompression bombs fail explicitly',async()=>{
+ assert.throws(()=>matchNgramRows('1\tvalid text\tNaN',ngramClauses('text')),{code:'INVALID_RESPONSE'});
+ const invalid=await gdeltNgrams(async()=>({ok:true,status:200,body:new TextEncoder().encode('<html>error</html>')}),{query:'news',batches:[BATCH],timespan:'999w'});
+ assert.equal(invalid.errors[0].code,'INVALID_RESPONSE');
+ const bomb=await gdeltNgrams(async()=>({ok:true,status:200,body:bytes('x'.repeat(16*1024*1024+1))}),{query:'news',batches:[BATCH],timespan:'999w'});
+ assert.equal(bomb.errors[0].code,'RESPONSE_TOO_LARGE');
+});
+test('invalid batch timestamps and zero or malformed spans are rejected',async()=>{
+ for(const batches of [[],['20260231000000'],['99999999999900'],Array(7).fill(BATCH)])
+  await assert.rejects(gdeltNgrams(()=>{}, {query:'news',batches,timespan:'999w'}),{code:'INVALID_ARGUMENT'});
+ for(const timespan of ['0d','7m','1000h','bad'])
+  await assert.rejects(gdeltNgrams(()=>{}, {query:'news',batches:[BATCH],timespan}),{code:'INVALID_ARGUMENT'});
+});
+test('sampling describes examined files and never claims complete time-window coverage',async()=>{
+ const r=await gdeltNgrams(fakeRead('1\tunrelated term in body\t1\n',[]),{query:'absent',timespan:'7d'});
+ assert.equal(r.coverage.requested_batches.length,6);
+ assert.equal(r.coverage.files_read.length,6);
+ assert.equal(r.coverage.sampling_strategy,'recent_then_stratified');
+ assert.equal(r.coverage.complete,false);
+ assert.equal(r.errors.length,0);
+});
+test('expired run yields partial deadline outcome without new requests',async()=>{
+ let calls=0;
+ const r=await withDeadline(500,()=>gdeltNgrams(async()=>{calls++;},{query:'news',batches:[BATCH],timespan:'999w'}));
+ assert.equal(calls,0);assert.ok(r.errors.some(e=>e.code==='DEADLINE_EXCEEDED'));
+});

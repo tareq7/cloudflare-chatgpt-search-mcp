@@ -26,6 +26,10 @@ jobs:
         run: npm run package:skill
       - name: Syntax check
         run: npm run check
+      - name: All-tool release contracts
+        run: node --test tests/release-acceptance.test.mjs
+      - name: Judged ranking regression benchmark
+        run: node scripts/relevance-benchmark.mjs --check
       - name: Regression tests
         run: npm test
       - name: Wrangler dry-run build

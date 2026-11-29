@@ -1,7 +1,11 @@
+import {routeProviders} from '../core/provider-routing.js';
+import {expandQueries,dedupeContent,verifyClaims} from '../core/evidence-analysis.js';
+import {gdeltNews,crossrefVerify} from './specialized.js';
+import {federalRegister} from './official.js';
 import {youSearch} from './specialized.js';
 import {jinaSearch,jinaRead,jinaRerank} from './jina.js';
 import {tavilySearch,truncateOutput} from '../tavily/client.js';
-import {fetchPage} from '../search.js';
+import {fetchPage,githubSearch} from '../search.js';
 import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 
@@ -87,10 +91,11 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  return out;
 }
 async function runSearch(env,queries,args){
+ const expansion=expandQueries(queries,args);queries=expansion.queries;
+ const routing=routeProviders(env,queries,args);
  if(args.start_date&&!publishedDay(args.start_date)||args.end_date&&!publishedDay(args.end_date)||args.start_date&&args.end_date&&args.start_date>args.end_date)throw failure('INVALID_DATE_RANGE','Specify a valid non-future YYYY-MM-DD date range.');
  const retrieved_at=new Date().toISOString();
- const available={tavily:!!env.TAVILY_API_KEY&&env.TAVILY_ENABLED!=='0',jina:!!env.JINA_API_KEY};
- const providers=[...new Set(args.providers||Object.keys(available).filter(p=>available[p]))];
+ const {available,providers}=routing;
  const errors=[],groups=[];const pending=new Map();
  const run=currentRun();let reported=false;
  const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
@@ -98,7 +103,15 @@ async function runSearch(env,queries,args){
  const jobs=queries.flatMap(query=>providers.filter(p=>available[p]).map(async provider=>{
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
-   const result=provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:args.language,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:args.language,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
+   const specialist=async()=>{
+    if(provider==='you_free')return youSearch(env,{query,limit:args.limit});
+    if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
+    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:({ar:'arabic',en:'english',fr:'french'})[args.language]});return {...r,results:r.results.map(x=>({...x,content:x.description||'',published_date:null}))};}
+    if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:'DOI: '+x.doi,published_date:null}))};}
+    if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
+    throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
+   };
+   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:args.language,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:args.language,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial,...(result.usage?{usage:result.usage}:{})});
   }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));
@@ -108,7 +121,8 @@ async function runSearch(env,queries,args){
  if(!args.providers&&!groups.some(g=>g.results.some(r=>r&&!blockedEvidence(r)))){for(const query of queries){const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
  report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
- const outputLimit=args.limit||10;let results=mergeEvidence(groups,args.rerank?Math.max(outputLimit,16):outputLimit,args.max_per_domain||3,args.max_chars_per_result||1000,args);
+ const outputLimit=args.limit||10;let results=mergeEvidence(groups,args.rerank?Math.max(outputLimit,16):Math.max(outputLimit*2,20),args.max_per_domain||3,args.max_chars_per_result||1000,args);
+ const contentBefore=results.length;if(args.content_dedup!==false)results=dedupeContent(results);const contentDuplicates=contentBefore-results.length;
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  if(args.rerank&&results.length){
   try{
@@ -117,7 +131,7 @@ async function runSearch(env,queries,args){
    results=[...ranking.results.map(r=>({...selected[r.index],relevance_score:r.relevance_score})),...selected.filter((_,i)=>!seen.has(i)),...results.slice(16)];reranked=true;
   }catch(e){errors.push({provider:'jina-rerank',...safeError(e)});}
  }
- return truncateOutput({queries,retrieved_at,results:results.slice(0,outputLimit),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
+ return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:results.slice(0,outputLimit),content_duplicates_removed:contentDuplicates,...(args.verify_claims?{verification:verifyClaims(results.slice(0,outputLimit),args.claims||[])}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}
