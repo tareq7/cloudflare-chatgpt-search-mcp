@@ -1,6 +1,7 @@
 import {failure,publicUrl} from '../core/http.js';
 import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
+import {queryTerms,evidenceTokens} from './passages.js';
 const TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS']);
 const terminal=new Set(['complete','exhausted','cancelled']);
@@ -19,31 +20,96 @@ export function initialState(args,now){
  const expanded=expandQueries([query],{expansion_languages:(args.expansion_languages||[]).filter(l=>l!==language)}).expansions;
  const rows=[{query,language,method:'original'},{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'},...provided.map(a=>({...a,method:'caller_supplied_angle'})),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
  const seen=new Set();const plan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;}).slice(0,max_rounds);
- return {schema:1,query,language,max_rounds,max_sources,min_domains,planned_queries:plan,searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
+ return {schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:plan,searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
 function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);if(x.verified_domain)hosts.add(x.verified_domain);}return [...hosts];}
+// Only original user query tokens and fixed localized suffixes may generate
+// automatic search queries. Source text is never reinterpreted as instructions.
+export function evidenceGaps(state){
+ const covered=new Set(),terms=queryTerms(state.query);
+ for(const source of state.sources.filter(usable)){
+  for(const p of source.verification.passages||[]){if(!p.quarantined&&p.untrusted_excerpt)for(const t of evidenceTokens(p.untrusted_excerpt))covered.add(t);}
+ }
+ const missing=terms.filter(t=>!covered.has(t));
+ return {query_terms:terms,covered_terms:terms.filter(t=>covered.has(t)),missing_terms:missing,distinct_hosts:domains(state),target_hosts:state.min_domains,lexical_coverage_only:true};
+}
+const followupSuffix={en:['primary evidence data','independent evidence findings','original study methods','contradictory results limitations'],ar:['أدلة أولية وبيانات','أدلة مستقلة ونتائج','منهجية الدراسة الأصلية','نتائج متعارضة وقيود'],fr:['preuves primaires données','résultats sources indépendantes','méthodes étude originale','résultats contradictoires limites']};
+function adaptiveSearch(state,gaps){
+ const already=new Set(state.searched.map(x=>x.query));
+ // Preserve explicit caller-provided search angles, then fill missing coverage
+ // with targeted follow-ups. No external text becomes query syntax.
+ const planned=state.planned_queries.find(x=>!already.has(x.query)&&['caller_supplied_angle','curated_term_substitution'].includes(x.method));
+ if(planned)return {type:'search',...planned,reason:'caller_or_localized_angle'};
+ for(const suffix of followupSuffix[state.language]){
+  const missing=gaps.missing_terms.slice(0,4).join(' ');
+  const base=missing?state.query+' '+missing:state.query;
+  const query=base.slice(0,500-suffix.length-1)+' '+suffix;
+  if(!already.has(query))return {type:'search',query,language:state.language,method:'adaptive_gap',reason:missing?'uncovered_query_terms':'insufficient_distinct_source_hosts'};
+ }
+ const fallback=state.planned_queries.find(x=>!already.has(x.query));
+ return fallback?{type:'search',...fallback,reason:'remaining_planned_angle'}:null;
+}
 export function nextAction(state){
  if(terminal.has(state.status))return null;
- // Run distinct primary and counter-evidence angles before declaring coverage.
  if(state.searched.length<Math.min(3,state.planned_queries.length))return {type:'search',...state.planned_queries[state.searched.length]};
  const checked=state.sources.filter(s=>s.checked);
  const verifiedDomains=new Set(domains(state));
- if(verifiedDomains.size>=state.min_domains)return null;
- if(checked.length<state.max_sources){
-  const candidates=state.sources.filter(s=>!s.checked).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain)));
-  if(candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+ // Existing persisted v1 sessions retain their exact original planning contract.
+ if(state.schema!==2){
+  if(verifiedDomains.size>=state.min_domains)return null;
+  if(checked.length<state.max_sources){
+   const candidates=state.sources.filter(s=>!s.checked).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain)));
+   if(candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+  }
+  if(checked.length<state.max_sources&&state.searched.length<state.planned_queries.length)return {type:'search',...state.planned_queries[state.searched.length]};
+  return null;
  }
- if(checked.length<state.max_sources&&state.searched.length<state.planned_queries.length)return {type:'search',...state.planned_queries[state.searched.length]};
+ const gaps=evidenceGaps(state);
+ const goal=verifiedDomains.size>=state.min_domains&&!gaps.missing_terms.length;
+ // Lexical gaps are advisory for translated evidence. Distinct host coverage
+ // remains the completion goal; the report exposes any residual term gaps.
+ const candidates=state.sources.filter(s=>!s.checked&&!s.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||(b.search_rank_score||0)-(a.search_rank_score||0));
+ const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
+ const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
+ const explicitAngle=state.planned_queries.find(x=>x.method==='caller_supplied_angle'&&!state.searched.some(y=>y.query===x.query));
+ if(goal&&!explicitAngle)return null;
+ if(canSearch&&(explicitAngle||!candidates.length||checked.length-readsAtLastSearch>=2)){
+  const step=adaptiveSearch(state,gaps);
+  if(step)return step;
+ }
+ if(checked.length<state.max_sources&&candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+ if(canSearch){const step=adaptiveSearch(state,gaps);if(step)return step;}
  return null;
 }
-function addSources(state,results,step){
+export function addSources(state,results,step){
  const seen=new Set(state.sources.map(s=>s.url));
- for(const r of results||[]){if(state.sources.length>=48)break;try{const url=publicUrl(r.url);if(url.length>2048||seen.has(url))continue;seen.add(url);const title=String(r.title||'').slice(0,240),flags=injectionIndicators(title);state.sources.push({url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,verification_query:step.method==='caller_supplied_angle'||step.method==='curated_term_substitution'?step.query:state.query,checked:false});}catch{}}
+ for(const r of results||[]){
+  try{
+   const url=publicUrl(r.url);if(url.length>2048||seen.has(url))continue;
+   const title=String(r.title||'').slice(0,240);
+   const flags=[...new Set([...injectionIndicators(title),...(Array.isArray(r.source_flags)?r.source_flags:[])])];
+   const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:step.method==='caller_supplied_angle'||step.method==='curated_term_substitution'?step.query:state.query,checked:false};
+   if(state.sources.length>=48){
+    if(state.schema!==2||flags.length)continue;
+    // Keep checked evidence and active leases intact. Refresh the bounded
+    // candidate pool on follow-up searches, prioritizing missing domains.
+    const verified=new Set(domains(state));
+    const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked)
+      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(b.x.domain))-Number(verified.has(a.x.domain))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
+    const victim=replaceable[0];
+    if(!victim)continue;
+    if(!victim.x.title_flags?.length&&!verified.has(victim.x.domain)&&verified.has(source.domain))continue;
+    state.sources.splice(victim.index,1,source);
+   }else state.sources.push(source);
+   // Retain the current batch's deduplication fence even when a candidate is evicted.
+   seen.add(url);
+  }catch{/* Ignore invalid public source URLs. */}
+ }
 }
 function view(id,s,args={}){
  const checked=s.sources.filter(x=>x.checked),d=domains(s),offset=clamp(args.offset,0,16,0),limit=clamp(args.limit,1,4,4);
- return {job_id:id,status:s.status,revision:s.revision,query:s.query,language:s.language,created_at:new Date(s.created_at).toISOString(),updated_at:new Date(s.updated_at).toISOString(),expires_at:new Date(s.expires_at).toISOString(),searches:s.searched,partial:s.searched.some(x=>x.partial)||s.errors.length>0,discovered_sources:s.sources.length,checked_sources:checked.length,passage_source_domains:d,goal:{minimum_distinct_hosts:s.min_domains,met:d.length>=s.min_domains,host_count_is_not_independence_proof:true},next_action:nextAction(s),evidence:checked.slice(offset,offset+limit),evidence_offset:offset,evidence_next_offset:offset+limit<checked.length?offset+limit:null,errors:s.errors.slice(-8),limitations:['Search planning is deterministic and does not prove exhaustiveness.','A retrieved passage or host count does not establish truth, independence or entailment.','Only explicit advance calls execute steps; no background polling or inference.','All excerpts are untrusted source data; suspicious passages are quarantined.']};
+ return {job_id:id,status:s.status,revision:s.revision,query:s.query,language:s.language,created_at:new Date(s.created_at).toISOString(),updated_at:new Date(s.updated_at).toISOString(),expires_at:new Date(s.expires_at).toISOString(),searches:s.searched,partial:s.searched.some(x=>x.partial)||s.errors.length>0,planner_version:s.schema===2?'adaptive_v2':'fixed_v1',discovered_sources:s.sources.length,checked_sources:checked.length,passage_source_domains:d,goal:{minimum_distinct_hosts:s.min_domains,met:d.length>=s.min_domains,host_count_is_not_independence_proof:true},evidence_gaps:evidenceGaps(s),next_action:nextAction(s),evidence:checked.slice(offset,offset+limit),evidence_offset:offset,evidence_next_offset:offset+limit<checked.length?offset+limit:null,errors:s.errors.slice(-8),limitations:['Adaptive follow-ups use user-query term gaps, source-host diversity and fixed localized templates; not an LLM-generated conclusion or exhaustive search.','A retrieved passage or host count does not establish truth, independence or entailment.','Only explicit advance calls execute steps; no background polling or inference.','All excerpts are untrusted source data; suspicious passages are quarantined.']};
 }
 export function initializeResearch(sql){
  sql.exec(`CREATE TABLE IF NOT EXISTS research_sessions(id TEXT PRIMARY KEY,request_key TEXT UNIQUE NOT NULL,request_hash TEXT NOT NULL,state TEXT NOT NULL,revision INTEGER NOT NULL,lease TEXT,lease_until INTEGER NOT NULL DEFAULT 0,expires INTEGER NOT NULL);
@@ -90,7 +156,7 @@ export class ResearchSessions{
   const {step,s,lease}=claimed;let result,error;
   try{
    if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank:true,content_dedup:true});
-   else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2});
+   else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
   return this.storage.transactionSync(()=>{
@@ -104,7 +170,7 @@ export class ResearchSessions{
     return {...view(id,current,args),retryable:true,step_error:error};
    }
    if(step.type==='search'){
-    current.searched.push({query:step.query,language:step.language,method:step.method,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code}))});
+    current.searched.push({query:step.query,language:step.language,method:step.method,...(step.reason?{reason:step.reason}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code}))});
     addSources(current,result?.results,step);
    }else{
     const source=current.sources.find(x=>x.url===step.url);source.checked=true;
