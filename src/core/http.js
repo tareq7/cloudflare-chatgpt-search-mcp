@@ -24,7 +24,19 @@ export async function httpText(raw, options = {}) {
   let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false;
   if (pinnedOrigin && (new URL(url).origin !== pinnedOrigin || new URL(url).protocol !== 'https:')) throw failure('URL_BLOCKED', 'Credentialed API origin is not allowed.');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(failure('DEADLINE_EXCEEDED', 'Network response deadline exceeded.')), timeoutMs);
+  // Provider admission is bounded by the parent tool deadline, not charged to
+  // the upstream's network response budget. Redirect hops share the remaining
+  // active-network budget; waiting for their next admission pauses that budget.
+  let timer, networkStarted, networkRemaining = timeoutMs;
+  const pauseNetworkTimer = () => {
+    clearTimeout(timer); timer=undefined;
+    if(networkStarted!==undefined){networkRemaining-=Date.now()-networkStarted;networkStarted=undefined;}
+  };
+  const startNetworkTimer = () => {
+    if(networkRemaining<=0){controller.abort(failure('DEADLINE_EXCEEDED','Network response deadline exceeded.'));controller.signal.throwIfAborted();}
+    networkStarted=Date.now();
+    timer=setTimeout(()=>controller.abort(failure('DEADLINE_EXCEEDED','Network response deadline exceeded.')),networkRemaining);
+  };
   const abort = () => controller.abort(parent.reason || failure('CANCELLED', 'Request cancelled.'));
   if (parent?.aborted) abort(); else parent?.addEventListener('abort', abort, { once: true });
   try {
@@ -35,9 +47,11 @@ export async function httpText(raw, options = {}) {
       controller.signal.throwIfAborted();
       if (run && run.attempts >= run.maxAttempts) throw failure('BUDGET_EXHAUSTED', 'Operation request budget exhausted.');
       if (run) run.attempts++;
+      startNetworkTimer();
       dispatched=true;
       response = await abortable(fetcher(url, { ...init, headers, redirect: 'manual', signal: controller.signal }), controller.signal);
       if (![301,302,303,307,308].includes(response.status)) break;
+      pauseNetworkTimer();
       response.body?.cancel().catch(() => {}); release?.(response.status,response.headers); release=undefined;
       if (pinnedOrigin) throw failure('REDIRECT_DENIED', 'Credentialed API redirects are disabled.');
       if (redirects >= maxRedirects) throw failure('TOO_MANY_REDIRECTS', 'Redirect limit exceeded.');
@@ -67,7 +81,7 @@ export async function httpText(raw, options = {}) {
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
     try{release?.(response?.status,response?.headers,{dispatched,completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted});}finally{
-    clearTimeout(timer); parent?.removeEventListener('abort', abort);
+    pauseNetworkTimer(); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});
     }
   }
