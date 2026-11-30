@@ -1,4 +1,4 @@
-import {commonCrawlSearch,extractWarc} from './common-crawl.js';
+import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.js';
 import {gdeltNgrams} from './gdelt-ngrams.js';
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
@@ -70,7 +70,7 @@ export async function archiveSearch(env,args){
  const completed=await Promise.all(jobs.map(async([name,p])=>[name,await p]));
  const results=completed.flatMap(([,r])=>r.results),errors=completed.flatMap(([,r])=>r.errors),coverage=Object.fromEntries(completed.map(([name,r])=>[name,r.coverage]));
  if(args.include_content){for(const capture of results.filter(r=>r.provider==='common_crawl').slice(0,args.content_limit||1)){try{capture.page=await extractWarc(read,capture,args.max_chars||6000);}catch(e){capture.content_error=providerError(e);errors.push({provider:'common_crawl',endpoint:'warc',...providerError(e)});}}}
- return {target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Use next_cursor for Common Crawl continuation. include_content retrieves bounded archived response text from WARC references.'};
+ return boundArchiveResult({target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Use next_cursor for Common Crawl continuation. include_content retrieves bounded archived response text from WARC references.'});
 }
 export async function gdeltNews(env,{query,language,timespan='7d',limit=15,search_in='auto',batches}){
  if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');

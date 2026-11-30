@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {scoreRanking,evaluateSuite,assertThresholds} from '../scripts/lib/relevance-benchmark.mjs';
 import {mergeEvidence} from '../src/providers/aggregate.js';
 const suite=JSON.parse(readFileSync(new URL('./fixtures/relevance-judgments.json',import.meta.url),'utf8'));
@@ -29,4 +33,48 @@ test('synthetic Arabic English and French ranking benchmark meets committed acce
 });
 test('benchmark rejects duplicate query IDs rather than double counting a favorable result',async()=>{
  await assert.rejects(evaluateSuite({...suite,queries:[suite.queries[0],suite.queries[0]]},q=>q.groups[0].results),/unique IDs/);
+});
+
+test('suite k defaults only when undefined and invalid values fail before ranking even with no queries',async()=>{
+ const query={id:'k-case',query:'fixture',judgments:{good:3},ranking:['good']};
+ const defaults=await evaluateSuite({queries:[query]},(q,k)=>{assert.equal(k,10);return q.ranking;});
+ assert.equal(defaults.k,10);assert.equal(defaults.queries[0].precision_at_k,.1);
+ const explicit=await evaluateSuite({k:1,queries:[query]},(q,k)=>{assert.equal(k,1);return q.ranking;});
+ assert.equal(explicit.k,1);assert.equal(explicit.queries[0].precision_at_k,1);
+ for(const k of [0,null,-1,1.5,'3',NaN,Infinity]){
+  for(const queries of [[query],[]]){
+   let called=false;
+   await assert.rejects(evaluateSuite({k,queries},()=>{called=true;return ['good'];}),/k must be a positive integer/);
+   assert.equal(called,false,'invalid k cannot invoke ranker');
+  }
+ }
+});
+const cli=fileURLToPath(new URL('../scripts/relevance-benchmark.mjs',import.meta.url));
+const runCli=args=>spawnSync(process.execPath,[cli,...args],{encoding:'utf8',timeout:15000,maxBuffer:1024*1024});
+test('CLI rejects missing operands instead of silently using defaults or skipping requested work',()=>{
+ for(const option of ['--dataset','--baseline','--output']){
+  for(const args of [[option],[option,'--check'],[option,'']]){
+   const result=runCli(args);
+   assert.notEqual(result.status,0,JSON.stringify(args));
+   assert.equal(result.stdout,'','invalid invocation must not emit a success report');
+   assert.match(result.stderr,new RegExp(option.slice(2)));
+  }
+ }
+});
+test('CLI rejects invalid k and emits the resolved default k consistently',()=>{
+ const root=mkdtempSync(join(tmpdir(),'search-benchmark-cli-'));
+ try{
+  const path=join(root,'suite.json'),query={id:'cli-k',query:'fixture',judgments:{good:3},ranking:['good']};
+  for(const k of [0,null,-1,1.5,'3']){
+   writeFileSync(path,JSON.stringify({k,queries:[query]}));
+   const result=runCli(['--dataset',path]);
+   assert.notEqual(result.status,0,JSON.stringify(k));
+   assert.equal(result.stdout,'');assert.match(result.stderr,/k must be a positive integer/);
+  }
+  writeFileSync(path,JSON.stringify({queries:[query]}));
+  const result=runCli(['--dataset',path]);
+  assert.equal(result.status,0,result.stderr);
+  const report=JSON.parse(result.stdout);
+  assert.equal(report.k,10);assert.equal(report.queries[0].precision_at_k,.1);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });

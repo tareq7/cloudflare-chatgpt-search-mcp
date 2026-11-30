@@ -101,7 +101,7 @@ async function runSearch(env,queries,args){
  const run=currentRun();let reported=false;
  const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors,...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
- const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&(!['gdelt','github','crossref','federal_register'].includes(p)||routing.explicit||queryIndex===0)).map(async provider=>{
+ const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(async provider=>{
   const queryLanguage=expansion.expansions.find(x=>x.query===query)?.language||args.language;
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
@@ -120,10 +120,10 @@ async function runSearch(env,queries,args){
  if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
  if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
  await Promise.all(jobs);
- if(!args.providers&&!groups.some(g=>g.results.some(r=>r&&!blockedEvidence(r)))){for(const query of queries){const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
+ if(!args.providers){for(const query of queries){if(mergeEvidence(groups.filter(g=>g.query===query),1,100,args.max_chars_per_result||1000,args).length)continue;const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}}
  report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
- const outputLimit=args.limit||10;let results=mergeEvidence(groups,args.rerank?Math.max(outputLimit,16):Math.max(outputLimit*2,20),args.max_per_domain||3,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true});
+ const outputLimit=args.limit||10,candidateLimit=Math.min(80,Math.max(outputLimit*4,32));let results=mergeEvidence(groups,candidateLimit,candidateLimit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true});
  const contentBefore=results.length;if(args.content_dedup!==false)results=dedupeContent(results);const contentDuplicates=contentBefore-results.length;
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  if(args.rerank&&results.length){
@@ -133,10 +133,11 @@ async function runSearch(env,queries,args){
    results=[...ranking.results.map(r=>({...selected[r.index],relevance_score:r.relevance_score})),...selected.filter((_,i)=>!seen.has(i)),...results.slice(16)];reranked=true;
   }catch(e){errors.push({provider:'jina-rerank',...safeError(e)});}
  }
- const selectedResults=results.slice(0,outputLimit);
+ const domainCounts=new Map(),selectedResults=[];
+ for(const r of results){const host=new URL(r.url).hostname.replace(/^www\./,'');if((domainCounts.get(host)||0)>=(args.max_per_domain||3))continue;domainCounts.set(host,(domainCounts.get(host)||0)+1);selectedResults.push(r);if(selectedResults.length>=outputLimit)break;}
  const selectedUrls=new Set(selectedResults.flatMap(r=>[r.url,...(r.source_urls||[]),...(r.alternate_urls||[])]));
- const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
- return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[])}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
+ const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r))return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
+ return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}

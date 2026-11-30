@@ -11,10 +11,10 @@ export function classifyQuery(query,topic){
 }
 export function routeProviders(env,queries,args={}){
  const available={tavily:!!env.TAVILY_API_KEY&&env.TAVILY_ENABLED!=='0',jina:!!env.JINA_API_KEY,you_free:true,github:true,gdelt:true,crossref:true,federal_register:true};
- const category=classifyQuery(queries.join(' '),args.topic);
- const specialized={repository:'github',news:'gdelt',scholarly:'crossref',regulatory:'federal_register'}[category];
- // Respect caller selection. Specialists supplement the broad index rather than
- // interpreting every query as a dataset-specific search.
- const chosen=args.providers?[...new Set(args.providers)]:[...Object.keys(available).filter(p=>['tavily','jina'].includes(p)&&available[p]),...(specialized?[specialized]:[])];
- return {category,providers:chosen,available,explicit:!!args.providers,reason:args.providers?'caller_selected':specialized?'broad_indexes_plus_query_specialist':'configured_broad_indexes',fallback:'you_free',health_adaptation:'provider circuits admit recovery probes on ordinary traffic'};
+ const categories=queries.map(query=>classifyQuery(query,args.topic));
+ const specialist=category=>({repository:'github',news:'gdelt',scholarly:'crossref',regulatory:'federal_register'})[category];
+ const broad=['tavily','jina'].filter(p=>available[p]);
+ const query_providers=categories.map(category=>args.providers?[...new Set(args.providers)]:[...broad,...(specialist(category)?[specialist(category)]:[])]);
+ const chosen=[...new Set(query_providers.flat())],category=new Set(categories).size===1?categories[0]:'mixed';
+ return {category,providers:chosen,query_providers,available,explicit:!!args.providers,reason:args.providers?'caller_selected':categories.some(specialist)?'broad_indexes_plus_query_specialist':'configured_broad_indexes',fallback:'you_free',health_adaptation:'provider circuits admit recovery probes on ordinary traffic'};
 }
