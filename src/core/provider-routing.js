@@ -1,10 +1,10 @@
 // Routing chooses only existing integrated providers; standalone MCPs stay separate.
 export function classifyQuery(query,topic){
  const s=String(query).toLowerCase();
- if(/\b(?:federal register|cfr|proposed rule|executive order)\b/.test(s))return 'regulatory';
- if(/\b(?:doi|crossref|systematic review|meta-analysis|journal article)\b/.test(s))return 'scholarly';
+ if(/\b(?:federal register|cfr|proposed rules?|executive orders?)\b/.test(s))return 'regulatory';
+ if(/\b(?:doi|crossref|systematic reviews?|meta-analys(?:is|es)|journal articles?)\b/.test(s))return 'scholarly';
  if(/github|repository|\brepo\b/.test(s))return 'repository';
- if(topic==='news'||/\b(?:news|latest|breaking|actualit[eé]s)\b|أخبار|اخبار|عاجل/.test(s))return 'news';
+ if(topic==='news'||/\b(?:news|breaking|actualit[eé]s)\b|أخبار|اخبار|عاجل/.test(s))return 'news';
  if(topic==='finance')return 'finance';
  if(/\b(?:docs|documentation|api|sdk|reference)\b|توثيق/.test(s))return 'technical';
  return 'general';
@@ -16,5 +16,5 @@ export function routeProviders(env,queries,args={}){
  const broad=['tavily','jina'].filter(p=>available[p]);
  const query_providers=categories.map(category=>args.providers?[...new Set(args.providers)]:[...broad,...(specialist(category)?[specialist(category)]:[])]);
  const chosen=[...new Set(query_providers.flat())],category=new Set(categories).size===1?categories[0]:'mixed';
- return {category,providers:chosen,query_providers,available,explicit:!!args.providers,reason:args.providers?'caller_selected':categories.some(specialist)?'broad_indexes_plus_query_specialist':'configured_broad_indexes',fallback:'you_free',health_adaptation:'provider circuits admit recovery probes on ordinary traffic'};
+ return {category,providers:chosen,query_providers,available,explicit:!!args.providers,reason:args.providers?'caller_selected':broad.length?(categories.some(specialist)?'broad_indexes_plus_query_specialist':'configured_broad_indexes'):(chosen.length?'query_specialist':'keyless_fallback'),fallback:'you_free',health_adaptation:'provider circuits admit recovery probes on ordinary traffic'};
 }

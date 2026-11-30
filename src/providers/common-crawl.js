@@ -23,8 +23,8 @@ async function collections(read,args,errors){
   if(!found.length)throw failure('INVALID_COLLECTION','No Common Crawl collections in catalog.');
   return found;
  }catch(e){
-  errors.push({provider:'common_crawl',endpoint:'catalog',...providerError(e)});
   if(!retryableArchive(e)||e?.status===429)throw e;
+  errors.push({provider:'common_crawl',endpoint:'catalog',...providerError(e)});
   const raw=(await read(DATA+'/cc-index/collections/index.html',{timeoutMs:5000,maxBytes:300000})).text;
   const found=[...new Set(raw.match(/CC-MAIN-\d{4}-\d{2}/g)||[])].sort().reverse().slice(0,3);
   if(!found.length)throw failure('INVALID_COLLECTION','No Common Crawl collections in official listing.');
@@ -46,13 +46,14 @@ function capture(raw,target,collection,source){
 // row limit with page iteration: that would silently discard the tail of a page.
 export async function commonCrawlSearch(read,target,args={}){
  target=publicUrl(target);
+ if(args.collection!==undefined&&args.collections!==undefined)throw failure('INVALID_ARGUMENT','collection and collections are mutually exclusive.');
  const n=integer(args.limit??10,1,20,'result limit'),maxPages=integer(args.max_pages??3,1,4,'page budget');
  const errors=[],results=[],examined=[],seen=new Set();
  let chosen;
  try{chosen=await collections(read,args,errors);}catch(e){return {results,errors:[...errors,{provider:'common_crawl',endpoint:'catalog',...providerError(e)}],coverage:{mode:'unavailable',complete:false,next_cursor:null}};}
  const cursor=args.cursor;
  const pageSize=integer(cursor?.page_size??args.page_size??1,1,5,'page size');
- if(cursor&&(cursor.target!==target||args.collections&&JSON.stringify(ids(args.collections))!==JSON.stringify(chosen)||args.collection&&chosen[0]!==args.collection||args.page_size&&args.page_size!==pageSize))throw failure('INVALID_CURSOR','Cursor does not match the archive query.');
+ if(cursor&&(cursor.target!==target||args.collections&&JSON.stringify(ids(args.collections))!==JSON.stringify(chosen)||args.collection&&(chosen.length!==1||chosen[0]!==args.collection)||args.page_size&&args.page_size!==pageSize))throw failure('INVALID_CURSOR','Cursor does not match the archive query.');
  let ci=integer(cursor?.collection_index??0,0,chosen.length-1,'collection position'),page=integer(cursor?.page??0,0,1000000,'page'),rowOffset=integer(cursor?.row_offset??0,0,1000000,'row offset'),pagesRead=0,fallback=false;
  const pageCounts=new Map();
  const next=()=>({target,collections:chosen,collection_index:ci,page,row_offset:rowOffset,page_size:pageSize});
@@ -80,6 +81,7 @@ export async function commonCrawlSearch(read,target,args={}){
    }
    if(rowOffset>=lines.length){page++;rowOffset=0;if(page>=pageCount){ci++;page=0;}}
   }catch(e){
+   if(e?.code==='INVALID_CURSOR')throw e;
    errors.push({provider:'common_crawl',collection,page,endpoint:'cdx_api',...providerError(e)});
    // A direct index sample is a distinct degraded mode, never a continuation of
    // CDX pagination. Preserve the cursor so the caller can resume the API later.

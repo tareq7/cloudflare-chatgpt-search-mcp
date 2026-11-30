@@ -51,16 +51,30 @@ test('ISO and English language filters work and missing language cannot pass',as
  const r=await gdeltNgrams(read,{query:'économie',language:'French',batches:[BATCH],timespan:'999w'});
  assert.deepEqual(r.results.map(x=>x.url),['https://news.example.com/fr']);
 });
-test('document IDs never join across batches and output URLs are deduplicated',async()=>{
- let calls=0;
+test('matching captures of the same URL across batches are deduplicated after both TOCs are read',async()=>{
+ const calls=[];
  const r=await gdeltNgrams(async url=>{
-  calls++;
-  const second=url.includes('20260630201700');
-  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?toc([{ID:second?9:1,url:'https://news.example.com/article',lang:'en'}]):(second?'1\tother content here today\t1\n':'1\tbody match present today\t1\n'))};
+  calls.push(url);const second=url.includes('20260630201700'),id=second?9:1;
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')
+   ?toc([{ID:id,url:'https://news.example.com/article',lang:'en'}])
+   :id+'\tbody match present today\t1\n')};
  },{query:'match',batches:[BATCH,'20260630201700'],timespan:'999w'});
- assert.equal(r.results.length,1);
- assert.equal(r.results[0].batch,BATCH);
- assert.equal(calls,3); // Second batch has no matches, therefore no TOC download.
+ assert.equal(r.results.length,1);assert.equal(r.results[0].batch,BATCH);
+ assert.equal(calls.length,4);assert.equal(calls.filter(url=>url.endsWith('.toc.json.gz')).length,2);
+ assert.equal(r.coverage.files_read.length,2);
+ assert.deepEqual(r.coverage.files_read.map(file=>file.matching_document_ids),[1,1]);
+});
+test('reused DOCID joins to its own batch TOC and retains distinct source URLs',async()=>{
+ const calls=[];
+ const r=await gdeltNgrams(async url=>{
+  calls.push(url);const second=url.includes('20260630201700');
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')
+   ?toc([{ID:1,url:second?'https://news.example.com/second':'https://news.example.com/first',lang:'en'}])
+   :'1\tbody match present today\t1\n')};
+ },{query:'match',batches:[BATCH,'20260630201700'],timespan:'999w'});
+ assert.deepEqual(r.results.map(row=>[row.document_id,row.batch,row.url]),[
+  [1,BATCH,'https://news.example.com/first'],[1,'20260630201700','https://news.example.com/second']]);
+ assert.equal(calls.length,4);assert.equal(calls.filter(url=>url.endsWith('.toc.json.gz')).length,2);
 });
 test('404 batches and zero matches are reported as partial samples',async()=>{
  const r=await gdeltNgrams(async()=>{throw Object.assign(new Error('missing'),{status:404});},{query:'news',batches:[BATCH],timespan:'999w'});
@@ -228,4 +242,22 @@ test('language metadata state is bounded independently of file byte limits',asyn
  const file=r.coverage.files_read[0];
  assert.equal(file.qualifying_document_ids,4096);assert.equal(file.toc_scan.retained_document_limit,4096);
  assert.equal(file.toc_scan.sampled_prefix,true);assert.equal(r.coverage.complete,false);
+});
+
+test('ISO-639 two-letter and three-letter codes and English names share case-insensitive language keys',async()=>{
+ const rows=[
+  {ID:1,url:'https://news.example.com/fr',lang:'fr'},{ID:2,url:'https://news.example.com/fra',lang:'fra'},
+  {ID:3,url:'https://news.example.com/en',lang:'en'},{ID:4,url:'https://news.example.com/eng',lang:'eng'},
+  {ID:5,url:'https://news.example.com/ar',lang:'ar'},{ID:6,url:'https://news.example.com/ara',lang:'ara'},
+  {ID:7,url:'https://news.example.com/missing'}
+ ];
+ const raw=rows.map(row=>row.ID+'\tdisease from body here\t1\n').join('');
+ for(const [wanted,ids]of [
+  ['fr',[1,2]],['fra',[1,2]],['FRENCH',[1,2]],['FR',[1,2]],
+  ['en',[3,4]],['eng',[3,4]],['English',[3,4]],
+  ['ar',[5,6]],['ara',[5,6]],['ARABIC',[5,6]]
+ ]){
+  const r=await gdeltNgrams(fakeRead(raw,rows),{query:'disease',language:wanted,batches:[BATCH],timespan:'999w'});
+  assert.deepEqual(r.results.map(row=>row.document_id),ids,wanted);
+ }
 });

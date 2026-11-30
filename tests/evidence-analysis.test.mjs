@@ -148,3 +148,44 @@ test('spoofed automatic extraction marker does not bypass caller context checks'
   const result=verifyClaims([a],[spoof]);
   assert.equal(result.claims.length,0);assert.equal(result.rejected[0].reason,'claim_context_not_in_quotation');
 });
+
+test('ArabicIndic and EasternArabicIndic digits normalize without changing quantities',()=>{
+ assert.equal(normalizeContent('١٠٠ ۱۲۰ ١٬٠٠٠ ١٫٥ ١٠٪'),'100 120 1,000 1.5 10%');
+});
+test('long articles with different ArabicIndic quantities remain separate',()=>{
+ const long=Array.from({length:30},(_,i)=>body+' Section '+i+'. ').join(' ');
+ const a={url:'https://one.example/',content:long+' بلغت مبيعات الشركة ١٠٠ منتج.'};
+ const b={url:'https://two.example/',content:long+' بلغت مبيعات الشركة ٢٠٠ منتج.'};
+ assert.equal(dedupeContent([a,b]).length,2);
+});
+test('numeric claim100 cannot match100000, grouped100000 or decimal100',()=>{
+ for(const reported of ['100000','100,000','100.0','١٠٠٬٠٠٠','١٠٠٫٠']){
+  const a=row('one.example',reported);
+  const result=verifyClaims([a],[claim(a,'100')]);
+  assert.equal(result.claims.length,0,reported);
+  assert.equal(result.rejected[0].reason,'quotation_or_value_not_in_source',reported);
+ }
+ const exact=row('one.example','100');
+ assert.equal(verifyClaims([exact],[claim(exact,'100')]).claims.length,1);
+});
+test('exact equivalent ArabicIndic quantities can support literal numeric claims',()=>{
+ const a=row('one.example','١٠٠');
+ assert.equal(verifyClaims([a],[claim(a,'100')]).claims.length,1);
+});
+test('automatic extraction finds ArabicIndic numerical template candidates',()=>{
+ const a={url:'https://one.example/',content:'The reported manufacturing capacity is ١٠٠ units daily.'};
+ const b={url:'https://two.example/',content:'The reported manufacturing capacity is ٢٠٠ units daily.'};
+ const result=verifyClaims([a,b]);
+ assert.equal(result.conflicts.length,1);
+ assert.deepEqual(result.conflicts[0].values.map(v=>v.value),['١٠٠','٢٠٠']);
+});
+test('numeric percentage matching never accepts a larger or fractional value',()=>{
+ for(const reported of ['1000%','100.0%','100,000%']){
+  const a=row('one.example',reported);
+  assert.equal(verifyClaims([a],[claim(a,'100%')]).claims.length,0);
+ }
+ const a=row('one.example','100%');
+ assert.equal(verifyClaims([a],[claim(a,'100%')]).claims.length,1);
+ const b=row('two.example','١٠٠٪');
+ assert.equal(verifyClaims([b],[claim(b,'100%')]).claims.length,1);
+});

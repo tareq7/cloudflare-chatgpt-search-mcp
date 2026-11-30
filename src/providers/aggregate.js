@@ -1,3 +1,4 @@
+const gdeltLanguageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {routeProviders} from '../core/provider-routing.js';
 import {expandQueries,dedupeContent,verifyClaims} from '../core/evidence-analysis.js';
 import {gdeltNews,crossrefVerify} from './specialized.js';
@@ -22,6 +23,7 @@ function publishedDay(raw){
  const date=new Date(day+'T00:00:00Z');
  return Number.isFinite(date.valueOf())&&date.toISOString().slice(0,10)===day&&day<=new Date().toISOString().slice(0,10)?day:null;
 }
+function crossrefDay(published){const p=published?.['date-parts']?.[0];return Array.isArray(p)&&p.length>=3?publishedDay(p.slice(0,3).map((n,i)=>String(n).padStart(i?2:4,'0')).join('-')):null;}
 function sourceKind(host){
  if(/(^|\.)gov(?:\.[a-z]{2})?$/.test(host))return 'government_domain';
  if(/(^|\.)(?:edu|ac)(?:\.[a-z]{2})?$/.test(host))return 'academic_domain';
@@ -108,8 +110,8 @@ async function runSearch(env,queries,args){
    const specialist=async()=>{
     if(provider==='you_free')return youSearch(env,{query,limit:args.limit});
     if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
-    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:({ar:'arabic',en:'english',fr:'french'})[queryLanguage],timespan:({day:'24h',week:'7d',month:'31d',year:'52w'})[args.time_range]||'7d'});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
-    if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:'DOI: '+x.doi,published_date:null}))};}
+    if(provider==='gdelt'){const r=await gdeltNews(env,{query,limit:Math.min(args.limit||10,10),language:queryLanguage?gdeltLanguageNames.of(queryLanguage.toLowerCase()).toLowerCase():undefined,timespan:({day:'24h',week:'7d',month:'31d',year:'52w'})[args.time_range]||'7d'});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
+    if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:(x.retraction_indicated?'Retraction indicated; inspect publisher notices. ':((x.updates||[]).length||(x.updates_to||[]).length)?'Publisher update notices present. ':'')+'DOI: '+x.doi+' '+[...(x.updates||[]),...(x.updates_to||[])].slice(0,5).map(n=>[n.type,n.DOI].filter(Boolean).join(': ')).join('; '),published_date:crossrefDay(x.published)}))};}
     if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
     throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
    };

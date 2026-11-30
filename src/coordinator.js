@@ -186,6 +186,7 @@ export class SearchCoordinator extends DurableObject {
           const observed=networkOutcome(status,outcome);
           if(observed.abandon){this.recovery.abandon(resource,recoveryTicket);return;}
           const effectiveStatus=observed.status;
+          this.lastProviderAttempt.set(resource,Date.now());
           this.providerNetworks.get(resource).observe(effectiveStatus,Date.now()-attemptStarted);
           if(resource!=='page'){
             const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);

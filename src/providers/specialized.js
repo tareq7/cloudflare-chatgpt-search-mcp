@@ -1,3 +1,4 @@
+const languageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.js';
 import {gdeltNgrams} from './gdelt-ngrams.js';
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
@@ -44,6 +45,7 @@ export async function youSearch(env,{query,limit=10}){
 }
 export async function archiveSearch(env,args){
  const {url,provider='both',limit=10}=args;
+ if(args.cursor&&provider==='wayback')throw failure('INVALID_ARGUMENT','Common Crawl continuation cannot be used with Wayback-only searches.');
  const target=publicUrl(url),n=limitOf(limit);
  const wayback=async()=>{
   const results=[],errors=[];
@@ -66,7 +68,7 @@ export async function archiveSearch(env,args){
   catch(e){errors.push({provider:'wayback',endpoint:'availability',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',complete:false}};}
  };
  const crawl=()=>commonCrawlSearch(read,target,args);
- const jobs=[];if(provider!=='common_crawl')jobs.push(['wayback',wayback()]);if(provider!=='wayback')jobs.push(['common_crawl',crawl()]);
+ const jobs=[];if(provider!=='common_crawl'&&!args.cursor)jobs.push(['wayback',wayback()]);if(provider!=='wayback')jobs.push(['common_crawl',crawl()]);
  const completed=await Promise.all(jobs.map(async([name,p])=>[name,await p]));
  const results=completed.flatMap(([,r])=>r.results),errors=completed.flatMap(([,r])=>r.errors),coverage=Object.fromEntries(completed.map(([name,r])=>[name,r.coverage]));
  if(args.include_content){for(const capture of results.filter(r=>r.provider==='common_crawl').slice(0,args.content_limit||1)){try{capture.page=await extractWarc(read,capture,args.max_chars||6000);}catch(e){capture.content_error=providerError(e);errors.push({provider:'common_crawl',endpoint:'warc',...providerError(e)});}}}
@@ -76,8 +78,8 @@ export async function gdeltNews(env,{query,language,timespan='7d',limit=15,searc
  if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');
  if(batches&&['doc','metadata'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
  if(search_in==='body_ngrams'||batches)return gdeltNgrams(read,{query,language,timespan,limit,batches});
- if(search_in==='metadata')return gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});
- const n=limitOf(limit,50),q=query+(language?' sourcelang:'+(({ar:'arabic',en:'english',fr:'french'})[language.toLowerCase()]||language):'');
+ if(search_in==='metadata'){const data=await gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});return {...data,errors:data.errors.filter(e=>!(e.endpoint==='doc'&&e.code==='DOC_NOT_REQUESTED'))};}
+ const n=limitOf(limit,50),q=query+(language?' sourcelang:'+(/^[A-Za-z]{2,3}$/.test(language)?languageNames.of(language.toLowerCase()).toLowerCase():language):'');
  try{
   const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:12000})).text);
   if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');

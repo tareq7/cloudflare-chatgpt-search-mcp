@@ -2,7 +2,10 @@
 export function normalizeContent(text) {
   return String(text || '').normalize('NFKC').toLowerCase()
     .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
-    .replace(/[آأإ]/g, 'ا').replace(/\s+/gu, ' ').trim();
+    .replace(/[آأإ]/g, 'ا')
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - (c.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)))
+    .replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/٪/g, '%')
+    .replace(/\s+/gu, ' ').trim();
 }
 const words = text => normalizeContent(text).match(/[\p{L}\p{N}]+/gu) || [];
 const unique = values => [...new Set(values.filter(Boolean))];
@@ -25,7 +28,7 @@ function shingleSet(tokens) {
 }
 function sensitiveTokens(text) {
   // Even one changed quantity or negation can reverse the claim.
-  return (normalizeContent(text).match(/[-+]?\d+(?:[.,]\d+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).join('|');
+  return (normalizeContent(text).match(/[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).join('|');
 }
 function describeContent(r) {
   if (r.content_truncated || r.truncated) return null;
@@ -158,6 +161,12 @@ function hostname(url) {
 function mentions(text, phrase) {
   const needle = normalizeContent(phrase);
   if (!needle) return false;
+  if (/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle)) {
+    // Compare whole literal numeric tokens. Punctuation-delimited decimal,
+    // grouping and percentage suffixes are part of the value, not boundaries.
+    const tokens = normalizeContent(text).match(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?(?![\p{L}\p{N}])/gu) || [];
+    return tokens.includes(needle);
+  }
   return new RegExp('(?<![\\p{L}\\p{N}])' + escapeRegex(needle) + '(?![\\p{L}\\p{N}])', 'u').test(normalizeContent(text));
 }
 function autoClaims(results) {
@@ -166,7 +175,7 @@ function autoClaims(results) {
     // Automatic extraction groups only near-identical sentence templates. It
     // intentionally does not infer entities, measurement units or event dates.
     for (const sentence of contentOf(r).slice(0,12000).split(/(?<=[.!?؟])\s+|\n+/u)) {
-      const nums = [...sentence.matchAll(/(?<![\p{L}\p{N}])[-+]?\d+(?:[.,]\d+)*(?:%|٪)?(?![\p{L}\p{N}])/gu)];
+      const nums = [...sentence.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?(?![\p{L}\p{N}])/gu)];
       const normalized = normalizeContent(sentence);
       if (nums.length !== 1 || normalized.length < 30 || normalized.length > 350) continue;
       const n = nums[0], template = normalizeContent(sentence.slice(0,n.index) + '{value}' + sentence.slice(n.index+n[0].length));
