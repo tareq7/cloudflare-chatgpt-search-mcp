@@ -9,11 +9,14 @@ export function classifyQuery(query,topic){
  if(/\b(?:docs|documentation|api|sdk|reference)\b|توثيق/.test(s))return 'technical';
  return 'general';
 }
-export function routeProviders(env,queries,args={}){
+export function routeProviders(env,queries,args={},observations={}){
  const available={tavily:!!env.TAVILY_API_KEY&&env.TAVILY_ENABLED!=='0',jina:!!env.JINA_API_KEY,you_free:true,github:true,gdelt:true,crossref:true,federal_register:true};
  const categories=queries.map(query=>classifyQuery(query,args.topic));
  const specialist=category=>({repository:'github',news:'gdelt',scholarly:'crossref',regulatory:'federal_register'})[category];
  const broad=['tavily','jina'].filter(p=>available[p]);
+ // Only reorder dispatch; do not silently drop a configured provider.
+ const healthScore=p=>{const r=observations[p];return r&&r.samples>=10?((r.successes+1)/(r.samples+2))/(1+Math.max(0,r.mean_latency_ms||0)/15000):0.5;};
+ broad.sort((a,b)=>healthScore(b)-healthScore(a));
  const query_providers=categories.map(category=>args.providers?[...new Set(args.providers)]:[...broad,...(specialist(category)?[specialist(category)]:[])]);
  const chosen=[...new Set(query_providers.flat())],category=new Set(categories).size===1?categories[0]:'mixed';
  return {category,providers:chosen,query_providers,available,explicit:!!args.providers,reason:args.providers?'caller_selected':broad.length?(categories.some(specialist)?'broad_indexes_plus_query_specialist':'configured_broad_indexes'):(chosen.length?'query_specialist':'keyless_fallback'),fallback:'you_free',health_adaptation:'provider circuits admit recovery probes on ordinary traffic'};

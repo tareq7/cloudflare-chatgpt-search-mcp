@@ -2,7 +2,7 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.8.1)
+## Current tools (v1.9.2)
 
 | Tool | Purpose |
 | --- | --- |
@@ -95,3 +95,9 @@ The public catalog remains 30 tools. Standalone providers remain standalone; no 
 Per-call bounds prevent runaway bytes, memory and fan-out; they do not restrict daily usage. Failed or incomplete samples never establish that no matching coverage exists.
 
 Publication-date filters require a full provider-reported date. GDELT observation timestamps are never promoted to publication dates; its undated results are excluded by these filters and default searches try other evidence providers. Four original deep-search angles leave no slots for additional language variants.
+
+### v1.9.2 schema and reranking
+- Run `npm run schema:sync` after changing tools. The manifest comes from the SDK's actual MCP `tools/list`, not a separately maintained description. CI rejects drift with `npm run schema:check`. Public `/health` and owner diagnostics publish the revision/hash, and authenticated `/mcp/schema` returns the manifest. A client that caches tool definitions must refresh/reconnect using its supported controls; the stateless server cannot force a host cache refresh.
+- `jina_rerank(model=...)` and unified search `rerank_model` accept Jina v3.5 and v2 multilingual. The existing v2 default is retained until comparative live results are available; the server reports the model actually used. Multiple search angles are reranked separately and fused by ranks rather than incomparable raw scores. Provider errors preserve upstream status, retry timing and coverage.
+- Long-running Tavily map/crawl/research launches use a one-slot admission gate inside the existing four-tool bound, leaving capacity for interactive searches. This is not a daily/credit cap. Research launches are correctly marked mutating and non-idempotent.
+- Provider dispatch prioritizes observed success and latency with a minimum of ten observations. It never silently drops a configured provider or equates latency with relevance. Cache keys include release and configured reranker. Benchmark check rejects regression against a supplied immutable baseline.

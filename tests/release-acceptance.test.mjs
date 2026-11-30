@@ -68,7 +68,9 @@ for(const name of Object.keys(samples)){
 test('feedback remains a mutating contract and all acceptance execution is synthetic',()=>{
  const server=makeServer(()=>{});
  assert.equal(server._registeredTools.tavily_feedback.annotations.readOnlyHint,false);
- for(const name of TOOL_NAMES.filter(x=>x!=='tavily_feedback')){
+ assert.equal(server._registeredTools.tavily_research.annotations.readOnlyHint,false);
+ assert.equal(server._registeredTools.tavily_research.annotations.idempotentHint,false);
+ for(const name of TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research'].includes(x))){
   assert.equal(server._registeredTools[name].annotations.readOnlyHint,true,name);
  }
 });

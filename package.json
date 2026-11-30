@@ -1,6 +1,6 @@
 {
   "name": "cloudflare-chatgpt-search-mcp",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "private": true,
   "description": "Cloudflare-hosted remote search MCP for ChatGPT",
   "type": "module",
@@ -14,7 +14,9 @@
     "package:skill": "node scripts/package-agensi-skill.mjs",
     "test:runtime": "node --test tests/runtime/*.test.mjs",
     "test:acceptance": "node --test tests/release-acceptance.test.mjs",
-    "benchmark": "node scripts/relevance-benchmark.mjs --check"
+    "benchmark": "node scripts/relevance-benchmark.mjs --check",
+    "schema:sync": "node scripts/sync-tool-schema.mjs",
+    "schema:check": "node scripts/sync-tool-schema.mjs --check"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.1",

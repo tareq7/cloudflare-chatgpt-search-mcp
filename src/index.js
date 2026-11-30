@@ -4,11 +4,13 @@ import { authorizeOwner, isOwnerContext, withOwnerGuard } from './auth/owner-aut
 export { SearchCoordinator } from './coordinator.js';
 
 import {VERSION,TOOL_NAMES} from './catalog.js';
+import {SCHEMA_HASH,SCHEMA_VERSION,TOOL_SCHEMA} from './generated/tool-schema.js';
 export {VERSION};
 export function createProvider(origin) {
   const resource = origin + '/mcp';
   const host = new URL(origin).hostname;
   const apiHandler = { fetch: withOwnerGuard(async (request, env, ctx) => {
+    if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/schema')return Response.json({version:VERSION,schema_sha256:SCHEMA_HASH,tools:TOOL_SCHEMA},{headers:{'Cache-Control':'no-store'}});
     if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/readiness'){
       try{const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();return Response.json({...snapshot,version:VERSION,source_commit:env.RELEASE_COMMIT||null},{headers:{'Cache-Control':'no-store'}});}
       catch{return Response.json({status:'unavailable',code:'READINESS_UNAVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});}
@@ -22,10 +24,10 @@ export function createProvider(origin) {
       const path = new URL(request.url).pathname;
       if (path === '/authorize') return authorizeOwner(request, env);
       if (request.method === 'GET' && (path === '/' || path === '/health')) return Response.json({
-        ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:2, mcp: '/mcp',
+        ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:SCHEMA_VERSION,schema_sha256:SCHEMA_HASH, mcp: '/mcp',
         authentication: 'Owner credential + OAuth 2.1 + PKCE',
         tools: TOOL_NAMES,
-        integration_baseline:'d0583238',integration_revision:'2026-11-29-v1.8.1',
+        integration_revision:'v'+VERSION,
       }, { headers: { 'Cache-Control': 'no-store' } });
       return new Response('Not found', { status: 404 });
     } },
