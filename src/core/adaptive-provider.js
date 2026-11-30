@@ -1,4 +1,13 @@
 import {failure} from './http.js';
+// HTTP headers alone do not prove the response body was consumed. Preserve
+// explicit upstream throttling/outages even if their error body was interrupted.
+export function networkOutcome(status, metadata = {}) {
+ if(status===429||status>=500)return {status,abandon:false};
+ if(metadata.cancelled||metadata.dispatched===false)return {status:undefined,abandon:true};
+ if(status>=200&&status<400&&(metadata.timed_out||metadata.completed===false))return {status:undefined,abandon:false};
+ return {status,abandon:false};
+}
+
 // Additive increase, multiplicative decrease within the existing hard ceiling.
 // State is request-traffic driven: no polling or background probes.
 export class AdaptiveGate {
