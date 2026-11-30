@@ -185,3 +185,47 @@ test('punctuation-only and whitespace quadgrams are legitimate nonmatches',()=>{
  assert.equal(matchNgramRows(raw,ngramClauses('unseen')).size,0);
  assert.throws(()=>matchNgramRows('41\t_   \tNaN\n',ngramClauses('disease')),{code:'INVALID_RESPONSE'});
 });
+
+test('language-qualified candidate budget finds French after twenty English body matches',async()=>{
+ const rows=Array.from({length:21},(_,i)=>({ID:i+1,url:'https://news.example.com/'+(i+1),title:'Body report',lang:i===20?'fr':'en'}));
+ const raw=rows.map(r=>r.ID+'\tdisease from body here\t1\n').join('');
+ const calls=[];
+ const r=await gdeltNgrams(fakeRead(raw,rows,calls),{query:'disease',language:'French',limit:1,batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results.length,1);assert.equal(r.results[0].document_id,21);assert.equal(r.results[0].language,'fr');
+ assert.equal(calls.length,2);assert.ok(calls[0].url.endsWith('.toc.json.gz'));assert.ok(calls[1].url.endsWith('.ngrams.txt.gz'));
+ assert.equal(r.coverage.files_read[0].language_prefilter,true);
+ assert.equal(r.coverage.files_read[0].qualifying_document_ids,1);
+ assert.equal(r.coverage.files_read[0].matching_document_ids,1);
+});
+test('malformed later TOC row rolls back all tentative results from that batch',async()=>{
+ const raw='1\tdisease from body here\t1\n2\tdisease another body match\t1\n';
+ const badToc=JSON.stringify({ID:1,url:'https://news.example.com/tentative',lang:'en'})+'\n{malformed\n';
+ const r=await gdeltNgrams(async url=>({ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?badToc:raw)}),
+  {query:'disease',limit:10,batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results.length,0);assert.equal(r.coverage.files_read.length,0);
+ assert.ok(r.errors.some(e=>e.code==='INVALID_RESPONSE'));
+ assert.ok(r.errors.some(e=>e.code==='NO_DATASET_FILES_READ'));
+});
+test('failed later batch preserves only earlier completed results and provenance',async()=>{
+ const second='20260630201700',raw='1\tdisease from body here\t1\n2\tdisease another body match\t1\n';
+ const r=await gdeltNgrams(async url=>{
+  const isSecond=url.includes(second);
+  const metadata=isSecond
+   ?JSON.stringify({ID:1,url:'https://news.example.com/untracked',lang:'en'})+'\n{malformed\n'
+   :toc([{ID:1,url:'https://news.example.com/committed',lang:'en'},{ID:2,url:'https://news.example.com/committed-two',lang:'en'}]);
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?metadata:raw)};
+ },{query:'disease',limit:10,batches:[BATCH,second],timespan:'999w'});
+ assert.deepEqual(r.results.map(x=>x.url),['https://news.example.com/committed','https://news.example.com/committed-two']);
+ assert.equal(r.coverage.files_read.length,1);assert.equal(r.coverage.files_read[0].batch,BATCH);
+ assert.ok(r.errors.some(e=>e.code==='INVALID_RESPONSE'&&e.batch===second));
+ assert.equal(r.errors.some(e=>e.code==='NO_DATASET_FILES_READ'),false);
+});
+test('language metadata state is bounded independently of file byte limits',async()=>{
+ const rows=Array.from({length:4100},(_,i)=>({ID:i+1,url:'https://news.example.com/'+(i+1),lang:'fr'}));
+ const raw='4100\tdisease from body here\t1\n';
+ const r=await gdeltNgrams(fakeRead(raw,rows),{query:'disease',language:'fr',limit:1,batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results.length,0);
+ const file=r.coverage.files_read[0];
+ assert.equal(file.qualifying_document_ids,4096);assert.equal(file.toc_scan.retained_document_limit,4096);
+ assert.equal(file.toc_scan.sampled_prefix,true);assert.equal(r.coverage.complete,false);
+});
