@@ -1,4 +1,4 @@
-import {AdaptiveGate,ProviderRecovery} from './core/adaptive-provider.js';
+import {AdaptiveGate,ProviderRecovery,networkOutcome} from './core/adaptive-provider.js';
 import {braveConfigured} from './providers/official.js';
 import {QUALITY_FIELDS,qualityDay,qualityRates,directQuality,aggregateQuality} from './core/search-quality.js';
 import {SPECIALIZED,SPECIALIZED_HOSTS} from './providers/specialized.js';
@@ -183,14 +183,16 @@ export class SearchCoordinator extends DurableObject {
         releaseGlobal=await this.network.acquire(signal);
         attemptStarted=Date.now();this.lastProviderAttempt.set(resource,attemptStarted);
         let released=false;return(status,headers,outcome={})=>{if(released)return;released=true;try{
-          if(!status&&(outcome.cancelled||outcome.dispatched===false)){this.recovery.abandon(resource,recoveryTicket);return;}
-          this.providerNetworks.get(resource).observe(status,Date.now()-attemptStarted);
+          const observed=networkOutcome(status,outcome);
+          if(observed.abandon){this.recovery.abandon(resource,recoveryTicket);return;}
+          const effectiveStatus=observed.status;
+          this.providerNetworks.get(resource).observe(effectiveStatus,Date.now()-attemptStarted);
           if(resource!=='page'){
-            const outcome=this.recovery.observe(resource,status,cooldownUntil(status,headers?.get('retry-after')),recoveryTicket);
+            const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);
             if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,state.blocked_until,state.reason);}
             else if(outcome.clear&&this.circuitMemo.get(resource)){this.ctx.storage.sql.exec('DELETE FROM provider_state WHERE resource=?',resource);this.circuitMemo.set(resource,null);}
           }
-          this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),status>=200&&status<300?Date.now():null,status||null);
+          this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),effectiveStatus>=200&&effectiveStatus<300?Date.now():null,status||null);
           
         }finally{release();}};
       }catch(error){if(recoveryAdmitted)this.recovery.abandon(resource,recoveryTicket);release();throw error;}
