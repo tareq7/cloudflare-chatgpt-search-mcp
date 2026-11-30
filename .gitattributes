@@ -1,0 +1,2 @@
+# The benchmark validates this file's exact SHA-256. Keep its Git bytes on Windows, too.
+/tests/fixtures/relevance-judgments.json text eol=lf
