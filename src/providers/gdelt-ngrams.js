@@ -1,3 +1,5 @@
+import {createGunzip,constants as zlibConstants} from 'node:zlib';
+import {Readable} from 'node:stream';
 import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 
@@ -84,7 +86,12 @@ async function datasetPrefix(read,url,reserveMs=0){
 // end before its trailer: already decoded lines remain useful search evidence,
 // but no integrity/full-file-completeness claim is made for a prefix scan.
 async function scanLines(res,onLine,reserveMs=0){
- const reader=new Blob([res.body]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ // Workers' DecompressionStream can discard buffered output when an
+ // intentionally clipped gzip ends early. Node zlib's documented flush mode
+ // preserves the decoded prefix; complete files still require normal CRC/EOF.
+ const source=Readable.from([res.body]);
+ const gunzip=createGunzip({finishFlush:res.clipped?zlibConstants.Z_SYNC_FLUSH:zlibConstants.Z_FINISH});
+ const reader=Readable.toWeb(source.pipe(gunzip)).getReader();
  const decoder=new TextDecoder('utf-8',{fatal:true});
  let pending='',size=0,lines=0,reason='complete',done=false;
  const consume=text=>{
@@ -117,7 +124,7 @@ async function scanLines(res,onLine,reserveMs=0){
    if(!consume(decoder.decode()))reason='candidate_limit';
    else if(pending.trim()){lines++;if(onLine(pending.replace(/\r$/,''))===false)reason='candidate_limit';}
   }else if(done&&res.clipped&&reason==='complete')reason='compressed_prefix_bound';
- }finally{reader.cancel().catch(()=>{});}
+ }finally{reader.cancel().catch(()=>{});source.destroy();gunzip.destroy();}
  return {compressed_bytes:res.body.byteLength,decompressed_bytes:size,complete_lines:lines,response_clipped:!!res.clipped,
   sampled_prefix:reason!=='complete',stop_reason:reason,gzip_integrity_verified:done&&!res.clipped};
 }
