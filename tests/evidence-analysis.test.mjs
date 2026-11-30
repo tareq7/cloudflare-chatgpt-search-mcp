@@ -91,3 +91,60 @@ test('automatic candidates compare a single numeric sentence template conservati
 test('automatic extraction refuses multi-number contexts instead of inferring entity/time',()=>{
   assert.equal(verifyClaims([row('one.example','100','2025')]).claims.length,0);
 });
+
+test('swapping quantities never creates a near-mirror family',()=>{
+  const long=Array.from({length:30},(_,i)=>body+' Section '+i+'. ').join(' ');
+  const a={url:'https://one.example/',content:long+' Acme produced 100 panels while Beta produced 200 panels.'};
+  const b={url:'https://two.example/',content:long+' Acme produced 200 panels while Beta produced 100 panels.'};
+  assert.equal(dedupeContent([a,b]).length,2);
+});
+test('overlapping source URLs merge every connected family transitively',()=>{
+  const a={url:'https://one.example/',content:'Short independent snippet A',providers:['jina']};
+  const b={url:'https://two.example/',content:'Short independent snippet B',providers:['tavily']};
+  const bridge={...a,source_urls:[b.url],providers:['you_free']};
+  const rows=dedupeContent([a,b,bridge]);
+  assert.equal(rows.length,1);
+  assert.deepEqual(rows[0].source_urls,[a.url,b.url]);
+  assert.deepEqual(rows[0].providers,['jina','tavily','you_free']);
+});
+test('a later sameURL full excerpt connects an earlier snippet to its mirror',()=>{
+  const short={url:'https://one.example/',content:'A short teaser',content_truncated:true};
+  const fullMirror={url:'https://two.example/',content:body};
+  const fullOriginal={url:short.url,content:body};
+  const rows=dedupeContent([short,fullMirror,fullOriginal]);
+  assert.equal(rows.length,1);assert.equal(rows[0].content,body);
+  assert.equal(rows[0].content_truncated,undefined);
+  assert.equal(rows[0].content_source_url,fullMirror.url);
+});
+test('clipped prefixes are never body mirror evidence',()=>{
+  const rows=dedupeContent([{url:'https://one.example/',content:body,content_truncated:true},{url:'https://two.example/',content:body,content_truncated:true}]);
+  assert.equal(rows.length,2);
+});
+test('shortX fullY fullX cannot create false corroboration',()=>{
+  const short=row('one.example','100');short.content_truncated=true;
+  const fullY=row('two.example','100','2025',body);
+  const fullX=row('one.example','100','2025',body);
+  const result=verifyClaims([short,fullY,fullX],[claim(short,'100'),claim(fullY,'100')]);
+  assert.equal(result.claims[0].values[0].distinct_content_families,1);
+  assert.equal(result.claims[0].status,'single_evidence_family');
+});
+test('selected trusted families preserve mirror grouping across shorter raw snippets',()=>{
+  const a=row('one.example','100'),b=row('two.example','100');
+  const selected=[{...a,source_urls:[a.url,b.url]}];
+  const result=verifyClaims([a,b],[claim(a,'100'),claim(b,'100')],selected);
+  assert.equal(result.claims[0].status,'single_evidence_family');
+  assert.equal(result.claims[0].values[0].distinct_content_families,1);
+  assert.equal(result.claims[0].values[0].evidence.length,2);
+});
+test('untrusted evidence_family values cannot assert or split internal families',()=>{
+  const a={...row('one.example','100'),evidence_family:'fake-family'};
+  const b={...row('two.example','100','2025','An independently worded source.'),evidence_family:'fake-family'};
+  const result=verifyClaims([a,b],[claim(a,'100'),claim(b,'100')]);
+  assert.equal(result.claims[0].status,'corroboration_candidate');
+});
+test('spoofed automatic extraction marker does not bypass caller context checks',()=>{
+  const a=row('one.example','100');
+  const spoof={...claim(a,'100'),subject:'Unrelated',metric:'unrelated',extraction:'numeric_template_candidate'};
+  const result=verifyClaims([a],[spoof]);
+  assert.equal(result.claims.length,0);assert.equal(result.rejected[0].reason,'claim_context_not_in_quotation');
+});

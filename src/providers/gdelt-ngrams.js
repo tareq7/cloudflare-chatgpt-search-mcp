@@ -33,10 +33,11 @@ function contains(tokens,clause){
 }
 // Return -1 for an empty line, 0 for a valid row, 1 when a DOCID first
 // satisfies every clause. Keep only bounded matching state, never full bodies.
-function addNgramLine(line,clauses,matches,needles=clauses.flat()){
+function addNgramLine(line,clauses,matches,needles=clauses.flat(),eligibleIds){
  if(!line.trim())return -1;
  const row=line.replace(/\r$/,'').split('\t');
  if(row.length!==3||!/^\d+$/.test(row[0])||!/^[1-9]\d*$/.test(row[2])||!Number.isSafeInteger(Number(row[2])))throw failure('INVALID_RESPONSE','Malformed GDELT quadgram row.');
+ if(eligibleIds&&!eligibleIds.has(row[0]))return 0;
  const text=normalize(row[1]);if(!text.trim())return 0;
  // Most histogram rows cannot match even one query term. Avoid Unicode token
  // arrays and clause comparisons for those rows during bounded prefix scans.
@@ -112,16 +113,42 @@ async function scanLines(res,onLine,reserveMs=0){
  return {compressed_bytes:res.body.byteLength,decompressed_bytes:size,complete_lines:lines,response_clipped:!!res.clipped,
   sampled_prefix:reason!=='complete',stop_reason:reason,gzip_integrity_verified:done&&!res.clipped};
 }
-async function scanNgrams(read,url,clauses,limit,reserveMs){
+async function scanNgrams(read,url,clauses,limit,reserveMs,eligibleIds){
  const res=await datasetPrefix(read,url,reserveMs),matches=new Map(),needles=clauses.flat();let complete=0,valid=0;
  const candidateLimit=Math.min(80,Math.max(20,4*limit));
  const scan=await scanLines(res,line=>{
-  const added=addNgramLine(line,clauses,matches,needles);if(added>=0)valid++;
+  const added=addNgramLine(line,clauses,matches,needles,eligibleIds);if(added>=0)valid++;
   if(added===1)complete++;
   return complete<candidateLimit;
  },reserveMs);
  if(!valid)throw failure(scan.stop_reason==='fallback_time_reserved'?'DEADLINE_EXCEEDED':'INVALID_RESPONSE','GDELT NGrams prefix contains no complete valid rows.');
  return {matches:new Map([...matches].filter(([,m])=>m.matched.every(Boolean))),scan};
+}
+function tocRow(line){
+ if(!line.trim())return null;let row;
+ try{row=JSON.parse(line);}catch{throw failure('INVALID_RESPONSE','Malformed GDELT TOC JSON.');}
+ if(!row||!Number.isSafeInteger(row.ID)||row.ID<0||typeof row.url!=='string')throw failure('INVALID_RESPONSE','Invalid GDELT TOC document identity.');
+ return row;
+}
+function boundedTocRow(row){
+ if(row.url.length>2048)return null;
+ let url;try{url=publicUrl(row.url);}catch{return null;}
+ return {ID:row.ID,url,title:String(row.title||'').slice(0,300),lang:typeof row.lang==='string'?row.lang.slice(0,64):null,date:typeof row.date==='string'?row.date.slice(0,100):null};
+}
+async function languageToc(read,url,language,reserveMs){
+ const res=await datasetPrefix(read,url,reserveMs),rows=new Map();let valid=0;
+ const scan=await scanLines(res,line=>{
+  const row=tocRow(line);if(!row)return true;valid++;
+  if(!languageMatches(row.lang,language))return true;
+  const value=boundedTocRow(row);if(!value)return true;
+  const id=String(value.ID);
+  if(rows.has(id)&&rows.get(id).url!==value.url)throw failure('INVALID_RESPONSE','Conflicting GDELT TOC document identity.');
+  rows.set(id,value);
+  // This bounds retained language metadata independently of file size.
+  return rows.size<4096;
+ },reserveMs);
+ if(!valid)throw failure(scan.stop_reason==='fallback_time_reserved'?'DEADLINE_EXCEEDED':'INVALID_RESPONSE','GDELT TOC prefix contains no complete valid documents.');
+ return {rows,scan:{...scan,retained_document_limit:4096}};
 }
 function batchTimes(args,now,span){
  const earliest=now-span;
@@ -158,26 +185,46 @@ export async function gdeltNgrams(read,args){
   const run=currentRun();if(run&&(run.signal.aborted||run.deadlineAt-Date.now()<reserveMs+1500)){errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});break;}
   const id=stamp(time),ngramsUrl=ROOT+id+'.ngrams.txt.gz',tocUrl=ROOT+id+'.toc.json.gz';
   try{
-   const {matches,scan:ngramsScan}=await scanNgrams(read,ngramsUrl,clauses,limit,reserveMs);
-   if(!matches.size){files.push({batch:id,source_url:ngramsUrl,matching_document_ids:0,toc_read:false,ngrams_scan:ngramsScan});continue;}
-   const tocRes=await datasetPrefix(read,tocUrl,reserveMs);let valid=0,remaining=matches.size;const matchedCount=matches.size;
-   const tocScan=await scanLines(tocRes,line=>{
-    if(!line.trim())return true;let row;
-    try{row=JSON.parse(line);}catch{throw failure('INVALID_RESPONSE','Malformed GDELT TOC JSON.');}
-    if(!row||!Number.isSafeInteger(row.ID)||row.ID<0||typeof row.url!=='string')throw failure('INVALID_RESPONSE','Invalid GDELT TOC document identity.');
-    valid++;const match=matches.get(String(row.ID));if(!match)return true;
-    matches.delete(String(row.ID));remaining--;
-    if(!languageMatches(row.lang,args.language))return remaining>0;
-    let url;try{url=publicUrl(row.url);}catch{return remaining>0;}
-    if(!seen.has(url)){
-     seen.add(url);results.push({url,title:String(row.title||'').slice(0,300),language:row.lang||null,domain:new URL(url).hostname,
-      seen_at:new Date(time).toISOString(),article_date_unverified:row.date||null,
-      matched_quadgrams:match.quadgrams,matched_fields:['article_body_quadgrams'],source_url:ngramsUrl,toc_url:tocUrl,batch:id,document_id:row.ID});
+   // A language filter must be applied before the histogram candidate cap:
+   // otherwise early matches in another language could hide later valid IDs.
+   const languageIndex=args.language?await languageToc(read,tocUrl,args.language,reserveMs):null;
+   if(languageIndex&&!languageIndex.rows.size){
+    files.push({batch:id,source_url:ngramsUrl,toc_url:tocUrl,matching_document_ids:0,toc_read:true,ngrams_read:false,language_prefilter:true,qualifying_document_ids:0,toc_scan:languageIndex.scan});
+    continue;
+   }
+   const {matches,scan:ngramsScan}=await scanNgrams(read,ngramsUrl,clauses,limit,reserveMs,languageIndex?.rows);
+   if(!matches.size){
+    files.push({batch:id,source_url:ngramsUrl,...(languageIndex?{toc_url:tocUrl,toc_scan:languageIndex.scan,language_prefilter:true,qualifying_document_ids:languageIndex.rows.size}:{}),matching_document_ids:0,toc_read:!!languageIndex,ngrams_scan:ngramsScan});
+    continue;
+   }
+   const batchResults=[],batchSeen=new Set(),matchedCount=matches.size;
+   const append=(row,match)=>{
+    const value=boundedTocRow(row);if(!value||seen.has(value.url)||batchSeen.has(value.url))return;
+    batchSeen.add(value.url);batchResults.push({url:value.url,title:value.title,language:value.lang,domain:new URL(value.url).hostname,
+     seen_at:new Date(time).toISOString(),article_date_unverified:value.date,
+     matched_quadgrams:match.quadgrams,matched_fields:['article_body_quadgrams'],source_url:ngramsUrl,toc_url:tocUrl,batch:id,document_id:value.ID});
+   };
+   let tocScan;
+   if(languageIndex){
+    tocScan=languageIndex.scan;
+    for(const [docId,match]of matches){
+     append(languageIndex.rows.get(docId),match);
+     if(results.length+batchResults.length>=limit)break;
     }
-    return remaining>0&&results.length<limit;
-   },reserveMs);
-   if(!valid)throw failure('INVALID_RESPONSE','GDELT TOC prefix contains no complete valid documents.');
-   files.push({batch:id,source_url:ngramsUrl,toc_url:tocUrl,matching_document_ids:matchedCount,toc_read:true,ngrams_scan:ngramsScan,toc_scan:tocScan});
+   }else{
+    const tocRes=await datasetPrefix(read,tocUrl,reserveMs);let valid=0,remaining=matches.size;
+    tocScan=await scanLines(tocRes,line=>{
+     const row=tocRow(line);if(!row)return true;valid++;
+     const match=matches.get(String(row.ID));if(!match)return true;
+     matches.delete(String(row.ID));remaining--;append(row,match);
+     return remaining>0&&results.length+batchResults.length<limit;
+    },reserveMs);
+    if(!valid)throw failure('INVALID_RESPONSE','GDELT TOC prefix contains no complete valid documents.');
+   }
+   // Commit results only after both bounded scans succeed. A malformed later
+   // TOC row must not leave untracked results from an unsuccessful batch.
+   files.push({batch:id,source_url:ngramsUrl,toc_url:tocUrl,matching_document_ids:matchedCount,toc_read:true,ngrams_scan:ngramsScan,toc_scan:tocScan,...(languageIndex?{language_prefilter:true,qualifying_document_ids:languageIndex.rows.size}:{})});
+   for(const result of batchResults){seen.add(result.url);results.push(result);}
   }catch(e){
    if(e?.status===404){missing.push(id);continue;}
    errors.push({provider:'gdelt',endpoint:'ngrams',batch:id,code:e?.code||'DATASET_FAILED',...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:String(e.retryAfter).slice(0,100)}:{})});

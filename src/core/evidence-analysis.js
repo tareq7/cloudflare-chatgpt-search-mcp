@@ -25,52 +25,75 @@ function shingleSet(tokens) {
 }
 function sensitiveTokens(text) {
   // Even one changed quantity or negation can reverse the claim.
-  return (normalizeContent(text).match(/[-+]?\d+(?:[.,]\d+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).sort().join('|');
+  return (normalizeContent(text).match(/[-+]?\d+(?:[.,]\d+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).join('|');
+}
+function describeContent(r) {
+  if (r.content_truncated || r.truncated) return null;
+  const text = normalizeContent(contentOf(r)), tokens = words(text);
+  if (text.length < 160 || tokens.length < 25) return null;
+  return {text, tokens, sensitive:sensitiveTokens(text), shingles:null};
 }
 function mirrors(a, b) {
-  if(a.content_truncated||b.content_truncated||a.truncated||b.truncated)return null;
-  const at = normalizeContent(contentOf(a)), bt = normalizeContent(contentOf(b));
-  const aw = words(at), bw = words(bt);
-  // Short search snippets and headlines cannot establish duplicated articles.
-  if (at.length < 160 || bt.length < 160 || aw.length < 25 || bw.length < 25) return null;
-  if (at === bt) return 'exact_normalized_body';
-  if (aw.length < 80 || bw.length < 80 || at.length > 50000 || bt.length > 50000 ||
-      Math.min(aw.length, bw.length) / Math.max(aw.length, bw.length) < 0.92 ||
-      sensitiveTokens(at) !== sensitiveTokens(bt)) return null;
-  const as = shingleSet(aw), bs = shingleSet(bw);
+  if (!a || !b) return null;
+  if (a.text === b.text) return 'exact_normalized_body';
+  if (a.tokens.length < 80 || b.tokens.length < 80 || a.text.length > 50000 || b.text.length > 50000 ||
+      Math.min(a.tokens.length,b.tokens.length) / Math.max(a.tokens.length,b.tokens.length) < 0.92 ||
+      a.sensitive !== b.sensitive) return null;
+  a.shingles ||= shingleSet(a.tokens); b.shingles ||= shingleSet(b.tokens);
   let overlap = 0;
-  for (const s of as) if (bs.has(s)) overlap++;
-  return overlap / (as.size + bs.size - overlap) >= 0.94 ? 'near_identical_body' : null;
+  for (const s of a.shingles) if (b.shingles.has(s)) overlap++;
+  return overlap / (a.shingles.size+b.shingles.size-overlap) >= 0.94 ? 'near_identical_body' : null;
+}
+function unionFind(size) {
+  const parents = Array.from({length:size},(_,i)=>i);
+  const find = i => {
+    while (parents[i] !== i) { parents[i] = parents[parents[i]]; i = parents[i]; }
+    return i;
+  };
+  const union = (a,b) => { a=find(a); b=find(b); if(a!==b)parents[Math.max(a,b)]=Math.min(a,b); };
+  return {find,union};
 }
 export function dedupeContent(results = []) {
-  const out = [];
-  for (const raw of results.slice(0, 100)) {
-    if (!raw || !sourceUrl(raw.url)) continue;
-    const source_urls = sourcesOf(raw);
-    let match, method;
-    for (const entry of out) {
-      method = source_urls.some(u => entry.source_urls.includes(u)) ? 'same_source_url' : mirrors(entry, raw);
-      if (method) { match = entry; break; }
-    }
-    if (!match) {
-      out.push({...raw, source_urls, providers: unique(raw.providers || (raw.provider ? [raw.provider] : [])),
-        evidence_family: 'content-' + out.length, mirror_count: Math.max(0, source_urls.length - 1),
-        duplicate_method: null});
-      continue;
-    }
-    match.source_urls = unique([...match.source_urls, ...source_urls]);
-    match.alternate_urls = unique([...(match.alternate_urls || []), ...source_urls.filter(u => u !== match.url)]);
-    match.providers = unique([...match.providers, ...(raw.providers || (raw.provider ? [raw.provider] : []))]);
-    match.queries = unique([...(match.queries || []), ...(raw.queries || [])]);
-    match.mirror_count = match.source_urls.length - 1;
-    match.duplicate_method = method;
-    // Keep the best available excerpt, preserving its attribution.
-    if (contentOf(raw).length > contentOf(match).length) {
-      match.content = contentOf(raw);
-      match.content_source_url = raw.content_source_url || raw.url;
-    }
+  // Compare original records, not a mutable representative: later excerpts and
+  // overlapping URL aliases can connect more than one existing content family.
+  const records = results.slice(0,100).filter(r=>r && sourceUrl(r.url));
+  const nodes = records.map(r=>({raw:r,urls:sourcesOf(r),body:describeContent(r)}));
+  const {find,union} = unionFind(nodes.length), edges = [];
+  for (let i=0;i<nodes.length;i++) for(let j=0;j<i;j++) {
+    const method=nodes[i].urls.some(u=>nodes[j].urls.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);
+    if(method){union(i,j);edges.push({i,j,method});}
   }
-  return out;
+  const groups=new Map();
+  for(let i=0;i<nodes.length;i++){
+    const root=find(i);
+    if(!groups.has(root))groups.set(root,[]);
+    groups.get(root).push(i);
+  }
+  return [...groups.values()].map((members,index)=>{
+    const first=nodes[members[0]].raw;
+    const best=members.reduce((a,b)=>contentOf(nodes[b].raw).length>contentOf(nodes[a].raw).length?b:a,members[0]);
+    const selected=nodes[best].raw;
+    const source_urls=unique(members.flatMap(i=>nodes[i].urls));
+    const familyEdges=edges.filter(e=>find(e.i)===find(members[0]));
+    const methods=unique(familyEdges.map(e=>e.method));
+    const providers=unique(members.flatMap(i=>nodes[i].raw.providers || (nodes[i].raw.provider?[nodes[i].raw.provider]:[])));
+    const queries=unique(members.flatMap(i=>nodes[i].raw.queries || []));
+    const publication_dates=[];
+    for(const i of members)for(const date of nodes[i].raw.publication_dates || []){
+      if(!publication_dates.some(d=>d.provider===date.provider&&d.date===date.date))publication_dates.push({...date});
+    }
+    const out={...first,content:contentOf(selected),source_urls,providers,
+      evidence_family:'content-'+index,mirror_count:Math.max(0,source_urls.length-1),
+      duplicate_method:methods.length===1?methods[0]:methods.length?'transitive_family':null};
+    if(source_urls.length>1)out.alternate_urls=source_urls.filter(u=>u!==first.url);
+    if(queries.length)out.queries=queries;
+    if(publication_dates.length)out.publication_dates=publication_dates;
+    if(best!==members[0] || selected.content_source_url)out.content_source_url=selected.content_source_url || selected.url;
+    // Truncation belongs to the selected excerpt, never the first URL's excerpt.
+    if(selected.content_truncated)out.content_truncated=true;else delete out.content_truncated;
+    if(selected.truncated)out.truncated=true;else delete out.truncated;
+    return out;
+  });
 }
 const GLOSSARY = [
   {en: 'screen protector', ar: 'واقي شاشة', fr: "protection d'écran"},
@@ -154,10 +177,22 @@ function autoClaims(results) {
   }
   return claims;
 }
-export function verifyClaims(results = [], claims = []) {
+export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
   const families = dedupeContent(results), byUrl = new Map();
-  for (const r of families) for (const url of r.source_urls) byUrl.set(url, r);
-  const input = claims.length ? claims.slice(0,20) : autoClaims(results);
+  const {find,union}=unionFind(families.length);
+  const familyByUrl=new Map();
+  for(let i=0;i<families.length;i++)for(const url of families[i].source_urls)familyByUrl.set(url,i);
+  // Only the internal third argument supplies trusted selected-family grouping.
+  // Ignore evidence_family fields on untrusted raw records and caller claims.
+  for(const selected of selectedFamilies.slice(0,100)){
+    const ids=[...new Set(sourcesOf(selected).map(url=>familyByUrl.get(url)).filter(i=>i!==undefined))];
+    for(let i=1;i<ids.length;i++)union(ids[0],ids[i]);
+  }
+  for(let i=0;i<families.length;i++)for(const url of families[i].source_urls){
+    byUrl.set(url,{...families[i],evidence_family:'verification-'+find(i)});
+  }
+  const automaticInput = claims.length===0;
+  const input = automaticInput ? autoClaims(results) : claims.slice(0,20);
   const groups = new Map(), rejected = [];
   for (const claim of input) {
     const subject = String(claim?.subject || '').trim(), metric=String(claim?.metric || '').trim();
@@ -172,7 +207,7 @@ export function verifyClaims(results = [], claims = []) {
     if (!original || !mentions(quote,value)) {
       rejected.push({source_url:url, reason:'quotation_or_value_not_in_source'}); continue;
     }
-    const automatic = claim.extraction === 'numeric_template_candidate';
+    const automatic = automaticInput;
     if (!automatic && (!mentions(quote,subject) || !mentions(quote,metric) ||
         claim.unit && !mentions(quote,claim.unit) || claim.time && !mentions(quote,claim.time))) {
       rejected.push({source_url:url, reason:'claim_context_not_in_quotation'}); continue;
