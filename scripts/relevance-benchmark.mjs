@@ -9,8 +9,11 @@ const {values}=parseArgs({args:process.argv.slice(2),options:{dataset:{type:'str
 for(const name of ['dataset','baseline','output'])if(values[name]!==undefined&&!values[name].trim())throw new Error('--'+name+' requires a non-empty operand');
 const dataset=values.dataset??fileURLToPath(new URL('../tests/fixtures/relevance-judgments.json',import.meta.url));
 const datasetText=await readFile(dataset,'utf8'),suite=JSON.parse(datasetText);
-const report=await evaluateSuite(suite,(q,k)=>q.ranking||mergeEvidence(q.groups,k,100,1500));
-report.dataset_sha256=createHash('sha256').update(datasetText).digest('hex');
+const datasetHash=createHash('sha256').update(datasetText).digest('hex');
+const DEFAULT_DATASET_SHA256='717ef444e596b04bcacc36c81dd5ab9ab1e79e9a739d4a8e283ce93477aa1db7';
+if(values.check&&values.dataset===undefined&&datasetHash!==DEFAULT_DATASET_SHA256)throw new Error('Default judgment dataset changed; review judgments and intentionally update the pinned SHA-256');
+const report=await evaluateSuite(suite,(q,k)=>q.ranking||mergeEvidence(q.groups,k,3,1000));
+report.dataset_sha256=datasetHash;
 if(values.baseline){
  const baseline=JSON.parse(await readFile(values.baseline,'utf8'));
  if(baseline.dataset_sha256!==report.dataset_sha256||baseline.dataset!==report.dataset||baseline.k!==report.k||JSON.stringify(baseline.queries.map(q=>q.id).sort())!==JSON.stringify(report.queries.map(q=>q.id).sort()))throw new Error('Baseline must use the same immutable dataset hash, k and query IDs');

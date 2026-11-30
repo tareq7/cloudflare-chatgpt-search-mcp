@@ -8,7 +8,7 @@
     "Replace or supplement with independently judged query-result pools before claiming production relevance gains."
   ],
   "thresholds": {
-    "ndcg_at_k": 0.9,
+    "ndcg_at_k": 1,
     "mrr_at_k": 1
   },
   "k": 3,

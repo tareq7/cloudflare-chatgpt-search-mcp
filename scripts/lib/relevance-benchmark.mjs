@@ -2,6 +2,11 @@
 // Duplicate URLs consume a rank but earn no additional gain.
 export function scoreRanking(ranking,judgments,k=10){
  if(!Number.isInteger(k)||k<1)throw new Error('k must be a positive integer');
+ if(!Array.isArray(ranking))throw new Error('Ranking must be an array');
+ for(const entry of ranking){
+  const url=typeof entry==='string'?entry:entry?.url;
+  if(typeof url!=='string'||!url.trim())throw new Error('Ranking entries require non-empty URL strings');
+ }
  const grades=Object.values(judgments);
  if(!grades.length||grades.some(g=>!Number.isInteger(g)||g<0||g>3)||!grades.some(g=>g>0))throw new Error('Each query needs explicit integer grades 0..3 and a relevant judgment');
  const seen=new Set();let dcg=0,rr=0,relevant=0,judged=0;
@@ -37,7 +42,8 @@ export async function evaluateSuite(suite,ranker){
  const languages=[...new Set(rows.map(r=>r.language))];
  return {schema:1,dataset:suite.name||'unnamed',k,query_count:rows.length,judgment_origin:suite.judgment_origin||'unspecified',limitations:suite.limitations||[],metrics:summarize(rows),by_language:Object.fromEntries(languages.map(language=>[language,summarize(rows.filter(r=>r.language===language))])),queries:rows};
 }
-export function assertThresholds(report,thresholds={}){
+export function assertThresholds(report,thresholds){
+ if(!thresholds||typeof thresholds!=='object'||Array.isArray(thresholds)||!Object.keys(thresholds).length)throw new Error('Check requires non-empty explicit thresholds');
  for(const [metric,min] of Object.entries(thresholds)){
   if(!Object.hasOwn(report.metrics,metric)||!Number.isFinite(min)||report.metrics[metric]+1e-12<min)throw new Error('Benchmark regression: '+metric+'='+report.metrics[metric]+'; required '+min);
  }
