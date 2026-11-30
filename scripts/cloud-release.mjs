@@ -1,0 +1,88 @@
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+import {VERSION,TOOL_NAMES} from '../src/catalog.js';
+import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
+const same=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const active=d=>{const vs=d?.versions||[];if(vs.length!==1||vs[0].percentage!==100||!vs[0].version_id)throw Error('Refusing release during a multi-version or missing deployment');return vs[0].version_id;};
+const bindings=v=>v.resources.bindings;
+function bindingParity(before,after,commit){
+ const normalize=xs=>xs.map(x=>({...x,...(x.name==='RELEASE_COMMIT'?{text:'COMMIT'}:{})})).sort((a,b)=>a.name.localeCompare(b.name));
+ if(!same(normalize(bindings(before)),normalize(bindings(after))))throw Error('Binding drift');
+ if(bindings(after).find(x=>x.name==='RELEASE_COMMIT')?.text!==commit)throw Error('Release commit mismatch');
+ if(!same(before.resources.script_runtime,after.resources.script_runtime))throw Error('Runtime drift');
+}
+export async function runRelease({api,probe,bytes,commit,wait=sleep}){
+ const get=async(path)=>api('GET',path);
+ const deployment=async()=>{const r=await get('/deployments');if(!r.deployments?.[0])throw Error('No active deployment');return r.deployments[0];};
+ const previous=await deployment(),old=active(previous);
+ const latest=(await get('/versions?per_page=1')).items?.[0]?.id;
+ if(latest!==old)throw Error('Unactivated or concurrent version exists; reconcile before deploying');
+ const before=await get('/versions/'+old);
+ const all=bindings(before);
+ if(!all.some(b=>b.name==='RELEASE_COMMIT'))throw Error('Expected RELEASE_COMMIT binding missing');
+ const metadata={main_module:'worker.mjs',compatibility_date:before.resources.script_runtime.compatibility_date,compatibility_flags:before.resources.script_runtime.compatibility_flags,usage_model:before.resources.script_runtime.usage_model,bindings:all.map(b=>b.name==='RELEASE_COMMIT'?{name:b.name,type:'plain_text',text:commit}:{name:b.name,type:'inherit'}),annotations:{'workers/tag':'v'+VERSION,'workers/message':'Guarded Search MCP cloud release','workers/commit_sha':commit}};
+ const form=new FormData();form.append('metadata',new Blob([JSON.stringify(metadata)],{type:'application/json'}));form.append('worker.mjs',new Blob([bytes],{type:'application/javascript+module'}),'worker.mjs');
+ const uploaded=await api('POST','/versions?bindings_inherit=strict',form);
+ if(!uploaded?.id)throw Error('Missing uploaded version id');
+ const next=uploaded.id,after=await get('/versions/'+next);
+ bindingParity(before,after,commit);
+ if(active(await deployment())!==old||(await get('/versions?per_page=1')).items?.[0]?.id!==next)throw Error('Concurrent production change; uploaded version left inactive');
+ const body=id=>({strategy:'percentage',versions:[{version_id:id,percentage:100}],annotations:{'workers/message':id===next?'Activate verified Search MCP release':'Rollback failed Search MCP release'}});
+ let activated=false;
+ try{
+  try{await api('POST','/deployments',body(next));}catch(e){const now=active(await deployment());if(now!==next)throw e;}
+  activated=active(await deployment())===next;if(!activated)throw Error('Version not active');
+  for(let i=0;i<8;i++){
+   try{const r=await probe();if(r?.version===VERSION&&r.source_commit===commit&&r.schema_sha256===SCHEMA_HASH&&same([...r.tools].sort(),[...TOOL_NAMES].sort())&&r.owner_ready===true&&r.anonymous_blocked===true&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};}catch{/* eventual propagation or failed readiness */}
+   if(i<7)await wait(2000);
+  }
+  throw Error('Release health, schema, authorization or readiness verification failed');
+ }catch(error){
+  const current=active(await deployment());
+  if(current===next){
+   await api('POST','/deployments',body(old));
+   if(active(await deployment())!==old)throw Error('Rollback could not be verified; inspect Cloudflare deployment');
+   throw Error(error.message+'; rolled back to '+old);
+  }
+  if(activated&&current!==old)throw Error('Concurrent activation detected; no rollback attempted');
+  throw error;
+ }
+}
+export async function main(){
+ const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,owner=env.MCP_ACCEPTANCE_TOKEN;
+ if(!token||!account||!worker||!origin||!owner)throw Error('Missing release credential or target configuration. No production changes made.');
+ if(!/^[a-f0-9]{32}$/i.test(account)||!/^[a-z0-9-]+$/.test(worker)||!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw Error('Invalid release target');
+ const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+ if(env.GITHUB_SHA&&env.GITHUB_SHA!==commit)throw Error('Checkout commit mismatch');
+ await mkdir('.release',{recursive:true});
+ await writeFile('.release/wrangler.production.jsonc',JSON.stringify({vars:{RELEASE_COMMIT:commit}}));
+ execFileSync(process.execPath,['scripts/build-release.mjs'],{stdio:'inherit'});
+ const bytes=await readFile('.release/worker.mjs'),manifest=JSON.parse(await readFile('.release/manifest.local.json','utf8'));
+ if(manifest.source_commit!==commit||manifest.bundle_sha256!==hash(bytes))throw Error('Bundle manifest mismatch');
+ const api=async(method,path,body)=>{
+  const form=body instanceof FormData;const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/scripts/'+worker+path,{method,headers:{Authorization:'Bearer '+token,...(body&&!form?{'Content-Type':'application/json'}:{})},...(body?{body:form?body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(45000)});
+  const j=await r.json();if(!r.ok||!j.success)throw Error('Cloudflare '+method+' failed: HTTP '+r.status);return j.result;
+ };
+ const probe=async()=>{
+  const opts={redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)};
+  const [h,anon,ready,schema]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/mcp/readiness',{...opts,headers:{Authorization:'Bearer '+owner}}),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+owner}})]);
+  if(!h.ok||!ready.ok||!schema.ok)throw Error('Health/readiness unavailable');
+  const a=await h.json(),b=await ready.json(),s=await schema.json();
+  return {...a,owner_ready:b.version===VERSION&&b.source_commit===commit&&s.schema_sha256===SCHEMA_HASH&&s.tools.length===TOOL_NAMES.length,anonymous_blocked:anon.status===401||anon.status===403};
+ };
+ // Match the trusted production binding before sending the owner bearer anywhere.
+ const current=await api('GET','/deployments');
+ const previous=await api('GET','/versions/'+active(current.deployments[0]));
+ if(bindings(previous).find(b=>b.name==='PUBLIC_ORIGIN')?.text!==origin)throw Error('Configured origin differs from production binding; no owner credential sent');
+ // Validate the existing authenticated endpoint before making a new version.
+ const pre=await fetch(origin+'/mcp/readiness',{headers:{Authorization:'Bearer '+owner},redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!pre.ok)throw Error('Owner acceptance credential invalid or expired; no production changes made');
+ const result=await runRelease({api,probe,bytes,commit});
+ console.log(JSON.stringify(result,null,2));
+}
+if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await main();

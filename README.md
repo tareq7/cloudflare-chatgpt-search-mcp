@@ -2,7 +2,7 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.9.2)
+## Current tools (v1.10.0)
 
 | Tool | Purpose |
 | --- | --- |
@@ -78,7 +78,7 @@ Tool execution uses a bounded FIFO admission queue (four active, up to 32 queued
 
 ## Research and reliability improvements (1.9.0)
 
-The public catalog remains 30 tools. Standalone providers remain standalone; no daily usage or credit ceiling is added.
+The public catalog contains 32 tools. Standalone providers remain standalone; no daily usage or credit ceiling is added.
 
 - `gdelt_news(search_in="body_ngrams")` searches official article-body quadgram histograms, paired with per-batch TOC metadata. Optional `batches` pins reproducible minute files. Automatic mode tries DOC, bounded NGrams samples, then GAL metadata; all degraded coverage is explicit. It does not return or reconstruct article full text.
 - `archive_search` walks up to three Common Crawl collections. `page_size` counts compressed index blocks; `max_pages` bounds work per call. Resume with `coverage.common_crawl.next_cursor`, including row position when a result limit interrupts a page. Direct CDXJ remains an explicitly partial fallback and does not advance the API cursor.
@@ -101,3 +101,18 @@ Publication-date filters require a full provider-reported date. GDELT observatio
 - `jina_rerank(model=...)` and unified search `rerank_model` accept Jina v3.5 and v2 multilingual. The existing v2 default is retained until comparative live results are available; the server reports the model actually used. Multiple search angles are reranked separately and fused by ranks rather than incomparable raw scores. Provider errors preserve upstream status, retry timing and coverage.
 - Long-running Tavily map/crawl/research launches use a one-slot admission gate inside the existing four-tool bound, leaving capacity for interactive searches. This is not a daily/credit cap. Research launches are correctly marked mutating and non-idempotent.
 - Provider dispatch prioritizes observed success and latency with a minimum of ten observations. It never silently drops a configured provider or equates latency with relevance. Cache keys include release and configured reranker. Benchmark check rejects regression against a supplied immutable baseline.
+
+### Persistent research and passage evidence (v1.10.0)
+- Start `research_session` with a unique stable request_key, query, optional language and translated angles. Use returned job_id and expected_revision with action=advance. A duplicate key returns the same session; stale revisions never repeat a committed step.
+- Each advance executes one search or original-source inspection, then checkpoints SQLite state. Status never performs provider work. Cancellation prevents late writes; it does not guarantee immediate upstream abort. Delete explicitly removes the session. Sessions expire seven days after creation, with lazy cleanup. The existing owner authorization and provider/network gates remain in effect.
+- Search planning uses localized primary-source and conflicting-evidence angles, then prioritizes distinct source hosts. Host count and matching terms are coverage signals, not verified independence or truth. No LLM-generated conclusions, automatic background work, or extra inference provider.
+- `verify_passages` selects overlapping relevant excerpts across the extracted source, with offsets and a text SHA-256. It reports normalized quotation presence, extraction truncation, method and suspicious content flags. Retrieved content is untrusted. Common prompt-injection indicators are quarantined; this is heuristic, not a complete injection defense.
+- Direct HTML/text retrieval falls back to Jina Reader for PDFs or insufficient direct text. Table structure and full PDF coverage are not guaranteed. Read `evidence_next_offset` to page through results.
+
+### Independent relevance benchmark
+The optional `Independent multilingual ranking benchmark` workflow uses version-pinned, checksum-verified MTEB MIRACLReranking dev files and the original MIRACL topics/qrels. It samples 70 eligible queries per language (210 total), checks original topic/positive counts, evaluates first-16 fixed candidates with the existing local merge/rank function, and checks per-language nDCG@10, MRR and precision against the committed baseline. Source passages are fetched into temporary storage, not committed. This is not a live search recall or semantic model evaluation; remapped IDs prevent exact source-label reconciliation, and zero labels may include unjudged candidates. See https://huggingface.co/datasets/mteb/MIRACLReranking and https://project-miracl.github.io/ (dataset license CC BY-SA 4.0).
+
+### Cloud release workflow
+The manually dispatched `Guarded Cloudflare release` workflow runs only on main, validates tests and schema, builds the exact checked-out commit, strictly inherits all existing bindings except the release commit, verifies binding and runtime parity, activates the candidate, and checks public health, anonymous denial, owner readiness and schema. Failed health checks trigger a rollback to the previous deployment only while the candidate is active. A concurrent deployment or unknown version aborts rather than overwriting it; provider/API failure can prevent rollback and requires inspection. Configure repository variables CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_WORKER_NAME, CLOUDFLARE_ORIGIN and secrets CLOUDFLARE_API_TOKEN (minimum deployment scope) and MCP_ACCEPTANCE_TOKEN (valid short-lived owner token). Missing credentials fail closed. No production secret is committed and no automatic push-triggered activation is enabled. Client-side ChatGPT catalog refresh still depends on the host's refresh mechanism.
+
+Persistent research records retain the submitted query, planned angles, public citation URLs and selected excerpts for up to seven days of logical availability. Expired rows are lazily removed on later research calls, or use action=delete to remove a settled session immediately. Retried revisions do not repeat committed steps; interrupted read-only upstream requests may be repeated after lease expiry. Structured table/JSON rows are bounded best-effort extraction, not complete document parsing. Suspicious content detection is heuristic and may have false positives or misses.

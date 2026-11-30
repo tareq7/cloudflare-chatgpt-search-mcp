@@ -117,5 +117,15 @@
   },
   "search_quality_report": {
     "days": 1
+  },
+  "research_session": {
+    "action": "start",
+    "request_key": "fixture-research-session-001",
+    "query": "Fixture research"
+  },
+  "verify_passages": {
+    "url": "https://example.com",
+    "query": "fixture",
+    "quote": "fixture"
   }
 }

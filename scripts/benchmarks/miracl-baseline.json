@@ -1,0 +1,77 @@
+{
+  "dataset": "mteb/MIRACLReranking",
+  "dataset_revision": "ab6f54eff185a84bc1f6ab96b56bc7df87433228",
+  "original_revision": "5be20db9509754dadad47689368639fcec739c00",
+  "sample_sha256": "14155ccfac8d7438d24db0a6f79985d3eaf3d7261ef77dd614a7c2ff424cc56a",
+  "query_count": 210,
+  "eligible": {
+    "ar": 2313,
+    "en": 568,
+    "fr": 172
+  },
+  "method": "70 per language, deterministic SHA-256 order among dev queries with a positive in first 16 candidates and original topic/positive-count check",
+  "limitations": [
+    "Reranking of fixed candidates, not live web-search recall.",
+    "Published MTEB zero labels can include unjudged candidates.",
+    "Remapped IDs prevent exact document-by-document original qrel verification.",
+    "Passages clipped to current MCP reranking input size."
+  ],
+  "metrics": {
+    "original": {
+      "ndcg_at_k": 0.5628011549045543,
+      "mrr_at_k": 0.5347297808012096,
+      "precision_at_k": 0.13095238095238113,
+      "judged_coverage": 1
+    },
+    "lexical": {
+      "ndcg_at_k": 0.5549370434433014,
+      "mrr_at_k": 0.492207105064248,
+      "precision_at_k": 0.13857142857142885,
+      "judged_coverage": 1
+    }
+  },
+  "by_language": {
+    "en": {
+      "original": {
+        "ndcg_at_k": 0.582659382120727,
+        "mrr_at_k": 0.5664058956916099,
+        "precision_at_k": 0.16714285714285704,
+        "judged_coverage": 1
+      },
+      "lexical": {
+        "ndcg_at_k": 0.5749882605867525,
+        "mrr_at_k": 0.5205442176870749,
+        "precision_at_k": 0.16999999999999987,
+        "judged_coverage": 1
+      }
+    },
+    "ar": {
+      "original": {
+        "ndcg_at_k": 0.6383206418614124,
+        "mrr_at_k": 0.6149546485260771,
+        "precision_at_k": 0.11714285714285703,
+        "judged_coverage": 1
+      },
+      "lexical": {
+        "ndcg_at_k": 0.6457620843804647,
+        "mrr_at_k": 0.5944784580498865,
+        "precision_at_k": 0.12857142857142845,
+        "judged_coverage": 1
+      }
+    },
+    "fr": {
+      "original": {
+        "ndcg_at_k": 0.46742344073152536,
+        "mrr_at_k": 0.422828798185941,
+        "precision_at_k": 0.10857142857142851,
+        "judged_coverage": 1
+      },
+      "lexical": {
+        "ndcg_at_k": 0.44406078536268884,
+        "mrr_at_k": 0.36159863945578236,
+        "precision_at_k": 0.11714285714285708,
+        "judged_coverage": 1
+      }
+    }
+  }
+}

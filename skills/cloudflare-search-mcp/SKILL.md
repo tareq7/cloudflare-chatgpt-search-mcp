@@ -26,6 +26,8 @@ allowed-tools:
   - crossref_verify
   - evidence_ledger
   - search_quality_report
+  - research_session
+  - verify_passages
   - brave_search
   - world_bank_indicator
   - un_comtrade_preview

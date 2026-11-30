@@ -1,0 +1,20 @@
+name: Independent multilingual ranking benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  miracl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: python3 -m venv /tmp/miracl && /tmp/miracl/bin/pip install --disable-pip-version-check pyarrow==23.0.1
+      - run: /tmp/miracl/bin/python scripts/benchmarks/miracl.py --cache /tmp/miracl-data --output /tmp/miracl-sample.json
+      - run: node scripts/benchmarks/miracl-ranking.mjs /tmp/miracl-sample.json /tmp/miracl-report.json scripts/benchmarks/miracl-baseline.json
