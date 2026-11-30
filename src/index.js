@@ -23,6 +23,24 @@ export function createProvider(origin) {
     defaultHandler: { async fetch(request, env) {
       const path = new URL(request.url).pathname;
       if (path === '/authorize') return authorizeOwner(request, env);
+      // Separate, read-only release probe. This credential is never accepted
+      // by OAuth, MCP tools, owner consent or the token endpoint.
+      if (path === '/release/readiness') {
+        const headers={'Cache-Control':'no-store','Content-Type':'application/json'};
+        if(request.method!=='GET')return new Response(null,{status:405,headers});
+        const key=env.RELEASE_READINESS_SHA256;
+        const token=request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+        if(!/^[a-f0-9]{64}$/.test(key||'')||!token)return new Response(null,{status:401,headers});
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
+        const expected=Uint8Array.from(key.match(/../g),x=>parseInt(x,16));
+        let different=0;for(let i=0;i<32;i++)different|=digest[i]^expected[i];
+        if(different)return new Response(null,{status:401,headers});
+        try{
+          const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();
+          if(snapshot.version!==VERSION||snapshot.schema_sha256!==SCHEMA_HASH||snapshot.tools?.length!==TOOL_NAMES.length||snapshot.kill_switch===true)throw Error('Coordinator not ready');
+          return Response.json({ok:true,version:VERSION,source_commit:env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,tool_count:TOOL_NAMES.length},{headers});
+        }catch{return new Response(null,{status:503,headers});}
+      }
       if (request.method === 'GET' && (path === '/' || path === '/health')) return Response.json({
         ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:SCHEMA_VERSION,schema_sha256:SCHEMA_HASH, mcp: '/mcp',
         authentication: 'Owner credential + OAuth 2.1 + PKCE',

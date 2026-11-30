@@ -16,10 +16,12 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     const redirect = 'https://chatgpt.com/connector/oauth/test';
     const credential = 'a'.repeat(64);
     const digest = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(credential))).toString('hex');
+    const releaseToken='c'.repeat(64);
+    const releaseDigest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(releaseToken))).toString('hex');
     let externalCalls = 0;
     const options = { modules: true, script: await readFile(join(root, 'worker.mjs'), 'utf8'), compatibilityDate: '2026-10-07', compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       kvNamespaces: ['OAUTH_KV'], durableObjects: { SEARCH_COORDINATOR: { className: 'SearchCoordinator', useSQLite: true } },
-      bindings: { PUBLIC_ORIGIN: origin, OWNER_ID: 'owner-1', AUTH_EPOCH: '2', OWNER_CREDENTIAL_SHA256: digest, OWNER_SESSION_KEY: 'b'.repeat(64), JINA_API_KEY: 'fixture-jina-key', TAVILY_API_KEY:'fixture-tavily-key' },
+      bindings: { PUBLIC_ORIGIN: origin, OWNER_ID: 'owner-1', AUTH_EPOCH: '2', OWNER_CREDENTIAL_SHA256: digest, RELEASE_READINESS_SHA256:releaseDigest, RELEASE_COMMIT:'fixture-release', OWNER_SESSION_KEY: 'b'.repeat(64), JINA_API_KEY: 'fixture-jina-key', TAVILY_API_KEY:'fixture-tavily-key' },
       outboundService: async request => {
         externalCalls++;
         if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
@@ -41,6 +43,14 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     const refresh = value => new URLSearchParams({ grant_type: 'refresh_token', refresh_token: value, client_id: clientId, resource: origin + '/mcp' });
     const toolList = value => invoke('/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + value, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
     assert.equal((await toolList('invalid')).status, 401);
+    assert.equal((await invoke('/release/readiness')).status,401);
+    assert.equal((await invoke('/release/readiness',{headers:{Authorization:'Bearer '+'d'.repeat(64)}})).status,401);
+    const scoped=await invoke('/release/readiness',{headers:{Authorization:'Bearer '+releaseToken}});
+    assert.equal(scoped.status,200);const scopedBody=await scoped.json();
+    assert.deepEqual(Object.keys(scopedBody).sort(),['ok','schema_sha256','source_commit','tool_count','version']);
+    assert.equal(scopedBody.tool_count,32);assert.equal(scopedBody.source_commit,'fixture-release');
+    assert.equal((await toolList(releaseToken)).status,401);
+    assert.equal((await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+releaseToken}})).status,401);
     assert.equal((await invoke('/mcp/readiness')).status,401,'readiness must require owner OAuth');
     const oldAuth = await invoke(authPath, { headers: { 'x-test-legacy': '1' } });
     assert.equal(oldAuth.status, 302);

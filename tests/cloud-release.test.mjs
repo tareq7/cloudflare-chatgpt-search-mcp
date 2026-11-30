@@ -22,7 +22,7 @@ function fixture({drift=false,unhealthy=false,concurrent=false}={}){
   if(method==='POST'&&path==='/deployments'){active=body.versions[0].version_id;activations.push(active);return {id:'deployment'};}
   throw Error('Unexpected '+method+' '+path);
  };
- const probe=async()=>unhealthy?{version:'old'}:{version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,owner_ready:true,anonymous_blocked:true};
+ const probe=async()=>unhealthy?{version:'old'}:{version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true};
  return {args:{api,probe,commit,exclusiveWriter:true,bytes:new Uint8Array([1,2]),wait:async()=>{}},activations,active:()=>active};
 }
 test('guarded cloud release checks binding parity and owner health',async()=>{const f=fixture();const r=await runRelease(f.args);assert.equal(r.health_verified,true);assert.deepEqual(f.activations,['new']);assert.equal(f.active(),'new');});
