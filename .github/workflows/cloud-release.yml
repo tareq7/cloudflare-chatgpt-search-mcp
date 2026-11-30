@@ -1,6 +1,11 @@
 name: Guarded Cloudflare release
 on:
   workflow_dispatch:
+    inputs:
+      preflight_only:
+        description: Verify production credentials and build without deployment
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -9,6 +14,7 @@ concurrency:
 jobs:
   release:
     if: github.ref == 'refs/heads/main'
+    environment: search-mcp-production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,5 +34,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
           CLOUDFLARE_ORIGIN: ${{ vars.CLOUDFLARE_ORIGIN }}
-          MCP_ACCEPTANCE_TOKEN: ${{ secrets.MCP_ACCEPTANCE_TOKEN }}
+          MCP_RELEASE_READINESS_TOKEN: ${{ secrets.MCP_RELEASE_READINESS_TOKEN }}
+          RELEASE_PREFLIGHT_ONLY: ${{ inputs.preflight_only && '1' || '0' }}
         run: node scripts/cloud-release.mjs

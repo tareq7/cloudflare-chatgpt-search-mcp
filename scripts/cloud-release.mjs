@@ -39,7 +39,7 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
   try{await api('POST','/deployments',body(next));}catch(e){const now=active(await deployment());if(now!==next)throw e;}
   activated=active(await deployment())===next;if(!activated)throw Error('Version not active');
   for(let i=0;i<8;i++){
-   try{const r=await probe();if(r?.version===VERSION&&r.source_commit===commit&&r.schema_sha256===SCHEMA_HASH&&same([...r.tools].sort(),[...TOOL_NAMES].sort())&&r.owner_ready===true&&r.anonymous_blocked===true&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};}catch{/* eventual propagation or failed readiness */}
+   try{const r=await probe();if(r?.version===VERSION&&r.source_commit===commit&&r.schema_sha256===SCHEMA_HASH&&same([...r.tools].sort(),[...TOOL_NAMES].sort())&&r.release_ready===true&&r.anonymous_blocked===true&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};}catch{/* eventual propagation or failed readiness */}
    if(i<7)await wait(2000);
   }
   throw Error('Release health, schema, authorization or readiness verification failed');
@@ -55,9 +55,9 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  }
 }
 export async function main(){
- const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,owner=env.MCP_ACCEPTANCE_TOKEN;
+ const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN;
  if(env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER!=='1')throw Error('Exclusive writer policy not confirmed; no production changes made.');
- if(!token||!account||!worker||!origin||!owner)throw Error('Missing release credential or target configuration. No production changes made.');
+ if(!token||!account||!worker||!origin||!readiness)throw Error('Missing release credential or target configuration. No production changes made.');
  if(!/^[a-f0-9]{32}$/i.test(account)||!/^[a-z0-9-]+$/.test(worker)||!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw Error('Invalid release target');
  const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
  if(env.GITHUB_SHA&&env.GITHUB_SHA!==commit)throw Error('Checkout commit mismatch');
@@ -72,18 +72,19 @@ export async function main(){
  };
  const probe=async()=>{
   const opts={redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)};
-  const [h,anon,ready,schema]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/mcp/readiness',{...opts,headers:{Authorization:'Bearer '+owner}}),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+owner}})]);
-  if(!h.ok||!ready.ok||!schema.ok)throw Error('Health/readiness unavailable');
-  const a=await h.json(),b=await ready.json(),s=await schema.json();
-  return {...a,owner_ready:b.version===VERSION&&b.source_commit===commit&&s.schema_sha256===SCHEMA_HASH&&s.tools.length===TOOL_NAMES.length,anonymous_blocked:anon.status===401||anon.status===403};
+  const [h,anon,ready,denied,scoped]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/release/readiness',{...opts,headers:{Authorization:'Bearer '+readiness}}),fetch(origin+'/release/readiness',opts),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+readiness}})]);
+  if(!h.ok||!ready.ok)throw Error('Health/readiness unavailable');
+  const a=await h.json(),b=await ready.json();
+  return {...a,release_ready:b.ok===true&&b.version===VERSION&&b.source_commit===commit&&b.schema_sha256===SCHEMA_HASH&&b.tool_count===TOOL_NAMES.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
- // Match the trusted production binding before sending the owner bearer anywhere.
+ // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');
  const previous=await api('GET','/versions/'+active(current.deployments[0]));
- if(bindings(previous).find(b=>b.name==='PUBLIC_ORIGIN')?.text!==origin)throw Error('Configured origin differs from production binding; no owner credential sent');
- // Validate the existing authenticated endpoint before making a new version.
- const pre=await fetch(origin+'/mcp/readiness',{headers:{Authorization:'Bearer '+owner},redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!pre.ok)throw Error('Owner acceptance credential invalid or expired; no production changes made');
+ if(bindings(previous).find(b=>b.name==='PUBLIC_ORIGIN')?.text!==origin)throw Error('Configured origin differs from production binding; no readiness credential sent');
+ // Validate the existing scoped endpoint before making a new version.
+ const pre=await fetch(origin+'/release/readiness',{headers:{Authorization:'Bearer '+readiness},redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!pre.ok)throw Error('Release readiness credential invalid or unavailable; no production changes made');
+ if(env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),credential_scope:'release_readiness',no_production_changes:true}));return;}
  const result=await runRelease({api,probe,bytes,commit,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1'});
  console.log(JSON.stringify(result,null,2));
 }
