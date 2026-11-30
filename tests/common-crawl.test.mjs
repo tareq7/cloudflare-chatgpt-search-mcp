@@ -187,3 +187,24 @@ test('Archive byte budget bounds excessive metadata even when results are empty'
  const x=boundArchiveResult({target,results:[],coverage:{huge:'x'.repeat(100000)},note:'x'.repeat(100000)},1024);
  assert.ok(new TextEncoder().encode(JSON.stringify(x)).byteLength<=1024);assert.equal(x.partial,true);assert.equal(x.response_truncated,true);
 });
+
+test('Common Crawl rejects ambiguous single and multiple collection inputs before requests',async()=>{
+ let called=false;
+ await assert.rejects(commonCrawlSearch(async()=>{called=true;},target,{collection:first,collections:[first,second]}),e=>e.code==='INVALID_ARGUMENT');
+ assert.equal(called,false);
+});
+test('Common Crawl single collection cannot narrow a multi-collection cursor implicitly',async()=>{
+ const cursor={target,collections:[first,second],collection_index:0,page:0,row_offset:0,page_size:1};
+ let called=false;
+ await assert.rejects(commonCrawlSearch(async()=>{called=true;},target,{collection:first,cursor}),e=>e.code==='INVALID_CURSOR');
+ assert.equal(called,false);
+});
+test('Common Crawl rejects a cursor row beyond the returned page instead of repeating it',async()=>{
+ const cursor={target,collections:[first],collection_index:0,page:0,row_offset:2,page_size:1};
+ await assert.rejects(commonCrawlSearch(api({[first]:[[row(1)]]}),target,{cursor}),e=>e.code==='INVALID_CURSOR');
+});
+test('Common Crawl reports a nonretryable catalog failure only once',async()=>{
+ let calls=0;
+ const x=await commonCrawlSearch(async()=>{calls++;throw Object.assign(new Error('rate limit'),{code:'UPSTREAM_HTTP',status:429,retryAfter:'30'});},target,{});
+ assert.equal(calls,1);assert.equal(x.errors.length,1);assert.equal(x.errors[0].endpoint,'catalog');assert.equal(x.errors[0].http_status,429);
+});
