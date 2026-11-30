@@ -164,7 +164,7 @@ test('clipped compressed prefix preserves completed body matches and reports sca
  assert.equal(r.coverage.sampled_prefix,true);
  const scan=r.coverage.files_read[0].ngrams_scan;
  assert.equal(scan.response_clipped,true);assert.equal(scan.gzip_integrity_verified,false);
- assert.equal(scan.stop_reason,'truncated_gzip_prefix');
+ assert.equal(scan.stop_reason,'compressed_prefix_bound');
  assert.ok(scan.compressed_bytes<=4*1024*1024);assert.ok(scan.decompressed_bytes<=16*1024*1024);
  assert.ok(scan.complete_lines>0);
 });
@@ -260,4 +260,21 @@ test('ISO-639 two-letter and three-letter codes and English names share case-ins
   const r=await gdeltNgrams(fakeRead(raw,rows),{query:'disease',language:wanted,batches:[BATCH],timespan:'999w'});
   assert.deepEqual(r.results.map(row=>row.document_id),ids,wanted);
  }
+});
+
+test('clipped gzip preserves a match after the first 4KiB of decompressed histogram data',async()=>{
+ const leading=Array.from({length:1500},(_,i)=>(1000+i)+'\tunrelated source report today\t1\n').join('');
+ assert.ok(Buffer.byteLength(leading)>4096);
+ const raw=leading+'7\tlateprefix disease match here\t1\n'
+  +Array.from({length:60000},(_,i)=>(5000+i)+'\tunrelated source report today\t1\n').join('');
+ const zipped=bytes(raw),prefix=zipped.subarray(0,Math.floor(zipped.length/2));
+ const r=await gdeltNgrams(async url=>url.endsWith('.toc.json.gz')
+  ?{ok:true,status:200,body:bytes(toc([{ID:7,url:'https://news.example.com/late-prefix-match',lang:'en'}]))}
+  :{ok:true,status:200,clipped:true,body:prefix},
+  {query:'lateprefix',batches:[BATCH],timespan:'999w',limit:1});
+ assert.equal(r.results.length,1);assert.equal(r.results[0].document_id,7);
+ const scan=r.coverage.files_read[0].ngrams_scan;
+ assert.ok(scan.decompressed_bytes>4096);assert.ok(scan.complete_lines>1500);
+ assert.equal(scan.response_clipped,true);assert.equal(scan.gzip_integrity_verified,false);
+ assert.equal(scan.stop_reason,'compressed_prefix_bound');
 });

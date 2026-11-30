@@ -9,7 +9,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.9.0");
+  assert.equal(server.server._serverInfo.version, "1.9.1");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
