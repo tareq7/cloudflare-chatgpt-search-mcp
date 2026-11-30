@@ -57,11 +57,19 @@ export function matchNgramRows(text,clauses){
  if(!valid)throw failure('INVALID_RESPONSE','GDELT NGrams file contains no valid rows.');
  return new Map([...matches].filter(([,m])=>m.matched.every(Boolean)));
 }
+const languageNames=new Intl.DisplayNames(['en'],{type:'language'});
+const languageKeys=new Map();
+function languageKey(value){
+ const raw=normalize(value).trim();
+ if(languageKeys.has(raw))return languageKeys.get(raw);
+ let key=raw;
+ try{key=normalize(languageNames.of(raw)).trim();}catch{/* English language names are already canonical fallback keys. */}
+ if(languageKeys.size>=256)languageKeys.clear();
+ languageKeys.set(raw,key);return key;
+}
 function languageMatches(code,wanted){
  if(!wanted)return true;if(!code)return false;
- const w=normalize(wanted),c=normalize(code);
- if(w===c)return true;
- try{return normalize(new Intl.DisplayNames(['en'],{type:'language'}).of(c))===w;}catch{return false;}
+ return languageKey(code)===languageKey(wanted);
 }
 async function datasetPrefix(read,url,reserveMs=0){
  const run=currentRun(),remaining=run?run.deadlineAt-Date.now()-reserveMs:7000;
