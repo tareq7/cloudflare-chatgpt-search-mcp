@@ -1,0 +1,121 @@
+{
+  "fetch_page": {
+    "url": "https://example.com/",
+    "max_chars": 1000
+  },
+  "github_search": {
+    "query": "fixture",
+    "kind": "repositories",
+    "limit": 1
+  },
+  "jina_read": {
+    "url": "https://example.com/",
+    "max_chars": 1000
+  },
+  "jina_search": {
+    "query": "fixture",
+    "limit": 1
+  },
+  "jina_rerank": {
+    "query": "fixture",
+    "documents": [
+      "fixture document"
+    ],
+    "top_n": 1
+  },
+  "tavily_search": {
+    "query": "fixture"
+  },
+  "tavily_extract": {
+    "urls": [
+      "https://example.com/"
+    ]
+  },
+  "tavily_map": {
+    "url": "https://example.com/"
+  },
+  "tavily_crawl": {
+    "url": "https://example.com/"
+  },
+  "tavily_research": {
+    "input": "fixture research"
+  },
+  "tavily_research_status": {
+    "request_id": "11111111-1111-1111-1111-111111111111"
+  },
+  "tavily_usage": {},
+  "tavily_logs": {
+    "limit": 1
+  },
+  "tavily_feedback": {
+    "request_id": "fixture-only",
+    "agent_score": 1
+  },
+  "web_search": {
+    "query": "fixture"
+  },
+  "deep_search": {
+    "queries": [
+      "fixture one",
+      "fixture two"
+    ]
+  },
+  "batch_read": {
+    "urls": [
+      "https://example.com/"
+    ]
+  },
+  "you_free_search": {
+    "query": "fixture",
+    "limit": 1
+  },
+  "archive_search": {
+    "url": "https://example.com/",
+    "provider": "common_crawl",
+    "limit": 1
+  },
+  "gdelt_news": {
+    "query": "fixture",
+    "timespan": "1d",
+    "limit": 1
+  },
+  "crossref_verify": {
+    "doi": "10.1234/fixture"
+  },
+  "validate_citation": {
+    "url": "https://example.com/",
+    "quote": "fixture quote"
+  },
+  "provider_health": {},
+  "evidence_ledger": {
+    "limit": 1
+  },
+  "brave_search": {
+    "query": "fixture",
+    "count": 1
+  },
+  "world_bank_indicator": {
+    "country": "SAU",
+    "indicator": "NY.GDP.MKTP.CD",
+    "start_year": 2020,
+    "end_year": 2021
+  },
+  "un_comtrade_preview": {
+    "year": 2024,
+    "reporter_code": "682",
+    "hs_code": "8528"
+  },
+  "federal_register_search": {
+    "query": "fixture",
+    "limit": 1
+  },
+  "eurostat_data": {
+    "dataset": "prc_hicp_manr",
+    "filters": {
+      "geo": "EU27_2020"
+    }
+  },
+  "search_quality_report": {
+    "days": 1
+  }
+}

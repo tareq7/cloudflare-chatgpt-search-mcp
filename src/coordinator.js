@@ -1,3 +1,4 @@
+import {AdaptiveGate,ProviderRecovery,networkOutcome} from './core/adaptive-provider.js';
 import {braveConfigured} from './providers/official.js';
 import {QUALITY_FIELDS,qualityDay,qualityRates,directQuality,aggregateQuality} from './core/search-quality.js';
 import {SPECIALIZED,SPECIALIZED_HOSTS} from './providers/specialized.js';
@@ -17,7 +18,7 @@ import {cooldownUntil} from './core/retry-after.js';
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();
+    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS consent_nonces (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS consent_expiry ON consent_nonces(expires);
@@ -137,7 +138,7 @@ export class SearchCoordinator extends DurableObject {
     if(tool==='provider_health')return this.snapshot();
     if(tool==='search_quality_report')return this.qualityReport(args);
     if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
-    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,12],search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[45000,8],deep_search:[55000,24],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
+    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,24],search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
@@ -158,7 +159,7 @@ export class SearchCoordinator extends DurableObject {
     const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v11',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v12',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=this.readCache(key);if(hit)return{...hit.value,cache:{status:'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -168,24 +169,34 @@ export class SearchCoordinator extends DurableObject {
       if(!claimed)throw failure('BUSY','Identical operation is still pending.');
     }
     const beforeFetch=async(url,signal)=>{
-      let resource,reservation,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
+      let resource,circuit,attemptStarted,recoveryTicket,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
         signal.throwIfAborted();const host=new URL(url).hostname;
         resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(new URL(url).pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='serpapi.com'?'serpapi':host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
-        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new NetworkGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
+        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
-        let circuit=['page'].includes(resource)?null:this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0];
-        if(circuit?.blocked_until>Date.now())throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((circuit.blocked_until-Date.now())/1000)),cooldownReason:circuit.reason});
-        if(resource==='gdelt'){const last=this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}
+        if(resource!=='page'){
+          if(!this.circuitMemo.has(resource))this.circuitMemo.set(resource,this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0]||null);
+          circuit=this.circuitMemo.get(resource);recoveryTicket=this.recovery.admit(resource,circuit);recoveryAdmitted=true;
+        }
+        if(resource==='gdelt'){const last=this.lastProviderAttempt.has(resource)?this.lastProviderAttempt.get(resource):this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}
         releaseGlobal=await this.network.acquire(signal);
-        reservation=crypto.randomUUID();const result=this.reserve(resource,reservation,Date.now(),Math.max(Date.now()+1,deadline));
-        if(!result.ok)throw failure(result.code,'Upstream request admission failed.');
-        let released=false;return(status,headers)=>{if(released)return;released=true;try{
-          if(!['page'].includes(resource)&&(status===429||status>=500)){this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,cooldownUntil(status,headers?.get('retry-after')),status===429?'rate_limited':'unavailable');}
-          this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),status>=200&&status<300?Date.now():null,status||null);
-          this.finish(resource,reservation);
+        attemptStarted=Date.now();this.lastProviderAttempt.set(resource,attemptStarted);
+        let released=false;return(status,headers,outcome={})=>{if(released)return;released=true;try{
+          const observed=networkOutcome(status,outcome);
+          if(observed.abandon){this.recovery.abandon(resource,recoveryTicket);return;}
+          const effectiveStatus=observed.status;
+          this.lastProviderAttempt.set(resource,Date.now());
+          this.providerNetworks.get(resource).observe(effectiveStatus,Date.now()-attemptStarted);
+          if(resource!=='page'){
+            const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);
+            if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,state.blocked_until,state.reason);}
+            else if(outcome.clear&&this.circuitMemo.get(resource)){this.ctx.storage.sql.exec('DELETE FROM provider_state WHERE resource=?',resource);this.circuitMemo.set(resource,null);}
+          }
+          this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),effectiveStatus>=200&&effectiveStatus<300?Date.now():null,status||null);
+          
         }finally{release();}};
-      }catch(error){release();throw error;}
+      }catch(error){if(recoveryAdmitted)this.recovery.abandon(resource,recoveryTicket);release();throw error;}
     };
     const work=withDeadline(timing[0],async()=>{
       const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
@@ -231,6 +242,6 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):true,last_observed:observations[name]||null,circuit:circuits[name]||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }
