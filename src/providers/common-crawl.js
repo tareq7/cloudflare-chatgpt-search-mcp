@@ -222,7 +222,7 @@ export function boundArchiveResult(value,maxBytes=50000){
  // Retain continuation only when it fits the same serialized byte contract.
  const minimal={target:typeof root.target==='string'?prefix(root.target,2048):undefined,results:[],errors:[],partial:true,response_truncated:true,response_omitted_results:total,note:'Archive metadata and content exceeded the response byte budget.'};
  const cursor=root.coverage?.common_crawl?.next_cursor??root.coverage?.next_cursor;
- if(cursor){const candidate={...minimal,coverage:{complete:false,next_cursor:cursor}};if(size(candidate)<=maxBytes)return candidate;}
+ if(cursor){const record={complete:false,next_cursor:cursor},candidate={...minimal,coverage:root.coverage?.common_crawl?{common_crawl:record}:record};if(size(candidate)<=maxBytes)return candidate;}
  if(size(minimal)<=maxBytes)return minimal;
  delete minimal.target;return minimal;
 }
