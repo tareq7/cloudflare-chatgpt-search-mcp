@@ -18,20 +18,28 @@ export class AdaptiveGate {
  snapshot(){return {active:this.active,queued:this.queue.length,concurrency:this.limit,ceiling:this.max,latency_ewma_ms:Math.round(this.latency),consecutive_failures:this.failures,recoveries:this.recovered};}
 }
 export class ProviderRecovery {
- constructor({clock=Date.now}={}){this.clock=clock;this.states=new Map();}
+ constructor({clock=Date.now}={}){this.clock=clock;this.states=new Map();this.generations=new Map();}
  admit(resource,persisted){
-  const now=this.clock(),local=this.states.get(resource);
-  const until=Math.max(persisted?.blocked_until||0,local?.until||0);
-  if(until>now)throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((until-now)/1000)),cooldownReason:persisted?.reason||local?.reason});
-  // One live request tests recovery after a circuit expires.
-  if((persisted?.blocked_until||local?.until)&&local?.probing)throw failure('PROVIDER_RECOVERING','One request is checking provider recovery.');
-  if(persisted?.blocked_until||local?.until)this.states.set(resource,{...local,until,probing:true});
+  const now=this.clock(),local=this.states.get(resource),until=Math.max(persisted?.blocked_until||0,local?.until||0),generation=this.generations.get(resource)||0;
+  if(until>now)throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((until-now)/1000)),cooldownReason:local?.reason||persisted?.reason});
+  if(until&&local?.probing)throw failure('PROVIDER_RECOVERING','One request is checking provider recovery.');
+  if(until){this.states.set(resource,{...local,until,generation,probing:true,reason:local?.reason||persisted?.reason});return {generation,probe:true};}
+  return {generation,probe:false};
  }
- observe(resource,status,blockedUntil){
-  const old=this.states.get(resource)||{};
-  if(status>=200&&status<400){this.states.delete(resource);return {recovered:!!old.until};}
-  if(!status||status===429||status>=500){const failures=(old.failures||0)+1;const until=Math.max(blockedUntil||0,this.clock()+Math.min(300000,30000*2**Math.min(3,failures-1)));this.states.set(resource,{until,failures,probing:false,reason:status===429?'rate_limited':'unavailable'});return {until,reason:status===429?'rate_limited':'unavailable'};}
-  this.states.delete(resource);return {};
+ observe(resource,status,blockedUntil,admission){
+  const old=this.states.get(resource);
+  if(!status||status===429||status>=500){
+   const failures=(old?.failures||0)+1,generation=(this.generations.get(resource)||0)+1;
+   const proposed=Math.max(blockedUntil||0,this.clock()+Math.min(300000,30000*2**Math.min(3,failures-1)));
+   const until=Math.max(old?.until||0,proposed);
+   const next={until,failures,generation,probing:false,reason:old?.until>proposed?old.reason:status===429?'rate_limited':'unavailable'};
+   this.generations.set(resource,generation);this.states.set(resource,next);return {until,reason:next.reason};
+  }
+  if(old?.until){
+   if(admission?.probe&&admission.generation===old.generation&&old.probing){this.states.delete(resource);return {recovered:status>=200&&status<400,clear:true};}
+   return {retained:true};
+  }
+  return {};
  }
- abandon(resource){const s=this.states.get(resource);if(s)s.probing=false;}
+ abandon(resource,admission){const s=this.states.get(resource);if(s&&admission?.probe&&admission.generation===s.generation)s.probing=false;}
 }

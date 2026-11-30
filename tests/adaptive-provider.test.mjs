@@ -22,13 +22,13 @@ test('provider recovery uses one traffic-driven probe and preserves Retry-After'
  const first=r.observe('jina',429,now+3600000);
  assert.equal(first.until,now+3600000);
  assert.throws(()=>r.admit('jina',{blocked_until:first.until,reason:'rate_limited'}),{code:'PROVIDER_COOLDOWN'});
- now=first.until+1;r.admit('jina',{blocked_until:first.until});
+ now=first.until+1;const ticket=r.admit('jina',{blocked_until:first.until});
  assert.throws(()=>r.admit('jina',{blocked_until:first.until}),{code:'PROVIDER_RECOVERING'});
- assert.equal(r.observe('jina',200).recovered,true);r.admit('jina',null);
+ assert.equal(r.observe('jina',200,undefined,ticket).recovered,true);r.admit('jina',null);
 });
 test('network failures back off and cancelled probes can be retried',()=>{
  let now=1;const r=new ProviderRecovery({clock:()=>now});const a=r.observe('doc',undefined,0);now=a.until+1;
- r.admit('doc',null);r.abandon('doc');r.admit('doc',null);
+ const ticket=r.admit('doc',null);r.abandon('doc',ticket);r.admit('doc',null);
  const b=r.observe('doc',503,0);assert.ok(b.until>=now+60000);
 });
 test('routing retains explicit selection and standalone provider boundary',()=>{
@@ -39,4 +39,25 @@ test('routing retains explicit selection and standalone provider boundary',()=>{
  for(const q of ['crossref journal article','federal register proposed rule','API documentation','supplier price']){
   assert.ok(!routeProviders(env,[q],{}).providers.some(p=>['brave','serpapi','olostep','bright_data','groundcheck'].includes(p)));
  }
+});
+
+test('older successful requests cannot clear a newly opened provider circuit',()=>{
+ let now=100000;const r=new ProviderRecovery({clock:()=>now});
+ const a=r.admit('provider',null),b=r.admit('provider',null);
+ const blocked=r.observe('provider',503,now+60000,a);
+ assert.equal(r.observe('provider',200,undefined,b).retained,true);
+ assert.throws(()=>r.admit('provider',null),{code:'PROVIDER_COOLDOWN'});
+ now=blocked.until+1;const probe=r.admit('provider',null);
+ assert.equal(r.observe('provider',200,undefined,probe).clear,true);
+ assert.doesNotThrow(()=>r.admit('provider',null));
+});
+test('concurrent failures preserve longest Retry-After and invalidate older probes',()=>{
+ let now=100000;const r=new ProviderRecovery({clock:()=>now});
+ const a=r.admit('provider',null),b=r.admit('provider',null);
+ r.observe('provider',429,now+120000,a);
+ assert.equal(r.observe('provider',503,now+30000,b).until,now+120000);
+ now+=120001;const probe=r.admit('provider',null);
+ r.observe('provider',429,now+900000,b);
+ assert.equal(r.observe('provider',200,undefined,probe).retained,true);
+ assert.throws(()=>r.admit('provider',null),{code:'PROVIDER_COOLDOWN'});
 });

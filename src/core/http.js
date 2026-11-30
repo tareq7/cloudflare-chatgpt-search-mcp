@@ -65,7 +65,7 @@ export async function httpText(raw, options = {}) {
     if(binary){const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}return {status:response.status,ok:response.ok,headers:response.headers,url,body,clipped};}text += decoder.decode();
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
-    try{release?.(response?.status,response?.headers,{dispatched,cancelled:controller.signal.aborted});}finally{
+    try{release?.(response?.status,response?.headers,{dispatched,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted});}finally{
     clearTimeout(timer); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});
     }
