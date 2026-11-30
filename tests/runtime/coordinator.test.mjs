@@ -139,3 +139,13 @@ test('production admission queues a 12-call burst without exceeding four executi
   const results=await Promise.all(Array.from({length:12},(_,i)=>call(i)));assert.equal(results.filter(x=>x.ok).length,12,JSON.stringify(results.filter(x=>!x.ok)));assert.equal(count,12);assert.ok(peak<=2);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('GDELT DOC spacing begins after the preceding response completes',{timeout:20000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-gdelt-spacing-'));let mf;const ends=[],starts=[];
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'spacing'},outboundService:async req=>{assert.equal(new URL(req.url).hostname,'api.gdeltproject.org');starts.push(Date.now());await new Promise(r=>setTimeout(r,250));ends.push(Date.now());return Response.json({articles:[]});}}));
+  const call=async()=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['gdelt_news',{query:'football',search_in:'doc'}],owner:'spacing'})});const data=await r.json();assert.equal(data.ok,true);};
+  await call();await call();assert.ok(starts[1]-ends[0]>=4900,'second DOC dispatch honors a five-second completion gap');
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});

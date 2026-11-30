@@ -93,3 +93,5 @@ The public catalog remains 30 tools. Standalone providers remain standalone; no 
 - `node scripts/relevance-benchmark.mjs --check` evaluates reproducible Arabic/English/French judged fixtures using nDCG, MRR and precision. These synthetic regression judgments do not establish production relevance gains. See [release acceptance](docs/release-acceptance.md) for live judged dataset comparisons.
 
 Per-call bounds prevent runaway bytes, memory and fan-out; they do not restrict daily usage. Failed or incomplete samples never establish that no matching coverage exists.
+
+Publication-date filters require a full provider-reported date. GDELT observation timestamps are never promoted to publication dates; its undated results are excluded by these filters and default searches try other evidence providers. Four original deep-search angles leave no slots for additional language variants.

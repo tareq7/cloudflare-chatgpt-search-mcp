@@ -21,7 +21,7 @@ test('provider recovery uses one traffic-driven probe and preserves Retry-After'
  let now=100000;const r=new ProviderRecovery({clock:()=>now});
  const first=r.observe('jina',429,now+3600000);
  assert.equal(first.until,now+3600000);
- assert.throws(()=>r.admit('jina',{blocked_until:first.until,reason:'rate_limited'}),{code:'PROVIDER_COOLDOWN'});
+ assert.throws(()=>r.admit('jina',{blocked_until:first.until,reason:'rate_limited'}),e=>e.code==='PROVIDER_COOLDOWN'&&e.retryAfter==='3600');
  now=first.until+1;const ticket=r.admit('jina',{blocked_until:first.until});
  assert.throws(()=>r.admit('jina',{blocked_until:first.until}),{code:'PROVIDER_RECOVERING'});
  assert.equal(r.observe('jina',200,undefined,ticket).recovered,true);r.admit('jina',null);
