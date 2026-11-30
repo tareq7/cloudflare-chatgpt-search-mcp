@@ -42,9 +42,11 @@ function adaptiveSearch(state,gaps){
  const planned=state.planned_queries.find(x=>!already.has(x.query)&&['caller_supplied_angle','curated_term_substitution'].includes(x.method));
  if(planned)return {type:'search',...planned,reason:'caller_or_localized_angle'};
  for(const suffix of followupSuffix[state.language]){
-  const missing=gaps.missing_terms.slice(0,4).join(' ');
-  const base=missing?state.query+' '+missing:state.query;
-  const query=base.slice(0,500-suffix.length-1)+' '+suffix;
+  const missing=gaps.missing_terms.slice(0,4).reduce((a,t)=>{const combined=a?a+' '+t:t;return combined.length<=500-suffix.length-1?combined:a;},'');
+  // Keep missing user terms intact even when the original query is at its limit.
+  const tail=(missing?missing+' ':'')+suffix;
+  const head=state.query.slice(0,Math.max(0,500-tail.length-1)).trimEnd();
+  const query=(head?head+' ':'')+tail;
   if(!already.has(query))return {type:'search',query,language:state.language,method:'adaptive_gap',reason:missing?'uncovered_query_terms':'insufficient_distinct_source_hosts'};
  }
  const fallback=state.planned_queries.find(x=>!already.has(x.query));
@@ -99,7 +101,11 @@ export function addSources(state,results,step){
       .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(b.x.domain))-Number(verified.has(a.x.domain))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
     const victim=replaceable[0];
     if(!victim)continue;
-    if(!victim.x.title_flags?.length&&!verified.has(victim.x.domain)&&verified.has(source.domain))continue;
+    if(!victim.x.title_flags?.length){
+     const victimCovered=verified.has(victim.x.domain),sourceCovered=verified.has(source.domain);
+     if(!victimCovered&&sourceCovered)continue;
+     if(victimCovered===sourceCovered&&source.search_rank_score<=(victim.x.search_rank_score||0))continue;
+    }
     state.sources.splice(victim.index,1,source);
    }else state.sources.push(source);
    // Retain the current batch's deduplication fence even when a candidate is evicted.

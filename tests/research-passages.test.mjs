@@ -107,3 +107,18 @@ test('adaptive discovery refreshes a full candidate pool without evicting inspec
  addSources(s,[{url:'https://different.example.org/official',title:'Storage latency',semantic_rank_score:0.01}],{method:'adaptive_gap'});
  assert.equal(s.sources.length,48);assert.equal(s.sources.filter(x=>x.checked).length,1);assert.ok(s.sources.some(x=>x.url==='https://different.example.org/official'));
 });
+
+test('adaptive followups preserve trailing uncovered terms in long queries',()=>{
+ const query=('storage latency '.repeat(30)+' durability').slice(-500).trim();
+ const s=initialState({query,max_rounds:5,min_domains:2},0);
+ s.searched=s.planned_queries.slice(0,3).map(x=>({...x,checked_sources_at_search:0}));
+ s.sources=[{checked:true,verified_domain:'example.com',verification:{source_flags:[],passages:[{matched_terms:2,untrusted_excerpt:'storage latency'}]}},{checked:true,error:{code:'NO_SOURCE_TEXT'}}];
+ const step=nextAction(s);assert.equal(step.method,'adaptive_gap');assert.match(step.query,/durability/);assert.ok(step.query.length<=500);
+});
+test('full candidate pool retains stronger unread results in the same host-priority group',()=>{
+ const s=initialState({query:'storage latency',max_rounds:5,min_domains:2},0);
+ s.sources=Array.from({length:48},(_,i)=>({url:'https://example.com/'+i,domain:'example.com',checked:false,search_rank_score:i===47?0.2:0.9}));
+ addSources(s,[{url:'https://new.example.org/high',title:'High',semantic_rank_score:0.95},{url:'https://new.example.org/low',title:'Low',semantic_rank_score:0.1}],{method:'adaptive_gap'});
+ assert.equal(s.sources.length,48);assert.ok(s.sources.some(x=>x.url==='https://new.example.org/high'));assert.ok(!s.sources.some(x=>x.url==='https://new.example.org/low'));
+ assert.ok(!s.sources.some(x=>x.url==='https://example.com/47'));
+});
