@@ -26,6 +26,11 @@ test('research session persists, fences duplicate revisions and cancellation, is
   assert.equal((await call(start)).value.job_id,id);assert.equal(searches,0);
   assert.equal((await call({...start,query:'different'})).code,'IDEMPOTENCY_CONFLICT');
   assert.equal((await call({action:'status',job_id:id},'other-owner')).code,'RESEARCH_NOT_FOUND');
+  // Persisted admission contention rejects the step before any upstream dispatch.
+  const reserve=async(method,args)=>{const r=await mf.dispatchFetch('https://test.example/',{method:'POST',body:JSON.stringify({method,args,owner:'research-owner'})});return r.json();};
+  const now=Date.now();for(let i=0;i<4;i++)assert.equal((await reserve('reserve',['tool','occupied-'+i,now,now+45000])).ok,true);
+  const busy=await call({action:'advance',job_id:id,expected_revision:0});assert.equal(busy.ok,true);assert.equal(busy.value.retryable,true);assert.equal(busy.value.revision,0);assert.equal(busy.value.searches.length,0);assert.equal(searches,0);
+  for(let i=0;i<4;i++)await reserve('finish',['tool','occupied-'+i]);
   const a=await call({action:'advance',job_id:id,expected_revision:0});assert.equal(a.ok,true);assert.equal(a.value.revision,1);assert.equal(searches,1);
   const stale=await call({action:'advance',job_id:id,expected_revision:0});assert.equal(stale.value.revision_changed,true);assert.equal(searches,1);
   await mf.dispose();mf=new Miniflare(convertV4MiniflareOptions(options));

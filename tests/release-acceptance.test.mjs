@@ -70,6 +70,9 @@ test('feedback remains a mutating contract and all acceptance execution is synth
  assert.equal(server._registeredTools.tavily_feedback.annotations.readOnlyHint,false);
  assert.equal(server._registeredTools.tavily_research.annotations.readOnlyHint,false);
  assert.equal(server._registeredTools.tavily_research.annotations.idempotentHint,false);
+ assert.equal(server._registeredTools.research_session.annotations.readOnlyHint,false);
+ assert.equal(server._registeredTools.research_session.annotations.idempotentHint,false);
+ assert.equal(server._registeredTools.research_session.annotations.destructiveHint,true);
  for(const name of TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research','research_session'].includes(x))){
   assert.equal(server._registeredTools[name].annotations.readOnlyHint,true,name);
  }

@@ -1425,8 +1425,8 @@ export async function fetchPage(env, {
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
     if(options.includeTables){
       root.find('table').slice(0,8).each((tableIndex,table)=>{
-        $(table).find('tr').slice(0,24).each((rowIndex,row)=>{
-          const cells=$(row).children('th,td').slice(0,12).toArray().map(cell=>$(cell).text().replace(/\s+/gu,' ').trim().slice(0,180));
+        $(table).find('tr').filter((_,row)=>$(row).closest('table')[0]===table).slice(0,24).each((rowIndex,row)=>{
+          const cells=$(row).children('th,td').slice(0,12).toArray().map(cell=>$(cell).clone().find('table').remove().end().text().replace(/\s+/gu,' ').trim().slice(0,180));
           if(cells.length&&cells.some(Boolean))tableRows.push({table_index:tableIndex,row_index:rowIndex,cells});
         });
       });

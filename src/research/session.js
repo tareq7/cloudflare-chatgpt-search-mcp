@@ -1,7 +1,8 @@
 import {failure,publicUrl} from '../core/http.js';
 import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
-const TTL=7*86400000, LEASE=90000;
+const TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
+const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS']);
 const terminal=new Set(['complete','exhausted','cancelled']);
 const clamp=(v,min,max,def)=>Number.isInteger(v)?Math.max(min,Math.min(max,v)):def;
 const enc=v=>JSON.stringify(v);
@@ -63,6 +64,7 @@ export class ResearchSessions{
     const existing=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
     if(existing){if(existing.request_hash!==hash)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research plan.');return view(existing.id,JSON.parse(existing.state),args);}
     this.sql.exec('DELETE FROM research_sessions WHERE request_key=? AND expires<=?',args.request_key,now);
+    if(this.sql.exec('SELECT COUNT(*) AS n FROM research_sessions').one().n>=RETAINED_SESSIONS)throw failure('RESEARCH_STORAGE_FULL','Retained session storage is full; delete a settled session or retry after expiry.');
     const id=crypto.randomUUID();this.sql.exec('INSERT INTO research_sessions(id,request_key,request_hash,state,revision,expires) VALUES(?,?,?,?,?,?)',id,args.request_key,hash,enc(state),0,state.expires_at);
     return view(id,state,args);
    });
@@ -96,6 +98,10 @@ export class ResearchSessions{
    if(row.lease!==lease||current.revision!==s.revision||terminal.has(current.status)){
     if(row.lease===lease)this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
     return {...view(id,current,args),stale_step_discarded:true};
+   }
+   if(error&&admissionErrors.has(error.code)){
+    this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
+    return {...view(id,current,args),retryable:true,step_error:error};
    }
    if(step.type==='search'){
     current.searched.push({query:step.query,language:step.language,method:step.method,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code}))});

@@ -16,7 +16,8 @@ function bindingParity(before,after,commit){
  if(bindings(after).find(x=>x.name==='RELEASE_COMMIT')?.text!==commit)throw Error('Release commit mismatch');
  if(!same(before.resources.script_runtime,after.resources.script_runtime))throw Error('Runtime drift');
 }
-export async function runRelease({api,probe,bytes,commit,wait=sleep}){
+export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep}){
+ if(!exclusiveWriter)throw Error('Exclusive deployment writer required: Cloudflare activation has no compare-and-swap API');
  const get=async(path)=>api('GET',path);
  const deployment=async()=>{const r=await get('/deployments');if(!r.deployments?.[0])throw Error('No active deployment');return r.deployments[0];};
  const previous=await deployment(),old=active(previous);
@@ -55,6 +56,7 @@ export async function runRelease({api,probe,bytes,commit,wait=sleep}){
 }
 export async function main(){
  const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,owner=env.MCP_ACCEPTANCE_TOKEN;
+ if(env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER!=='1')throw Error('Exclusive writer policy not confirmed; no production changes made.');
  if(!token||!account||!worker||!origin||!owner)throw Error('Missing release credential or target configuration. No production changes made.');
  if(!/^[a-f0-9]{32}$/i.test(account)||!/^[a-z0-9-]+$/.test(worker)||!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw Error('Invalid release target');
  const commit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
@@ -82,7 +84,7 @@ export async function main(){
  // Validate the existing authenticated endpoint before making a new version.
  const pre=await fetch(origin+'/mcp/readiness',{headers:{Authorization:'Bearer '+owner},redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!pre.ok)throw Error('Owner acceptance credential invalid or expired; no production changes made');
- const result=await runRelease({api,probe,bytes,commit});
+ const result=await runRelease({api,probe,bytes,commit,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1'});
  console.log(JSON.stringify(result,null,2));
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await main();

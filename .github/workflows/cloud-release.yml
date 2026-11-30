@@ -23,6 +23,7 @@ jobs:
       - run: npm run schema:check && npm run benchmark && npm test && npm run check:deploy
       - name: Verify binding parity, deploy, verify readiness or roll back
         env:
+          CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER: ${{ vars.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}

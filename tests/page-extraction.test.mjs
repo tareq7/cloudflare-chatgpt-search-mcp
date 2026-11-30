@@ -7,3 +7,7 @@ test('optional table extraction preserves cell and row boundaries',async()=>{
  globalThis.fetch=async()=>new Response('<html><body><main><table><tr><th>Metric</th><th>Value</th></tr><tr><td>Latency</td><td>18 ms</td></tr></table></main></body></html>',{headers:{'content-type':'text/html'}});
  try{const page=await fetchPage({},{url:'https://example.com'},{includeTables:true});assert.deepEqual(page.table_rows[1].cells,['Latency','18 ms']);assert.ok(page.content.includes('Latency | 18 ms'));}finally{globalThis.fetch=old;}
 });
+test('nested table rows belong only to their nearest table',async()=>{
+ const old=globalThis.fetch;globalThis.fetch=async()=>new Response('<html><body><main><table><tr><td>Outer value<table><tr><td>Inner value</td></tr></table></td></tr></table></main></body></html>',{headers:{'content-type':'text/html'}});
+ try{const p=await fetchPage({},{url:'https://example.com'},{includeTables:true});assert.equal(p.table_rows.length,2);assert.deepEqual(p.table_rows.map(r=>r.cells),[['Outer value'],['Inner value']]);}finally{globalThis.fetch=old;}
+});

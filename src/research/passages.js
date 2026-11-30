@@ -3,21 +3,21 @@ import {currentRun} from '../core/deadline.js';
 import {fetchPage} from '../search.js';
 import {jinaRead} from '../providers/jina.js';
 
-import {injectionIndicators} from '../core/untrusted-evidence.js';
+import {injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js';
 export {injectionIndicators};
 const norm=s=>String(s).normalize('NFKC').replace(/\s+/gu,' ').trim();
 const tokens=s=>[...new Set(norm(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[آأإ]/g,'ا').match(/[\p{L}\p{N}]{2,}/gu)||[])];
 const stop=new Set('the and for are was were with from this that how what when where why into which des les une dans pour avec sur est aux par qui que quel quelle comment plus من في على إلى عن ما هو هي كيف لماذا التي الذي هذا هذه مع'.split(' '));
 export function selectPassages(text,query,{quote,max_passages=3}={}){
  const content=String(text||'');const q=tokens(query).filter(t=>!stop.has(t)).slice(0,40);
- const chunks=[],allFlags=injectionIndicators(content);
+ const chunks=[],allFlags=injectionIndicators(content),minimum_matching_terms=q.length?Math.min(q.length,Math.max(2,Math.ceil(q.length*0.4))):1;
  // Fixed overlapping windows across the entire extracted text. Offsets refer
  // to extraction, not original HTML bytes or PDF page numbers.
  for(let start=0;start<content.length;start+=600){
   const part=content.slice(start,start+900);const termSet=new Set(tokens(part));
   let score=q.reduce((n,t)=>n+Number(termSet.has(t)),0);
   if(quote&&norm(part).includes(norm(quote)))score+=100;
-  if(score>0)chunks.push({start,end:start+part.length,score,part});
+  if(score>=minimum_matching_terms)chunks.push({start,end:start+part.length,score,part});
  }
  const quote_status=quote?(norm(content).includes(norm(quote))?'present_in_extracted_text':'not_found_in_extracted_text'):'not_requested';
  chunks.sort((a,b)=>b.score-a.score||a.start-b.start);
@@ -27,7 +27,7 @@ export function selectPassages(text,query,{quote,max_passages=3}={}){
   chosen.push({start:c.start,end:c.end,matched_terms:c.score>=100?c.score-100:c.score,flags:indicators,quarantined:indicators.length>0,...(!indicators.length?{untrusted_excerpt:c.part}: {})});
   if(chosen.length>=max_passages)break;
  }
- return {passages:chosen,quote_status,source_flags:allFlags,query_term_count:q.length,minimum_matching_terms:q.length?Math.min(q.length,Math.max(2,Math.ceil(q.length*0.4))):1,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
+ return {passages:chosen,quote_status,source_flags:allFlags,query_term_count:q.length,minimum_matching_terms,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
 }
 function relevantStructuredRows(page,query){
  const q=tokens(query).filter(t=>!stop.has(t)).slice(0,40);
@@ -60,11 +60,11 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3},deps={
  const reader=deps.reader||((u)=>jinaRead(env,{url:u,max_chars:12000,respond_with:'markdown'}));
  let page,method='direct',fallback_reason;
  const pdf=/\.pdf(?:$|[?#])/i.test(url);
- if(!pdf){try{page=await read(url);if(!page?.content||/application\/pdf/i.test(page.content_type||'')||!page.content.trim()){fallback_reason='insufficient_direct_text';page=null;}}catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code))throw e;}}
+ if(!pdf){try{page=await read(url);if(!page?.content||/application\/pdf/i.test(page.content_type||'')||!page.content.trim()||blockedEvidence(page)){fallback_reason='insufficient_direct_text';page=null;}}catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code))throw e;}}
  if(!page){currentRun()?.signal.throwIfAborted();method='jina_reader';page=await reader(url);}
  if(typeof page?.content!=='string'||!page.content.trim())throw failure('NO_SOURCE_TEXT','No readable original source text was returned.');
  const resolved=publicUrl(page.url||url);
- if(/^(?:access denied|just a moment|verify (?:you are|that you are) human|captcha required)\b/i.test(page.content.trim()))throw failure('SOURCE_BLOCKED','Source extraction returned an access challenge.');
+ if(blockedEvidence(page)||/^(?:access denied|just a moment|verify (?:you are|that you are) human|captcha required)\b/i.test(page.content.trim()))throw failure('SOURCE_BLOCKED','Source extraction returned an access challenge.');
  const selected=selectPassages(page.content,query,{quote,max_passages});
  const titleFlags=injectionIndicators(page.title||'');selected.source_flags=[...new Set([...selected.source_flags,...titleFlags])];
  if(titleFlags.length)selected.passages=selected.passages.map(({untrusted_excerpt,...p})=>({...p,flags:[...new Set([...p.flags,...titleFlags])],quarantined:true}));

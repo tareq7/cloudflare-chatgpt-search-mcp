@@ -1,5 +1,6 @@
 const gdeltLanguageNames=new Intl.DisplayNames(['en'],{type:'language'});
-import {protectEvidence,injectionIndicators} from '../core/untrusted-evidence.js';
+import {protectEvidence,injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js';
+export {blockedEvidence};
 import {routeProviders} from '../core/provider-routing.js';
 import {expandQueries,dedupeContent,verifyClaims} from '../core/evidence-analysis.js';
 import {gdeltNews,crossrefVerify} from './specialized.js';
@@ -38,13 +39,6 @@ function present(text,tokenSet,t){
  if(tokenSet.has(t))return true;
  if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
  const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
-}
-export function blockedEvidence(r){
- const title=normalizeText(r.title).trim(),content=normalizeText(r.content||r.snippet).slice(0,700);
- // Use page-state indicators, not a bare mention in an otherwise relevant article.
- return /^(?:just a moment[.!\u2026 ]*|access denied[.! ]*|request blocked[.! ]*|attention required[! ]*|403 forbidden|verify you are human|captcha|\u0646\u0639\u062a\u0630\u0631[! ]*|\u0639\u0630\u0631\u0627[! ]*)$/iu.test(title)
-   && /security verification|checking your browser|enable javascript and cookies|cloudflare|permission to access|request (?:was )?blocked|captcha|\u062d\u062f\u062b \u062e\u0637\u0627|\u0645\u0639\u0627\u0644\u062c[\u0647\u0629] \u0637\u0644\u0628\u0643|access denied/.test(content)
-   || /^(?:access denied|403 forbidden|just a moment[.!\u2026 ]*)$/iu.test(title)&&content.length<50;
 }
 function lexicalScore(r,query){
  const q=terms(query);if(q.length<2)return 0.5;
