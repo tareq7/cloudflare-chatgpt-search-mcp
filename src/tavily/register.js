@@ -354,7 +354,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
             input: { type: "string" },
             model: { type: "string", enum: ["mini", "pro", "auto"] },
           },
-      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => {
       try {

@@ -6,6 +6,7 @@ import {jinaRead,jinaSearch,jinaRerank} from './providers/jina.js';
 import * as tv from './tavily/client.js';
 import {webSearch,deepSearch,batchRead} from './providers/aggregate.js';
 import {TOOL_NAMES,VERSION} from './catalog.js';
+import {SCHEMA_HASH,SCHEMA_VERSION} from './generated/tool-schema.js';
 import {createTransport} from './transport.js';
 import { DurableObject } from 'cloudflare:workers';
 import {searchWeb,multiSearch,fetchPage,githubSearch} from './search.js';
@@ -18,7 +19,7 @@ import {cooldownUntil} from './core/retry-after.js';
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
+    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS consent_nonces (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS consent_expiry ON consent_nonces(expires);
@@ -143,8 +144,11 @@ export class SearchCoordinator extends DurableObject {
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(failure('ADMISSION_TIMEOUT','Tool queue wait expired; retry when capacity is available.')),queueBudget);
-    let release;
-    try{release=await this.toolQueue.acquire(controller.signal);}finally{clearTimeout(timer);}
+    let release,releaseLong;
+    try{
+      if(['tavily_map','tavily_crawl','tavily_research'].includes(tool))releaseLong=await this.longToolQueue.acquire(controller.signal);
+      release=await this.toolQueue.acquire(controller.signal);
+    }catch(error){releaseLong?.();throw error;}finally{clearTimeout(timer);}
     try{
       const id=crypto.randomUUID(),now=Date.now(),remaining=timing[0]-(now-enqueued),deadline=now+remaining;
       if(remaining<=0)throw failure('ADMISSION_TIMEOUT','Tool deadline expired in the queue.');
@@ -152,14 +156,14 @@ export class SearchCoordinator extends DurableObject {
       const admitted=this.reserve(admissionResource,id,now,deadline);
       if(!admitted.ok)throw failure(admitted.code==='BUSY'?'ADMISSION_RETRY':admitted.code,'Persisted execution leases are still active; retry after they settle.');
       try{return await this.executeAdmitted(tool,args,[remaining,timing[1]],deadline);}finally{this.finish(admissionResource,id);}
-    }finally{release?.();}
+    }finally{release?.();releaseLong?.();}
   }
   async executeAdmitted(tool,args,timing,deadline) {
     if(tool==='fetch_page'&&args.render_js)throw failure('BROWSER_DISABLED','Browser rendering is disabled.');
     const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-v12',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v13',VERSION,this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=this.readCache(key);if(hit)return{...hit.value,cache:{status:'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -198,6 +202,10 @@ export class SearchCoordinator extends DurableObject {
         }finally{release();}};
       }catch(error){if(recoveryAdmitted)this.recovery.abandon(resource,recoveryTicket);release();throw error;}
     };
+    const routingObservations={};
+    if(['web_search','deep_search'].includes(tool)){try{
+      for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality WHERE day>=? AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
+    }catch{/* Existing routing remains available. */}}
     const work=withDeadline(timing[0],async()=>{
       const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
@@ -206,7 +214,7 @@ export class SearchCoordinator extends DurableObject {
         this.writeCache(key,value,Date.now(),ttl);
       }
       return cacheable?{...value,cache:{status:'miss',age_ms:0}}:value;
-    },timing[1],{forceNew:true,beforeFetch,observeQuality:(groups,errors)=>{try{this.recordQuality(aggregateQuality(tool,args,groups,errors));}catch{/* Telemetry is best-effort. */}}}).finally(()=>{
+    },timing[1],{forceNew:true,beforeFetch,routingObservations,observeQuality:(groups,errors)=>{try{this.recordQuality(aggregateQuality(tool,args,groups,errors));}catch{/* Telemetry is best-effort. */}}}).finally(()=>{
       if(cacheable){this.inFlight.delete(key);this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key=?',key);}
     });
     if(cacheable)this.inFlight.set(key,work);return work;
@@ -224,7 +232,7 @@ export class SearchCoordinator extends DurableObject {
     for(const k of ['provider','category','language'])if(args[k]){filters.push(k+'=?');bindings.push(args[k]);}
     const dimensions=(args.view==='daily'?'day,':'')+'provider,category,language',sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
     const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
-    return {schema:1,mode:'passive_only',days,retention_days:90,view:args.view||'summary',generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes, no inference, no routing changes.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.']};
+    return {schema:1,mode:'passive_only',days,retention_days:90,view:args.view||'summary',generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
@@ -242,6 +250,6 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):true,last_observed:observations[name]||null,circuit:circuits[name]||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }

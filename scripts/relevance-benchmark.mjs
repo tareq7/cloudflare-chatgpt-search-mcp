@@ -18,6 +18,7 @@ if(values.baseline){
  const baseline=JSON.parse(await readFile(values.baseline,'utf8'));
  if(baseline.dataset_sha256!==report.dataset_sha256||baseline.dataset!==report.dataset||baseline.k!==report.k||JSON.stringify(baseline.queries.map(q=>q.id).sort())!==JSON.stringify(report.queries.map(q=>q.id).sort()))throw new Error('Baseline must use the same immutable dataset hash, k and query IDs');
  report.delta=Object.fromEntries(Object.keys(report.metrics).map(key=>[key,report.metrics[key]-baseline.metrics[key]]));
+ if(values.check)for(const key of ['ndcg_at_k','mrr_at_k','precision_at_k','judged_coverage']){if(!Number.isFinite(baseline.metrics[key])||report.delta[key]<-1e-10)throw new Error('Benchmark regression against baseline: '+key);}
 }
 if(values.check)assertThresholds(report,suite.thresholds);
 const output=JSON.stringify(report,null,2)+'\n';
