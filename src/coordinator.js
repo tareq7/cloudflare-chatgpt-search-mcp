@@ -5,6 +5,8 @@ import {SPECIALIZED,SPECIALIZED_HOSTS} from './providers/specialized.js';
 import {jinaRead,jinaSearch,jinaRerank} from './providers/jina.js';
 import * as tv from './tavily/client.js';
 import {webSearch,deepSearch,batchRead} from './providers/aggregate.js';
+import {ResearchSessions,initializeResearch} from './research/session.js';
+import {verifyPassages} from './research/passages.js';
 import {TOOL_NAMES,VERSION} from './catalog.js';
 import {SCHEMA_HASH,SCHEMA_VERSION} from './generated/tool-schema.js';
 import {createTransport} from './transport.js';
@@ -20,7 +22,9 @@ export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
+    this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args));
     ctx.blockConcurrencyWhile(async () => {
+      initializeResearch(ctx.storage.sql);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS consent_nonces (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS consent_expiry ON consent_nonces(expires);
         CREATE TABLE IF NOT EXISTS auth_attempts (bucket TEXT PRIMARY KEY, used INTEGER NOT NULL, expires INTEGER NOT NULL);
@@ -136,10 +140,11 @@ export class SearchCoordinator extends DurableObject {
     // The production coordinator accepts only the current public catalog. Legacy
     // search helpers remain available to local regression fixtures, never remote clients.
     if(this.env.PUBLIC_ORIGIN&&!TOOL_NAMES.includes(tool))throw failure('UNKNOWN_TOOL','Tool is not exposed in this release.');
+    if(tool==='research_session')return this.research.run(args);
     if(tool==='provider_health')return this.snapshot();
     if(tool==='search_quality_report')return this.qualityReport(args);
     if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
-    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,24],search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
+    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,24],search:[15000,3],multi_search:[20000,6],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],verify_passages:[45000,8],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
@@ -207,7 +212,7 @@ export class SearchCoordinator extends DurableObject {
       for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality WHERE day>=? AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
     }catch{/* Existing routing remains available. */}}
     const work=withDeadline(timing[0],async()=>{
-      const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
+      const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
       if(cacheable&&!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length){
         const ttl=tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;

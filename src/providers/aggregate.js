@@ -1,4 +1,6 @@
 const gdeltLanguageNames=new Intl.DisplayNames(['en'],{type:'language'});
+import {protectEvidence,injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js';
+export {blockedEvidence};
 import {routeProviders} from '../core/provider-routing.js';
 import {expandQueries,dedupeContent,verifyClaims} from '../core/evidence-analysis.js';
 import {gdeltNews,crossrefVerify} from './specialized.js';
@@ -37,13 +39,6 @@ function present(text,tokenSet,t){
  if(tokenSet.has(t))return true;
  if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
  const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
-}
-export function blockedEvidence(r){
- const title=normalizeText(r.title).trim(),content=normalizeText(r.content||r.snippet).slice(0,700);
- // Use page-state indicators, not a bare mention in an otherwise relevant article.
- return /^(?:just a moment[.!\u2026 ]*|access denied[.! ]*|request blocked[.! ]*|attention required[! ]*|403 forbidden|verify you are human|captcha|\u0646\u0639\u062a\u0630\u0631[! ]*|\u0639\u0630\u0631\u0627[! ]*)$/iu.test(title)
-   && /security verification|checking your browser|enable javascript and cookies|cloudflare|permission to access|request (?:was )?blocked|captcha|\u062d\u062f\u062b \u062e\u0637\u0627|\u0645\u0639\u0627\u0644\u062c[\u0647\u0629] \u0637\u0644\u0628\u0643|access denied/.test(content)
-   || /^(?:access denied|403 forbidden|just a moment[.!\u2026 ]*)$/iu.test(title)&&content.length<50;
 }
 function lexicalScore(r,query){
  const q=terms(query);if(q.length<2)return 0.5;
@@ -91,7 +86,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   e.publication_status=publication_status;e.published_date=published_date;
   counts.set(host,(counts.get(host)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6)),lexical_relevance:Number(e.lexical_relevance.toFixed(3))});if(out.length>=limit)break;
  }
- return out;
+ return out.map(protectEvidence);
 }
 async function runSearch(env,queries,args){
  const expansion=expandQueries(queries,args);queries=expansion.queries;
@@ -163,7 +158,7 @@ async function runSearch(env,queries,args){
  const domainCounts=new Map(),selectedResults=[];
  for(const r of results){const host=new URL(r.url).hostname.replace(/^www\./,'');if((domainCounts.get(host)||0)>=(args.max_per_domain||3))continue;domainCounts.set(host,(domainCounts.get(host)||0)+1);selectedResults.push(r);if(selectedResults.length>=outputLimit)break;}
  const selectedUrls=new Set(selectedResults.flatMap(r=>[r.url,...(r.source_urls||[]),...(r.alternate_urls||[])]));
- const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r))return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
+ const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r)||injectionIndicators(r.title+'\n'+(r.content||r.snippet||'')).length)return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
  return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,specialist_coverage:specialistCoverage,...(rerankDetails.length?{rerank_details:rerankDetails}:{}),...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}

@@ -1,0 +1,32 @@
+name: Guarded Cloudflare release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: search-mcp-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=low
+      - run: npm run schema:check && npm run benchmark && npm test && npm run check:deploy
+      - name: Verify binding parity, deploy, verify readiness or roll back
+        env:
+          CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER: ${{ vars.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_ORIGIN: ${{ vars.CLOUDFLARE_ORIGIN }}
+          MCP_ACCEPTANCE_TOKEN: ${{ secrets.MCP_ACCEPTANCE_TOKEN }}
+        run: node scripts/cloud-release.mjs

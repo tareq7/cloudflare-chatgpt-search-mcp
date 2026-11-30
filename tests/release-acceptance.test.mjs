@@ -15,8 +15,8 @@ function assertEnvelope(out){
  assert.ok(new TextEncoder().encode(JSON.stringify(out)).byteLength<=131072);
 }
 
-test('release acceptance fixtures cover exactly the thirty public tools',()=>{
- assert.equal(TOOL_NAMES.length,30);
+test('release acceptance fixtures cover exactly the thirty-two public tools',()=>{
+ assert.equal(TOOL_NAMES.length,32);
  assert.deepEqual(Object.keys(samples).sort(),[...TOOL_NAMES].sort());
  assert.deepEqual(Object.keys(makeServer(()=>{})._registeredTools).sort(),[...TOOL_NAMES].sort());
 });
@@ -70,7 +70,10 @@ test('feedback remains a mutating contract and all acceptance execution is synth
  assert.equal(server._registeredTools.tavily_feedback.annotations.readOnlyHint,false);
  assert.equal(server._registeredTools.tavily_research.annotations.readOnlyHint,false);
  assert.equal(server._registeredTools.tavily_research.annotations.idempotentHint,false);
- for(const name of TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research'].includes(x))){
+ assert.equal(server._registeredTools.research_session.annotations.readOnlyHint,false);
+ assert.equal(server._registeredTools.research_session.annotations.idempotentHint,false);
+ assert.equal(server._registeredTools.research_session.annotations.destructiveHint,true);
+ for(const name of TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research','research_session'].includes(x))){
   assert.equal(server._registeredTools[name].annotations.readOnlyHint,true,name);
  }
 });
