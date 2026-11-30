@@ -35,3 +35,7 @@ The six-query fixture cannot establish a production relevance improvement, factu
 ## Live release verification
 
 After deployment, verify the exact deployed version, catalog/schema parity, authenticated owner access, provider-specific read-only smoke cases and partial-error behavior. Record pass, fail, unavailable and deliberately skipped side effects separately. Never call a skipped mutation “passed live”. Research launches need saved IDs and reconciliation; feedback should remain fixture-only unless the owner explicitly authorizes actual feedback.
+
+Default --check runs require the pinned SHA-256 of the committed gold fixture and ideal nDCG/MRR thresholds of 1. Changing judgments requires an intentional reviewed pin update. Custom --dataset inputs must provide non-empty explicit thresholds when --check is used. All supplied ranking entries are validated, including entries outside k. The default ranker uses production mergeEvidence limits (three results per domain, 1,000 characters per result).
+
+--baseline reports metric deltas only; it does not gate those deltas. --check applies absolute thresholds from the dataset. A baseline decrease can therefore be reported without failing if absolute thresholds still pass.

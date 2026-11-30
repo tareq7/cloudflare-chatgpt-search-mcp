@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
@@ -26,7 +27,7 @@ test('duplicate evidence cannot inflate relevance scores; unjudged and empty out
 });
 test('synthetic Arabic English and French ranking benchmark meets committed acceptance thresholds',async()=>{
  assert.deepEqual([...new Set(suite.queries.map(q=>q.language))].sort(),['ar','en','fr']);
- const report=await evaluateSuite(suite,q=>mergeEvidence(q.groups,suite.k,100,1500));
+ const report=await evaluateSuite(suite,q=>mergeEvidence(q.groups,suite.k,3,1000));
  assert.equal(report.query_count,6);assertThresholds(report,suite.thresholds);
  assert.equal(report.metrics.judged_coverage,1);
  assert.throws(()=>assertThresholds({...report,metrics:{...report.metrics,ndcg_at_k:0}},suite.thresholds),/Benchmark regression/);
@@ -77,4 +78,35 @@ test('CLI rejects invalid k and emits the resolved default k consistently',()=>{
   const report=JSON.parse(result.stdout);
   assert.equal(report.k,10);assert.equal(report.queries[0].precision_at_k,.1);
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('every ranking entry is validated even beyond k before scoring or report assembly',async()=>{
+ for(const invalid of [null,{},0,{url:17},'',{url:'  '}]){
+  const ranking=['good',invalid];
+  assert.throws(()=>scoreRanking(ranking,{good:3},1),/Ranking entries require non-empty URL strings/);
+  await assert.rejects(evaluateSuite({k:1,queries:[{id:'tail',query:'q',judgments:{good:3}}]},()=>ranking),/Ranking entries require non-empty URL strings/);
+ }
+});
+test('check requires a real non-empty threshold map',()=>{
+ const report={metrics:{ndcg_at_k:1,mrr_at_k:1}};
+ for(const thresholds of [undefined,null,{},[],0,'',false])assert.throws(()=>assertThresholds(report,thresholds),/non-empty explicit thresholds/);
+ assert.doesNotThrow(()=>assertThresholds(report,{ndcg_at_k:1}));
+});
+test('CLI check rejects custom datasets without explicit thresholds and validates tail entries',()=>{
+ const root=mkdtempSync(join(tmpdir(),'search-benchmark-check-'));
+ try{
+  const path=join(root,'suite.json'),query={id:'check',query:'q',judgments:{good:3},ranking:['good']};
+  for(const thresholds of [undefined,{}]){
+   writeFileSync(path,JSON.stringify({k:1,queries:[query],thresholds}));
+   const result=runCli(['--dataset',path,'--check']);assert.notEqual(result.status,0);assert.match(result.stderr,/non-empty explicit thresholds/);
+  }
+  writeFileSync(path,JSON.stringify({k:1,queries:[{...query,ranking:['good',null]}],thresholds:{ndcg_at_k:1}}));
+  const invalid=runCli(['--dataset',path,'--check']);assert.notEqual(invalid.status,0);assert.match(invalid.stderr,/Ranking entries require/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('default judgments have a reviewed SHA256 pin and ideal ranking thresholds',()=>{
+ const contents=readFileSync(new URL('./fixtures/relevance-judgments.json',import.meta.url),'utf8');
+ const hash=createHash('sha256').update(contents).digest('hex'),code=readFileSync(cli,'utf8');
+ assert.ok(code.includes("const DEFAULT_DATASET_SHA256='"+hash+"'"));
+ assert.deepEqual(suite.thresholds,{ndcg_at_k:1,mrr_at_k:1});
 });
