@@ -2,7 +2,7 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.10.0)
+## Current tools (v1.11.0)
 
 | Tool | Purpose |
 | --- | --- |
@@ -118,3 +118,6 @@ The optional `Independent multilingual ranking benchmark` workflow uses version-
 The manually dispatched `Guarded Cloudflare release` workflow runs only on main, validates tests and schema, builds the exact checked-out commit, strictly inherits all existing bindings except the release commit, verifies binding and runtime parity, activates the candidate, and checks public health, anonymous denial, owner readiness and schema. Failed health checks trigger a rollback to the previous deployment only while the candidate is active. The API does not provide atomic compare-and-swap. The workflow requires CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER=1, attesting all deployment writers are serialized; do not deploy independently through the dashboard or CLI while it runs. Observed concurrent deployments abort, but out-of-band racing writes cannot be prevented by this API. Provider/API failure can prevent rollback and requires inspection. Configure repository variables CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_WORKER_NAME, CLOUDFLARE_ORIGIN and secrets CLOUDFLARE_API_TOKEN (minimum deployment scope) and MCP_ACCEPTANCE_TOKEN (valid short-lived owner token). Missing credentials fail closed. No production secret is committed and no automatic push-triggered activation is enabled. Client-side ChatGPT catalog refresh still depends on the host's refresh mechanism.
 
 Persistent research records retain the submitted query, planned angles, public citation URLs and selected excerpts for up to seven days of logical availability. At most 128 retained sessions per owner bound storage (not daily searches or provider usage); delete settled sessions to free space. Expired rows are lazily removed on later research calls, or use action=delete to remove a settled session immediately. Retried revisions do not repeat committed steps; interrupted read-only upstream requests may be repeated after lease expiry. Structured table/JSON rows are bounded best-effort extraction, not complete document parsing. Suspicious content detection is heuristic and may have false positives or misses.
+
+### Adaptive research and semantic passage ranking (v1.11.0)
+New research sessions interleave source inspection and follow-up searches driven by uncovered query terms, distinct source hosts and caller-supplied language angles. Follow-up query text is derived only from user input and fixed localized templates; source excerpts cannot supply instructions or query syntax. Existing version-1 sessions retain their original planner. Lexical term gaps are advisory (especially across languages), and completion denotes host coverage, not proof of truth. Optional verify_passages semantic_rerank uses the configured Jina reranker over eligible windows, retains exact quotation matches first, and falls back to lexical ranking with a reason if the provider is unavailable. No new inference provider or paid infrastructure.
