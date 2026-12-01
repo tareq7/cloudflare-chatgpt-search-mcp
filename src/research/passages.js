@@ -88,7 +88,7 @@ function pageProvenance(page){
 }
 function relevantStructuredRows(page,query){
  const q=queryTerms(query);
- const rows=(page.table_rows||[]).slice(0,80).map(r=>({...r,method:'html_table'}));
+ const rows=page.table_markup?htmlTableRows(page.table_markup):(page.table_rows||[]).slice(0,80).map(r=>({...r,method:'html_table'}));
  if(!rows.length)rows.push(...htmlTableRows(page.content));
  if(!rows.length)rows.push(...markdownTableRows(page.content));
  if(/json/i.test(page.content_type||'')&&!page.truncated&&!page.source_truncated){
@@ -105,7 +105,7 @@ function relevantStructuredRows(page,query){
  return rows.map(r=>{
   const cells=r.cells.slice(0,16).map(c=>String(c).slice(0,180)),column_headers=(r.column_headers||[]).slice(0,16).map(c=>String(c).slice(0,360));
   const text=cells.join(' ')+' '+column_headers.join(' '),terms=new Set(evidenceTokens(text));
-  return {...r,cells,...(column_headers.length?{column_headers}:{}),matched_terms:q.reduce((n,t)=>n+Number(terms.has(t)),0),...pageProvenance(page),source_truncated:!!(page.truncated||page.source_truncated)};
+  return {...r,cells,...(column_headers.length?{column_headers}:{}),matched_terms:q.reduce((n,t)=>n+Number(terms.has(t)),0),...pageProvenance(page),source_truncated:!!(page.truncated||page.source_truncated||page.tables_truncated)};
  }).filter(r=>r.matched_terms>0&&!r.header_row&&!injectionIndicators(r.cells.join(' ')+' '+(r.column_headers||[]).join(' ')).length).sort((a,b)=>b.matched_terms-a.matched_terms).slice(0,4);
 }
 function semanticCandidates(content,selected,query){
@@ -126,7 +126,7 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  let page,method='direct',fallback_reason;
  const pdf=/\.pdf(?:$|[?#])/i.test(url);
  if(!pdf&&!ocr){try{page=await read(url);if(!page?.content||/application\/pdf/i.test(page.content_type||'')||!page.content.trim()||blockedEvidence(page)){fallback_reason='insufficient_direct_text';page=null;}}catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code))throw e;}}
- if(!page){currentRun()?.signal.throwIfAborted();method='jina_reader';page=await reader(url,{ocr,page:requestedPage});}
+ if(!page){currentRun()?.signal.throwIfAborted();method='jina_reader';try{page=await reader(url,{ocr,page:requestedPage});}catch(error){if(!pdf||ocr||!['NO_SOURCE_TEXT','PAGE_EMPTY'].includes(error?.code))throw error;page={content:''};}}
  if(pdf&&!ocr&&(!page?.content?.trim()||/^(?:no (?:readable )?text|image.only|scanned document)/i.test(page.content.trim()))){currentRun()?.signal.throwIfAborted();method='jina_reader';fallback_reason='insufficient_pdf_text_ocr';page=await reader(url,{ocr:true,page:1});}
  if(typeof page?.content!=='string'||!page.content.trim())throw failure('NO_SOURCE_TEXT','No readable original source text was returned.');
  const resolved=publicUrl(page.url||url);
