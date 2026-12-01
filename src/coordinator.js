@@ -1,3 +1,5 @@
+import {qualityAlerts,providerHealthSignals} from './core/quality-alerts.js';
+import {cacheableTool,cacheTTL,cacheSafe} from './core/cache-policy.js';
 import {AdaptiveGate,ProviderRecovery,networkOutcome} from './core/adaptive-provider.js';
 import {braveConfigured} from './providers/official.js';
 import {QUALITY_FIELDS,qualityDay,qualityRates,directQuality,aggregateQuality} from './core/search-quality.js';
@@ -165,7 +167,7 @@ export class SearchCoordinator extends DurableObject {
   }
   async executeAdmitted(tool,args,timing,deadline) {
     if(tool==='fetch_page'&&args.render_js)throw failure('BROWSER_DISABLED','Browser rendering is disabled.');
-    const cacheable=!args.fresh&&['search','multi_search','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage'].includes(tool);
+    const cacheable=cacheableTool(tool,args);
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v13',VERSION,this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.SERPAPI_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',this.env.SERPAPI_API_KEY||'',tool,canonical(args)])));
@@ -214,8 +216,8 @@ export class SearchCoordinator extends DurableObject {
     const work=withDeadline(timing[0],async()=>{
       const tasks={...SPECIALIZED,search:searchWeb,multi_search:multiSearch,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
-      if(cacheable&&!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length){
-        const ttl=tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
+      if(cacheable&&cacheSafe(value)){
+        const ttl=cacheTTL(tool,args,value);
         this.writeCache(key,value,Date.now(),ttl);
       }
       return cacheable?{...value,cache:{status:'miss',age_ms:0}}:value;
@@ -238,6 +240,18 @@ export class SearchCoordinator extends DurableObject {
     const dimensions=(args.view==='daily'?'day,':'')+'provider,category,language',sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
     const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
     return {schema:1,mode:'passive_only',days,retention_days:90,view:args.view||'summary',generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.']};
+  }
+  monitoringReport(now=Date.now()) {
+    const day=qualityDay(now),sql=this.ctx.storage.sql;
+    const sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
+    const select=(first,last)=>sql.exec('SELECT provider,category,language,'+sums+' FROM search_quality WHERE day>=? AND day<=? GROUP BY provider,category,language ORDER BY provider,category,language LIMIT 400',first,last).toArray();
+    const current=select(day-1,day),baseline=select(day-8,day-2);
+    const quality=qualityAlerts(current,baseline),providers=providerHealthSignals(this.snapshot().providers,now);
+    const degraded=quality.alerts.length>0||providers.some(p=>p.status==='degraded');
+    return {schema:1,generated_at:new Date(now).toISOString(),provider_probes:0,additional_ai_requests:0,
+      status:degraded?'degraded':'observed',providers,quality,
+      windows:{current_first_day:day-1,current_last_day:day,baseline_first_day:day-8,baseline_last_day:day-2},
+      notes:['Provider signals come from ordinary traffic; unobserved or stale is not healthy and does not prove an outage.','Quality compares matching provider/category/language dimensions with at least ten current and ten baseline observations.','Alerts measure reliability, empty results and latency; they do not measure semantic relevance.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
