@@ -44,6 +44,7 @@ export async function evaluateSemanticGaps(state,rank){
    const evidence=scores.filter(r=>r.relevance_score>=SEMANTIC_THRESHOLD).map(r=>({source_url:docs[r.index].source_url,passage_index:r.index,score:r.relevance_score})).sort((a,b)=>b.score-a.score);
    output.push({query,status:evidence.length?'covered_candidate':'uncovered',best_score:Math.max(...scores.map(r=>r.relevance_score)),evidence});
   }catch(error){
+   if(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS'].includes(error?.code))throw error;
    output.push({query,status:'unknown',reason:String(error?.code||'SEMANTIC_EVALUATION_FAILED').slice(0,80),evidence:[]});
   }
  }
