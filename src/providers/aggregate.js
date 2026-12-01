@@ -35,19 +35,40 @@ function sourceKind(host){
 }
 const STOP=new Set([...FRENCH_RANKING_STOPWORDS,'a','an','and','are','as','at','by','for','from','in','is','of','on','or','the','to','with','official','best','what','how','\u0641\u064a','\u0645\u0646','\u0639\u0644\u0649','\u0627\u0644\u0649','\u0639\u0646','\u0648','de','du','des','le','la','les','et']);
 const normalizeText=normalizeRankingText;
-function terms(s){return [...new Set((normalizeText(s).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>(t.length>=2||/^\d+$/.test(t))&&!STOP.has(t)))];}
-function present(text,tokenSet,t){
- if(tokenSet.has(t))return true;
- if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
- const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
+const exactText=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[\u0622\u0623\u0625]/g,'\u0627');
+function terms(s,{fold=true}={}){return [...new Set(((fold?normalizeText(s):exactText(s)).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>(t.length>=2||/^\d+$/.test(t))&&!STOP.has(normalizeText(t))))];}
+function exactStrength(text,tokens,t){
+ if(tokens.has(t))return 1;
+ if(t==='docs'||t==='documentation')return tokens.has('docs')||tokens.has('documentation')?1:0;
+ const spaced=t.replace(/[._-]/g,' ');
+ if(spaced!==t&&text.includes(spaced))return 1;
+ // A morphological variant is weaker evidence than the exact requested token.
+ if(t.length>=5&&/^\p{Script=Latin}+$/u.test(t)&&(tokens.has(t+'s')||t.endsWith('s')&&tokens.has(t.slice(0,-1))))return 0.8;
+ // Keep existing non-Latin substring behavior without turning Latin substrings
+ // (for example "cote" inside "coteau") into whole-token matches.
+ return t.length>=5&&!/\p{Script=Latin}/u.test(t)&&text.includes(t)?1:0;
+}
+function matchStrength(raw,tokens,folded,foldedTokens,t){
+ const exact=exactStrength(raw,tokens,t);
+ if(exact)return exact;
+ return exactStrength(folded,foldedTokens,normalizeText(t))*0.5;
 }
 function lexicalScore(r,query){
- const q=terms(query);if(q.length===0)return 0.5;
- const title=normalizeText(r.title),content=normalizeText(r.content||r.snippet),url=normalizeText(r.url);
- const tt=new Set(terms(title)),ct=new Set(terms(content)),ut=new Set(terms(url));
- let weight=0,matched=0;
- for(const t of q){if(present(title,tt,t)){weight+=1;matched++;}else if(present(content,ct,t)){weight+=0.65;matched++;}else if(present(url,ut,t)){weight+=0.20;matched++;}}
- return Math.min(1,0.7*weight/q.length+0.3*matched/q.length);
+ const q=terms(query,{fold:false});if(q.length===0)return 0.5;
+ const title=exactText(r.title),content=exactText(r.content||r.snippet),url=exactText(r.url);
+ const tt=new Set(terms(title,{fold:false})),ct=new Set(terms(content,{fold:false})),ut=new Set(terms(url,{fold:false}));
+ const ft=normalizeText(title),fc=normalizeText(content),fu=normalizeText(url),ftt=new Set(terms(ft)),fct=new Set(terms(fc)),fut=new Set(terms(fu));
+ let weighted=0;
+ for(const t of q){
+  // Preserve exact-form evidence anywhere before accepting folded fallback.
+  const strengths=[
+   [matchStrength(title,tt,ft,ftt,t),1],
+   [matchStrength(content,ct,fc,fct,t),0.65],
+   [matchStrength(url,ut,fu,fut,t),0.20],
+  ];
+  weighted+=Math.max(...strengths.map(([strength,fieldWeight])=>strength*(0.7*fieldWeight+0.3)));
+ }
+ return Math.min(1,weighted/q.length);
 }
 export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filters={}){
  const entries=new Map();const slashAliases=new Map();
