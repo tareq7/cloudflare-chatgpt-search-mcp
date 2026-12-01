@@ -5,7 +5,7 @@ import {initialState,evidenceGaps} from '../src/research/session.js';
 import {aggregateQuality,utcDay} from '../src/core/search-quality.js';
 import {dedupeContent} from '../src/core/evidence-analysis.js';
 import {protectEvidence} from '../src/core/untrusted-evidence.js';
-import {mergeEvidence,deepSearch} from '../src/providers/aggregate.js';
+import {mergeEvidence,deepSearch,reconciledCandidates} from '../src/providers/aggregate.js';
 const mock=async(fn,body)=>{const old=globalThis.fetch;globalThis.fetch=fn;try{return await body();}finally{globalThis.fetch=old;}};
 const day=offset=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
 
@@ -149,6 +149,26 @@ test('deep search falls back after reconciling conflicting dates across angles',
    if(requireDate){
     assert.equal(result.results.length,2);assert.ok(result.results.every(row=>row.url.startsWith('https://independent.example/')));
    }else assert.equal(result.results.length,1);
+  });
+ }
+});
+
+test('mirror comparison cutoff preserves unexamined angle coverage and reports partial comparison',async()=>{
+ const queries=['alpha storage','beta manufacturing'];
+ const rows=Array.from({length:100},(_,i)=>({url:'https://example.com/alpha/'+i,title:queries[0],content:'Evidence about alpha storage.',published_date:day(-1)}));
+ const tail={url:'https://example.com/independent',title:'Report',content:'Independent observations.',published_date:day(-1)};
+ const groups=[{provider:'tavily',query:queries[0],results:rows},{provider:'tavily',query:queries[1],results:[tail]}];
+ for(const requireDate of [false,true]){
+  const args={require_published_date:requireDate},coverage=reconciledCandidates(groups,args,Infinity);
+  assert.equal(coverage.observed,101);assert.equal(coverage.compared,100);assert.equal(coverage.truncated,true);
+  assert.deepEqual(coverage.uncomparedQueries,[queries[1]]);
+  await mock(async(url,init)=>{
+   assert.equal(new URL(url).hostname,'api.tavily.com','unexamined coverage must not dispatch keyless fallback');
+   return Response.json({results:JSON.parse(init.body).query===queries[0]?rows:[tail]});
+  },async()=>{
+   const result=await deepSearch({TAVILY_API_KEY:'fixture'},{queries,...args});
+   if(requireDate){assert.equal(result.partial,true);assert.equal(result.content_reconciliation.reason,'MIRROR_COMPARISON_LIMIT');}
+   assert.equal(result.providers.length,2);assert.ok(result.providers.every(row=>row.provider==='tavily'));
   });
  }
 });
