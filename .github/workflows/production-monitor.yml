@@ -1,0 +1,36 @@
+name: Production health and quality monitor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: search-mcp-production-monitor
+  cancel-in-progress: true
+jobs:
+  monitor:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: search-mcp-production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        with:
+          node-version: 22
+      - name: Check production health, auth isolation and passive quality
+        env:
+          CLOUDFLARE_ORIGIN: ${{ vars.CLOUDFLARE_ORIGIN }}
+          MCP_RELEASE_READINESS_TOKEN: ${{ secrets.MCP_RELEASE_READINESS_TOKEN }}
+        run: node scripts/monitor-production.mjs
+      - name: Preserve numeric monitoring evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: search-mcp-production-monitor
+          path: production-monitor.json
+          retention-days: 14
+          if-no-files-found: error
