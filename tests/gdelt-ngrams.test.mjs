@@ -278,3 +278,38 @@ test('clipped gzip preserves a match after the first 4KiB of decompressed histog
  assert.equal(scan.response_clipped,true);assert.equal(scan.gzip_integrity_verified,false);
  assert.equal(scan.stop_reason,'compressed_prefix_bound');
 });
+
+test('NGrams ranks a later strong title above a body-only match, without additional requests',async()=>{
+ const calls=[],rows=[{ID:1,url:'https://a.example/body',title:'News bulletin',lang:'en'},{ID:2,url:'https://b.example/title',title:'Disease research',lang:'en'}];
+ const r=await gdeltNgrams(fakeRead('1\tdisease from body here\t1\n2\tdisease research body here\t1\n',rows,calls),{query:'disease',limit:1,batches:[BATCH],timespan:'999w'});
+ assert.equal(r.results[0].document_id,2);assert.equal(calls.length,2);assert.equal(r.coverage.ranking,'title_clause_overlap');
+});
+test('NGrams suppresses syndicated long headlines and keeps scanning for unique relevant articles',async()=>{
+ const title='Disease researchers report major new findings across Europe';
+ const rows=[{ID:1,url:'https://a.example/1',title,lang:'en'},{ID:2,url:'https://b.example/2',title,lang:'en'},{ID:3,url:'https://c.example/3',title:'Disease report',lang:'en'}];
+ const calls=[],r=await gdeltNgrams(fakeRead(rows.map(x=>x.ID+'\tdisease from body here\t1\n').join(''),rows,calls),{query:'disease',limit:2,batches:[BATCH],timespan:'999w'});
+ assert.deepEqual(r.results.map(x=>x.document_id),[1,3]);assert.equal(r.coverage.duplicates_suppressed,1);assert.equal(calls.length,2);
+});
+test('automatic missing-batch cache skips confirmed 404s but explicit batches recheck',async()=>{
+ let calls=0;
+ const read=async()=>{calls++;throw Object.assign(new Error('missing'),{status:404});};
+ const args={query:'news',timespan:'1h',max_batches:1};
+ const first=await gdeltNgrams(read,args);
+ assert.equal(calls,1);assert.equal(first.coverage.missing_batches.length,1);
+ const again=await gdeltNgrams(read,args);
+ assert.equal(calls,1);assert.deepEqual(again.coverage.cached_missing_batches,first.coverage.missing_batches);
+ await gdeltNgrams(read,{...args,batches:first.coverage.missing_batches});assert.equal(calls,2);
+ // Explicit retry that succeeds clears the exact negative entry.
+ await gdeltNgrams(fakeRead('1\tnews from body here\t1\n',[{ID:1,url:'https://a.example/recovered'}]),{...args,batches:first.coverage.missing_batches});
+ const after=await gdeltNgrams(read,args);assert.equal(calls,3);assert.equal(after.coverage.cached_missing_batches.length,0);
+});
+
+test('cross-batch duplicate cannot satisfy early-stop threshold or suppress later distinct match',async()=>{
+ const second='20260630201700',title='Disease researchers report major new findings across Europe';
+ const r=await gdeltNgrams(async url=>{
+  const later=url.includes(second),rows=later?[{ID:1,url:'https://b.example/syndicated',title,lang:'en'},{ID:2,url:'https://c.example/unique',title:'Disease research',lang:'en'}]:[{ID:1,url:'https://a.example/original',title,lang:'en'}];
+  return {ok:true,status:200,body:bytes(url.endsWith('.toc.json.gz')?toc(rows):rows.map(x=>x.ID+'\tdisease from body here\t1\n').join(''))};
+ },{query:'disease',limit:2,batches:[BATCH,second],timespan:'999w'});
+ assert.deepEqual(r.results.map(x=>x.url),['https://a.example/original','https://c.example/unique']);
+ assert.equal(r.coverage.duplicates_suppressed,1);
+});
