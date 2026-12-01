@@ -42,7 +42,7 @@ function present(text,tokenSet,t){
  const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
 }
 function lexicalScore(r,query){
- const q=terms(query);if(q.length<2)return 0.5;
+ const q=terms(query);if(q.length===0)return 0.5;
  const title=normalizeText(r.title),content=normalizeText(r.content||r.snippet),url=normalizeText(r.url);
  const tt=new Set(terms(title)),ct=new Set(terms(content)),ut=new Set(terms(url));
  let weight=0,matched=0;
