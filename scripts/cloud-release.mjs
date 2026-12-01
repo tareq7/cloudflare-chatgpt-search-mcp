@@ -16,13 +16,24 @@ function bindingParity(before,after,commit){
  if(bindings(after).find(x=>x.name==='RELEASE_COMMIT')?.text!==commit)throw Error('Release commit mismatch');
  if(!same(before.resources.script_runtime,after.resources.script_runtime))throw Error('Runtime drift');
 }
-export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep}){
+export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,report=()=>{}}){
  if(!exclusiveWriter)throw Error('Exclusive deployment writer required: Cloudflare activation has no compare-and-swap API');
  const get=async(path)=>api('GET',path);
  const deployment=async()=>{const r=await get('/deployments');if(!r.deployments?.[0])throw Error('No active deployment');return r.deployments[0];};
- const previous=await deployment(),old=active(previous);
+ const history=(await get('/deployments')).deployments||[];
+ if(!history[0])throw Error('No active deployment');
+ const previous=history[0],old=active(previous);
  const latest=(await get('/versions?per_page=1')).items?.[0]?.id;
- if(latest!==old)throw Error('Unactivated or concurrent version exists; reconcile before deploying');
+ if(latest!==old){
+  // A verified rollback leaves the failed upload as newest. Permit another
+  // guarded release only when the deployment history proves that exact
+  // version was activated by this release mechanism and then rolled back.
+  const rolledBack=previous.annotations?.['workers/message']==='Rollback failed Search MCP release'&&history[1]?.annotations?.['workers/message']==='Activate verified Search MCP release'&&active(history[1])===latest&&history[2]&&active(history[2])===old;
+  if(!rolledBack)throw Error('Unactivated or concurrent version exists; reconcile before deploying');
+  const failed=await get('/versions/'+latest);
+  if(failed.annotations?.['workers/message']!=='Guarded Search MCP cloud release'||! /^[a-f0-9]{40}$/.test(failed.annotations?.['workers/commit_sha']||''))throw Error('Latest inactive version is not a recognized guarded release');
+  report({event:'verified_previous_rollback',active_version:old,failed_version:latest});
+ }
  const before=await get('/versions/'+old);
  const all=bindings(before);
  if(!all.some(b=>b.name==='RELEASE_COMMIT'))throw Error('Expected RELEASE_COMMIT binding missing');
@@ -38,9 +49,14 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  try{
   try{await api('POST','/deployments',body(next));}catch(e){const now=active(await deployment());if(now!==next)throw e;}
   activated=active(await deployment())===next;if(!activated)throw Error('Version not active');
-  for(let i=0;i<8;i++){
-   try{const r=await probe();if(r?.version===VERSION&&r.source_commit===commit&&r.schema_sha256===SCHEMA_HASH&&same([...r.tools].sort(),[...TOOL_NAMES].sort())&&r.release_ready===true&&r.anonymous_blocked===true&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};}catch{/* eventual propagation or failed readiness */}
-   if(i<7)await wait(2000);
+  for(let i=0;i<30;i++){
+   try{
+    const r=await probe();
+    const checks={version:r?.version===VERSION,commit:r?.source_commit===commit,schema:r?.schema_sha256===SCHEMA_HASH,tools:Array.isArray(r?.tools)&&same([...r.tools].sort(),[...TOOL_NAMES].sort()),readiness:r?.release_ready===true,authorization:r?.anonymous_blocked===true};
+    report({event:'release_probe',attempt:i+1,checks,statuses:r?.statuses});
+    if(Object.values(checks).every(Boolean)&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};
+   }catch(error){report({event:'release_probe_error',attempt:i+1,kind:error?.name||'Error'});}
+   if(i<29)await wait(3000);
   }
   throw Error('Release health, schema, authorization or readiness verification failed');
  }catch(error){
@@ -73,9 +89,9 @@ export async function main(){
  const probe=async()=>{
   const opts={redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)};
   const [h,anon,ready,denied,scoped]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/release/readiness',{...opts,headers:{Authorization:'Bearer '+readiness}}),fetch(origin+'/release/readiness',opts),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+readiness}})]);
-  if(!h.ok||!ready.ok)throw Error('Health/readiness unavailable');
-  const a=await h.json(),b=await ready.json();
-  return {...a,release_ready:b.ok===true&&b.version===VERSION&&b.source_commit===commit&&b.schema_sha256===SCHEMA_HASH&&b.tool_count===TOOL_NAMES.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
+  const statuses={health:h.status,readiness:ready.status,anonymous_mcp:anon.status,anonymous_release:denied.status,scoped_schema:scoped.status};
+  const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok?await ready.json().catch(()=>({})): {};
+  return {...a,statuses,release_ready:b.ok===true&&b.version===VERSION&&b.source_commit===commit&&b.schema_sha256===SCHEMA_HASH&&b.tool_count===TOOL_NAMES.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
  // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');
@@ -85,7 +101,7 @@ export async function main(){
  const pre=await fetch(origin+'/release/readiness',{headers:{Authorization:'Bearer '+readiness},redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!pre.ok)throw Error('Release readiness credential invalid or unavailable; no production changes made');
  if(env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),credential_scope:'release_readiness',no_production_changes:true}));return;}
- const result=await runRelease({api,probe,bytes,commit,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1'});
+ const result=await runRelease({api,probe,bytes,commit,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1',report:event=>console.log(JSON.stringify(event))});
  console.log(JSON.stringify(result,null,2));
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await main();
