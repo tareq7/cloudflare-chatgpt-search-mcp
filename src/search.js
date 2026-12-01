@@ -1417,13 +1417,42 @@ export async function fetchPage(env, {
   if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
   const type = (res.headers.get("content-type") || "").toLowerCase();
   if (!/(text|html|json|xml|javascript)/.test(type)) throw new Error("Unsupported content type: " + type);
-  let text=res.text.trim(),title,extraction='text',tableRows=[];
+  let text=res.text.trim(),title,extraction='text',tableRows=[],tableMarkup='',tablesTruncated=false;
   if(type.includes('html')){
     const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
     $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
     const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
     if(options.includeTables){
+      // Keep a bounded, inert table representation before text extraction flattens
+      // row/column spans. Only cell text and integer spans cross this boundary.
+      const escapeCell=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const span=v=>Math.max(1,Math.min(16,Number.parseInt(v||'1',10)||1));
+      const tables=root.find('table');
+      if(tables.length>8)tablesTruncated=true;
+      tables.slice(0,8).each((_,table)=>{
+        const parts=['<table>'];let used=tableMarkup.length+15,stopped=false;
+        const sourceRows=$(table).find('tr').filter((_,row)=>$(row).closest('table')[0]===table);
+        if(sourceRows.length>80)tablesTruncated=true;
+        sourceRows.slice(0,80).each((_,row)=>{
+          if(stopped)return;
+          const sourceCells=$(row).children('th,td');
+          if(sourceCells.length>16)tablesTruncated=true;
+          const isHeader=$(row).closest('thead').length>0;
+          const cells=sourceCells.slice(0,16).toArray().map(cell=>{
+            const tag=isHeader||cell.tagName==='th'?'th':'td';
+            const raw=$(cell).clone().find('table').remove().end().text().replace(/\s+/gu,' ').trim();
+            if(raw.length>180)tablesTruncated=true;
+            return '<'+tag+' rowspan="'+span($(cell).attr('rowspan'))+'" colspan="'+span($(cell).attr('colspan'))+'">'+escapeCell(raw.slice(0,180))+'</'+tag+'>';
+          });
+          const rowMarkup='<tr>'+cells.join('')+'</tr>';
+          if(used+rowMarkup.length>24000){tablesTruncated=true;stopped=true;return;}
+          used+=rowMarkup.length;parts.push(rowMarkup);
+        });
+        parts.push('</table>');
+        if(tableMarkup.length+parts.join('').length<=24000)tableMarkup+=parts.join('');
+        else tablesTruncated=true;
+      });
       root.find('table').slice(0,8).each((tableIndex,table)=>{
         $(table).find('tr').filter((_,row)=>$(row).closest('table')[0]===table).slice(0,24).each((rowIndex,row)=>{
           const cells=$(row).children('th,td').slice(0,12).toArray().map(cell=>$(cell).clone().find('table').remove().end().text().replace(/\s+/gu,' ').trim().slice(0,180));
@@ -1436,7 +1465,7 @@ export async function fetchPage(env, {
     text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
   if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
-  return { url: res.url, renderer: "direct-fetch", content_type: type, title, extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title, extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}),...(options.includeTables&&tableMarkup?{table_markup:tableMarkup,tables_truncated:tablesTruncated}:{}) };
 }
 
 export async function githubSearch(env, {
