@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runRelease} from '../scripts/cloud-release.mjs';
+import {runRelease,DO_UPDATE_DELAY_SECONDS,RELEASE_PROBE_INTERVAL_MS,RELEASE_PROBE_ATTEMPTS} from '../scripts/cloud-release.mjs';
 import {VERSION,TOOL_NAMES} from '../src/catalog.js';
 import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
 const commit='a'.repeat(40);
@@ -21,7 +21,7 @@ function fixture({drift=false,unhealthy=false,concurrent=false,priorRollback=fal
    assert.equal(meta.bindings.find(b=>b.name==='RELEASE_COMMIT').text,commit);
    latest='new';if(concurrent)active='other';return {id:'new'};
   }
-  if(method==='POST'&&path==='/deployments'){active=body.versions[0].version_id;activations.push(active);return {id:'deployment'};}
+  if(method==='POST'&&path==='/deployments'){assert.deepEqual(body.code_update_strategy,{mode:'deferred',max_delay:DO_UPDATE_DELAY_SECONDS});active=body.versions[0].version_id;activations.push(active);return {id:'deployment'};}
   throw Error('Unexpected '+method+' '+path);
  };
  const probe=async()=>unhealthy?{version:'old'}:{version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true};
@@ -69,7 +69,15 @@ test('persistent readiness or authorization failure cannot activate a release su
  for(const missing of ['release_ready','anonymous_blocked']){
   const f=fixture(),events=[];
   await assert.rejects(runRelease({...f.args,report:e=>events.push(e),probe:async()=>({version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true,[missing]:false,statuses:{readiness:missing==='release_ready'?503:200,anonymous_mcp:missing==='anonymous_blocked'?200:401}})}),/rolled back/);
-  assert.deepEqual(f.activations,['new','old']);assert.equal(events.length,30);
+  assert.deepEqual(f.activations,['new','old']);assert.equal(events.length,RELEASE_PROBE_ATTEMPTS);
   for(const event of events){assert.ok(Object.values(event.checks).every(v=>typeof v==='boolean'));assert.ok(Object.values(event.statuses).every(Number.isInteger));}
  }
+});
+
+test('readiness polling spans the explicit Durable Object deferral plus propagation',async()=>{
+ const f=fixture();let elapsed=0;
+ assert.equal(DO_UPDATE_DELAY_SECONDS,180);
+ assert.ok((RELEASE_PROBE_ATTEMPTS-1)*RELEASE_PROBE_INTERVAL_MS>=(DO_UPDATE_DELAY_SECONDS+90)*1000);
+ const result=await runRelease({...f.args,wait:async ms=>{elapsed+=ms;},probe:async()=>({version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:elapsed>=DO_UPDATE_DELAY_SECONDS*1000+30000,anonymous_blocked:true})});
+ assert.equal(result.health_verified,true);assert.ok(elapsed>=210000);assert.deepEqual(f.activations,['new']);
 });

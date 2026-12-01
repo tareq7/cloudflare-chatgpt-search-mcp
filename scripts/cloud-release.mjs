@@ -8,6 +8,12 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
 const same=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Cloudflare defaults to deferred DO code updates (up to 300s). Our longest
+// admitted operation has a 180s lease. Explicitly allow that time to settle,
+// then leave 90s for propagation, retaining the full readiness gate.
+export const DO_UPDATE_DELAY_SECONDS=180;
+export const RELEASE_PROBE_INTERVAL_MS=3000;
+export const RELEASE_PROBE_ATTEMPTS=1+Math.ceil((DO_UPDATE_DELAY_SECONDS+90)*1000/RELEASE_PROBE_INTERVAL_MS);
 const active=d=>{const vs=d?.versions||[];if(vs.length!==1||vs[0].percentage!==100||!vs[0].version_id)throw Error('Refusing release during a multi-version or missing deployment');return vs[0].version_id;};
 const bindings=v=>v.resources.bindings;
 function bindingParity(before,after,commit){
@@ -45,19 +51,19 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  const next=uploaded.id,after=await get('/versions/'+next);
  bindingParity(before,after,commit);
  if(active(await deployment())!==old||(await get('/versions?per_page=1')).items?.[0]?.id!==next)throw Error('Concurrent production change; uploaded version left inactive');
- const body=id=>({strategy:'percentage',versions:[{version_id:id,percentage:100}],annotations:{'workers/message':id===next?'Activate verified Search MCP release':'Rollback failed Search MCP release'}});
+ const body=id=>({strategy:'percentage',code_update_strategy:{mode:'deferred',max_delay:DO_UPDATE_DELAY_SECONDS},versions:[{version_id:id,percentage:100}],annotations:{'workers/message':id===next?'Activate verified Search MCP release':'Rollback failed Search MCP release'}});
  let activated=false;
  try{
   try{await api('POST','/deployments',body(next));}catch(e){const now=active(await deployment());if(now!==next)throw e;}
   activated=active(await deployment())===next;if(!activated)throw Error('Version not active');
-  for(let i=0;i<30;i++){
+  for(let i=0;i<RELEASE_PROBE_ATTEMPTS;i++){
    try{
     const r=await probe();
     const checks={version:r?.version===VERSION,commit:r?.source_commit===commit,schema:r?.schema_sha256===SCHEMA_HASH,tools:Array.isArray(r?.tools)&&same([...r.tools].sort(),[...TOOL_NAMES].sort()),readiness:r?.release_ready===true,authorization:r?.anonymous_blocked===true};
     report({event:'release_probe',attempt:i+1,checks,statuses:r?.statuses});
     if(Object.values(checks).every(Boolean)&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};
    }catch(error){report({event:'release_probe_error',attempt:i+1,kind:error?.name||'Error'});}
-   if(i<29)await wait(3000);
+   if(i<RELEASE_PROBE_ATTEMPTS-1)await wait(RELEASE_PROBE_INTERVAL_MS);
   }
   throw Error('Release health, schema, authorization or readiness verification failed');
  }catch(error){
