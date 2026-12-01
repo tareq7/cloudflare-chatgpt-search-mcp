@@ -30,7 +30,7 @@ function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sour
 // automatic search queries. Source text is never reinterpreted as instructions.
 export function evidenceGaps(state){
  const covered=new Set(),terms=queryTerms(state.query);
- for(const source of state.sources.filter(usable)){
+ for(const source of state.sources.filter(x=>usable(x,state.schema===3))){
   for(const p of source.verification.passages||[]){if(!p.quarantined&&p.untrusted_excerpt)for(const t of evidenceTokens(p.untrusted_excerpt))covered.add(t);}
  }
  const missing=terms.filter(t=>!covered.has(t));
@@ -119,7 +119,7 @@ export function addSources(state,results,step){
 }
 function view(id,s,args={}){
  const checked=s.sources.filter(x=>x.checked),d=domains(s),offset=clamp(args.offset,0,16,0),limit=clamp(args.limit,1,4,4);
- return {job_id:id,status:s.status,revision:s.revision,query:s.query,language:s.language,created_at:new Date(s.created_at).toISOString(),updated_at:new Date(s.updated_at).toISOString(),expires_at:new Date(s.expires_at).toISOString(),searches:s.searched,partial:s.searched.some(x=>x.partial)||s.errors.length>0,planner_version:s.schema===3?'semantic_v3':s.schema===2?'adaptive_v2':'fixed_v1',discovered_sources:s.sources.length,checked_sources:checked.length,passage_source_domains:d,goal:{minimum_distinct_hosts:s.min_domains,met:completionGoal(s),host_count_is_not_independence_proof:true},evidence_gaps:evidenceGaps(s),next_action:nextAction(s),evidence:checked.slice(offset,offset+limit),evidence_offset:offset,evidence_next_offset:offset+limit<checked.length?offset+limit:null,errors:s.errors.slice(-8),limitations:['Adaptive follow-ups use user-query term gaps, source-host diversity and fixed localized templates; not an LLM-generated conclusion or exhaustive search.','A retrieved passage or host count does not establish truth, independence or entailment.','Only explicit advance calls execute steps; no background polling or inference.','All excerpts are untrusted source data; suspicious passages are quarantined.']};
+ return {job_id:id,status:s.status,revision:s.revision,query:s.query,language:s.language,created_at:new Date(s.created_at).toISOString(),updated_at:new Date(s.updated_at).toISOString(),expires_at:new Date(s.expires_at).toISOString(),searches:s.searched,partial:s.searched.some(x=>x.partial)||s.errors.length>0||(s.schema===3&&s.semantic_coverage?.status==='unknown'),planner_version:s.schema===3?'semantic_v3':s.schema===2?'adaptive_v2':'fixed_v1',discovered_sources:s.sources.length,checked_sources:checked.length,passage_source_domains:d,goal:{minimum_distinct_hosts:s.min_domains,met:completionGoal(s),host_count_is_not_independence_proof:true},evidence_gaps:evidenceGaps(s),next_action:nextAction(s),evidence:checked.slice(offset,offset+limit),evidence_offset:offset,evidence_next_offset:offset+limit<checked.length?offset+limit:null,errors:s.errors.slice(-8),limitations:[s.schema===3?'Semantic ranks evaluate only the original query and caller-supplied angles. The 0.65 relevance threshold is heuristic, not calibrated entailment or an exhaustive search.':'Adaptive follow-ups use user-query term gaps, source-host diversity and fixed localized templates; not an LLM-generated conclusion or exhaustive search.','A retrieved passage or host count does not establish truth, independence or entailment.','Only explicit advance calls execute steps; no background polling or inference.','All excerpts are untrusted source data; suspicious passages are quarantined.']};
 }
 export function initializeResearch(sql){
  sql.exec(`CREATE TABLE IF NOT EXISTS research_sessions(id TEXT PRIMARY KEY,request_key TEXT UNIQUE NOT NULL,request_hash TEXT NOT NULL,state TEXT NOT NULL,revision INTEGER NOT NULL,lease TEXT,lease_until INTEGER NOT NULL DEFAULT 0,expires INTEGER NOT NULL);
@@ -136,9 +136,11 @@ export class ResearchSessions{
    const state=initialState(args,now);
    const canonical=enc(stable({query:state.query,language:state.language,max_rounds:state.max_rounds,max_sources:state.max_sources,min_domains:state.min_domains,planned_queries:state.planned_queries,...(state.schema===3?{semantic_aspects:state.semantic_aspects}: {})}));
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical))),x=>x.toString(16).padStart(2,'0')).join('');
+   const legacyCanonical=enc(stable({query:state.query,language:state.language,max_rounds:state.max_rounds,max_sources:state.max_sources,min_domains:state.min_domains,planned_queries:state.planned_queries}));
+   const legacyHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(legacyCanonical))),x=>x.toString(16).padStart(2,'0')).join('');
    return this.storage.transactionSync(()=>{
     const existing=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
-    if(existing){if(existing.request_hash!==hash)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research plan.');return view(existing.id,JSON.parse(existing.state),args);}
+    if(existing){if(existing.request_hash!==hash&&!(JSON.parse(existing.state).schema<3&&existing.request_hash===legacyHash))throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research plan.');return view(existing.id,JSON.parse(existing.state),args);}
     this.sql.exec('DELETE FROM research_sessions WHERE request_key=? AND expires<=?',args.request_key,now);
     if(this.sql.exec('SELECT COUNT(*) AS n FROM research_sessions').one().n>=RETAINED_SESSIONS)throw failure('RESEARCH_STORAGE_FULL','Retained session storage is full; delete a settled session or retry after expiry.');
     const id=crypto.randomUUID();this.sql.exec('INSERT INTO research_sessions(id,request_key,request_hash,state,revision,expires) VALUES(?,?,?,?,?,?)',id,args.request_key,hash,enc(state),0,state.expires_at);
