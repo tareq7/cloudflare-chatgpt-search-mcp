@@ -18,6 +18,8 @@ const LANGUAGES = { SA: "ar-SA", AE: "ar-AE", CN: "zh-CN", global: "en-US" };
 const cooldowns = new Map();
 const COOLDOWN_MS = 5 * 60_000;
 const DENIAL_COOLDOWN_MS = 30 * 60_000;
+// The owner's authenticated primary should recover quickly from a transient blip.
+const PRIMARY_TRANSIENT_COOLDOWN_MS = 30_000;
 const DEGRADED_SEARXNG_HOSTS = new Set(["sx.xo.st"]);
 
 function validateEndpoint(raw) {
@@ -170,8 +172,9 @@ function parseRetryAfterMs(header) {
   const str = String(header).trim();
   const num = Number(str);
   if (Number.isFinite(num) && num >= 0) {
+    // x-ratelimit-reset may be an epoch timestamp in seconds or milliseconds rather than a delta.
     if (num > 1_000_000_000) {
-      const diff = (num * 1000) - Date.now();
+      const diff = (num > 1_000_000_000_000 ? num : num * 1000) - Date.now();
       return Math.max(0, Math.min(diff, 24 * 60 * 60_000));
     }
     return Math.min(num * 1000, 24 * 60 * 60_000);
@@ -363,7 +366,7 @@ export async function searchSearxng(env, {
         // Never move to another public host to circumvent a denial/rate limit.
         throw new Error("SearXNG access or rate-limit denial: " + failures.at(-1));
       }
-      cooldown(endpoint.origin, COOLDOWN_MS);
+      cooldown(endpoint.origin, endpoint.origin === authOrigin && (env.SEARXNG_BEARER_TOKEN || env.SEARXNG_API_KEY) ? PRIMARY_TRANSIENT_COOLDOWN_MS : COOLDOWN_MS);
     }
   }
   throw new Error("SearXNG hosts unavailable: " + (failures.join("; ") || "all hosts in cooldown"));

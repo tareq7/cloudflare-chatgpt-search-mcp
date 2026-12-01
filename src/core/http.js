@@ -18,10 +18,31 @@ function abortable(promise, signal) {
     Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
   });
 }
+const charsetOf = value => /;\s*charset\s*=\s*["']?\s*([^"';\s,>]+)/i.exec(value || '')?.[1];
+// BOM, then Content-Type charset, then an in-document HTML meta / XML declaration; unknown labels decode as UTF-8.
+export function sniffCharset(bytes, type = '') {
+  if (bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf) return 'utf-8';
+  if (bytes[0]===0xfe&&bytes[1]===0xff) return 'utf-16be';
+  if (bytes[0]===0xff&&bytes[1]===0xfe) return 'utf-16le';
+  const declared = charsetOf(type); if (declared) return declared;
+  const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, 2048)), t = type.toLowerCase(), bare = !t.trim();
+  const found = (/html/.test(t) || bare && /<(?:!doctype\s+html|html|head|meta)\b/i.test(head)) && /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([\w.:-]+)/i.exec(head)?.[1]
+    || (/xml/.test(t) || bare) && /^\s*<\?xml\b[^>]*?\bencoding\s*=\s*["']([\w.:-]+)/i.exec(head)?.[1];
+  return found && !/^utf-16/i.test(found) ? found : 'utf-8';
+}
+function textDecoderFor(label) { try { return new TextDecoder(label); } catch { return new TextDecoder(); } }
+function textSink(type) {
+  let decoder, pending = [], size = 0;
+  const start = final => { const head = new Uint8Array(size); let offset = 0; for (const p of pending) { head.set(p, offset); offset += p.byteLength; } pending = undefined; decoder = textDecoderFor(sniffCharset(head, type)); return decoder.decode(head, { stream: !final }); };
+  return {
+    write(bytes) { if (decoder) return decoder.decode(bytes, { stream: true }); pending.push(bytes); size += bytes.byteLength; return size >= 2048 ? start(false) : ''; },
+    end() { return decoder ? decoder.decode() : start(true); },
+  };
+}
 export async function httpText(raw, options = {}) {
-  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, ...init } = options;
+  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, accept, ...init } = options;
   const run = currentRun(), parent = explicitSignal || run?.signal;
-  let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false;
+  let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false,selfLimited=false;
   if (pinnedOrigin && (new URL(url).origin !== pinnedOrigin || new URL(url).protocol !== 'https:')) throw failure('URL_BLOCKED', 'Credentialed API origin is not allowed.');
   const controller = new AbortController();
   // Provider admission is bounded by the parent tool deadline, not charged to
@@ -41,7 +62,7 @@ export async function httpText(raw, options = {}) {
   if (parent?.aborted) abort(); else parent?.addEventListener('abort', abort, { once: true });
   try {
     for (let redirects=0;;redirects++) {
-      response=undefined;dispatched=false;completed=false;controller.signal.throwIfAborted();
+      response=undefined;dispatched=false;completed=false;selfLimited=false;controller.signal.throwIfAborted();
       if (run && run.attempts >= run.maxAttempts) throw failure('BUDGET_EXHAUSTED', 'Operation request budget exhausted.');
       if(run?.beforeFetch) release=await run.beforeFetch(url,controller.signal);
       controller.signal.throwIfAborted();
@@ -62,25 +83,27 @@ export async function httpText(raw, options = {}) {
       if (response.status === 303 || [301,302].includes(response.status) && init.method === 'POST') { init.method='GET'; delete init.body; headers.delete('content-type'); }
       url = next;
     }
-    if (Number(response.headers.get('content-length')) > maxBytes && !allowPartial) throw failure('RESPONSE_TOO_LARGE', 'Response exceeded byte limit.');
+    // Locally imposed limits are not upstream failures; they are reported as self_limited.
+    if (accept) { selfLimited=true; await accept(response); selfLimited=false; }
+    if (Number(response.headers.get('content-length')) > maxBytes && !allowPartial) { selfLimited=true; throw failure('RESPONSE_TOO_LARGE', 'Response exceeded byte limit.'); }
     reader = response.body?.getReader();
-    const decoder = new TextDecoder(); let text='', bytes=0, clipped=false; const chunks=[];
+    const decoder = textSink(response.headers.get('content-type') || ''); let text='', bytes=0, clipped=false; const chunks=[];
     if (reader) while (true) {
       const chunk = await abortable(reader.read(), controller.signal); if (chunk.done) break;
       const remaining=maxBytes-bytes;
       if(chunk.value.byteLength>remaining){
-        if(!allowPartial)throw failure('RESPONSE_TOO_LARGE','Response exceeded byte limit.');
-        if(remaining>0){if(binary)chunks.push(chunk.value.subarray(0,remaining));else text+=decoder.decode(chunk.value.subarray(0,remaining),{stream:true});}
+        if(!allowPartial){selfLimited=true;throw failure('RESPONSE_TOO_LARGE','Response exceeded byte limit.');}
+        if(remaining>0){if(binary)chunks.push(chunk.value.subarray(0,remaining));else text+=decoder.write(chunk.value.subarray(0,remaining));}
         bytes=maxBytes;clipped=true;break;
       }
       bytes += chunk.value.byteLength;
-      if(binary)chunks.push(chunk.value);else text += decoder.decode(chunk.value, { stream: true });
+      if(binary)chunks.push(chunk.value);else text += decoder.write(chunk.value);
     }
-    if(binary){const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}completed=true;return {status:response.status,ok:response.ok,headers:response.headers,url,body,clipped};}text += decoder.decode();
+    if(binary){const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}completed=true;return {status:response.status,ok:response.ok,headers:response.headers,url,body,clipped};}text += decoder.end();
     completed=true;
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
-    try{release?.(response?.status,response?.headers,{dispatched,completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted});}finally{
+    try{release?.(response?.status,response?.headers,{dispatched,completed,self_limited:selfLimited&&!completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted});}finally{
     pauseNetworkTimer(); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});
     }

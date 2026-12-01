@@ -4,6 +4,29 @@ Scope: every tracked source file in `src/`, `scripts/`, `.github/workflows/`, `t
 configuration (`package.json`, `wrangler.jsonc`, `.npmrc`, `.gitignore`) and documentation (`README.md`,
 `SECURITY.md`, `docs/`, `skills/`). Commit reviewed: `bdb00d9` (v1.11.1).
 
+## Status update — accuracy and reliability pass
+
+Fixed in the follow-up change (tests in `tests/network-accuracy.test.mjs`, `tests/evidence-accuracy.test.mjs`,
+`tests/provider-accuracy.test.mjs`; full suite 420/420, audit clean):
+
+- **Unblocked CI:** H1 (`cross-spawn` override 7.1.2; `@modelcontextprotocol/client` moved to devDependencies).
+- **Provider health:** M2 (cooldowns capped at 24 h, including already-persisted rows), M6 (`self_limited`
+  outcome for local size/type limits), L-P7 (SearXNG primary cooldown and epoch-ms resets).
+- **Fallback cost/coverage:** M7 (GDELT plain-text errors typed, DOC timespan clamped to 90 days, 400/404 no
+  longer trigger dataset fallback), M8 (Common Crawl 404 = zero captures), L-P13 (Wayback newest captures and
+  truncation flags; GDELT `maxrecords` truncation flag; GDELT `{}` = zero results).
+- **Text and dates:** M9 (charset from BOM/header/meta/XML declaration), M10 (CJK bigrams), M11 and L-S6
+  (RFC 2822/month-name dates, offset-aware UTC days, +1 day tolerance), L-S7 (deduplicated date status).
+- **Passages and research:** L-S1 (quote-anchored window), L-S2 (case/quote/dash-insensitive quotes), L-S3
+  (caller angles first), L-S4 (window flags merged; quarantined passages excluded from rerank), L-S8
+  (`PROVIDER_RECOVERING`), L-A6 (all text fields scanned).
+- **Providers and parsers:** L-P1, L-P2, L-P3, L-P4, L-P5, L-P6 (`TAVILY_ENABLED` now means "enabled unless
+  `0`" everywhere), L-P8, L-P9, L-P10, L-P11 (schema default removed), L-S9 (typed GitHub errors), L-S10
+  (content type checked before body read).
+
+Not addressed (security, release-pipeline or docs-only items): H2, H3, M1, M3–M5, M12, M13, remaining
+L-A*, L-C*, L-H*, L-S5, L-S11, L-P12 and Info items.
+
 ## Tooling results
 
 | Check | Result |

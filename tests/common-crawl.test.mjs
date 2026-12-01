@@ -154,7 +154,8 @@ test('WARC extraction reports archive-level truncation even when output fits max
  const x=await extractWarc(read,capture);
  assert.equal(x.truncated,true);assert.equal(x.warc_truncated,'length');assert.equal(x.content,'Actual historical page content.');
 });
-test('Common Crawl retry cursor stays on a malformed row until parsing succeeds',async()=>{
+// A malformed row is recorded and skipped; a cursor parked on it would stall continuation forever.
+test('Common Crawl skips and records a malformed row instead of stalling the cursor',async()=>{
  const read=api({[first]:[[row(1),row(2),row(3)]]});
  const broken=async(url,options)=>{
   const response=await read(url,options);
@@ -162,10 +163,9 @@ test('Common Crawl retry cursor stays on a malformed row until parsing succeeds'
   return response;
  };
  const a=await commonCrawlSearch(broken,target,{collection:first});
- assert.equal(a.results.length,1);assert.equal(a.errors[0].code,'INVALID_RESPONSE');assert.equal(a.coverage.next_cursor.row_offset,1);
- const b=await commonCrawlSearch(read,target,{cursor:a.coverage.next_cursor});
- assert.deepEqual(b.results.map(r=>r.capture_at),[row(2).timestamp,row(3).timestamp]);
- assert.equal(b.coverage.complete,true);
+ assert.deepEqual(a.results.map(r=>r.capture_at),[row(1).timestamp,row(3).timestamp]);
+ assert.equal(a.errors[0].code,'INVALID_RESPONSE');assert.equal(a.errors[0].row_offset,1);assert.equal(a.errors[0].malformed_rows,1);
+ assert.equal(a.coverage.next_cursor,null);assert.equal(a.coverage.complete,false);
 });
 test('Archive output byte budget safely shortens two CJK pages and flags partial text',()=>{
  const original={target,results:[1,2].map(i=>({url:target+'?id='+i,page:{url:target+'?id='+i,content:'漢字'.repeat(6000),truncated:false}})),errors:[],partial:false,coverage:{common_crawl:{complete:true}}};

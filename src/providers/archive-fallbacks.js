@@ -7,19 +7,23 @@ const GAL_BUCKET='https://storage.googleapis.com/data.gdeltproject.org/gdeltv3/g
 const json=raw=>{try{return JSON.parse(raw);}catch{throw failure('INVALID_RESPONSE','Malformed public archive data.');}};
 const clip=(s,n=300)=>String(s??'').slice(0,n);
 export const retryableArchive=e=>[400,403,404,500,502,503,504,520,521,522,523,524].includes(e?.status)||e?.code==='DEADLINE_EXCEEDED'||e?.code==='INVALID_RESPONSE'||e?.name==='TypeError'||e?.code==='PROVIDER_COOLDOWN'&&e.cooldownReason!=='rate_limited';
-export const bulkFallback=e=>retryableArchive(e)||e?.status===429||e?.code==='PROVIDER_COOLDOWN';
+// 400/404 are query errors and GDELT's plain-text throttle asks for a short wait; neither justifies multi-MB dataset scans.
+export const bulkFallback=e=>(retryableArchive(e)&&![400,404].includes(e?.status)||e?.status===429||e?.code==='PROVIDER_COOLDOWN');
 export const providerError=e=>({code:e?.code||'PROVIDER_FAILED',...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:String(e.retryAfter)}:{})});
 const timeLeft=()=>currentRun()?currentRun().deadlineAt-Date.now():60000;
 
+// Wayback normalizes scheme, www, trailing slashes and query order before lookup.
+const sameCapture=raw=>{const u=new URL(raw),q=[...u.searchParams].map(([k,v])=>k+'='+v).sort().join('&');let path=u.pathname.replace(/\/+$/,'')||'/';try{path=decodeURI(path);}catch{}return u.hostname.replace(/^www\d*\./,'').replace(/\.$/,'')+(u.port?':'+u.port:'')+path+(q?'?'+q:'');};
 export async function waybackAvailable(read,target){
  const source='https://archive.org/wayback/available?'+new URLSearchParams({url:target});
  const value=json((await read(source,{timeoutMs:8000,maxBytes:65536})).text);
  if(!value?.archived_snapshots||typeof value.archived_snapshots!=='object')throw failure('INVALID_RESPONSE','Wayback availability data missing.');
- const row=value.archived_snapshots.closest;if(!row)return [];
- if(row.available!==true||String(row.status)!=='200'||!/^\d{14}$/.test(row.timestamp))throw failure('INVALID_RESPONSE','Invalid Wayback availability capture.');
+ // No snapshot or a non-200 closest snapshot is simply no usable capture.
+ const row=value.archived_snapshots.closest;if(!row||row.available!==true||String(row.status)!=='200')return [];
+ if(!/^\d{14}$/.test(row.timestamp))throw failure('INVALID_RESPONSE','Invalid Wayback availability capture.');
  const archive=new URL(row.url);if(!['http:','https:'].includes(archive.protocol)||archive.hostname!=='web.archive.org'||archive.port||archive.username||archive.password||!archive.pathname.startsWith('/web/'+row.timestamp+'/'))throw failure('INVALID_RESPONSE','Invalid Wayback replay URL.');
  const original=publicUrl(archive.href.slice(archive.origin.length+('/web/'+row.timestamp+'/').length));
- const a=new URL(original),b=new URL(target);if(a.hostname.replace(/^www\./,'')!==b.hostname.replace(/^www\./,'')||a.pathname!==b.pathname||a.search!==b.search)throw failure('INVALID_RESPONSE','Availability capture does not match requested URL.');
+ if(sameCapture(original)!==sameCapture(target))throw failure('INVALID_RESPONSE','Availability capture does not match requested URL.');
  archive.protocol='https:';
  return [{provider:'wayback',url:original,capture_at:row.timestamp,status:'200',mime:null,digest:null,archive_url:archive.href,source_url:source,index_method:'availability'}];
 }
@@ -35,10 +39,11 @@ export async function commonCrawlLatest(read){
 // The direct fallback is explicitly partial; unusual URL canonicalization may differ.
 export function crawlKey(raw){
  const u=new URL(publicUrl(raw));
- const host=u.hostname.replace(/^www\d*\./i,'').split('.').reverse().join(',')+(u.port?':'+u.port:'');
+ const host=u.hostname.replace(/\.$/,'').replace(/^www\d*\./i,'').split('.').reverse().join(',')+(u.port?':'+u.port:'');
  const path=(u.pathname||'/').replace(/\/{2,}/g,'/').replace(/\/$/,'')||'/';
  const query=u.search.slice(1).split('&').filter(Boolean).sort().join('&');
- return (host+')'+path+(query?'?'+query:'')).toLowerCase().replace(/%([a-f0-9]{2})/g,(m,h)=>{const c=String.fromCharCode(parseInt(h,16));return /[a-z0-9_.~-]/i.test(c)?c:m;});
+ // SURT leaves most printable ASCII raw; only controls, space, non-ASCII, '#' and '%' stay escaped.
+ return (host+')'+path+(query?'?'+query:'')).replace(/%([a-f0-9]{2})/gi,(m,h)=>{const n=parseInt(h,16);return n<=32||n>=127||n===35||n===37?'%'+h:String.fromCharCode(n);}).toLowerCase();
 }
 async function range(read,url,start,end){
  const opts={binary:true,headers:{Range:'bytes='+start+'-'+end,'Accept-Encoding':'identity'},cache:'no-store',timeoutMs:7000,maxBytes:end-start+1};
@@ -105,7 +110,7 @@ export async function commonCrawlDirect(read,target,collection,n){
    if(results.length>=n){more=true;break;}
   }
  }
- return {results,coverage:{mode:'direct_cdxj',collection,canonical_key:key,blocks_examined:examined,additional_blocks_possible:more,canonical_key_exhausted:!more,limit_reached:results.length>=n,complete:false}};
+ return {results,coverage:{mode:'direct_cdxj',collection,canonical_key:key,blocks_examined:examined,additional_blocks_possible:more,canonical_key_exhausted:!more&&results.length>0,limit_reached:results.length>=n,complete:false}};
 }
 function normalize(s){return String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();}
 function languageMatches(code,wanted){

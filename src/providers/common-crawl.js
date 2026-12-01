@@ -71,8 +71,11 @@ export async function commonCrawlSearch(read,target,args={}){
    if(rowOffset>lines.length)throw failure('INVALID_CURSOR','Cursor row exceeds archive page.');
    pagesRead++;
    examined.push({collection,page,page_size:pageSize,total_pages:pageCount,rows:lines.length});
+   let malformed=null;
    while(rowOffset<lines.length){
-    const raw=parse(lines[rowOffset]);rowOffset++;let row;
+    // Malformed rows are recorded (once per page) and skipped so the cursor cannot stall on them.
+    let raw;try{raw=parse(lines[rowOffset]);}catch(e){if(malformed)malformed.malformed_rows++;else errors.push(malformed={provider:'common_crawl',collection,page,row_offset:rowOffset,endpoint:'cdx_api',...providerError(e),malformed_rows:1});rowOffset++;continue;}
+    rowOffset++;let row;
     try{row=capture(raw,target,collection,source({page:String(page)}));}catch{row=null;}
     if(!row)continue;
     const id=row.collection+' '+row.url+' '+row.capture_at;
@@ -82,6 +85,8 @@ export async function commonCrawlSearch(read,target,args={}){
    if(rowOffset>=lines.length){page++;rowOffset=0;if(page>=pageCount){ci++;page=0;}}
   }catch(e){
    if(e?.code==='INVALID_CURSOR')throw e;
+   // The index server answers 404 when an exact URL has no captures in a collection.
+   if(e?.status===404){examined.push({collection,page,page_size:pageSize,rows:0,no_captures:true});ci++;page=0;rowOffset=0;continue;}
    errors.push({provider:'common_crawl',collection,page,endpoint:'cdx_api',...providerError(e)});
    // A direct index sample is a distinct degraded mode, never a continuation of
    // CDX pagination. Preserve the cursor so the caller can resume the API later.
@@ -116,7 +121,9 @@ function headerEnd(bytes,start=0,max=65536){
  throw failure('INVALID_WARC','Archived headers are missing or exceed the header bound.');
 }
 function headers(bytes,start,end){
- const lines=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(start,end)).split('\r\n'),first=lines.shift(),values=new Map();
+ // Header bytes are octets (RFC 9110); latin1 never rejects legacy non-UTF-8 values.
+ let lines;try{lines=new TextDecoder('latin1').decode(bytes.subarray(start,end)).split('\r\n');}catch{throw failure('INVALID_WARC','Archived headers are not decodable.');}
+ const first=lines.shift(),values=new Map();
  for(const line of lines){
   const p=line.indexOf(':');if(p<1||/^[ \t]/.test(line))throw failure('INVALID_WARC','Malformed archived header.');
   const name=line.slice(0,p).toLowerCase(),value=line.slice(p+1).trim();
@@ -181,7 +188,13 @@ export async function extractWarc(read,capture,maxChars=6000){
  const encoding=(http.values.get('content-encoding')||'identity').toLowerCase();
  if(encoding==='gzip'||encoding==='deflate')body=await decompress(body,encoding,8*1024*1024);
  else if(encoding!=='identity')throw failure('UNSUPPORTED_ENCODING','Archived content encoding is unsupported.');
- const charset=/charset\s*=\s*["']?([^;"'\s]+)/i.exec(http.values.get('content-type')||'')?.[1]||'utf-8';
+ let charset=/charset\s*=\s*["']?([^;"'\s]+)/i.exec(http.values.get('content-type')||'')?.[1];
+ if(!charset){
+  // Without an HTTP charset, honour the document's own <meta> or XML declaration (HTML prescan bound).
+  const head=new TextDecoder('latin1').decode(body.subarray(0,4096));
+  const sniffed=(mime.includes('html')?/<meta\b[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)/i:/^\s*<\?xml\b[^>]*?encoding\s*=\s*["']([A-Za-z0-9._:-]+)/i).exec(head)?.[1];
+  try{charset=sniffed&&!/^utf-?16/i.test(sniffed)?new TextDecoder(sniffed).encoding:'utf-8';}catch{charset='utf-8';}
+ }
  let text;try{text=new TextDecoder(charset).decode(body);}catch{throw failure('UNSUPPORTED_ENCODING','Archived character encoding is unsupported.');}
  let title='',content=text;
  if(mime==='text/html'||mime==='application/xhtml+xml'){

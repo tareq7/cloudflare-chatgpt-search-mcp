@@ -6,29 +6,48 @@ import {jinaRead,jinaRerank} from '../providers/jina.js';
 import {injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js';
 export {injectionIndicators};
 const norm=s=>String(s).normalize('NFKC').replace(/\s+/gu,' ').trim();
-export const evidenceTokens=s=>[...new Set(norm(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[آأإ]/g,'ا').match(/[\p{L}\p{N}]{2,}/gu)||[])];
+const cjk='\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u30fc',cjkRun=new RegExp('['+cjk+']+|[^'+cjk+']+','gu'),isCjk=new RegExp('['+cjk+']','u');
+// Unsegmented Han/Kana/Hangul runs become overlapping bigrams; other scripts keep 2+ character words.
+export const evidenceTokens=s=>{const out=new Set();for(const w of norm(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[آأإ]/g,'ا').match(/[\p{L}\p{N}]+/gu)||[])for(const p of w.match(cjkRun)){const c=[...p];if(!isCjk.test(p)){if(c.length>=2)out.add(p);}else if(c.length===1)out.add(p);else for(let i=0;i<c.length-1;i++)out.add(c[i]+c[i+1]);}return [...out];};
 const stop=new Set('the and for are was were with from this that how what when where why into which des les une dans pour avec sur est aux par qui que quel quelle comment plus من في على إلى عن ما هو هي كيف لماذا التي الذي هذا هذه مع'.split(' '));
 export const queryTerms=query=>evidenceTokens(query).filter(t=>!stop.has(t)).slice(0,40);
+const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\u2018\u2019\u201a\u201b\u2032\u00b4`]/g,"'").replace(/[\u201c-\u201f\u2033\u00ab\u00bb]/g,'"').replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g,'-');
+const quoteNorm=s=>fold(String(s)).replace(/\s+/gu,' ').trim();
+// Original-text span of a folded quotation, so a window can always contain it.
+function quoteSpan(content,q){
+ let out='';const from=[],to=[];
+ for(let i=0;i<content.length;){const ch=String.fromCodePoint(content.codePointAt(i)),f=/\s/u.test(ch)?' ':fold(ch);
+  if(f!==' '||out&&!out.endsWith(' '))for(let k=0;k<f.length;k++){from.push(i);to.push(i+ch.length);}
+  if(f!==' '||out&&!out.endsWith(' '))out+=f;i+=ch.length;}
+ const at=q?out.indexOf(q):-1;return at<0?null:{start:from[at],end:to[at+q.length-1]};
+}
 export function selectPassages(text,query,{quote,max_passages=3}={}){
- const content=String(text||'');const q=queryTerms(query);
- const chunks=[],allFlags=injectionIndicators(content),minimum_matching_terms=q.length?Math.min(q.length,Math.max(2,Math.ceil(q.length*0.4))):1;
+ const content=String(text||'');const q=queryTerms(query),qn=quote?quoteNorm(quote):'';
+ const chunks=[],minimum_matching_terms=q.length?Math.min(q.length,Math.max(2,Math.ceil(q.length*0.4))):1;
+ const scoreOf=part=>{const termSet=new Set(evidenceTokens(part));return q.reduce((n,t)=>n+Number(termSet.has(t)),0);};
+ const present=!!qn&&quoteNorm(content).includes(qn),span=present?quoteSpan(content,qn):null;
+ // A quotation crossing a fixed-window boundary gets its own bounded window, ranked first.
+ if(span&&span.end-span.start<=3000){const pad=Math.max(100,Math.floor((900-(span.end-span.start))/2)),start=Math.max(0,span.start-pad),part=content.slice(start,Math.min(content.length,span.end+pad));
+  if(quoteNorm(part).includes(qn))chunks.push({start,end:start+part.length,score:1000+scoreOf(part),part,quote_match:true});}
  // Fixed overlapping windows across the entire extracted text. Offsets refer
  // to extraction, not original HTML bytes or PDF page numbers.
  for(let start=0;start<content.length;start+=600){
-  const part=content.slice(start,start+900);const termSet=new Set(evidenceTokens(part));
-  let score=q.reduce((n,t)=>n+Number(termSet.has(t)),0);
-  if(quote&&norm(part).includes(norm(quote)))score+=100;
-  if(score>=minimum_matching_terms)chunks.push({start,end:start+part.length,score,part});
+  const part=content.slice(start,start+900),quote_match=!!qn&&quoteNorm(part).includes(qn);
+  let score=scoreOf(part);if(quote_match)score+=100;
+  if(score>=minimum_matching_terms)chunks.push({start,end:start+part.length,score,part,quote_match});
  }
- const quote_status=quote?(norm(content).includes(norm(quote))?'present_in_extracted_text':'not_found_in_extracted_text'):'not_requested';
+ const quote_status=quote?(present?'present_in_extracted_text':'not_found_in_extracted_text'):'not_requested';
  chunks.sort((a,b)=>b.score-a.score||a.start-b.start);
- const chosen=[];
- for(const c of chunks){if(chosen.some(x=>Math.abs(x.start-c.start)<600))continue;
+ const chosen=[],allFlags=new Set(injectionIndicators(content));
+ for(const c of chunks){if(chosen.some(x=>Math.abs(x.start-c.start)<600||Math.min(x.end,c.end)-Math.max(x.start,c.start)>300))continue;
   const indicators=[...new Set([...allFlags,...injectionIndicators(c.part)])];
-  chosen.push({start:c.start,end:c.end,matched_terms:c.score>=100?c.score-100:c.score,quote_match:!!(quote&&norm(c.part).includes(norm(quote))),flags:indicators,quarantined:indicators.length>0,...(!indicators.length?{untrusted_excerpt:c.part}: {})});
+  chosen.push({start:c.start,end:c.end,matched_terms:c.score%100,quote_match:c.quote_match,flags:indicators,quarantined:indicators.length>0,...(!indicators.length?{untrusted_excerpt:c.part}: {})});
   if(chosen.length>=max_passages)break;
  }
- return {passages:chosen,quote_status,source_flags:allFlags,query_term_count:q.length,minimum_matching_terms,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
+ // A window-anchored indicator (e.g. a line-start role marker) taints the whole source.
+ for(const p of chosen)for(const f of p.flags)allFlags.add(f);
+ if(allFlags.size)for(let i=0;i<chosen.length;i++){const {untrusted_excerpt,...p}=chosen[i];chosen[i]={...p,flags:[...new Set([...p.flags,...allFlags])],quarantined:true};}
+ return {passages:chosen,quote_status,source_flags:[...allFlags],query_term_count:q.length,minimum_matching_terms,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
 }
 function relevantStructuredRows(page,query){
  const q=queryTerms(query);
@@ -75,12 +94,13 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  if(semantic_rerank&&!selected.source_flags.length&&selected.passages.length>1){
   try{
    const rank=deps.rerank||((args)=>jinaRerank(env,args));
-   const pool=selected.passages;
+   const pool=selected.passages.filter(p=>!p.quarantined&&p.untrusted_excerpt),held=selected.passages.filter(p=>!pool.includes(p));
+   if(pool.length<2)throw failure('SEMANTIC_POOL_TOO_SMALL','Too few unquarantined passages to rank.');
    const ranked=await rank({query,documents:pool.map(p=>p.untrusted_excerpt),top_n:pool.length});
    const scores=new Map((ranked.results||[]).filter(r=>Number.isInteger(r.index)&&r.index>=0&&r.index<pool.length&&Number.isFinite(r.relevance_score)).map(r=>[r.index,r.relevance_score]));
    if(!scores.size)throw failure('JINA_INVALID_RESPONSE','No usable passage ranks.');
    selected.passages=pool.map((p,i)=>({...p,...(scores.has(i)?{semantic_relevance:scores.get(i)}:{})}))
-    .sort((a,b)=>Number(b.quote_match)-Number(a.quote_match)||(b.semantic_relevance??-Infinity)-(a.semantic_relevance??-Infinity));
+    .sort((a,b)=>Number(b.quote_match)-Number(a.quote_match)||(b.semantic_relevance??-Infinity)-(a.semantic_relevance??-Infinity)).concat(held);
    semantic={requested:true,applied:true,model:ranked.model,ranked_candidates:scores.size,not_entailment_verification:true};
   }catch(e){if(currentRun()?.signal.aborted)throw e;semantic={requested:true,applied:false,fallback_reason:String(e?.code||'SEMANTIC_RERANK_FAILED').slice(0,80)};}
  }

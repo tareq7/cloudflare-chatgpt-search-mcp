@@ -1413,7 +1413,7 @@ export async function fetchPage(env, {
     };
   }
 
-  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
+  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw new Error("Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
   if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
   const type = (res.headers.get("content-type") || "").toLowerCase();
   if (!/(text|html|json|xml|javascript)/.test(type)) throw new Error("Unsupported content type: " + type);
@@ -1468,15 +1468,14 @@ export async function githubSearch(env, {
   if (kind === "code" && publicToken) headers.Authorization = "Bearer " + publicToken;
 
   const res = await httpText(url, { headers, pinnedOrigin: "https://api.github.com", timeoutMs: 10000, maxBytes: 1_000_000 });
-  if (!res.ok) throw new Error("GitHub HTTP " + res.status);
-  const body = JSON.parse(res.text);
-
   if (!res.ok) {
-    const hint = kind === "code" && !env.GITHUB_TOKEN
-      ? " GitHub code search may require an optional GITHUB_TOKEN Worker secret."
-      : "";
-    throw new Error((body?.message || "GitHub search failed") + hint);
+    // GitHub's primary rate limit is a 403/429 with x-ratelimit-remaining: 0 and an epoch-seconds reset.
+    const reset = res.headers.get("x-ratelimit-remaining") === "0" && Number(res.headers.get("x-ratelimit-reset"));
+    const retryAfter = res.headers.get("retry-after") || (reset > 0 ? String(Math.max(1, Math.ceil(reset - Date.now() / 1000))) : undefined);
+    throw Object.assign(failure("UPSTREAM_HTTP", "GitHub HTTP " + res.status), { status: res.status, retryAfter });
   }
+  let body;
+  try { body = JSON.parse(res.text); if (!body || typeof body !== "object") throw 0; } catch { throw failure("INVALID_RESPONSE", "GitHub did not return valid JSON."); }
 
   const items = (body.items || []).filter(item => item.private !== true && item.repository?.private !== true).map((item) => ({
     name: item.full_name || item.name || item.title || item.path || "",

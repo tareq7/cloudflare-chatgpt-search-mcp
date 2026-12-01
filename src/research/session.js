@@ -3,7 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 const TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
-const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS']);
+const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
 const clamp=(v,min,max,def)=>Number.isInteger(v)?Math.max(min,Math.min(max,v)):def;
 const enc=v=>JSON.stringify(v);
@@ -18,7 +18,8 @@ export function initialState(args,now){
  const [primary,counter,extra]=variants[language].map(s=>query.slice(0,500-s.length-1)+' '+s);
  const provided=(args.angles||[]).map(a=>typeof a==='string'?{query:a,language}:{query:a.query,language:a.language});
  const expanded=expandQueries([query],{expansion_languages:(args.expansion_languages||[]).filter(l=>l!==language)}).expansions;
- const rows=[{query,language,method:'original'},{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'},...provided.map(a=>({...a,method:'caller_supplied_angle'})),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
+ // Caller angles precede fixed templates so max_rounds truncation never drops them.
+ const rows=[{query,language,method:'original'},...provided.map(a=>({...a,method:'caller_supplied_angle'})),{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'},...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
  const seen=new Set();const plan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;}).slice(0,max_rounds);
  return {schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:plan,searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
 }

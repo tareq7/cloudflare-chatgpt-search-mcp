@@ -31,8 +31,9 @@ export async function jinaSearch(env,{query,limit=5,max_chars_per_result=2000,co
  if(time_range)params.set('tbs','qdr:'+{day:'d',week:'w',month:'m',year:'y'}[time_range]);
  const data=await jinaRequest('https://s.jina.ai','/'+encodeURIComponent(query)+'?'+params,env.JINA_API_KEY,fetcher);
  if(!Array.isArray(data))throw failure('JINA_INVALID_RESPONSE','Jina returned an invalid result list.');
- const results=[],seen=new Set();
- for(const entry of data){try{const result=item(entry,Math.min(max_chars_per_result,3000));if(!seen.has(result.url)){seen.add(result.url);results.push(result);}}catch{}if(results.length>=Math.min(limit,5))break;}
+ const results=[],seen=new Set();let failed=0;
+ for(const entry of data){try{const result=item(entry,Math.min(max_chars_per_result,3000));if(!seen.has(result.url)){seen.add(result.url);results.push(result);}}catch{failed++;}if(results.length>=Math.min(limit,5))break;}
+ if(!results.length&&failed)throw failure('JINA_INVALID_RESPONSE','Jina returned no valid search results.');
  return {provider:'jina-search',query,results};
 }
 

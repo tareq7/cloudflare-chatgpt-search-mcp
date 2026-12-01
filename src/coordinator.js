@@ -15,7 +15,7 @@ import {searchWeb,multiSearch,fetchPage,githubSearch} from './search.js';
 import {withDeadline} from './core/deadline.js';
 import {NetworkGate} from './core/network-gate.js';
 import {failure} from './core/http.js';
-import {cooldownUntil} from './core/retry-after.js';
+import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-after.js';
 
 // One consistency boundary per configured owner. Never expose this binding publicly.
 export class SearchCoordinator extends DurableObject {
@@ -185,7 +185,7 @@ export class SearchCoordinator extends DurableObject {
         if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
         if(resource!=='page'){
-          if(!this.circuitMemo.has(resource))this.circuitMemo.set(resource,this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0]||null);
+          if(!this.circuitMemo.has(resource)){const row=this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0]||null,now=Date.now();if(row&&row.blocked_until>now+MAX_COOLDOWN_MS){row.blocked_until=clampBlockedUntil(row.blocked_until,now);this.ctx.storage.sql.exec('UPDATE provider_state SET blocked_until=? WHERE resource=?',row.blocked_until,resource);}this.circuitMemo.set(resource,row);}
           circuit=this.circuitMemo.get(resource);recoveryTicket=this.recovery.admit(resource,circuit);recoveryAdmitted=true;
         }
         if(resource==='gdelt'){const last=this.lastProviderAttempt.has(resource)?this.lastProviderAttempt.get(resource):this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}
@@ -199,7 +199,7 @@ export class SearchCoordinator extends DurableObject {
           this.providerNetworks.get(resource).observe(effectiveStatus,Date.now()-attemptStarted);
           if(resource!=='page'){
             const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);
-            if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MAX(blocked_until,excluded.blocked_until),reason=excluded.reason',resource,state.blocked_until,state.reason);}
+            if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MIN(MAX(blocked_until,excluded.blocked_until),?),reason=excluded.reason',resource,state.blocked_until,state.reason,Date.now()+MAX_COOLDOWN_MS);}
             else if(outcome.clear&&this.circuitMemo.get(resource)){this.ctx.storage.sql.exec('DELETE FROM provider_state WHERE resource=?',resource);this.circuitMemo.set(resource,null);}
           }
           this.ctx.storage.sql.exec('INSERT INTO provider_observations VALUES(?,?,?,?,1) ON CONFLICT(resource) DO UPDATE SET last_attempt=excluded.last_attempt,last_status=excluded.last_status,last_http_success=COALESCE(excluded.last_http_success,last_http_success),reservations=reservations+1',resource,Date.now(),effectiveStatus>=200&&effectiveStatus<300?Date.now():null,status||null);
