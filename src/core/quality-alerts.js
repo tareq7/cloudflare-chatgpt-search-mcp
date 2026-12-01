@@ -22,8 +22,9 @@ export function providerHealthSignals(providers={},now=Date.now(),stale_ms=86400
   const o=p.last_observed,last=Number.isFinite(o?.last_attempt)?o.last_attempt:null;
   let status='unobserved';
   if(!p.configured)status='not_configured';
+  else if(p.circuit?.blocked_until>now)status='degraded';
   else if(last!==null&&now-last>stale_ms)status='stale';
-  else if(p.circuit?.blocked_until>now||last!==null&&(!(o.last_status>=200&&o.last_status<300)))status='degraded';
+  else if(last!==null&&(!(o.last_status>=200&&o.last_status<300)))status='degraded';
   else if(last!==null)status='observed_healthy';
   return {provider,status,...(last!==null?{last_attempt_ms:last,observation_age_ms:Math.max(0,now-last),last_http_status:Number.isInteger(o.last_status)?o.last_status:null}:{}),...(p.circuit?.blocked_until>now?{blocked_until_ms:p.circuit.blocked_until}:{})};
  });
