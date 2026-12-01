@@ -31,7 +31,8 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
   const rolledBack=previous.annotations?.['workers/message']==='Rollback failed Search MCP release'&&history[1]?.annotations?.['workers/message']==='Activate verified Search MCP release'&&active(history[1])===latest&&history[2]&&active(history[2])===old;
   if(!rolledBack)throw Error('Unactivated or concurrent version exists; reconcile before deploying');
   const failed=await get('/versions/'+latest);
-  if(failed.annotations?.['workers/message']!=='Guarded Search MCP cloud release'||! /^[a-f0-9]{40}$/.test(failed.annotations?.['workers/commit_sha']||''))throw Error('Latest inactive version is not a recognized guarded release');
+  const failedCommit=failed.annotations?.['workers/commit_sha'];
+  if(failed.annotations?.['workers/message']!=='Guarded Search MCP cloud release'||typeof failedCommit!=='string'||failedCommit.length!==40||!/^[a-f0-9]{40}$/.test(failedCommit))throw Error('Latest inactive version is not a recognized guarded release');
   report({event:'verified_previous_rollback',active_version:old,failed_version:latest});
  }
  const before=await get('/versions/'+old);
