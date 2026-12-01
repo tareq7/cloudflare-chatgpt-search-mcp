@@ -1,3 +1,4 @@
+import {injectionIndicators} from './untrusted-evidence.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 export function normalizeContent(text) {
   return String(text || '').normalize('NFKC').toLowerCase()
@@ -241,11 +242,66 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
       status:values.length>1?'conflict_candidate':values.some(v=>v.corroboration_candidate)?'corroboration_candidate':'single_evidence_family',
       extraction:g.automatic?'numeric_template_candidate':'caller_supplied_context',requires_review:true};
   });
-  return {claims:out,conflicts:out.filter(g=>g.status==='conflict_candidate'),rejected,
+  return {claims:out,conflicts:out.filter(g=>g.status==='conflict_candidate'),polarity_conflicts:polarityDisagreements(results,byUrl),sources:credibilitySignals(results,byUrl),rejected,
     method:'attributed_quote_and_context_comparison',truth_verified:false,limitations:[
       'Provider agreement is not independent evidence. Mirrors and duplicate content count as one evidence family.',
       'Distinct hostnames are only an independence heuristic; common ownership, syndication and source copying may remain undetected.',
       'Numeric template candidates may compare different events, units or times; inspect the quotations before drawing conclusions.',
       'Quoted presence and matching context do not establish semantic entailment or truth. No source is declared authoritative.'
     ]};
+}
+
+// These are observable provenance signals, not an authority or truth score.
+function credibilitySignals(results,byUrl){
+ return results.slice(0,20).flatMap(r=>{
+  const url=sourceUrl(r?.url);if(!url)return [];
+  const host=hostname(url),government=/(^|\.)gov(?:\.[a-z]{2})?$/.test(host)||/(^|\.)(?:gouv\.fr|gov\.uk)$/.test(host);
+  const academic=/(^|\.)(?:edu|ac)(?:\.[a-z]{2})?$/.test(host);
+  return [{source_url:url,hostname:host,domain_category:government?'government_domain_pattern':academic?'academic_domain_pattern':host==='github.com'?'repository_platform':'other_domain',
+   authority_verified:false,truth_verified:false,evidence_family:byUrl.get(url)?.evidence_family||null,
+   content_completeness:r.content_truncated||r.truncated?'truncated':'unspecified',
+   suspicious_content:injectionIndicators(contentOf(r)).length>0,
+   limitations:['Domain category does not establish expertise, first-hand evidence or independence.']}];
+ });
+}
+function polarityTemplate(sentence){
+ let text=normalizeContent(sentence).replace(/[.!?؟]+$/u,'').trim();
+ if(text.length<25||text.length>350||words(text).length<5)return null;
+ // Qualified/conditional statements are not the same proposition as absolutes.
+ if(/\b(?:may|might|could|would|sometimes|possibly|allegedly|reportedly|if|unless|except|peut|pourrait|probablement|si|jamais)\b/u.test(text)||/(?:^|\s)(?:قد|ربما|اذا|إلا|الا)(?=\s|$)/u.test(text)||/\bnot only\b/u.test(text))return null;
+ let negative=false;
+ const changes=[
+  [/\b(is|are|was|were|does|do|did|can|will|has|have|must|should)\s+not\b/gu,'$1'],
+  [/\bne\s+([\p{L}]+)\s+pas\b/gu,'$1'],
+  [/\bn['’]([\p{L}]+)\s+pas\b/gu,'$1'],
+  [/(^|\s)لا\s+(?=\p{L})/gu,'$1']
+ ];
+ for(const [regex,replacement] of changes){
+  const next=text.replace(regex,replacement);
+  if(next!==text){if(negative)return null;negative=true;text=next;}
+ }
+ if(/\b(?:not|never|no|ne|pas|sans)\b/u.test(text)||/(?:^|\s)(?:لا|لم|لن|ليس|ليست|دون)(?=\s|$)/u.test(text))return null;
+ // Require an explicit predicate for positive sentences. Exact templates avoid
+ // guessing subject/entity equivalence or collapsing different dates and scopes.
+ if(!negative&&!/\b(?:is|are|was|were|does|do|did|can|will|has|have|must|should|est|sont|était|étaient|a|ont)\b/u.test(text)&&!/(?:^|\s)(?:يدعم|تدعم|متاح|متاحة)(?=\s|$)/u.test(text))return null;
+ return {template:text,polarity:negative?'negative':'positive'};
+}
+function polarityDisagreements(results,byUrl){
+ const groups=new Map();
+ for(const r of results.slice(0,20)){
+  const url=sourceUrl(r?.url),family=byUrl.get(url);
+  if(!url||!family||injectionIndicators(contentOf(r)).length)continue;
+  for(const sentence of contentOf(r).slice(0,12000).split(/(?<=[.!?؟])\s+|\n+/u)){
+   const parsed=polarityTemplate(sentence);if(!parsed)continue;
+   if(!groups.has(parsed.template))groups.set(parsed.template,[]);
+   const evidence=groups.get(parsed.template);
+   if(evidence.length<20&&!evidence.some(e=>e.source_url===url&&e.polarity===parsed.polarity))
+    evidence.push({source_url:url,quote:sentence.trim().slice(0,500),polarity:parsed.polarity,evidence_family:family.evidence_family,hostname:hostname(url)});
+  }
+ }
+ return [...groups].filter(([,rows])=>new Set(rows.map(r=>r.polarity)).size===2).slice(0,20).map(([template,evidence])=>({
+  template,evidence,status:'disagreement_candidate',method:'exact_scoped_negation_template',requires_review:true,truth_verified:false,
+  distinct_content_families:new Set(evidence.map(e=>e.evidence_family)).size,
+  limitations:['Literal opposite polarity is a disagreement candidate, not proof that either source is false.','Only exact normalized templates are compared; paraphrases, implied negation and entity equivalence are not inferred.']
+ }));
 }
