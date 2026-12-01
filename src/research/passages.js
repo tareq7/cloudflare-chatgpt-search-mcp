@@ -1,3 +1,4 @@
+import {quoteNorm} from '../core/quote-normalization.js';
 import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {fetchPage} from '../search.js';
@@ -12,8 +13,6 @@ const cjk='\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Han
 export const evidenceTokens=(s,{cjk_unigrams=true}={})=>{const out=new Set();for(const w of norm(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[آأإ]/g,'ا').match(/[\p{L}\p{N}]+/gu)||[])for(const p of w.match(cjkRun)){const c=[...p];if(!isCjk.test(p)){if(c.length>=2)out.add(p);}else if(c.length===1)out.add(p);else {if(cjk_unigrams)for(const ch of c)out.add(ch);for(let i=0;i<c.length-1;i++)out.add(c[i]+c[i+1]);}}return [...out];};
 const stop=new Set('the and for are was were with from this that how what when where why into which des les une dans pour avec sur est aux par qui que quel quelle comment plus من في على إلى عن ما هو هي كيف لماذا التي الذي هذا هذه مع'.split(' '));
 export const queryTerms=query=>evidenceTokens(query,{cjk_unigrams:false}).filter(t=>!stop.has(t)).slice(0,40);
-const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\u2018\u2019\u201a\u201b\u2032\u00b4`]/g,"'").replace(/[\u201c-\u201f\u2033\u00ab\u00bb]/g,'"').replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g,'-');
-const quoteNorm=s=>fold(String(s)).replace(/\s+/gu,' ').trim();
 // Whole-string NFKC and lowercase are the quotation comparison contract.
 // Per-codepoint folding cannot implement composition or contextual final sigma.
 // Map NFKD grapheme spans back to the original text, then index the exact whole
@@ -147,7 +146,7 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
    const rank=deps.rerank||((args)=>jinaRerank(env,args));
    const pool=selected.passages.filter(p=>!p.quarantined&&p.untrusted_excerpt),held=selected.passages.filter(p=>!pool.includes(p));
    if(pool.length<2)throw failure('SEMANTIC_POOL_TOO_SMALL','Too few unquarantined passages to rank.');
-   const ranked=await rank({query,documents:pool.map(p=>p.untrusted_excerpt),top_n:pool.length});
+   const ranked=await rank({query,documents:pool.map(p=>p.untrusted_excerpt.slice(0,1500)),top_n:pool.length});
    const scores=new Map((ranked.results||[]).filter(r=>Number.isInteger(r.index)&&r.index>=0&&r.index<pool.length&&Number.isFinite(r.relevance_score)).map(r=>[r.index,r.relevance_score]));
    if(!scores.size)throw failure('JINA_INVALID_RESPONSE','No usable passage ranks.');
    selected.passages=pool.map((p,i)=>({...p,...(scores.has(i)?{semantic_relevance:scores.get(i)}:{})}))

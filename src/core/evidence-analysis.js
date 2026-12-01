@@ -1,3 +1,4 @@
+import {quoteNorm} from './quote-normalization.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 export function normalizeContent(text) {
   return String(text || '').normalize('NFKC').toLowerCase()
@@ -217,7 +218,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     }
     // Attribute evidence to the actual input result. An alias does not provide
     // permission to relabel an excerpt as another publisher's independent claim.
-    const original = results.find(r => sourceUrl(r.url) === url && normalizeContent(contentOf(r)).includes(normalizeContent(quote)));
+    const original = results.find(r => sourceUrl(r.url) === url && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
     if (!original || !mentions(quote,value)) {
       rejected.push({source_url:url, reason:'quotation_or_value_not_in_source'}); continue;
     }

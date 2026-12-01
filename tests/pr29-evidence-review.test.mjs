@@ -2,22 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {webSearch} from '../src/providers/aggregate.js';
+import {webSearch,reconciledCandidates} from '../src/providers/aggregate.js';
 import {utcDay} from '../src/core/search-quality.js';
 import {initialState,initializeResearch,ResearchSessions} from '../src/research/session.js';
 
 test('final mirror families must still satisfy publication filters after date conflicts merge',async()=>{
  const old=globalThis.fetch,content=('Storage latency measurements are documented with independent observations and detailed methodology. ').repeat(5);
  globalThis.fetch=async()=>Response.json({code:200,data:[
-  {url:'https://one.example/report',title:'Storage latency evidence',content,published_date:'2026-11-27'},
-  {url:'https://two.example/copy',title:'Storage latency evidence',content,published_date:'2026-11-28'},
-  {url:'https://three.example/independent',title:'Storage latency evidence',content:'A separately worded independent storage latency report.',published_date:'2026-11-28'}
+  {url:'https://one.example/report',title:'Storage latency evidence',content,published_date:'2020-11-27'},
+  {url:'https://two.example/copy',title:'Storage latency evidence',content,published_date:'2020-11-28'},
+  {url:'https://three.example/independent',title:'Storage latency evidence',content:'A separately worded independent storage latency report.',published_date:'2020-11-28'}
  ]});
  try{
-  for(const filter of [{require_published_date:true},{start_date:'2026-11-26'},{end_date:'2026-11-29'},{start_date:'2026-11-26',end_date:'2026-11-29'}]){
+  for(const filter of [{require_published_date:true},{start_date:'2020-11-26'},{end_date:'2020-11-29'},{start_date:'2020-11-26',end_date:'2020-11-29'}]){
    const result=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,...filter});
    assert.deepEqual(result.results.map(r=>r.url),['https://three.example/independent'],JSON.stringify(filter));
-   assert.equal(result.results[0].published_date,'2026-11-28');
+   assert.equal(result.results[0].published_date,'2020-11-28');
    assert.equal(result.content_duplicates_removed,1);
   }
  }finally{globalThis.fetch=old;}
@@ -25,14 +25,14 @@ test('final mirror families must still satisfy publication filters after date co
 test('mirror dates on either side of requested bounds are reconciled before filtering',async()=>{
  const old=globalThis.fetch,content=('Storage latency measurements are documented with independent observations and detailed methodology. ').repeat(5);
  globalThis.fetch=async()=>Response.json({code:200,data:[
-  {url:'https://one.example/report',title:'Storage latency evidence',content,published_date:'2026-11-27'},
-  {url:'https://two.example/copy',title:'Storage latency evidence',content,published_date:'2026-11-28'},
-  {url:'https://three.example/independent',title:'Storage latency independent',content:'Independent observations from an unrelated study.',published_date:'2026-11-27'}
+  {url:'https://one.example/report',title:'Storage latency evidence',content,published_date:'2020-11-27'},
+  {url:'https://two.example/copy',title:'Storage latency evidence',content,published_date:'2020-11-28'},
+  {url:'https://three.example/independent',title:'Storage latency independent',content:'Independent observations from an unrelated study.',published_date:'2020-11-27'}
  ]});
  try{
-  const r=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,end_date:'2026-11-27'});
+  const r=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,end_date:'2020-11-27'});
   assert.deepEqual(r.results.map(x=>x.url),['https://three.example/independent']);
-  const other=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,start_date:'2026-11-28'});
+  const other=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,start_date:'2020-11-28'});
   assert.deepEqual(other.results,[]);
  }finally{globalThis.fetch=old;}
 });
@@ -78,11 +78,11 @@ test('same complete legacy request survives changed caller-angle plan order',asy
  assert.equal((await sessions.run(args)).job_id,id);
  await assert.rejects(sessions.run({...args,angles:[{query:'different actual request',language:'en'}]}),{code:'IDEMPOTENCY_CONFLICT'});
 });
-test('irrecoverable clipped legacy input is explicit while stored session stays recoverable',async t=>{
+test('clipped legacy input is explicit while same-key replay recovers the stored job',async t=>{
  const saved=storage(t),args={action:'start',request_key:'pr29-legacy-clipped-01',query:'storage latency',angles:['angle one','angle two','angle three','angle four'],max_rounds:4};
  const {id}=seedLegacy(saved,args),sessions=new ResearchSessions(saved,async()=>({results:[]}),()=>1000);
- await assert.rejects(sessions.run(args),{code:'LEGACY_PLAN_UNVERIFIABLE'});
- await assert.rejects(sessions.run({...args,angles:['angle one','angle two','angle three','changed clipped angle']}),{code:'LEGACY_PLAN_UNVERIFIABLE'});
+ const original=await sessions.run(args);assert.equal(original.job_id,id);assert.equal(original.request_identity,'legacy_plan_match_only');
+ const ambiguous=await sessions.run({...args,angles:['angle one','angle two','angle three','changed clipped angle']});assert.equal(ambiguous.job_id,id);assert.equal(ambiguous.request_identity,'legacy_plan_match_only');
  assert.equal((await sessions.run({action:'status',job_id:id})).job_id,id);
  const advanced=await sessions.run({action:'advance',job_id:id,expected_revision:0});
  assert.equal(advanced.revision,1);
@@ -101,4 +101,24 @@ test('new request fingerprints cannot alias a changed fourth angle',async t=>{
  const args={action:'start',request_key:'pr29-all-angles-hash-01',query:'storage latency',angles:['one','two','three','four']};
  const first=await sessions.run(args);assert.equal((await sessions.run(args)).job_id,first.job_id);
  await assert.rejects(sessions.run({...args,angles:['one','two','three','changed']}),{code:'IDEMPOTENCY_CONFLICT'});
+});
+
+test('legacy default round replay retains job even when generated methodology tail was clipped',async t=>{
+ for(const [i,angles] of [[],['battery endurance']].entries()){
+  const saved=storage(t),args={action:'start',request_key:'pr29-legacy-default-'+i,query:'storage latency',angles};
+  const {id,state}=seedLegacy(saved,args),sessions=new ResearchSessions(saved,async()=>assert.fail('retry must not dispatch'),()=>1000);
+  const r=await sessions.run(args);assert.equal(r.job_id,id);assert.equal(r.request_identity,'legacy_plan_match_only');
+  assert.deepEqual(JSON.parse(saved.sql.exec('SELECT state FROM research_sessions WHERE id=?',id).one().state),state);
+ }
+});
+
+test('qualifying dated hit below 100 ineligible hits survives bounded reconciliation',()=>{
+ const hits=Array.from({length:120},(_,i)=>({url:'https://irrelevant.example/'+i,title:'storage latency report',content:'storage latency',published_date:'2019-01-01'}));
+ hits.push({url:'https://qualifying.example/report',title:'storage latency',content:'independent record',published_date:'2020-11-27'});
+ const r=reconciledCandidates([{provider:'fixture',query:'storage latency',results:hits}],{limit:20,start_date:'2020-11-26',end_date:'2020-11-29'},80);
+ assert.deepEqual(r.results.map(x=>x.url),['https://qualifying.example/report']);assert.equal(r.truncated,true);assert.equal(r.compared,100);assert.equal(r.observed,121);
+});
+test('UTC offset rollover beyond a four digit year is never a valid publication date',()=>{
+ assert.equal(utcDay('9999-12-31T23:00:00-05:00'),null);
+ assert.equal(utcDay('0000-01-01T00:00:00+05:00'),null);
 });

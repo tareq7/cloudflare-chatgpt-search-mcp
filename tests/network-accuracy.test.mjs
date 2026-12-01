@@ -79,3 +79,9 @@ test('fetch_page rejects unsupported content types before reading the body',asyn
  globalThis.fetch=async()=>new Response('missing',{status:404,headers:{'content-type':'application/octet-stream'}});
  try{await assert.rejects(fetchPage({},{url:'https://example.com/'}),{code:'UPSTREAM_HTTP'});}finally{globalThis.fetch=old;}
 });
+
+test('HTML charset prescan ignores comments and unrelated attributes and canonicalizes UTF-16 aliases',()=>{
+ assert.equal(sniffCharset(bytes('<!-- <meta charset=gbk> --><meta name="description" content="charset=gbk"><meta data-charset="gbk"><meta charset="windows-1256">'),'text/html'),'windows-1256');
+ assert.equal(sniffCharset(bytes('<meta content="text/html; charset=gbk" http-equiv="Content-Type">'),'text/html'),'gbk');
+ for(const alias of ['utf-16','unicode','ucs-2','csunicode','unicodefeff','unicodefffe','iso-10646-ucs-2'])assert.equal(sniffCharset(bytes('<meta charset="'+alias+'">'),'text/html'),'utf-8',alias);
+});

@@ -45,13 +45,16 @@ async function verifyExistingStart(row,args,now){
  }
  // Prior schema2 rows retained only the clipped generated plan, not the original
  // caller request. Rebuild both historical orderings without changing that row.
- // A saturated prefix can hide old caller angles; do not silently claim identity
- // when discarded data makes it unknowable. Status/advance remain available.
+ // A saturated prefix can hide old caller angles. Preserve historical
+ // same-key replay and expose that ambiguity without rewriting the old plan.
  const candidates=[planState(args,now,{legacy:true,callerFirst:false}),planState(args,now,{legacy:true,callerFirst:true})];
  const matches=[];
  for(const candidate of candidates)if(await hashStart(legacyIdentity(candidate.state))===row.request_hash)matches.push(candidate);
  if(!matches.length)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research plan.');
- if(!matches.some(p=>p.fullPlan.length<=p.state.max_rounds&&p.provided.every(a=>p.state.planned_queries.some(q=>q.method==='caller_supplied_angle'&&q.query===a.query&&q.language===a.language))))throw failure('LEGACY_PLAN_UNVERIFIABLE','This legacy session did not retain a complete caller-request fingerprint. Use its job_id for status or advance; start a new request_key for a new plan.');
+ // Only caller inputs matter: clipping a generated template does not hide
+ // an explicit caller angle. A legacy hash cannot prove omitted inputs.
+ // Return the stored job ID for safe recovery and label the weaker identity.
+ return 'legacy_plan_match_only';
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
 function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);if(x.verified_domain)hosts.add(x.verified_domain);}return [...hosts];}
@@ -162,11 +165,11 @@ export class ResearchSessions{
    if(!/^[A-Za-z0-9_-]{12,80}$/.test(args.request_key||''))throw failure('INVALID_ARGUMENT','A stable request_key is required for start.');
    const previous=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
    if(previous){
-    await verifyExistingStart(previous,args,now);
+    const legacyIdentityStatus=await verifyExistingStart(previous,args,now);
     return this.storage.transactionSync(()=>{
      const current=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
      if(!current||current.id!==previous.id||current.request_hash!==previous.request_hash)throw failure('ADMISSION_RETRY','Research request changed during identity verification; retry the same request.');
-     return view(current.id,JSON.parse(current.state),args);
+     return {...view(current.id,JSON.parse(current.state),args),...(legacyIdentityStatus?{request_identity:legacyIdentityStatus}: {})};
     });
    }
    const plan=planState(args,now),state=plan.state;

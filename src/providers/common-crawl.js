@@ -196,7 +196,6 @@ export async function extractWarc(read,capture,maxChars=6000){
  const charset=sniffCharset(body,type,4096);
  let text;
  try{text=new TextDecoder(charset).decode(body);}catch{
-  if(/;\s*charset\s*=/i.test(type))throw failure('UNSUPPORTED_ENCODING','Archived character encoding is unsupported.');
   text=new TextDecoder().decode(body);
  }
  let title='',content=text;

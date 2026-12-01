@@ -1,3 +1,4 @@
+import {quoteNorm} from '../core/quote-normalization.js';
 const languageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.js';
 import {gdeltNgrams} from './gdelt-ngrams.js';
@@ -122,8 +123,7 @@ export async function crossrefVerify(env,{doi,query,limit=10}){
 }
 export async function validateCitation(env,{url,quote}){
  const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000});
- const normalize=s=>String(s||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
- const content=normalize(page.content),title=normalize(page.title),needle=normalize(quote);
+ const content=quoteNorm(page.content),title=quoteNorm(page.title),needle=quoteNorm(quote);
  return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
 export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation};

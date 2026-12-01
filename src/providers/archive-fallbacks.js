@@ -19,7 +19,7 @@ const sameCapture=raw=>{
  // Sort keys only: order among repeated values can identify a different resource.
  // Structured pairs preserve escaped delimiters in decoded keys/values.
  const query=[...u.searchParams].sort(([a],[b])=>a<b?-1:a>b?1:0);
- let path=u.pathname.replace(/\/+$/,'')||'/';try{path=decodeURI(path);}catch{}
+ let path=(u.pathname.replace(/\/+$/,'')||'/').replace(/%([0-9a-f]{2})/gi,(_,hex)=>{const c=String.fromCharCode(parseInt(hex,16));return /^[A-Za-z0-9._~-]$/.test(c)?c:'%'+hex.toUpperCase();});
  return JSON.stringify([u.hostname.replace(/^www\d*\./,'').replace(/\.$/,''),u.port,path,query]);
 };
 export async function waybackAvailable(read,target){

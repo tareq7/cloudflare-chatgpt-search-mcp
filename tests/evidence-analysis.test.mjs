@@ -189,3 +189,10 @@ test('numeric percentage matching never accepts a larger or fractional value',()
  const b=row('two.example','١٠٠٪');
  assert.equal(verifyClaims([b],[claim(b,'100%')]).claims.length,1);
 });
+
+test('claim quotation accepts equivalent typographic punctuation without changing quantities',()=>{
+ const url='https://example.com/claim';
+ const rows=[{url,content:'Acme’s revenue was 100 USD in 2025—reported.'}];
+ const result=verifyClaims(rows,[{subject:'Acme',metric:'revenue',value:'100',unit:'USD',time:'2025',source_url:url,quote:"Acme's revenue was 100 USD in 2025-reported."}]);
+ assert.equal(result.claims.length,1);
+});

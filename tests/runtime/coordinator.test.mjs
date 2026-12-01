@@ -164,6 +164,6 @@ test('GitHub primary limit 403 pauses coordinator dispatch until reset',{timeout
   const call=async(method,args=[])=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method,args,owner:'github-throttle'})});return r.json()};
   const first=await call('execute',['github_search',{query:'first'}]);assert.equal(first.code,'UPSTREAM_HTTP');assert.equal(first.status,403);
   const second=await call('execute',['github_search',{query:'second'}]);assert.equal(second.code,'PROVIDER_COOLDOWN');assert.equal(calls,1);
-  const snapshot=await call('snapshot');assert.ok(snapshot.providers.github.circuit.blocked_until>=Date.now()+115000);
+  const snapshot=await call('snapshot');assert.ok(snapshot.providers.github.circuit.blocked_until>=Date.now()+115000&&snapshot.providers.github.circuit.blocked_until<=Date.now()+125000);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });

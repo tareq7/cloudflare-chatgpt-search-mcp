@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectPassages,queryTerms} from '../src/research/passages.js';
+import {selectPassages,queryTerms,verifyPassages} from '../src/research/passages.js';
 const n=s=>String(s).normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
 test('decomposed accent and contextual Greek lowercase quotations get a source-anchored passage',()=>{
  for(const [source,quote] of [
@@ -61,4 +61,15 @@ test('oversized first quote does not hide a later bounded occurrence',()=>{
  assert.equal(r.quote_excerpt_status,'complete_in_returned_passage');
  assert.ok(r.passages[0].untrusted_excerpt.includes(quote));
  assert.ok(r.passages[0].start>=first.length);
+});
+
+test('long quote preserves returned excerpt and offsets while rerank documents stay bounded',async()=>{
+ const quote='source quotation detail '.repeat(100).trim();
+ const content='independent storage latency evidence. '.repeat(70)+quote+' storage latency observations. '.repeat(70);
+ let calls=0;
+ const r=await verifyPassages({}, {url:'https://example.com/report',query:'storage latency',quote,semantic_rerank:true,max_passages:3},{
+  direct:async()=>({url:'https://example.com/report',content,title:'Report'}),
+  rerank:async({documents})=>{calls++;assert.ok(documents.length>=2);assert.ok(documents.every(d=>d.length<=1500));return {model:'fixture',results:documents.map((_,index)=>({index,relevance_score:0.5}))};}
+ });
+ assert.equal(calls,1);assert.equal(r.semantic_rerank.applied,true);const p=r.passages.find(p=>p.quote_match);assert.ok(p.untrusted_excerpt.includes(quote));assert.equal(content.slice(p.start,p.end),p.untrusted_excerpt);
 });

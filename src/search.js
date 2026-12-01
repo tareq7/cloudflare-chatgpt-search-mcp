@@ -69,7 +69,7 @@ export async function githubSearch(env, {
     return response.headers.get("retry-after") || (reset > 0 ? String(Math.max(1, Math.ceil(reset - Date.now() / 1000))) : undefined);
   };
   const res = await httpText(url, { headers, pinnedOrigin: "https://api.github.com", timeoutMs: 10000, maxBytes: 1_000_000,
-    classifyResponse: response => (response.status === 403 && (response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after"))) || response.status === 429
+    classifyResponse: response => (response.status === 403 && (response.headers.get("x-ratelimit-remaining") === "0" || !!response.headers.get("retry-after")?.trim())) || response.status === 429
       ? {status:429,retryAfter:retryDelay(response)} : undefined });
   if (!res.ok) {
     // GitHub's primary rate limit is a 403/429 with x-ratelimit-remaining: 0 and an epoch-seconds reset.

@@ -183,7 +183,16 @@ export class SearchCoordinator extends DurableObject {
         if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
         releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
         if(resource!=='page'){
-          if(!this.circuitMemo.has(resource)){const row=this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?',resource).toArray()[0]||null,now=Date.now();if(row&&row.blocked_until>now+MAX_COOLDOWN_MS){row.blocked_until=clampBlockedUntil(row.blocked_until,now);this.ctx.storage.sql.exec('UPDATE provider_state SET blocked_until=? WHERE resource=?',row.blocked_until,resource);}this.circuitMemo.set(resource,row);}
+          if(!this.circuitMemo.has(resource)){
+            // Fixed SQL text; resource and timestamp are bound parameters.
+            const row=this.ctx.storage.sql.exec('SELECT blocked_until,reason FROM provider_state WHERE resource=?', resource).toArray()[0]||null;
+            const now=Date.now();
+            if(row&&row.blocked_until>now+MAX_COOLDOWN_MS){
+              row.blocked_until=clampBlockedUntil(row.blocked_until,now);
+              this.ctx.storage.sql.exec('UPDATE provider_state SET blocked_until=? WHERE resource=?', row.blocked_until, resource);
+            }
+            this.circuitMemo.set(resource,row);
+          }
           circuit=this.circuitMemo.get(resource);recoveryTicket=this.recovery.admit(resource,circuit);recoveryAdmitted=true;
         }
         if(resource==='gdelt'){const last=this.lastProviderAttempt.has(resource)?this.lastProviderAttempt.get(resource):this.ctx.storage.sql.exec('SELECT last_attempt FROM provider_observations WHERE resource=?',resource).toArray()[0]?.last_attempt||0;const wait=last+5000-Date.now();if(wait>0){await new Promise((resolve,reject)=>{const cancel=()=>{clearTimeout(timer);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},wait);signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();});}}

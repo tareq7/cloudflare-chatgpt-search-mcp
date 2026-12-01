@@ -61,3 +61,18 @@ test('WARC archived HTML detects a UTF-16 BOM without HTTP charset',async()=>{
  const {capture,read}=warc({target:'https://example.com/bom',body:Buffer.concat([Buffer.from([255,254]),Buffer.from(html,'utf16le')]),mime:'text/html'});
  const page=await extractWarc(read,capture);assert.equal(page.title,'Café 東京');assert.equal(page.content,'Historical café 東京');
 });
+
+test('Wayback cannot confuse encoded percent signs with encoded slash',async()=>{
+ const target='https://example.com/a%252Fb',original='https://example.com/a%2Fb',timestamp='20261127000000';
+ const read=async()=>({text:JSON.stringify({archived_snapshots:{closest:{available:true,status:'200',timestamp,url:'https://web.archive.org/web/'+timestamp+'/'+original}}})});
+ await assert.rejects(waybackAvailable(read,target),{code:'INVALID_RESPONSE'});
+});
+
+test('unknown archive charset uses UTF-8 fallback and BOM wins over a header',async()=>{
+ for(const mime of ['text/plain; charset=unknown-label','text/plain; charset=windows-1251']){
+  const {capture,read}=warc({target:'https://example.com/charset',body:Buffer.concat([Buffer.from([239,187,191]),Buffer.from('Café 東京')]),mime});
+  assert.equal((await extractWarc(read,capture)).content,'Café 東京');
+ }
+ const {capture,read}=warc({target:'https://example.com/unknown',body:Buffer.from('Café 東京'),mime:'text/plain; charset=unknown-label'});
+ assert.equal((await extractWarc(read,capture)).content,'Café 東京');
+});

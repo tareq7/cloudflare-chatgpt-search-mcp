@@ -19,6 +19,22 @@ function abortable(promise, signal) {
   });
 }
 const charsetOf = value => /;\s*charset\s*=\s*["']?\s*([^"';\s,>]+)/i.exec(value || '')?.[1];
+// Bounded HTML encoding prescan: consume comments and complete tags, and
+// recognize only actual encoding attributes, never arbitrary attribute text.
+function htmlCharset(head) {
+  const tags= /<!--[\s\S]*?(?:-->|$)|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>|<![^>]*>|<\?[^>]*>/gi;
+  for(const match of head.matchAll(tags)){
+    const tag=match[0]; if(!/^<meta(?=[\s/>])/i.test(tag))continue;
+    const attrs=new Map();
+    const pattern=/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+)))?/g;
+    for(const a of tag.slice(5,-1).matchAll(pattern)){
+      const name=a[1].toLowerCase();if(!attrs.has(name))attrs.set(name,a[2]??a[3]??a[4]??'');
+    }
+    const direct=attrs.get('charset')?.trim();
+    const indirect=attrs.get('http-equiv')?.trim().toLowerCase()==='content-type'?/(?:^|[;\s])charset\s*=\s*["']?\s*([^"';\s,>]+)/i.exec(attrs.get('content')||'')?.[1]:undefined;
+    const label=direct||indirect;if(label)return label;
+  }
+}
 // BOM, then Content-Type charset, then an in-document HTML meta / XML declaration; unknown labels decode as UTF-8.
 export function sniffCharset(bytes, type = '', prescanBytes=2048) {
   if (bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf) return 'utf-8';
@@ -26,9 +42,11 @@ export function sniffCharset(bytes, type = '', prescanBytes=2048) {
   if (bytes[0]===0xff&&bytes[1]===0xfe) return 'utf-16le';
   const declared = charsetOf(type); if (declared) return declared;
   const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, prescanBytes)), t = type.toLowerCase(), bare = !t.trim();
-  const found = (/html/.test(t) || bare && /<(?:!doctype\s+html|html|head|meta)\b/i.test(head)) && /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([\w.:-]+)/i.exec(head)?.[1]
+  const found = (/html/.test(t) || bare && /<(?:!doctype\s+html|html|head|meta)\b/i.test(head)) && htmlCharset(head)
     || (/xml/.test(t) || bare) && /^\s*<\?xml\b[^>]*?\bencoding\s*=\s*["']([\w.:-]+)/i.exec(head)?.[1];
-  return found && !/^utf-?16/i.test(found) ? found : 'utf-8';
+  if(!found)return 'utf-8';
+  // All supported aliases normalize through TextDecoder, not a label regex.
+  try {return /^utf-16/.test(new TextDecoder(found).encoding)?'utf-8':found;} catch {return 'utf-8';}
 }
 function textDecoderFor(label) { try { return new TextDecoder(label); } catch { return new TextDecoder(); } }
 function textSink(type) {

@@ -41,7 +41,8 @@ function clockDay(written,raw,{iso=false}={}){
   offset=(numeric[1]==='-'?-1:1)*(Number(numeric[2])*60+Number(numeric[3]||0));
  }
  const timeMs=Date.parse(written+'T00:00:00Z')+(hour*3600+minute*60+second)*1000-offset*60000;
- return Number.isFinite(timeMs)?new Date(timeMs).toISOString().slice(0,10):null;
+ const day=Number.isFinite(timeMs)?new Date(timeMs).toISOString().slice(0,10):null;
+ return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day:null;
 }
 // Provider publication day. Explicit supported RFC named zones have fixed UTC
 // offsets; unknown abbreviations and ambiguous numeric date forms stay unknown.
