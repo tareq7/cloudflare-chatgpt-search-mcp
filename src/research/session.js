@@ -161,7 +161,7 @@ export class ResearchSessions{
    if(row.lease&&row.lease_until>now)return {response:{...view(id,s,args),in_flight:true}};
    const step=nextAction(s);
    if(!step){s.status=completionGoal(s)?'complete':'exhausted';s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=?',enc(s),s.revision,id);return {response:view(id,s,args)};}
-   const lease=crypto.randomUUID();this.sql.exec('UPDATE research_sessions SET lease=?,lease_until=? WHERE id=?',lease,now+LEASE,id);
+   const lease=crypto.randomUUID();this.sql.exec('UPDATE research_sessions SET lease=?,lease_until=? WHERE id=?',lease,now+(s.schema===3?300000:LEASE),id);
    return {step,s,lease};
   });
   if(claimed.response)return claimed.response;
