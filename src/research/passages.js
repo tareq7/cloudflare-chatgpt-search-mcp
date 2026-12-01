@@ -7,27 +7,71 @@ import {injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js
 export {injectionIndicators};
 const norm=s=>String(s).normalize('NFKC').replace(/\s+/gu,' ').trim();
 const cjk='\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u30fc',cjkRun=new RegExp('['+cjk+']+|[^'+cjk+']+','gu'),isCjk=new RegExp('['+cjk+']','u');
-// Unsegmented Han/Kana/Hangul runs become overlapping bigrams; other scripts keep 2+ character words.
-export const evidenceTokens=s=>{const out=new Set();for(const w of norm(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[آأإ]/g,'ا').match(/[\p{L}\p{N}]+/gu)||[])for(const p of w.match(cjkRun)){const c=[...p];if(!isCjk.test(p)){if(c.length>=2)out.add(p);}else if(c.length===1)out.add(p);else for(let i=0;i<c.length-1;i++)out.add(c[i]+c[i+1]);}return [...out];};
+// Source runs expose unigrams as well as bigrams so a one-character CJK query
+// can match inside a run. Query tokenization keeps bigrams for longer runs.
+export const evidenceTokens=(s,{cjk_unigrams=true}={})=>{const out=new Set();for(const w of norm(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[آأإ]/g,'ا').match(/[\p{L}\p{N}]+/gu)||[])for(const p of w.match(cjkRun)){const c=[...p];if(!isCjk.test(p)){if(c.length>=2)out.add(p);}else if(c.length===1)out.add(p);else {if(cjk_unigrams)for(const ch of c)out.add(ch);for(let i=0;i<c.length-1;i++)out.add(c[i]+c[i+1]);}}return [...out];};
 const stop=new Set('the and for are was were with from this that how what when where why into which des les une dans pour avec sur est aux par qui que quel quelle comment plus من في على إلى عن ما هو هي كيف لماذا التي الذي هذا هذه مع'.split(' '));
-export const queryTerms=query=>evidenceTokens(query).filter(t=>!stop.has(t)).slice(0,40);
+export const queryTerms=query=>evidenceTokens(query,{cjk_unigrams:false}).filter(t=>!stop.has(t)).slice(0,40);
 const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\u2018\u2019\u201a\u201b\u2032\u00b4`]/g,"'").replace(/[\u201c-\u201f\u2033\u00ab\u00bb]/g,'"').replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g,'-');
 const quoteNorm=s=>fold(String(s)).replace(/\s+/gu,' ').trim();
-// Original-text span of a folded quotation, so a window can always contain it.
-function quoteSpan(content,q){
- let out='';const from=[],to=[];
- for(let i=0;i<content.length;){const ch=String.fromCodePoint(content.codePointAt(i)),f=/\s/u.test(ch)?' ':fold(ch);
-  if(f!==' '||out&&!out.endsWith(' '))for(let k=0;k<f.length;k++){from.push(i);to.push(i+ch.length);}
-  if(f!==' '||out&&!out.endsWith(' '))out+=f;i+=ch.length;}
- const at=q?out.indexOf(q):-1;return at<0?null:{start:from[at],end:to[at+q.length-1]};
+// Whole-string NFKC and lowercase are the quotation comparison contract.
+// Per-codepoint folding cannot implement composition or contextual final sigma.
+// Map NFKD grapheme spans back to the original text, then index the exact whole
+// normalized string. Typed maps have a hard bound; no repeated-prefix normalize.
+const MAX_QUOTE_MAP_UNITS=262144,MAX_QUOTE_EXCERPT=3000;
+function normalizedQuoteMap(content){
+ const base=content.normalize('NFKC'),lower=base.toLowerCase();
+ const unavailable=()=>({text:quoteNorm(content),from:null,to:null,limited:true});
+ if(content.length>MAX_QUOTE_MAP_UNITS||base.length>MAX_QUOTE_MAP_UNITS||lower.length>MAX_QUOTE_MAP_UNITS)return unavailable();
+ const decompParts=[],decompFrom=new Uint32Array(MAX_QUOTE_MAP_UNITS),decompTo=new Uint32Array(MAX_QUOTE_MAP_UNITS);
+ let units=0;
+ for(let i=0;i<content.length;){
+  const ch=String.fromCodePoint(content.codePointAt(i)),decomp=ch.normalize('NFKD');
+  if(units+decomp.length>MAX_QUOTE_MAP_UNITS)return unavailable();
+  decompParts.push(decomp);
+  decompFrom.fill(i,units,units+decomp.length);decompTo.fill(i+ch.length,units,units+decomp.length);
+  units+=decomp.length;i+=ch.length;
+ }
+ const decomposed=decompParts.join(''),pieces=[];
+ const from=new Uint32Array(MAX_QUOTE_MAP_UNITS),to=new Uint32Array(MAX_QUOTE_MAP_UNITS);
+ let offset=0;
+ for(const {segment,index} of new Intl.Segmenter('und',{granularity:'grapheme'}).segment(decomposed)){
+  const composed=segment.normalize('NFC'),length=composed.toLowerCase().length;
+  if(offset+length>MAX_QUOTE_MAP_UNITS)return unavailable();
+  pieces.push(composed);
+  from.fill(decompFrom[index],offset,offset+length);
+  to.fill(decompTo[index+segment.length-1],offset,offset+length);
+  offset+=length;
+ }
+ // Grapheme normalization is checked against the actual whole-string result;
+ // an unsupported Unicode boundary fails honestly rather than inventing offsets.
+ if(pieces.join('')!==base||offset!==lower.length)return unavailable();
+ const folded=lower.replace(/[\u2018\u2019\u201a\u201b\u2032\u00b4\u0060]/g,"'").replace(/[\u201c-\u201f\u2033\u00ab\u00bb]/g,'"').replace(/[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g,'-');
+ const out=[],mappedFrom=new Uint32Array(folded.length),mappedTo=new Uint32Array(folded.length);
+ let written=0,pending=null;
+ for(let i=0;i<folded.length;){
+  const ch=String.fromCodePoint(folded.codePointAt(i)),last=i+ch.length-1;
+  if(/\s/u.test(ch)){if(written)pending=pending?{start:pending.start,end:to[last]}:{start:from[i],end:to[last]};}
+  else {
+   if(pending){out.push(' ');mappedFrom[written]=pending.start;mappedTo[written]=pending.end;written++;pending=null;}
+   out.push(ch);mappedFrom.fill(from[i],written,written+ch.length);mappedTo.fill(to[last],written,written+ch.length);written+=ch.length;
+  }
+  i+=ch.length;
+ }
+ return {text:out.join(''),from:mappedFrom.subarray(0,written),to:mappedTo.subarray(0,written),limited:false};
+}
+function quoteSpan(mapped,q){
+ const at=q?mapped.text.indexOf(q):-1;
+ return at<0||!mapped.from?null:{start:mapped.from[at],end:mapped.to[at+q.length-1]};
 }
 export function selectPassages(text,query,{quote,max_passages=3}={}){
  const content=String(text||'');const q=queryTerms(query),qn=quote?quoteNorm(quote):'';
  const chunks=[],minimum_matching_terms=q.length?Math.min(q.length,Math.max(2,Math.ceil(q.length*0.4))):1;
  const scoreOf=part=>{const termSet=new Set(evidenceTokens(part));return q.reduce((n,t)=>n+Number(termSet.has(t)),0);};
- const present=!!qn&&quoteNorm(content).includes(qn),span=present?quoteSpan(content,qn):null;
+ const mapped=qn?normalizedQuoteMap(content):null;
+ const present=!!qn&&mapped.text.includes(qn),span=present?quoteSpan(mapped,qn):null;
  // A quotation crossing a fixed-window boundary gets its own bounded window, ranked first.
- if(span&&span.end-span.start<=3000){const pad=Math.max(100,Math.floor((900-(span.end-span.start))/2)),start=Math.max(0,span.start-pad),part=content.slice(start,Math.min(content.length,span.end+pad));
+ if(span&&span.end-span.start<=MAX_QUOTE_EXCERPT){const length=span.end-span.start,pad=Math.max(0,Math.min(100,Math.floor((MAX_QUOTE_EXCERPT-length)/2),Math.floor((900-length)/2))),start=Math.max(0,span.start-pad),part=content.slice(start,Math.min(content.length,span.end+pad));
   if(quoteNorm(part).includes(qn))chunks.push({start,end:start+part.length,score:1000+scoreOf(part),part,quote_match:true});}
  // Fixed overlapping windows across the entire extracted text. Offsets refer
  // to extraction, not original HTML bytes or PDF page numbers.
@@ -47,7 +91,8 @@ export function selectPassages(text,query,{quote,max_passages=3}={}){
  // A window-anchored indicator (e.g. a line-start role marker) taints the whole source.
  for(const p of chosen)for(const f of p.flags)allFlags.add(f);
  if(allFlags.size)for(let i=0;i<chosen.length;i++){const {untrusted_excerpt,...p}=chosen[i];chosen[i]={...p,flags:[...new Set([...p.flags,...allFlags])],quarantined:true};}
- return {passages:chosen,quote_status,source_flags:[...allFlags],query_term_count:q.length,minimum_matching_terms,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
+ const quote_excerpt_status=!quote?'not_requested':!present?'not_found_in_extracted_text':chosen.some(p=>p.quote_match&&!p.quarantined)?'complete_in_returned_passage':span&&span.end-span.start>MAX_QUOTE_EXCERPT?'exceeds_excerpt_limit':mapped.limited?'normalization_map_limit':chosen.some(p=>p.quote_match&&p.quarantined)?'quarantined':'not_returned';
+ return {passages:chosen,quote_status,quote_excerpt_status,source_flags:[...allFlags],query_term_count:q.length,minimum_matching_terms,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
 }
 function relevantStructuredRows(page,query){
  const q=queryTerms(query);
