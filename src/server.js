@@ -59,7 +59,7 @@ export function createServer(env = (typeof process !== "undefined" ? process.env
     },
     async (args) => {
       try {
-        const page = await productionCall(env,"fetch_page",args,()=>withDeadline(12000,()=>fetchPage(env, {...args,render_js:false})));
+        const page = await productionCall(env,"fetch_page",args,()=>withDeadline(12000,()=>fetchPage(env, args)));
         return jsonResult(page);
       } catch (error) {
         return errorResult(error);

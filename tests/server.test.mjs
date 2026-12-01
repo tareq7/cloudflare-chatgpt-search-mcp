@@ -119,7 +119,7 @@ test("fetch_page includes structured content and preserves text for MCP clients"
   try {
     const server = createServer({});
     const result = await server._registeredTools.fetch_page.handler({
-      url: "https://example.com/", render_js: false, max_chars: 1000,
+      url: "https://example.com/", max_chars: 1000,
     });
     assert.equal(result.isError, undefined);
     assert.equal(result.structuredContent.renderer, "direct-fetch");

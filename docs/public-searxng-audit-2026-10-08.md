@@ -1,5 +1,7 @@
 # Public SearXNG candidates — personal-use API audit
 
+> **Note (2026-12-01):** The SearXNG integration has since been removed from the codebase. This audit is kept as a historical record only.
+
 Checked: **2026-10-08**. Public inventory source: [searx.space](https://searx.space/) ([machine-readable snapshot](https://searx.space/data/instances.json)). Instances were selected for recent search-check success and engine diversity, **not** for API authorization.
 
 Probe method: **one** low-volume `GET /search?q=SearXNG+API+capability+check&format=json` per candidate via GitHub Actions, no retries, no concurrent fan-out, no CAPTCHA bypass. Probe script was removed from the repository after use. The status below reflects only the probe's GitHub Actions egress identity and that specific timestamp. Web availability from the directory does **not** prove JSON API access.

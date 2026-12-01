@@ -169,6 +169,6 @@ export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}
 export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
  const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>truncateOutput({provider,results:[...completed],errors:[...errors,{code:"DEADLINE_EXCEEDED"}],partial:true},40000);
- const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}):fetchPage(env,{url,max_chars,render_js:false}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
+ const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
  return truncateOutput({provider,results:reads.filter(Boolean),errors,partial:errors.length>0},40000);
 }

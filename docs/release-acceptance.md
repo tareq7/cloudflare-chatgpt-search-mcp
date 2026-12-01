@@ -1,6 +1,6 @@
 # Release acceptance and relevance benchmarks
 
-The release contract suite has one fixture for each of the 30 public tools. It validates input schemas, successful MCP envelopes, owner-coordinator dispatch, typed upstream failures, Retry-After propagation, response size bounds and the global kill switch. It compares fixture names with the actual catalog so additions/removals require an explicit fixture change.
+The release contract suite has one fixture for each of the 32 public tools. It validates input schemas, successful MCP envelopes, owner-coordinator dispatch, typed upstream failures, Retry-After propagation, response size bounds and the global kill switch. It compares fixture names with the actual catalog so additions/removals require an explicit fixture change.
 
 `tavily_feedback` is exercised only against an in-memory coordinator fixture. No provider feedback is submitted. All tests fail if a handler tries to make a real fetch. These checks verify the MCP boundary; they do not claim upstream availability. Existing provider tests and Miniflare coordinator/auth runtime tests remain required.
 
@@ -38,4 +38,4 @@ After deployment, verify the exact deployed version, catalog/schema parity, auth
 
 Default --check runs require the pinned SHA-256 of the committed gold fixture and ideal nDCG/MRR thresholds of 1. Changing judgments requires an intentional reviewed pin update. Custom --dataset inputs must provide non-empty explicit thresholds when --check is used. All supplied ranking entries are validated, including entries outside k. The default ranker uses production mergeEvidence limits (three results per domain, 1,000 characters per result).
 
---baseline reports metric deltas only; it does not gate those deltas. --check applies absolute thresholds from the dataset. A baseline decrease can therefore be reported without failing if absolute thresholds still pass.
+--baseline alone reports metric deltas without failing. With --check, any decrease in nDCG, MRR, precision or judged coverage against the baseline (beyond floating-point tolerance) fails, and the absolute thresholds from the dataset are also applied. Without --baseline, --check applies only the absolute thresholds.

@@ -1,8 +1,9 @@
 {
   "servers": {
     "tareq-search": {
+      "type": "stdio",
       "command": "node",
-      "args": ["${workspaceFolder}/scripts/stdio-server.mjs"]
+      "args": ["/path/to/cloudflare-chatgpt-search-mcp/scripts/stdio-server.mjs"]
     }
   }
 }

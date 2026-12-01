@@ -24,8 +24,24 @@ Fixed in the follow-up change (tests in `tests/network-accuracy.test.mjs`, `test
   `0`" everywhere), L-P8, L-P9, L-P10, L-P11 (schema default removed), L-S9 (typed GitHub errors), L-S10
   (content type checked before body read).
 
-Not addressed (security, release-pipeline or docs-only items): H2, H3, M1, M3–M5, M12, M13, remaining
-L-A*, L-C*, L-H*, L-S5, L-S11, L-P12 and Info items.
+Fixed in the cleanup change:
+
+- **Legacy stack removed:** M12 and L-D1. The unreachable `search`/`multi_search` code in `src/search.js`
+  (~1,400 lines), SearXNG, SerpApi, stable-search, `src/providers/tavily.js`, the RSS and HTML-scraper parsers,
+  `src/search/relevance.js`, the Browser Run `render_js` branch, `fast-xml-parser`, and the
+  `SERPAPI_ENABLED`, `ALLOW_PAID_WEBSEARCH`, `WEBSEARCH_GATEWAY_ID` and `ENABLE_BING_RSS` vars are gone.
+  The coordinator runtime tests (coalescing, memory/durable cache, Retry-After circuit persistence,
+  orphan claims, reservations) now run against `jina_search`/`tavily_search`. L-P4 and L-P7 are moot
+  (their code was part of the removed stack); I3 is partly resolved.
+- **Docs:** M13 (tool counts, benchmark gating, routing and queue descriptions, SECURITY secret list),
+  L-C5 (`npm run check` covers every `.js`/`.mjs` file), L-C6 (skill packager fixes), L-C7 (skill versions,
+  real setup and parameter references, placeholder paths), and L-H1 for `docs/agensi-listing-dossier.md`
+  and `docs/jina-integration.md`. `docs/joeri-brons-response.md` is a historical letter and was left as is.
+  New finding: remote OAuth accepts only ChatGPT clients, so other MCP clients can only use local stdio;
+  this is now documented.
+
+Not addressed (security or release-pipeline items): H2, H3, M1, M3–M5, remaining L-A*, L-C1–L-C4,
+L-C8, L-C9, L-H2, L-S5, L-S11, L-P12 and remaining Info items.
 
 ## Tooling results
 

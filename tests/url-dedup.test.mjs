@@ -1,2 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {__test} from '../src/search.js';
-test('multi-source merge preserves case-sensitive URL paths and functional parameters',()=>{const rows=['https://example.com/API?a=1','https://example.com/api?a=1','https://example.com/API?a=2'].map(url=>({url,title:'CPU limits reference',description:'CPU limits for code'}));assert.equal(__test.postProcess(rows,'CPU limits',[],10,'technical').results.length,3);});

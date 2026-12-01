@@ -76,7 +76,7 @@ function relevantStructuredRows(page,query){
 }
 export async function verifyPassages(env,{url,query,quote,max_passages=3,semantic_rerank=false},deps={}){
  url=publicUrl(url);
- const read=deps.direct||((u)=>fetchPage(env,{url:u,max_chars:50000,render_js:false},{includeTables:true}));
+ const read=deps.direct||((u)=>fetchPage(env,{url:u,max_chars:50000},{includeTables:true}));
  const reader=deps.reader||((u)=>jinaRead(env,{url:u,max_chars:12000,respond_with:'markdown'}));
  let page,method='direct',fallback_reason;
  const pdf=/\.pdf(?:$|[?#])/i.test(url);

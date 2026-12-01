@@ -1,6 +1,6 @@
 ---
 name: cloudflare-search-mcp
-version: 1.8.1
+version: 1.11.1
 description: Owner-authenticated multi-provider web search and public page extraction.
 license: MIT
 compatibility: MCP-compatible clients; Node.js 22+ for local stdio.
@@ -41,7 +41,9 @@ allowed-tools:
 
 # Search MCP
 
-Use web_search for parallel Jina and Tavily retrieval, deep_search for up to four explicit query angles, batch_read for up to four public pages, or the individual provider tools for specialized controls. Optional reranking uses the Jina API key. Use configured providers freely as needed; the MCP imposes no credit or cumulative usage limits. Provider-enforced limits and account terms still apply. Choose fresh=true when current evidence is needed. Cached usage reflects the original request and not a new charge.
+This skill describes the tools; it does not contain the server. Connect either the owner's remote Cloudflare Worker (/mcp, owner OAuth) or a local stdio server from a clone of the repository; see references/mcp-setup-guide.md. Search parameters are summarized in references/search-profiles-reference.md.
+
+Use web_search for concurrent retrieval from the configured Jina and Tavily indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist, deep_search for up to four explicit query angles, batch_read for up to four public pages, or the individual provider tools for specialized controls. Optional reranking uses the Jina API key. Use configured providers freely as needed; the MCP imposes no credit or cumulative usage limits. Provider-enforced limits and account terms still apply. Choose fresh=true when current evidence is needed. Cached usage reflects the original request and not a new charge.
 
 Use fetch_page for direct public HTML/text retrieval, jina_read for public pages and PDFs, github_search for public repositories, issues and pull requests (explicit owner-approved exception to the standalone-only policy). Tavily research creates an asynchronous task; use tavily_research_status to inspect it. Never retry ambiguous research creation or feedback mutations automatically.
 

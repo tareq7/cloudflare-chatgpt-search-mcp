@@ -44,20 +44,39 @@ for (const field of requiredFields) {
   }
 }
 
-// Check 3: Allowed tools match server implementation
+// Check 3: Allowed tools exactly match server implementation (exact names, not substrings)
+const allowedBlock = frontmatter.match(/^allowed-tools:[ \t]*\r?\n((?:[ \t]+-[^\r\n]*(?:\r?\n|$))*)/m);
+if (!allowedBlock) {
+  console.error("FAIL: SKILL.md allowed-tools must be a YAML list");
+  process.exit(1);
+}
+const allowedTools = allowedBlock[1].split(/\r?\n/).map((line) => line.trim()).filter((line) => line.startsWith("- ")).map((line) => line.slice(2).trim());
+const allowedSet = new Set(allowedTools);
+if (allowedSet.size !== allowedTools.length) {
+  console.error("FAIL: SKILL.md allowed-tools contains duplicate entries");
+  process.exit(1);
+}
 for (const tool of EXPECTED_TOOLS) {
-  if (!frontmatter.includes(`- ${tool}`)) {
+  if (!allowedSet.has(tool)) {
     console.error(`FAIL: SKILL.md allowed-tools missing registered server tool '${tool}'`);
     process.exit(1);
   }
 }
+for (const tool of allowedTools) {
+  if (!EXPECTED_TOOLS.includes(tool)) {
+    console.error(`FAIL: SKILL.md allowed-tools lists unregistered tool '${tool}'`);
+    process.exit(1);
+  }
+}
 
-// Check 4: Verify tool names in code blocks (catch fetchPage, multiSearch, etc.)
+// Check 4: Verify tool names in code blocks (catch camelCase helpers and retired tools)
 const invalidToolPatterns = [
   { pattern: /\bfetchPage\s*\(/, correct: "fetch_page(" },
-  { pattern: /\bmultiSearch\s*\(/, correct: "multi_search(" },
-  { pattern: /\bsearchWeb\s*\(/, correct: "search(" },
+  { pattern: /\bmultiSearch\s*\(/, correct: "deep_search(" },
+  { pattern: /\bsearchWeb\s*\(/, correct: "web_search(" },
   { pattern: /\bgithubSearch\s*\(/, correct: "github_search(" },
+  { pattern: /\bmulti_search\s*\(/, correct: "deep_search(" },
+  { pattern: /(?<![\w-])search\(/, correct: "web_search(" },
 ];
 
 function scanDirForInvalidToolCalls(dir) {
@@ -79,16 +98,23 @@ function scanDirForInvalidToolCalls(dir) {
 }
 scanDirForInvalidToolCalls(SKILL_DIR);
 
-// Check 5: Secrets scan (Agensi check 4)
+// Check 5: Secrets scan (Agensi check 4) over every file that will be packaged
 const sensitivePatterns = [
   /sk-[a-zA-Z0-9]{20,}/,
-  /ghp_[a-zA-Z0-9]{20,}/,
+  /gh[pousr]_[a-zA-Z0-9]{20,}/,
+  /github_pat_[a-zA-Z0-9_]{20,}/,
+  /tvly-[a-zA-Z0-9_-]{20,}/,
+  /jina_[a-zA-Z0-9]{20,}/,
   /bearer\s+eyJ[a-zA-Z0-9_-]{20,}/i,
 ];
-for (const pattern of sensitivePatterns) {
-  if (pattern.test(content)) {
-    console.error("FAIL: Potential hardcoded secret found in SKILL.md");
-    process.exit(1);
+const filesToPack = collectFiles(SKILL_DIR);
+for (const file of filesToPack) {
+  const text = file.data.toString("utf8");
+  for (const pattern of sensitivePatterns) {
+    if (pattern.test(text)) {
+      console.error(`FAIL: Potential hardcoded secret found in ${file.relPath}`);
+      process.exit(1);
+    }
   }
 }
 
@@ -111,8 +137,13 @@ function collectFiles(dir, baseDir = dir) {
       files.push({ relPath, data: readFileSync(fullPath) });
     }
   }
-  return files;
+  // Stable order keeps the archive reproducible across file systems.
+  return files.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
 }
+
+// Fixed DOS timestamp (1980-01-01 00:00:00), the earliest valid value, for reproducible archives.
+const DOS_TIME = 0;
+const DOS_DATE = ((1980 - 1980) << 9) | (1 << 5) | 1;
 
 function createZipArchive(files, outputPath) {
   const localHeaders = [];
@@ -130,8 +161,8 @@ function createZipArchive(files, outputPath) {
     local.writeUInt16LE(20, 4);         // version needed: 2.0
     local.writeUInt16LE(0x0800, 6);     // flags: UTF-8 (bit 11)
     local.writeUInt16LE(8, 8);          // compression method: 8 (deflate)
-    local.writeUInt16LE(0, 10);         // time
-    local.writeUInt16LE(0, 12);         // date
+    local.writeUInt16LE(DOS_TIME, 10);  // time
+    local.writeUInt16LE(DOS_DATE, 12);  // date
     local.writeUInt32LE(crc, 14);       // crc-32
     local.writeUInt32LE(compressed.length, 18); // comp size
     local.writeUInt32LE(file.data.length, 22);   // uncomp size
@@ -146,8 +177,8 @@ function createZipArchive(files, outputPath) {
     central.writeUInt16LE(20, 6);          // version needed
     central.writeUInt16LE(0x0800, 8);      // flags: UTF-8
     central.writeUInt16LE(8, 10);          // compression
-    central.writeUInt16LE(0, 12);          // time
-    central.writeUInt16LE(0, 14);          // date
+    central.writeUInt16LE(DOS_TIME, 12);   // time
+    central.writeUInt16LE(DOS_DATE, 14);   // date
     central.writeUInt32LE(crc, 16);        // crc-32
     central.writeUInt32LE(compressed.length, 20); // comp size
     central.writeUInt32LE(file.data.length, 24);   // uncomp size
@@ -184,7 +215,6 @@ function createZipArchive(files, outputPath) {
 }
 
 console.log("==> Packaging into:", OUTPUT_ZIP);
-const filesToPack = collectFiles(SKILL_DIR);
 createZipArchive(filesToPack, OUTPUT_ZIP);
 
 // Verify ZIP entry formatting
@@ -202,7 +232,7 @@ if (eocdOffset === -1) {
 }
 
 const totalEntries = packedBuffer.readUInt16LE(eocdOffset + 10);
-const cdOffset = packedBuffer.readUInt16LE(eocdOffset + 16);
+const cdOffset = packedBuffer.readUInt32LE(eocdOffset + 16);
 let p = cdOffset;
 const entryNames = [];
 for (let i = 0; i < totalEntries; i++) {

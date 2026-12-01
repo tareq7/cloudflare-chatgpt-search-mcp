@@ -4,9 +4,7 @@ import {gzipSync} from 'node:zlib';
 import {archiveSearch,gdeltNews} from '../src/providers/specialized.js';
 import {commonCrawlSearch,extractWarc} from '../src/providers/common-crawl.js';
 import {crawlKey,waybackAvailable,commonCrawlDirect,bulkFallback} from '../src/providers/archive-fallbacks.js';
-import {parseSearchRss} from '../src/parsers/rss.js';
 import {tavilySearch,tavilyExtract} from '../src/tavily/client.js';
-import {searchSearxng,__clearSearxngCooldownsForTests,__getSearxngCooldownForTests} from '../src/providers/searxng.js';
 import {jinaSearch} from '../src/providers/jina.js';
 import {githubSearch} from '../src/search.js';
 
@@ -115,21 +113,6 @@ test('Wayback availability tolerates Wayback URL normalization and treats non-20
  await assert.rejects(waybackAvailable(snap('https://example.com/other'),'https://example.com/page'),{code:'INVALID_RESPONSE'});
 });
 
-// 8. RSS parser
-test('RSS filters before limiting, decodes link entities and flattens double-escaped HTML',()=>{
- const xml='<rss><channel>'+
-  '<item><title></title><link>https://example.com/no-title</link></item>'+
-  '<item><title>Bad link</title><link>javascript:alert(1)</link></item>'+
-  '<item><title>Tom &amp;amp; Jerry</title><link>https://example.com/a?x=1&amp;y=2</link><description>&lt;b&gt;Bold&lt;/b&gt; &amp;amp; more</description><source url="https://pub.example.com/?a=1&amp;b=2">Pub</source></item>'+
-  '<item><title>a &lt; b</title><link>https://example.com/b?x=1&amp;amp;y=2</link></item>'+
-  '</channel></rss>';
- const items=parseSearchRss(xml,{source:'rss',limit:2});
- assert.equal(items.length,2);
- assert.equal(items[0].title,'Tom & Jerry');assert.equal(items[0].url,'https://example.com/a?x=1&y=2');
- assert.equal(items[0].description,'Bold & more');assert.equal(items[0].publisher_url,'https://pub.example.com/?a=1&b=2');
- assert.equal(items[1].title,'a < b');assert.equal(items[1].url,'https://example.com/b?x=1&y=2');
-});
-
 // 9/13. Tavily date validation and extract chunking
 test('Tavily rejects rolled-over calendar dates and sends chunks_per_source only with a query',async()=>{
  const env={TAVILY_API_KEY:'fixture'},bodies=[];
@@ -141,22 +124,6 @@ test('Tavily rejects rolled-over calendar dates and sends chunks_per_source only
   await tavilyExtract(env,{urls:['https://example.com/'],chunks_per_source:3});assert.equal('chunks_per_source' in bodies[1],false);
   await tavilyExtract(env,{urls:['https://example.com/'],query:'pricing',chunks_per_source:3});assert.equal(bodies[2].chunks_per_source,3);
  });
-});
-
-// 11. SearXNG cooldowns
-test('SearXNG authenticated primary transient errors cool down briefly; epoch-ms resets become deltas',async()=>{
- __clearSearxngCooldownsForTests();
- const primary='https://search.example.org',backup='https://backup.example.net';
- const env={SEARXNG_URL:primary+'/',SEARXNG_URLS:backup+'/',SEARXNG_BEARER_TOKEN:'t',SEARXNG_MAX_ATTEMPTS:'2'};
- try{
-  await mock(async()=>new Response('down',{status:502}),async()=>{await assert.rejects(searchSearxng(env,{query:'x'}),/unavailable/);});
-  const p=__getSearxngCooldownForTests(primary)-Date.now(),b=__getSearxngCooldownForTests(backup)-Date.now();
-  assert.ok(p>0&&p<=30000,'primary '+p);assert.ok(b>60000,'backup '+b);
-  __clearSearxngCooldownsForTests();
-  const reset=String(Date.now()+120000);
-  await mock(async()=>new Response('slow down',{status:429,headers:{'x-ratelimit-reset':reset}}),async()=>{await assert.rejects(searchSearxng(env,{query:'x'}),/rate-limit/);});
-  const r=__getSearxngCooldownForTests(primary)-Date.now();assert.ok(r>100000&&r<=120000,'reset '+r);
- }finally{__clearSearxngCooldownsForTests();}
 });
 
 // 12. Jina all-items failure

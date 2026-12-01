@@ -15,12 +15,8 @@
     }
   ],
   "vars": {
-    "ALLOW_PAID_WEBSEARCH": "0",
-    "SERPAPI_ENABLED": "1",
     "TAVILY_ENABLED": "0",
     "GLOBAL_KILL_SWITCH": "0",
-    "ENABLE_BING_RSS": "0",
-    "WEBSEARCH_GATEWAY_ID": "default",
     "PUBLIC_ORIGIN": "https://your-worker.your-subdomain.workers.dev",
     "OWNER_ID": "primary-owner",
     "AUTH_EPOCH": "2"

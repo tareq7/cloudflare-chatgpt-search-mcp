@@ -52,7 +52,7 @@ export async function archiveSearch(env,args){
   try{
    // A negative CDX limit returns the newest captures (a positive one the oldest); one extra row detects truncation.
    const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'statuscode:200',limit:-(n+1)});
-   const page=await fetchPage(env,{url:source,max_chars:50000,render_js:false},{timeoutMs:9000,maxBytes:800000});if(page.truncated||page.extraction!=="text")throw failure("INVALID_RESPONSE","Wayback CDX response is truncated or not raw text.");const rows=json(page.content);
+   const page=await fetchPage(env,{url:source,max_chars:50000},{timeoutMs:9000,maxBytes:800000});if(page.truncated||page.extraction!=="text")throw failure("INVALID_RESPONSE","Wayback CDX response is truncated or not raw text.");const rows=json(page.content);
    if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Unexpected Wayback index.');
    let capped=false;
    if(rows.length){
@@ -116,7 +116,7 @@ export async function crossrefVerify(env,{doi,query,limit=10}){
  return {provider:'crossref',results:rows.map(r=>{const updates=r['updated-by']||[],updatesTo=r['update-to']||[];return {doi:r.DOI,url:r.URL,title:r.title?.[0],published:r.published,updates,updates_to:updatesTo,retraction_indicated:[...updates,...updatesTo].some(x=>/retract/i.test(String(x.type||x['update-type']||'')))};}),retrieved_at:now(),note:'Crossref incorporates Retraction Watch metadata. No reported update is not proof that a work is unretracted; inspect linked notices.'};
 }
 export async function validateCitation(env,{url,quote}){
- const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000,render_js:false});
+ const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000});
  const normalize=s=>String(s||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
  const content=normalize(page.content),title=normalize(page.title),needle=normalize(quote);
  return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
