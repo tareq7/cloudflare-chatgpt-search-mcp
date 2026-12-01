@@ -7,7 +7,7 @@ const GAL_BUCKET='https://storage.googleapis.com/data.gdeltproject.org/gdeltv3/g
 const json=raw=>{try{return JSON.parse(raw);}catch{throw failure('INVALID_RESPONSE','Malformed public archive data.');}};
 const clip=(s,n=300)=>String(s??'').slice(0,n);
 export const retryableArchive=e=>[400,403,404,500,502,503,504,520,521,522,523,524].includes(e?.status)||e?.code==='DEADLINE_EXCEEDED'||e?.code==='INVALID_RESPONSE'||e?.name==='TypeError'||e?.code==='PROVIDER_COOLDOWN'&&e.cooldownReason!=='rate_limited';
-// 400/404 query errors do not trigger dataset scans. A DOC429 throttle may
+// 400/404 query errors do not trigger dataset scans. A DOC 429 throttle may
 // fall back to the separate official GAL dataset; GAL requests still honor their own limits.
 export const bulkFallback=e=>(retryableArchive(e)&&![400,404].includes(e?.status)||e?.status===429||e?.code==='PROVIDER_COOLDOWN');
 export const providerError=e=>({code:e?.code||'PROVIDER_FAILED',...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:String(e.retryAfter)}:{})});
