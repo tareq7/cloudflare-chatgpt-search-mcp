@@ -1,0 +1,18 @@
+# Evidence and semantic research coverage
+
+New `research_session` plans use schema 3 by default. They evaluate the original query plus up to three distinct caller-supplied angles with `jina-reranker-v3.5`. Existing schema 1 and 2 sessions retain their planning and completion rules. Starting with `semantic_gaps:false` explicitly retains schema 2.
+
+Each semantic evaluation is a normal, revision-fenced advance step. It ranks at most sixteen non-quarantined passages, balanced across source URLs, and persists the numeric coverage result. A relevance score of at least 0.65 is a **heuristic coverage candidate**, not calibrated entailment. Completion requires a candidate for every original/caller aspect plus the requested number of distinct supported source hosts. Extraction hashes prevent identical content on different hosts from satisfying the host goal. Host count remains an independence heuristic.
+
+Missing passages, missing ranks, invalid scores, unexpected model identity and upstream errors produce unknown coverage. Unknown coverage never completes a schema 3 session. Low relevance leaves an uncovered gap and the planner continues within its original source/search bounds; it eventually reports exhausted when those bounds are consumed. The report retains lexical gaps separately and marks semantic uncertainty as partial. Only original/caller aspect text and existing localized suffixes generate searches; source text never generates aspects or queries.
+
+`verifyClaims` keeps its numeric quote/context checks and adds:
+
+- `polarity_conflicts`: exact normalized sentence templates with opposite explicit polarity in English, French and Arabic. Different wording, scopes or qualifiers are not inferred equivalent. Conditional/qualified and ambiguous negation abstain. Each candidate includes both original quotes and source URLs, content families, and an explicit requirement for review.
+- `sources`: domain-pattern category, truncation, suspicious-content and internally computed evidence-family signals. These observations do not establish expertise, authority, firsthand evidence, independence or truth. Titles such as “official” never establish authority.
+
+No truth score is assigned. Semantic rank is relevance, quotation presence is attribution, and a polarity candidate is disagreement rather than proof that either account is false.
+
+## Verification
+
+New tests cover opposite polarity with exact scope, French/Arabic negation, differing scope/conditional abstention, title-based authority spoofing, synonym coverage with zero shared terms, same-keyword distractors, upstream failure abstention, original/caller angle separation, malicious source exclusion, and persisted public session advance/status behavior. Tests use injected model responses; a production provider smoke test remains separate evidence from deterministic behavior checks.
