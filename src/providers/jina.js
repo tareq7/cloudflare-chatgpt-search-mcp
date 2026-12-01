@@ -15,13 +15,32 @@ async function jinaRequest(origin,path,key,fetcher,options={}) {
 function item(data,maxChars){
  if(!data||typeof data.content!=='string')throw failure('JINA_INVALID_RESPONSE','Jina returned no text.');
  const date=data.publishedTime||data.published_date||data.publishedDate;
- return {url:publicUrl(data.url),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:data.content.length>maxChars,...(typeof date==='string'?{published_date:date.slice(0,80)}:{})};
+ return {url:publicUrl(data.url),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:!!(data.truncated||data.source_truncated)||data.content.length>maxChars,...(typeof date==='string'?{published_date:date.slice(0,80)}:{})};
 }
-export async function jinaRead(env,{url,max_chars=10000,token_budget,engine,respond_with,target_selector},fetcher=globalThis.fetch){
- const target=publicUrl(url);
+// OCR/page semantics follow the official Jina MCP read adapter:
+// https://github.com/jina-ai/MCP/blob/main/src/utils/read.ts
+// A requested page is not evidence that the provider returned that page.
+export function readerPageScope(data,{ocr=false,page}={}){
+ const requested=ocr?(page??1):null;
+ const candidates=[data?.page,data?.page_number,data?.pageNumber,data?.metadata?.page]
+  .filter(v=>Number.isInteger(v)&&v>=1&&v<=10000);
+ const reported=[...new Set(candidates)];
+ const confirmed=ocr&&reported.length===1&&reported[0]===requested;
+ return {ocr:!!ocr,requested_page:requested,page_number:confirmed?reported[0]:null,
+  page_citation_status:!ocr?'not_requested':reported.length&&(!confirmed)?'conflicting':confirmed?'provider_reported':'unverified',
+  ...(ocr?{document_complete:false,extraction_scope:confirmed?'provider_reported_single_page':'requested_single_page_unverified'}:{})};
+}
+export function validateReaderPage({ocr=false,page}={}){
+ if(page!==undefined&&(!ocr||!Number.isInteger(page)||page<1||page>10000))
+  throw failure('INVALID_ARGUMENT','page must be an integer from 1 to 10000 and requires ocr=true.');
+}
+export async function jinaRead(env,{url,max_chars=10000,token_budget,engine,respond_with,target_selector,ocr=false,page},fetcher=globalThis.fetch){
+ const target=publicUrl(url);validateReaderPage({ocr,page});
+ if(ocr&&respond_with&&respond_with!=='markdown')throw failure('INVALID_ARGUMENT','OCR returns Markdown; omit respond_with or select markdown.');
  // Use the owner's key when configured; anonymous mode remains available without a key.
- const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json',...(token_budget?{'X-Token-Budget':String(token_budget)}:{}),...(engine?{'X-Engine':engine}:{}),...(respond_with?{'X-Respond-With':respond_with}:{}),...(target_selector?{'X-Target-Selector':target_selector}:{})},body:JSON.stringify({url:target})});
- return {provider:'jina-reader',...item(data,Math.min(max_chars,12000))};
+ const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json',...(token_budget?{'X-Token-Budget':String(token_budget)}:{}),...(engine?{'X-Engine':engine}:{}),...(ocr?{'X-Respond-With':'jina-ocr-v1','X-Page':String(page??1)}:respond_with?{'X-Respond-With':respond_with}:{}),...(target_selector?{'X-Target-Selector':target_selector}:{})},body:JSON.stringify({url:target})});
+ const parsed=item(data,Math.min(max_chars,12000)),scope=readerPageScope(data,{ocr,page});
+ return {provider:'jina-reader',...parsed,...scope,...(!ocr&&/\.pdf(?:$|[?#])/i.test(target)?{document_complete:false,extraction_scope:'document_text_extent_unknown'}:{})};
 }
 export async function jinaSearch(env,{query,limit=5,max_chars_per_result=2000,country,language,time_range},fetcher=globalThis.fetch){
  if(!env.JINA_API_KEY)throw failure('JINA_KEY_REQUIRED','Configure the JINA_API_KEY Worker secret to enable Jina search.');
