@@ -51,3 +51,33 @@ test('monitor fails closed on missing diagnostics, privilege leakage and regress
  assert.equal(r.ok,false);assert.equal(r.alerts[0].code,'ERROR_RATE_REGRESSION');
  let called=false;await assert.rejects(monitorProduction({origin:'https://evil.example',token,request:()=>{called=true;}}));assert.equal(called,false);
 });
+
+test('SQLite monitoring reports and cached reranks use the real coordinator path',{timeout:60000},async()=>{
+ const {build}=await import('esbuild');
+ const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');
+ const {mkdtemp,rm,readFile}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const root=await mkdtemp(join(tmpdir(),'search-monitor-'));let mf,calls=0;
+ try{
+  const fixture="import {SearchCoordinator as Base} from './src/coordinator.js'; export class SearchCoordinator extends Base {seed(rows,now){this.recordQuality(rows,now);return true;}} export default {async fetch(req,env){const {method,args=[]}=await req.json();if(!['execute','seed','monitoringReport'].includes(method))return new Response(null,{status:403});return Response.json(await env.SEARCH_COORDINATOR.getByName('monitor-test')[method](...args));}};";
+  await build({stdin:{contents:fixture,resolveDir:process.cwd(),sourcefile:'monitor-fixture.js'},bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},resourcePersistencePath:join(root,'state'),bindings:{OWNER_ID:'monitor-test',JINA_API_KEY:'fixture-key',JINA_RERANK_MODEL:'jina-reranker-v3.5'},outboundService:async req=>{
+   assert.equal(new URL(req.url).origin,'https://api.jina.ai');calls++;await new Promise(r=>setTimeout(r,25));
+   const body=await req.json();return Response.json({results:body.documents.map((_,index)=>({index,relevance_score:1-index/10}))});
+  }}));
+  const call=async(method,args=[])=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method,args})});assert.equal(r.status,200);return r.json();};
+  const args={query:'fixture intent',documents:['relevant passage','other passage'],model:'jina-reranker-v3.5',top_n:2};
+  const pair=await Promise.all([call('execute',['jina_rerank',args]),call('execute',['jina_rerank',args])]);
+  assert.ok(pair.every(x=>x.ok));assert.equal(calls,1);assert.ok(pair.some(x=>x.value.cache.status==='coalesced'));
+  assert.equal((await call('execute',['jina_rerank',args])).value.cache.status,'hit');assert.equal(calls,1);
+  await call('execute',['jina_rerank',{...args,documents:['changed relevant passage','other passage']}]);assert.equal(calls,2);
+  await call('execute',['jina_rerank',{...args,model:'jina-reranker-v2-base-multilingual'}]);assert.equal(calls,3);
+  await call('execute',['jina_rerank',{...args,fresh:true}]);assert.equal(calls,4);
+  const now=Date.now(),base={provider:'jina',category:'general',language:'fr',samples:20,successes:20,errors:0,skipped:0,partial:0,empty:0,latency_samples:20,latency_ms:10000,returned:20,valid_urls:20,distinct_urls:20,duplicates:0,official_domain_urls:0,dated_urls:0,recent_urls:0,comparable_urls:0,exclusive_urls:0};
+  await call('seed',[[base],now-4*86400000]);await call('seed',[[{...base,successes:10,errors:10,empty:8,latency_ms:100000}],now]);
+  const report=await call('monitoringReport',[now]);
+  assert.equal(report.provider_probes,0);assert.equal(report.additional_ai_requests,0);assert.equal(calls,4,'report never performs probes');
+  assert.ok(report.quality.alerts.some(a=>a.code==='ERROR_RATE_REGRESSION'));assert.equal(report.status,'degraded');
+  assert.equal(JSON.stringify(report).includes('fixture-key'),false);assert.equal(JSON.stringify(report).includes('fixture intent'),false);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
