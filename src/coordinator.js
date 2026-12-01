@@ -48,6 +48,7 @@ export class SearchCoordinator extends DurableObject {
         CREATE TABLE IF NOT EXISTS evidence_ledger(id TEXT PRIMARY KEY, created INTEGER NOT NULL, tool TEXT NOT NULL, payload TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS evidence_created ON evidence_ledger(created);
         CREATE TABLE IF NOT EXISTS search_quality(day INTEGER NOT NULL,provider TEXT NOT NULL,category TEXT NOT NULL,language TEXT NOT NULL,samples INTEGER NOT NULL,successes INTEGER NOT NULL,errors INTEGER NOT NULL,skipped INTEGER NOT NULL,partial INTEGER NOT NULL,empty INTEGER NOT NULL,latency_samples INTEGER NOT NULL,latency_ms INTEGER NOT NULL,returned INTEGER NOT NULL,valid_urls INTEGER NOT NULL,distinct_urls INTEGER NOT NULL,duplicates INTEGER NOT NULL,official_domain_urls INTEGER NOT NULL,dated_urls INTEGER NOT NULL,recent_urls INTEGER NOT NULL,comparable_urls INTEGER NOT NULL,exclusive_urls INTEGER NOT NULL,PRIMARY KEY(day,provider,category,language));
+        CREATE TABLE IF NOT EXISTS monitor_runs(id INTEGER PRIMARY KEY,created INTEGER NOT NULL,payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS cache_meta(id INTEGER PRIMARY KEY,entries INTEGER NOT NULL,bytes INTEGER NOT NULL);
         INSERT INTO cache_meta(id,entries,bytes) VALUES(1,0,0) ON CONFLICT(id) DO NOTHING;`);
     });
@@ -241,17 +242,46 @@ export class SearchCoordinator extends DurableObject {
     const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
     return {schema:1,mode:'passive_only',days,retention_days:90,view:args.view||'summary',generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.']};
   }
+  async runMonitorProbes() {
+    const sql=this.ctx.storage.sql,now=Date.now();
+    const save=report=>{sql.exec('INSERT INTO monitor_runs VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET created=excluded.created,payload=excluded.payload',Date.now(),JSON.stringify(report));return report;};
+    if(this.env.GLOBAL_KILL_SWITCH==='1')return save({schema:1,status:'disabled',observed_at:new Date(now).toISOString(),probe_count:0,outcomes:[]});
+    const previous=sql.exec('SELECT created FROM monitor_runs WHERE id=1').toArray()[0];
+    if(previous&&now-previous.created<1800000)return {schema:1,status:'skipped_recent',probe_count:0};
+    // A persisted lease fences duplicate cron deliveries and survives coordinator restart.
+    const key='scheduled-provider-monitor';
+    const acquired=sql.exec('INSERT INTO operation_claims VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires WHERE expires<=? RETURNING key',key,now+90000,now).toArray().length;
+    if(!acquired)return {schema:1,status:'already_running',probe_count:0};
+    const configured=[...(this.env.JINA_API_KEY?['jina']:[]),...(this.env.TAVILY_ENABLED!=='0'&&this.env.TAVILY_API_KEY?['tavily']:[]),'you_free'];
+    const clean=x=>String(x||'PROBE_FAILED').replace(/[^A-Z0-9_-]/gi,'').slice(0,80);
+    try {
+      // Fixed public canary. Fresh bypasses result cache; no reranking or inference.
+      // Existing admission, provider concurrency, circuits, retries and kill switches apply.
+      const value=await this.executeValue('web_search',{query:'site:docs.python.org Python documentation tutorial',providers:configured,topic:'technical',language:'en',limit:3,max_chars_per_result:500,max_per_domain:3,fresh:true,rerank:false,content_dedup:false});
+      const outcomes=configured.map(provider=>{
+        const errors=(value.errors||[]).filter(e=>e.provider===provider);
+        const completed=(value.providers||[]).some(p=>p.provider===provider);
+        const count=(value.results||[]).filter(r=>(r.providers||[]).includes(provider)).length;
+        return {provider,status:errors.length?'failed':completed?(count?'passed':'empty'):'unknown',result_count:count,error_count:errors.length,...(errors[0]?{code:clean(errors[0].code)}:{})};
+      });
+      return save({schema:1,status:outcomes.every(p=>p.status==='passed')?'passed':'degraded',observed_at:new Date().toISOString(),probe_count:configured.length,additional_ai_requests:0,outcomes});
+    } catch(e) {
+      return save({schema:1,status:'degraded',observed_at:new Date().toISOString(),probe_count:configured.length,additional_ai_requests:0,outcomes:configured.map(provider=>({provider,status:'failed',result_count:0,error_count:1,code:clean(e?.code)}))});
+    } finally {sql.exec('DELETE FROM operation_claims WHERE key=?',key);}
+  }
   monitoringReport(now=Date.now()) {
     const day=qualityDay(now),sql=this.ctx.storage.sql;
     const sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
     const select=(first,last)=>sql.exec('SELECT provider,category,language,'+sums+' FROM search_quality WHERE day>=? AND day<=? GROUP BY provider,category,language ORDER BY provider,category,language LIMIT 400',first,last).toArray();
     const current=select(day-1,day),baseline=select(day-8,day-2);
     const quality=qualityAlerts(current,baseline),providers=providerHealthSignals(this.snapshot().providers,now);
+    const last=sql.exec('SELECT created,payload FROM monitor_runs WHERE id=1').toArray()[0];
+    const scheduled_probes=last?{...JSON.parse(last.payload),age_ms:Math.max(0,now-last.created)}:{status:'not_observed',probe_count:0};
     const degraded=quality.alerts.length>0||providers.some(p=>p.status==='degraded');
     return {schema:1,generated_at:new Date(now).toISOString(),provider_probes:0,additional_ai_requests:0,
-      status:degraded?'degraded':'observed',providers,quality,
+      status:degraded?'degraded':'observed',providers,quality,scheduled_probes,
       windows:{current_first_day:day-1,current_last_day:day,baseline_first_day:day-8,baseline_last_day:day-2},
-      notes:['Provider signals come from ordinary traffic; unobserved or stale is not healthy and does not prove an outage.','Quality compares matching provider/category/language dimensions with at least ten current and ten baseline observations.','Alerts measure reliability, empty results and latency; they do not measure semantic relevance.']};
+      notes:['Provider signals come from ordinary traffic and fixed scheduled probes; unobserved or stale is not healthy and does not prove an outage.','Quality compares matching provider/category/language dimensions with at least ten current and ten baseline observations.','Alerts measure reliability, empty results and latency; they do not measure semantic relevance.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
