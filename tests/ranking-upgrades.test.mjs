@@ -8,7 +8,7 @@ test('French accent and plural variants preserve meaningful query relevance',()=
   {url:'https://b.example/matching',title:'Protection ecran reparation',content:''},
  ]);
  assert.equal(rows[0].url,'https://b.example/matching');
- assert.equal(rows[0].lexical_relevance,1);
+ assert.ok(rows[0].lexical_relevance>=0.6);
 });
 test('French function words do not dilute ranking while negation and numbers remain evidence',()=>{
  const rows=rank('Quelles sont les limites de réparations sans garantie 1',[
@@ -96,4 +96,14 @@ test('single-term relevance outranks unrelated government domain candidates',()=
  assert.equal(rows[0].url,'https://cafe.example/menu');
  assert.equal(rows[0].lexical_relevance,1);
  assert.equal(rows[1].lexical_relevance,0);
+});
+
+test('exact accented tokens outrank weaker folded and plural-only matches',()=>{
+ const rows=rank('côté écran',[
+  {url:'https://folded.example/a',title:'cote ecrans'},
+  {url:'https://exact.example/b',title:'côté écran'},
+ ]);
+ assert.equal(rows[0].url,'https://exact.example/b');
+ assert.equal(rows[0].lexical_relevance,1);
+ assert.ok(rows[1].lexical_relevance>0&&rows[1].lexical_relevance<1);
 });
