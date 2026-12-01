@@ -46,6 +46,6 @@ Publication dates are provider-reported, not verified. GDELT observation times a
 - Domain include/exclude, country boosting and search depth are not available in web_search/deep_search. Use `tavily_search`: `include_domains`, `exclude_domains` (up to 50 each), `include_domains_mode` (`restrict`/`prefer`), `country` (e.g. "saudi arabia"), `search_depth` (`basic`, `advanced`, `fast`, `ultra-fast`), `topic`, `time_range`, `start_date`/`end_date`, `language`, `exact_match`, `max_results` (1-20).
 - `jina_search`: `country`, `language`, `time_range`, `limit` (1-5), `max_chars_per_result` (500-3000).
 - `brave_search` (opt-in): `country`, `language`, `freshness` (`pd`, `pw`, `pm`, `py`), `count` (1-20), `offset` (0-9). Results are not cached or retained.
-- `gdelt_news`: `search_in` (`auto`, `doc`, `body_ngrams`, `metadata`), `language`, `timespan` (e.g. `24h`, `7d`, `12w`; DOC is clamped to 90 days and flagged partial), `batches` for reproducible NGrams minute files.
+- `gdelt_news`: `search_in` (`auto`, `doc`, `body_ngrams`, `metadata`, `fast`; fast uses a short DOC request and at most one bounded RSS title sample, no bulk files), `language`, `timespan` (e.g. `24h`, `7d`, `12w`; DOC is clamped to 90 days and flagged partial), `batches` for reproducible NGrams minute files.
 - `github_search`: `kind` (`repositories` or `issues`), `limit` (1-20). Public data only; no code search.
 - `federal_register_search`: `type` (`RULE`, `PRORULE`, `NOTICE`, `PRESDOCU`), `start_date`, `end_date`, `page`.
