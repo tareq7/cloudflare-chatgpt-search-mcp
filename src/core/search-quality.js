@@ -25,22 +25,37 @@ function official(host){
 }
 const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 const ymd=(y,m,d)=>{const day=String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),t=Date.parse(day+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===day?day:null;};
-// Provider publication day in UTC. Accepts ISO dates/timestamps, RFC 2822 and
-// month-name dates; ambiguous numeric forms (03/04/2024) stay unknown.
-export function utcDay(raw){
- if(typeof raw!=='string')return null;const s=raw.trim();let written,time;
- const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ](.*))/i);
- if(iso){written=ymd(iso[1],iso[2],iso[3]);const t=iso[4]?.match(/^(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(z|[+-]\d{2}(?::?\d{2})?)$/i);if(written&&t&&!/^z$/i.test(t[2])){const z=t[2].replace(/^([+-]\d{2}):?(\d{2})?$/,(_,h,m)=>h+':'+(m||'00'));time=Date.parse(written+'T'+t[1]+z);}}
- else{
-  const m=s.match(/^(?:[a-z]{3,9}\.?,?\s+)?(\d{1,2})\s+([a-z]{3,9})\.?,?\s+(\d{4})(?=$|[\sT,])/i)||s.match(/^(?:[a-z]{3,9}\.?,?\s+)?([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?=$|[\sT,])/i);
-  if(!m)return null;const [day,name]=/^\d/.test(m[1])?[m[1],m[2]]:[m[2],m[1]],month=MONTHS.indexOf(name.slice(0,3).toLowerCase())+1;
-  if(!month||name.length>3&&!['january','february','march','april','may','june','july','august','september','october','november','december','sept'].includes(name.toLowerCase()))return null;
-  written=ymd(m[3],month,day);if(written&&/\d{1,2}:\d{2}(?::\d{2})?\s*(?:z|gmt|utc|ut|[+-]\d{4}|[+-]\d{2}:\d{2})\b/i.test(s))time=Date.parse(s);
+const NAMED_ZONES=Object.freeze({z:0,ut:0,utc:0,gmt:0,est:-300,edt:-240,cst:-360,cdt:-300,mst:-420,mdt:-360,pst:-480,pdt:-420});
+function clockDay(written,raw,{iso=false}={}){
+ if(!raw)return written;
+ const time=raw.match(iso?/^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s*(z|[+-]\d{2}(?::?\d{2})?)?$/i:/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([a-z]{1,3}|[+-]\d{4}|[+-]\d{2}:\d{2})?$/i);
+ if(!time)return null;
+ // ISO has a fractional-seconds capture; the RFC form does not.
+ const zone=(iso?time[5]:time[4])?.toLowerCase(),hour=Number(time[1]),minute=Number(time[2]),second=Number(time[3]||0);
+ if(hour>23||minute>59||second>59)return null;
+ if(!zone)return written; // No offset is asserted: retain the explicit written day.
+ let offset=NAMED_ZONES[zone];
+ if(offset===undefined){
+  const numeric=zone.match(/^([+-])(\d{2})(?::?(\d{2}))?$/);
+  if(!numeric||Number(numeric[2])>23||Number(numeric[3]||0)>59)return null;
+  offset=(numeric[1]==='-'?-1:1)*(Number(numeric[2])*60+Number(numeric[3]||0));
  }
- if(!written)return null;
- // Explicit offsets are converted to the UTC day; a parse disagreeing by >1 day is ignored.
- if(Number.isFinite(time)){const utc=new Date(time).toISOString().slice(0,10);if(Math.abs(Date.parse(utc)-Date.parse(written))<=DAY)return utc;}
- return written;
+ const timeMs=Date.parse(written+'T00:00:00Z')+(hour*3600+minute*60+second)*1000-offset*60000;
+ return Number.isFinite(timeMs)?new Date(timeMs).toISOString().slice(0,10):null;
+}
+// Provider publication day. Explicit supported RFC named zones have fixed UTC
+// offsets; unknown abbreviations and ambiguous numeric date forms stay unknown.
+export function utcDay(raw){
+ if(typeof raw!=='string')return null;const s=raw.trim();
+ const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ](.+))$/i);
+ if(iso){const written=ymd(iso[1],iso[2],iso[3]);return written?clockDay(written,iso[4],{iso:true}):null;}
+ const prefix='(?:(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\\.?[,]?\\s+)?';
+ const first=new RegExp('^'+prefix+'(\\d{1,2})\\s+([a-z]{3,9})\\.?[,]?\\s+(\\d{4})(?:$|\\s+(.+))$','i').exec(s);
+ const last=first?null:new RegExp('^'+prefix+'([a-z]{3,9})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?[,]?\\s+(\\d{4})(?:$|\\s+(.+))$','i').exec(s);
+ const m=first||last;if(!m)return null;
+ const day=first?m[1]:m[2],name=(first?m[2]:m[1]).toLowerCase(),month=MONTHS.indexOf(name.slice(0,3))+1;
+ if(!month||name.length>3&&!['january','february','march','april','may','june','july','august','september','october','november','december','sept'].includes(name))return null;
+ const written=ymd(m[3],month,day);return written?clockDay(written,m[4]):null;
 }
 function publication(raw,now){
  const day=utcDay(raw);if(!day)return null;const d=Date.parse(day+'T00:00:00Z');

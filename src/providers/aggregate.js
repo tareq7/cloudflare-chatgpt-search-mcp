@@ -23,6 +23,10 @@ export function canonicalSource(raw){
 const tomorrow=()=>new Date(Date.now()+86400000).toISOString().slice(0,10);
 function publishedDay(raw){const day=utcDay(raw);return day&&day<=tomorrow()?day:null;}
 const callerDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&publishedDay(v)===v;
+function publicationMatches(published_date,filters){
+ if((filters.require_published_date||filters.start_date||filters.end_date)&&!published_date)return false;
+ return !published_date||!(filters.start_date&&published_date<filters.start_date||filters.end_date&&published_date>filters.end_date);
+}
 function crossrefDay(published){const p=published?.['date-parts']?.[0];return Array.isArray(p)&&p.length>=3?publishedDay(p.slice(0,3).map((n,i)=>String(n).padStart(i?2:4,'0')).join('-')):null;}
 function sourceKind(host){
  if(/(^|\.)gov(?:\.[a-z]{2})?$/.test(host))return 'government_domain';
@@ -79,8 +83,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';
   const published_date=dates.length===1?dates[0]:null;
-  if((filters.require_published_date||filters.start_date||filters.end_date)&&!published_date)continue;
-  if(published_date&&(filters.start_date&&published_date<filters.start_date||filters.end_date&&published_date>filters.end_date))continue;
+  if(!publicationMatches(published_date,filters))continue;
   e.publication_status=publication_status;e.published_date=published_date;
   counts.set(host,(counts.get(host)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6)),lexical_relevance:Number(e.lexical_relevance.toFixed(3))});if(out.length>=limit)break;
  }
@@ -129,6 +132,9 @@ async function runSearch(env,queries,args){
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
  const outputLimit=args.limit||10,candidateLimit=Math.min(80,Math.max(outputLimit*4,32));let results=mergeEvidence(groups,candidateLimit,candidateLimit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true});
  const contentBefore=results.length;if(args.content_dedup!==false)results=dedupeContent(results);const contentDuplicates=contentBefore-results.length;
+ // Content-family merging can turn individually dated mirrors into an unknown
+ // publication date. Apply the caller contract again to final family metadata.
+ results=results.filter(r=>publicationMatches(r.published_date,args));
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  let rerankDetails=[];
  if(args.rerank&&results.length){
