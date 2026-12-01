@@ -2,6 +2,7 @@ import {quoteNorm} from '../core/quote-normalization.js';
 const languageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.js';
 import {gdeltNgrams} from './gdelt-ngrams.js';
+import {newsCollector,simpleRankingClauses} from './gdelt-local.js';
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
@@ -104,8 +105,9 @@ export async function gdeltNews(env,{query,language,timespan='7d',limit=15,searc
   const raw=gdeltDoc((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan:docSpan,maxrecords:n}),{timeoutMs:search_in==='fast'?5000:12000,maxBytes:search_in==='fast'?262144:800000,...(search_in==='fast'?{pinnedOrigin:'https://api.gdeltproject.org'}:{}),classifyText:gdeltThrottle})).text);
   const articles=Array.isArray(raw?.articles)?raw.articles:raw&&typeof raw==='object'&&!Array.isArray(raw)&&!Object.keys(raw).length?[]:null;
   if(!articles)throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
-  const capped=articles.length>=n;
-  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),...((clamped||capped)?{partial:true}:{}),coverage:{mode:'doc',complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
+  const capped=articles.length>=n,clauses=simpleRankingClauses(query),collector=newsCollector(clauses,n);
+  for(const r of articles.slice(0,n)){try{collector.add({url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain});}catch{}}
+  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:collector.results(),...((clamped||capped)?{partial:true}:{}),coverage:{mode:'doc',ranking:clauses.length?'title_clause_overlap':'upstream_order',duplicates_suppressed:collector.duplicates,complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
  }catch(e){if((!bulkFallback(e)&&!(search_in==='fast'&&['RESPONSE_TOO_LARGE','REDIRECT_DENIED'].includes(e?.code)))||search_in==='doc')throw e;
    if(search_in==='fast')return gdeltFastRss(read,{query,language,timespan,limit:n},e);
    let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches,max_batches:2,reserve_ms:15000});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}

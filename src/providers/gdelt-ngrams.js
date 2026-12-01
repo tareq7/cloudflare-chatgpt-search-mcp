@@ -2,6 +2,7 @@ import {createGunzip,constants as zlibConstants} from 'node:zlib';
 import {Readable} from 'node:stream';
 import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
+import {newsCollector,knownMissing,rememberMissing,forgetMissing} from './gdelt-local.js';
 
 // GDELT's non-consumptive quadgram histograms contain body terms, not article
 // full text. DOCIDs are scoped to one minute and must never join across files.
@@ -73,10 +74,12 @@ function languageMatches(code,wanted){
  if(!wanted)return true;if(!code)return false;
  return languageKey(code)===languageKey(wanted);
 }
-async function datasetPrefix(read,url,reserveMs=0){
+async function datasetPrefix(read,url,reserveMs=0,useMissingCache=false){
+ if(useMissingCache&&knownMissing(url))throw Object.assign(failure('DATASET_MISSING_CACHED','Recently unavailable GDELT file.'),{status:404,cached:true});
  const run=currentRun(),remaining=run?run.deadlineAt-Date.now()-reserveMs:7000;
  if(remaining<250)throw failure('DEADLINE_EXCEEDED','Reserved fallback time reached.');
- const res=await read(url,{binary:true,allowPartial:true,headers:{'Accept-Encoding':'identity'},pinnedOrigin:'https://data.gdeltproject.org',timeoutMs:Math.min(7000,remaining),maxBytes:COMPRESSED_MAX});
+ let res;try{res=await read(url,{binary:true,allowPartial:true,headers:{'Accept-Encoding':'identity'},pinnedOrigin:'https://data.gdeltproject.org',timeoutMs:Math.min(7000,remaining),maxBytes:COMPRESSED_MAX});}catch(e){if(e?.status===404)rememberMissing(url);throw e;}
+ if(res.status===404)rememberMissing(url);else if(res.ok!==false)forgetMissing(url);
  if(!res.ok&&res.ok!==undefined)throw Object.assign(failure('UPSTREAM_HTTP','GDELT dataset request failed.'),{status:res.status});
  if(!(res.body instanceof Uint8Array)||res.body.byteLength>COMPRESSED_MAX)throw failure('RESPONSE_TOO_LARGE','Compressed dataset exceeds byte bound.');
  if(res.body[0]!==31||res.body[1]!==139)throw failure('INVALID_RESPONSE','GDELT dataset must be gzip encoded.');
@@ -128,8 +131,8 @@ async function scanLines(res,onLine,reserveMs=0){
  return {compressed_bytes:res.body.byteLength,decompressed_bytes:size,complete_lines:lines,response_clipped:!!res.clipped,
   sampled_prefix:reason!=='complete',stop_reason:reason,gzip_integrity_verified:done&&!res.clipped};
 }
-async function scanNgrams(read,url,clauses,limit,reserveMs,eligibleIds){
- const res=await datasetPrefix(read,url,reserveMs),matches=new Map(),needles=clauses.flat();let complete=0,valid=0;
+async function scanNgrams(read,url,clauses,limit,reserveMs,eligibleIds,useMissingCache){
+ const res=await datasetPrefix(read,url,reserveMs,useMissingCache),matches=new Map(),needles=clauses.flat();let complete=0,valid=0;
  const candidateLimit=Math.min(80,Math.max(20,4*limit));
  const scan=await scanLines(res,line=>{
   const added=addNgramLine(line,clauses,matches,needles,eligibleIds);if(added>=0)valid++;
@@ -150,8 +153,8 @@ function boundedTocRow(row){
  let url;try{url=publicUrl(row.url);}catch{return null;}
  return {ID:row.ID,url,title:String(row.title||'').slice(0,300),lang:typeof row.lang==='string'?row.lang.slice(0,64):null,date:typeof row.date==='string'?row.date.slice(0,100):null};
 }
-async function languageToc(read,url,language,reserveMs){
- const res=await datasetPrefix(read,url,reserveMs),rows=new Map();let valid=0;
+async function languageToc(read,url,language,reserveMs,useMissingCache){
+ const res=await datasetPrefix(read,url,reserveMs,useMissingCache),rows=new Map();let valid=0;
  const scan=await scanLines(res,line=>{
   const row=tocRow(line);if(!row)return true;valid++;
   if(!languageMatches(row.lang,language))return true;
@@ -186,36 +189,37 @@ export async function gdeltNgrams(read,args){
  const reserveMs=args.reserve_ms||0;
  const clauses=ngramClauses(args.query),timespan=args.timespan||'7d',span=spanMs(timespan),now=Date.now();
  const limit=Math.max(1,Math.min(20,Number.isInteger(args.limit)?args.limit:10));
- const times=batchTimes(args,now,span),results=[],errors=[],files=[],missing=[],seen=new Set();
+ const times=batchTimes(args,now,span),errors=[],files=[],missing=[],cachedMissing=[];let collector=newsCollector(clauses,limit),useMissingCache=!args.batches;
  const run=currentRun(),previousDeadline=run?.onDeadline;
- const snapshot=()=>({provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:[...results],errors:[...errors],partial:true,
-  coverage:{mode:'article_body_ngrams',complete:false,requested_timespan:timespan,requested_batches:times.map(stamp),files_read:[...files],missing_batches:[...missing],
-   sampling_strategy:args.batches?'explicit_batches':'recent_then_stratified',matched_fields:['article_body_quadgrams'],language_filter:args.language||null,limit_reached:results.length>=limit,sampled_prefix:files.some(f=>f.ngrams_scan?.sampled_prefix||f.toc_scan?.sampled_prefix)},
+ const snapshot=()=>({provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:collector.results(),errors:[...errors],partial:true,
+  coverage:{mode:'article_body_ngrams',complete:false,requested_timespan:timespan,requested_batches:times.map(stamp),files_read:[...files],missing_batches:[...missing],cached_missing_batches:[...cachedMissing],ranking:"title_clause_overlap",duplicates_suppressed:files.reduce((sum,f)=>sum+(f.duplicates_suppressed||0),0),
+   sampling_strategy:args.batches?'explicit_batches':'recent_then_stratified',matched_fields:['article_body_quadgrams'],language_filter:args.language||null,limit_reached:collector.enough,sampled_prefix:files.some(f=>f.ngrams_scan?.sampled_prefix||f.toc_scan?.sampled_prefix)},
   retrieved_at:new Date().toISOString(),note:'Sampled official non-consumptive GDELT quadgram histograms. All query clauses must match in the same document and batch; quoted phrases match within one quadgram. No full article text or full-window coverage. Files may be sampled as bounded gzip prefixes; coverage records scan bytes, stop reason and whether gzip integrity was verified. Zero sampled matches does not establish no coverage. seen_at is the dataset batch time; article_date_unverified is not a confirmed publication date.'});
  const ownDeadline=()=>{const value=snapshot();value.errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});return value;};
  if(run&&!previousDeadline)run.onDeadline=ownDeadline;
  try{
  for(const time of times){
-  if(results.length>=limit)break;
+  if(collector.enough)break;
   const run=currentRun();if(run&&(run.signal.aborted||run.deadlineAt-Date.now()<reserveMs+1500)){errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});break;}
   const id=stamp(time),ngramsUrl=ROOT+id+'.ngrams.txt.gz',tocUrl=ROOT+id+'.toc.json.gz';
+  if(useMissingCache&&(knownMissing(ngramsUrl)||knownMissing(tocUrl))){missing.push(id);cachedMissing.push(id);continue;}
   try{
    // A language filter must be applied before the histogram candidate cap:
    // otherwise early matches in another language could hide later valid IDs.
-   const languageIndex=args.language?await languageToc(read,tocUrl,args.language,reserveMs):null;
+   const languageIndex=args.language?await languageToc(read,tocUrl,args.language,reserveMs,useMissingCache):null;
    if(languageIndex&&!languageIndex.rows.size){
     files.push({batch:id,source_url:ngramsUrl,toc_url:tocUrl,matching_document_ids:0,toc_read:true,ngrams_read:false,language_prefilter:true,qualifying_document_ids:0,toc_scan:languageIndex.scan});
     continue;
    }
-   const {matches,scan:ngramsScan}=await scanNgrams(read,ngramsUrl,clauses,limit,reserveMs,languageIndex?.rows);
+   const {matches,scan:ngramsScan}=await scanNgrams(read,ngramsUrl,clauses,limit,reserveMs,languageIndex?.rows,useMissingCache);
    if(!matches.size){
     files.push({batch:id,source_url:ngramsUrl,...(languageIndex?{toc_url:tocUrl,toc_scan:languageIndex.scan,language_prefilter:true,qualifying_document_ids:languageIndex.rows.size}:{}),matching_document_ids:0,toc_read:!!languageIndex,ngrams_scan:ngramsScan});
     continue;
    }
-   const batchResults=[],batchSeen=new Set(),matchedCount=matches.size;
+   const batchCollector=newsCollector(clauses,limit,collector.candidates()),matchedCount=matches.size;
    const append=(row,match)=>{
-    const value=boundedTocRow(row);if(!value||seen.has(value.url)||batchSeen.has(value.url))return;
-    batchSeen.add(value.url);batchResults.push({url:value.url,title:value.title,language:value.lang,domain:new URL(value.url).hostname,
+    const value=boundedTocRow(row);if(!value)return;
+    batchCollector.add({url:value.url,title:value.title,language:value.lang,domain:new URL(value.url).hostname,
      seen_at:new Date(time).toISOString(),article_date_unverified:value.date,
      matched_quadgrams:match.quadgrams,matched_fields:['article_body_quadgrams'],source_url:ngramsUrl,toc_url:tocUrl,batch:id,document_id:value.ID});
    };
@@ -224,24 +228,24 @@ export async function gdeltNgrams(read,args){
     tocScan=languageIndex.scan;
     for(const [docId,match]of matches){
      append(languageIndex.rows.get(docId),match);
-     if(results.length+batchResults.length>=limit)break;
+     if(batchCollector.strongEnough||batchCollector.full)break;
     }
    }else{
-    const tocRes=await datasetPrefix(read,tocUrl,reserveMs);let valid=0,remaining=matches.size;
+    const tocRes=await datasetPrefix(read,tocUrl,reserveMs,useMissingCache);let valid=0,remaining=matches.size;
     tocScan=await scanLines(tocRes,line=>{
      const row=tocRow(line);if(!row)return true;valid++;
      const match=matches.get(String(row.ID));if(!match)return true;
      matches.delete(String(row.ID));remaining--;append(row,match);
-     return remaining>0&&results.length+batchResults.length<limit;
+     return remaining>0&&!batchCollector.strongEnough&&!batchCollector.full;
     },reserveMs);
     if(!valid)throw failure('INVALID_RESPONSE','GDELT TOC prefix contains no complete valid documents.');
    }
    // Commit results only after both bounded scans succeed. A malformed later
    // TOC row must not leave untracked results from an unsuccessful batch.
-   files.push({batch:id,source_url:ngramsUrl,toc_url:tocUrl,matching_document_ids:matchedCount,toc_read:true,ngrams_scan:ngramsScan,toc_scan:tocScan,...(languageIndex?{language_prefilter:true,qualifying_document_ids:languageIndex.rows.size}:{})});
-   for(const result of batchResults){seen.add(result.url);results.push(result);}
+   files.push({batch:id,source_url:ngramsUrl,toc_url:tocUrl,matching_document_ids:matchedCount,duplicates_suppressed:batchCollector.duplicates,toc_read:true,ngrams_scan:ngramsScan,toc_scan:tocScan,...(languageIndex?{language_prefilter:true,qualifying_document_ids:languageIndex.rows.size}:{})});
+   collector=batchCollector;
   }catch(e){
-   if(e?.status===404){missing.push(id);continue;}
+   if(e?.status===404){missing.push(id);if(e.cached)cachedMissing.push(id);continue;}
    errors.push({provider:'gdelt',endpoint:'ngrams',batch:id,code:e?.code||'DATASET_FAILED',...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:String(e.retryAfter).slice(0,100)}:{})});
    if(e?.status===429||e?.code==='PROVIDER_COOLDOWN'||e?.code==='BUDGET_EXHAUSTED'||e?.code==='DEADLINE_EXCEEDED')break;
   }
