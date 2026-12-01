@@ -81,3 +81,9 @@ test('live adapter path resumes only validated completed operations and records 
  const report=await runComparison({data,sample_sha256:'hash',records,concurrency:3,adapter:async args=>{calls++;return {model:args.model,results:response(requests[0]).results};},onResult:()=>{saved++;}});
  assert.equal(calls,418);assert.equal(saved,418);assert.equal(report.complete,true);
 });
+
+test('resume rejects conflicting saved rankings before issuing model requests',async()=>{
+ const data=sample(),request=requestsFor(data,'hash')[0],first=response(request);
+ const conflicting={...first,results:[...first.results].reverse()};
+ await assert.rejects(runComparison({data,sample_sha256:'hash',records:[first,conflicting],adapter:()=>assert.fail('No model calls allowed for conflicting checkpoint')}),/Conflicting checkpoint/);
+});
