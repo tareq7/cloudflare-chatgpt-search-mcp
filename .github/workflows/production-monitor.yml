@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
         with:
           node-version: 22
+      - name: Install deterministic benchmark dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check judged ranking corpus for regressions
+        run: node scripts/relevance-benchmark.mjs --check
       - name: Check production health, auth isolation and passive quality
         env:
           CLOUDFLARE_ORIGIN: ${{ vars.CLOUDFLARE_ORIGIN }}
