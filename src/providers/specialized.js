@@ -5,7 +5,7 @@ import {gdeltNgrams} from './gdelt-ngrams.js';
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
-import {waybackAvailable,commonCrawlLatest,commonCrawlDirect,gdeltGal,retryableArchive,bulkFallback,providerError} from './archive-fallbacks.js';
+import {waybackAvailable,commonCrawlLatest,commonCrawlDirect,gdeltGal,gdeltFastRss,retryableArchive,bulkFallback,providerError} from './archive-fallbacks.js';
 
 const now=()=>new Date().toISOString();
 const limitOf=(n,cap=20)=>Math.max(1,Math.min(cap,n||10));
@@ -94,19 +94,20 @@ function gdeltDoc(raw){
 }
 export async function gdeltNews(env,{query,language,timespan='7d',limit=15,search_in='auto',batches}){
  if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');
- if(batches&&['doc','metadata'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
+ if(batches&&['doc','metadata','fast'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
  if(search_in==='body_ngrams'||batches)return gdeltNgrams(read,{query,language,timespan,limit,batches});
  if(search_in==='metadata'){const data=await gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});return {...data,errors:data.errors.filter(e=>!(e.endpoint==='doc'&&e.code==='DOC_NOT_REQUESTED'))};}
  const n=limitOf(limit,50),q=query+(language?' sourcelang:'+(/^[A-Za-z]{2,3}$/.test(language)?languageNames.of(language.toLowerCase()).toLowerCase():language):'');
  // DOC searches a rolling three-month window; longer requests are clamped and reported as partial.
  const span=/^(\d+)([hdw])$/.exec(timespan),clamped=+span[1]*{h:1,d:24,w:168}[span[2]]>DOC_MAX_HOURS,docSpan=clamped?DOC_MAX_HOURS/24+'d':timespan;
  try{
-  const raw=gdeltDoc((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan:docSpan,maxrecords:n}),{timeoutMs:12000,classifyText:gdeltThrottle})).text);
+  const raw=gdeltDoc((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan:docSpan,maxrecords:n}),{timeoutMs:search_in==='fast'?5000:12000,maxBytes:search_in==='fast'?262144:800000,...(search_in==='fast'?{pinnedOrigin:'https://api.gdeltproject.org'}:{}),classifyText:gdeltThrottle})).text);
   const articles=Array.isArray(raw?.articles)?raw.articles:raw&&typeof raw==='object'&&!Array.isArray(raw)&&!Object.keys(raw).length?[]:null;
   if(!articles)throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
   const capped=articles.length>=n;
   return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),...((clamped||capped)?{partial:true}:{}),coverage:{mode:'doc',complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
- }catch(e){if(!bulkFallback(e)||search_in==='doc')throw e;
+ }catch(e){if((!bulkFallback(e)&&!(search_in==='fast'&&['RESPONSE_TOO_LARGE','REDIRECT_DENIED'].includes(e?.code)))||search_in==='doc')throw e;
+   if(search_in==='fast')return gdeltFastRss(read,{query,language,timespan,limit:n},e);
    let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches,max_batches:2,reserve_ms:15000});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
    if(body.results.length)return {...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]};
    const metadata=await gdeltGal(read,{query,language,timespan,limit:n},e);return {...metadata,errors:[metadata.errors[0],...body.errors,...metadata.errors.slice(1)],body_search_coverage:body.coverage||null};}

@@ -146,6 +146,23 @@ function rssMatches(xml,terms,earliest,now,limit){
  }
  return results;
 }
+// Fast search deliberately never downloads minute files or NGrams.
+// RSS exposes only title matches and has no reliable source-language field.
+export async function gdeltFastRss(read,{query,language,timespan,limit},primary){
+ if(typeof read!=='function')throw failure('INVALID_ARGUMENT','GDELT RSS requires an injected bounded reader.');
+ const errors=[{provider:'gdelt',endpoint:'doc',...providerError(primary)}];
+ const terms=simpleTerms(query),span=/^([1-9]\d{0,2})([hdw])$/.exec(timespan),now=Date.now();
+ if(!span)throw failure('INVALID_ARGUMENT','Invalid GDELT timespan.');
+ let results=[],feedRead=false,clipped=false;
+ if(language||!terms)errors.push({provider:'gdelt',endpoint:'gal_feed',code:'FALLBACK_UNSUPPORTED_QUERY'});
+ else try{
+  const response=await read(GAL+'feed.rss',{cache:'no-store',timeoutMs:3000,maxBytes:262144,allowPartial:true,pinnedOrigin:'https://data.gdeltproject.org'});
+  if(!/<rss\b|<channel\b/i.test(response.text))throw failure('INVALID_RESPONSE','Unexpected GDELT RSS response.');
+  const matches=rssMatches(response.text,terms,now-+span[1]*{h:3600000,d:86400000,w:604800000}[span[2]],now,limit).sort((a,b)=>b.seen_at.localeCompare(a.seen_at));
+  results=matches;feedRead=true;clipped=!!response.clipped;
+ }catch(e){errors.push({provider:'gdelt',endpoint:'gal_feed',...providerError(e)});}
+ return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results,partial:true,errors,coverage:{mode:feedRead?'gal_rss_fast':'unavailable',complete:false,requested_timespan:timespan,feed_read:feedRead,response_clipped:clipped,matched_fields:feedRead?['title']:[],files_read:[]},retrieved_at:new Date().toISOString(),note:'Fast mode samples a bounded rolling RSS feed only after DOC failure. RSS does not support source-language filtering or advanced DOC operators. No dataset files downloaded; zero matches do not establish absence of coverage. Seen time is not confirmed publication time.'};
+}
 export async function gdeltGal(read,{query,language,timespan,limit},primary){
  const terms=simpleTerms(query),errors=[{provider:'gdelt',endpoint:'doc',...providerError(primary)}];
  const span=/^(\d{1,3})([hdw])$/.exec(timespan);
