@@ -103,3 +103,44 @@ test('indistinguishable relevance references abstain instead of forcing a rankin
  const result=await evaluateSemanticGaps(state,async args=>({model:'jina-reranker-v3.5',results:args.documents.map((_,index)=>({index,relevance_score:0.2}))}));
  assert.equal(result.status,'unknown');assert.equal(result.aspects[0].reason,'INSUFFICIENT_REFERENCE_SEPARATION');
 });
+
+test('sixteen-host goals complete through bounded batches without dropping sources',async t=>{
+ const saved=storage(t),urls=Array.from({length:16},(_,i)=>'https://source'+i+'.example/report');
+ let searches=0,active=0,maxActive=0,rankCalls=0;const evaluated=new Set();
+ const sessions=new ResearchSessions(saved,async(tool,args)=>{
+  if(tool==='web_search'){
+   const results=(searches++===0?urls.slice(0,12):urls.slice(12)).map(url=>({url,title:'Independent source'}));
+   assert(results.length<=args.limit);return {results};
+  }
+  if(tool==='verify_passages'){
+   const index=urls.indexOf(args.url),text='source_'+index+'_ Evidence supports reduced response delays.';
+   return {...evidence(text),url:args.url,extraction_sha256:'unique-hash-'+index,passages:[{untrusted_excerpt:text,matched_terms:0},{untrusted_excerpt:text+' Additional observed details.',matched_terms:0}]};
+  }
+  if(tool==='jina_rerank'){
+   rankCalls++;active++;maxActive=Math.max(maxActive,active);
+   assert(args.documents.length<=16);assert.equal(args.top_n,args.documents.length);
+   for(const doc of args.documents){const match=doc.match(/^source_(\d+)_/);if(match)evaluated.add(Number(match[1]));}
+   await Promise.resolve();active--;
+   return rank(0.9)(args);
+  }
+  throw Error('Unexpected '+tool);
+ });
+ let value=await sessions.run({action:'start',request_key:'semantic-sixteen-hosts-01',query:'reduce storage latency',min_domains:16,max_sources:16,max_rounds:2});
+ for(let i=0;i<50&&!['complete','exhausted'].includes(value.status);i++)value=await sessions.run({action:'advance',job_id:value.job_id,expected_revision:value.revision});
+ assert.equal(value.status,'complete');assert.equal(value.goal.met,true);
+ assert.equal(value.passage_source_domains.length,16);assert.equal(value.evidence_gaps.semantic_coverage.supported_source_urls.length,16);
+ assert.equal(value.evidence_gaps.semantic_coverage.candidate_passages,32);
+ assert.equal(evaluated.size,16);assert(rankCalls>=3);assert.equal(maxActive,2);
+});
+test('a failed final semantic batch leaves the aspect unknown even with earlier support',async()=>{
+ const state={query:'storage latency',sources:Array.from({length:16},(_,i)=>({url:'https://source'+i+'.example/report',checked:true,verification:evidence('source_'+i+'_ Evidence about response delays.')}))};
+ const seen=new Set();let calls=0;
+ const result=await evaluateSemanticGaps(state,async args=>{
+  calls++;for(const doc of args.documents){const match=doc.match(/^source_(\d+)_/);if(match)seen.add(Number(match[1]));}
+  if(args.documents.some(d=>d.startsWith('source_15_')))throw Object.assign(new Error('unavailable'),{code:'JINA_UNAVAILABLE'});
+  return rank(0.9)(args);
+ });
+ assert.equal(calls,2);assert.equal(seen.size,16);
+ assert.equal(result.status,'unknown');assert.equal(result.aspects[0].status,'unknown');
+ assert(!result.supported_source_urls.includes('https://source15.example/report'));
+});
