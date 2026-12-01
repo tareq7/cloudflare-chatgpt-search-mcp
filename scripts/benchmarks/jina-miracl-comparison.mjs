@@ -82,7 +82,7 @@ export function comparisonReport(data,sample_sha256,records){
 export async function runComparison({data,sample_sha256,records=[],adapter,onResult=()=>{},concurrency=1}){
  const requests=requestsFor(data,sample_sha256),byKey=new Map(requests.map(r=>[key(r),r]));
  const completed=new Map();
- for(const r of records){const q=byKey.get(key(r));if(!q)throw Error('Unknown checkpoint operation');validateResult(r,q);completed.set(key(r),r);}
+ for(const r of records){const q=byKey.get(key(r));if(!q)throw Error('Unknown checkpoint operation');validateResult(r,q);const prior=completed.get(key(r));if(prior&&JSON.stringify(prior.results)!==JSON.stringify(r.results))throw Error('Conflicting checkpoint operation results');completed.set(key(r),r);}
  const pending=requests.filter(r=>!completed.has(key(r))),errors=[];
  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>8)throw Error('Concurrency must be 1..8');
  let cursor=0;
