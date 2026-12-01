@@ -96,20 +96,24 @@ export function reconciledCandidates(groups,args,candidateLimit){
  const poolLimit=reconcileAll?Infinity:candidateLimit;
  let results=mergeEvidence(groups,poolLimit,poolLimit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true,defer_publication_filter:reconcileAll});
  const observed=results.length;
- if(reconcileAll&&observed>100){
+ const uncomparedQueries=new Set();
+ if(dedupe&&observed>100){
   // Date-ineligible hits must never crowd out eligible hits. Reserve the
   // bounded family comparison budget for eligible rows first, then mirrors.
   const eligible=results.filter(r=>publicationMatches(r.published_date,args));
-  const selected=new Set([...eligible,...results.filter(r=>!publicationMatches(r.published_date,args))].slice(0,100));
+  const selected=new Set((reconcileAll?[...eligible,...results.filter(r=>!publicationMatches(r.published_date,args))]:results).slice(0,100));
+  // Excluded eligible rows are unexamined, not evidence that their angles are
+  // empty. Preserve that coverage signal for the fallback admission decision.
+  for(const row of eligible)if(!selected.has(row))for(const query of row.queries||[])uncomparedQueries.add(query);
   results=results.filter(r=>selected.has(r));
  }
- const truncated=reconcileAll&&results.length<observed;
+ const truncated=dedupe&&results.length<observed;
  const before=results.length;
  if(dedupe)results=dedupeContent(results);
  const duplicates=before-results.length;
  // Reconcile observed families before filtering; report when the bounded
  // comparison pool cannot establish exhaustive mirror-date coverage.
- return {results:results.filter(r=>publicationMatches(r.published_date,args)).slice(0,candidateLimit),duplicates,truncated,observed,compared:before};
+ return {results:results.filter(r=>publicationMatches(r.published_date,args)).slice(0,candidateLimit),duplicates,truncated,observed,compared:before,uncomparedQueries:[...uncomparedQueries]};
 }
 function selectResults(results,args){
  const counts=new Map(),out=[];
@@ -155,7 +159,13 @@ async function runSearch(env,queries,args){
  if(!args.providers){
   // Keyless fallback for empty queries runs concurrently in batches of 4; completed groups stay
   // visible to the deadline snapshot, then fallback groups/errors are restored to query order.
-  const empty=queries.filter(query=>!reconciledCandidates(groups.filter(g=>g.query===query),args,Math.min(80,Math.max((args.limit||10)*4,32))).results.length),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
+  // Mirrors and URL aliases can span query angles. Decide fallback eligibility
+  // from the combined reconciled families so a later date conflict cannot
+  // discard an angle's only result after its fallback was skipped. Do not
+  // impose the final result limit when checking each angle's contribution.
+  const coverage=reconciledCandidates(groups,args,Infinity);
+  const usableQueries=new Set([...coverage.results.flatMap(row=>row.queries||[]),...coverage.uncomparedQueries]);
+  const empty=queries.filter(query=>!usableQueries.has(query)),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
   for(let i=0;i<empty.length;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));
   groups.splice(g0,Infinity,...groups.slice(g0).sort((a,b)=>order(a)-order(b)));errors.splice(e0,Infinity,...errors.slice(e0).sort((a,b)=>order(a)-order(b)));
  }
