@@ -7,13 +7,21 @@ const GAL_BUCKET='https://storage.googleapis.com/data.gdeltproject.org/gdeltv3/g
 const json=raw=>{try{return JSON.parse(raw);}catch{throw failure('INVALID_RESPONSE','Malformed public archive data.');}};
 const clip=(s,n=300)=>String(s??'').slice(0,n);
 export const retryableArchive=e=>[400,403,404,500,502,503,504,520,521,522,523,524].includes(e?.status)||e?.code==='DEADLINE_EXCEEDED'||e?.code==='INVALID_RESPONSE'||e?.name==='TypeError'||e?.code==='PROVIDER_COOLDOWN'&&e.cooldownReason!=='rate_limited';
-// 400/404 are query errors and GDELT's plain-text throttle asks for a short wait; neither justifies multi-MB dataset scans.
+// 400/404 query errors do not trigger dataset scans. A DOC429 throttle may
+// fall back to the separate official GAL dataset; GAL requests still honor their own limits.
 export const bulkFallback=e=>(retryableArchive(e)&&![400,404].includes(e?.status)||e?.status===429||e?.code==='PROVIDER_COOLDOWN');
 export const providerError=e=>({code:e?.code||'PROVIDER_FAILED',...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:String(e.retryAfter)}:{})});
 const timeLeft=()=>currentRun()?currentRun().deadlineAt-Date.now():60000;
 
 // Wayback normalizes scheme, www, trailing slashes and query order before lookup.
-const sameCapture=raw=>{const u=new URL(raw),q=[...u.searchParams].map(([k,v])=>k+'='+v).sort().join('&');let path=u.pathname.replace(/\/+$/,'')||'/';try{path=decodeURI(path);}catch{}return u.hostname.replace(/^www\d*\./,'').replace(/\.$/,'')+(u.port?':'+u.port:'')+path+(q?'?'+q:'');};
+const sameCapture=raw=>{
+ const u=new URL(raw);
+ // Sort keys only: order among repeated values can identify a different resource.
+ // Structured pairs preserve escaped delimiters in decoded keys/values.
+ const query=[...u.searchParams].sort(([a],[b])=>a<b?-1:a>b?1:0);
+ let path=u.pathname.replace(/\/+$/,'')||'/';try{path=decodeURI(path);}catch{}
+ return JSON.stringify([u.hostname.replace(/^www\d*\./,'').replace(/\.$/,''),u.port,path,query]);
+};
 export async function waybackAvailable(read,target){
  const source='https://archive.org/wayback/available?'+new URLSearchParams({url:target});
  const value=json((await read(source,{timeoutMs:8000,maxBytes:65536})).text);
