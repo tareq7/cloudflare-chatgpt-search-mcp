@@ -61,8 +61,14 @@ function normalizedQuoteMap(content){
  return {text:out.join(''),from:mappedFrom.subarray(0,written),to:mappedTo.subarray(0,written),limited:false};
 }
 function quoteSpan(mapped,q){
- const at=q?mapped.text.indexOf(q):-1;
- return at<0||!mapped.from?null:{start:mapped.from[at],end:mapped.to[at+q.length-1]};
+ if(!q||!mapped.from)return null;
+ let oversized=null;
+ for(let at=mapped.text.indexOf(q);at>=0;at=mapped.text.indexOf(q,at+1)){
+  const span={start:mapped.from[at],end:mapped.to[at+q.length-1]};
+  if(span.end-span.start<=MAX_QUOTE_EXCERPT)return span;
+  oversized??=span;
+ }
+ return oversized;
 }
 export function selectPassages(text,query,{quote,max_passages=3}={}){
  const content=String(text||'');const q=queryTerms(query),qn=quote?quoteNorm(quote):'';

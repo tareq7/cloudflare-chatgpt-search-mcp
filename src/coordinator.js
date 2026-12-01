@@ -246,6 +246,7 @@ export class SearchCoordinator extends DurableObject {
     for(const [name,enabled,secret]of [['tavily','TAVILY_ENABLED','TAVILY_API_KEY']]){
       providers[name]={configured:this.env[enabled]!=='0'&&!!this.env[secret],local_allowance_remaining:null,last_observed:observations[name]||null,circuit:circuits[name]||null};
     }
+    providers.github={configured:true,local_allowance_remaining:null,last_observed:observations.github||null,circuit:circuits.github||null};
     providers.jina_reader={configured:true,authenticated:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_reader||null,circuit:circuits.jina_reader||null};
     providers.jina_search={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_search||null,circuit:circuits.jina_search||null};
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};

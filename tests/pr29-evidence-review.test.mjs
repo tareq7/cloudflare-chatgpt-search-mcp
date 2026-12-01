@@ -22,6 +22,20 @@ test('final mirror families must still satisfy publication filters after date co
   }
  }finally{globalThis.fetch=old;}
 });
+test('mirror dates on either side of requested bounds are reconciled before filtering',async()=>{
+ const old=globalThis.fetch,content=('Storage latency measurements are documented with independent observations and detailed methodology. ').repeat(5);
+ globalThis.fetch=async()=>Response.json({code:200,data:[
+  {url:'https://one.example/report',title:'Storage latency evidence',content,published_date:'2026-11-27'},
+  {url:'https://two.example/copy',title:'Storage latency evidence',content,published_date:'2026-11-28'},
+  {url:'https://three.example/independent',title:'Storage latency independent',content:'Independent observations from an unrelated study.',published_date:'2026-11-27'}
+ ]});
+ try{
+  const r=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,end_date:'2026-11-27'});
+  assert.deepEqual(r.results.map(x=>x.url),['https://three.example/independent']);
+  const other=await webSearch({JINA_API_KEY:'fixture'},{query:'storage latency',providers:['jina'],limit:5,start_date:'2026-11-28'});
+  assert.deepEqual(other.results,[]);
+ }finally{globalThis.fetch=old;}
+});
 test('RFC2822 named time zones convert near-midnight publication times to UTC',()=>{
  for(const zone of ['EST','EDT','CST','CDT','MST','MDT','PST','PDT']){
   assert.equal(utcDay('Sun, 01 Mar 2026 23:30:00 '+zone),'2026-03-02',zone);

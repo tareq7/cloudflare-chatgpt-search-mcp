@@ -1,5 +1,5 @@
 import {load} from 'cheerio';
-import {publicUrl,failure} from '../core/http.js';
+import {publicUrl,failure,sniffCharset} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {commonCrawlDirect,crawlKey,retryableArchive,providerError} from './archive-fallbacks.js';
 
@@ -192,16 +192,13 @@ export async function extractWarc(read,capture,maxChars=6000){
  const encoding=(http.values.get('content-encoding')||'identity').toLowerCase();
  if(encoding==='gzip'||encoding==='deflate')body=await decompress(body,encoding,8*1024*1024);
  else if(encoding!=='identity')throw failure('UNSUPPORTED_ENCODING','Archived content encoding is unsupported.');
- let charset=/charset\s*=\s*["']?([^;"'\s]+)/i.exec(http.values.get('content-type')||'')?.[1];
- if(!charset){
-  // Without an HTTP charset, honour the document's own <meta> or XML declaration (HTML prescan bound).
-  const head=new TextDecoder('latin1').decode(body.subarray(0,4096));
-  const meta=mime.includes('html')?/<meta\b[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)/i.exec(head)?.[1]:undefined;
-  const xml=mime.includes('xml')?/^\s*<\?xml\b[^>]*?encoding\s*=\s*["']([A-Za-z0-9._:-]+)/i.exec(head)?.[1]:undefined;
-  const sniffed=meta||xml;
-  try{charset=sniffed&&!/^utf-?16/i.test(sniffed)?new TextDecoder(sniffed).encoding:'utf-8';}catch{charset='utf-8';}
+ const type=http.values.get('content-type')||'';
+ const charset=sniffCharset(body,type,4096);
+ let text;
+ try{text=new TextDecoder(charset).decode(body);}catch{
+  if(/;\s*charset\s*=/i.test(type))throw failure('UNSUPPORTED_ENCODING','Archived character encoding is unsupported.');
+  text=new TextDecoder().decode(body);
  }
- let text;try{text=new TextDecoder(charset).decode(body);}catch{throw failure('UNSUPPORTED_ENCODING','Archived character encoding is unsupported.');}
  let title='',content=text;
  if(mime==='text/html'||mime==='application/xhtml+xml'){
   const $=load(text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,300);

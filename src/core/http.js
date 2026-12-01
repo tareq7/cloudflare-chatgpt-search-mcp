@@ -20,15 +20,15 @@ function abortable(promise, signal) {
 }
 const charsetOf = value => /;\s*charset\s*=\s*["']?\s*([^"';\s,>]+)/i.exec(value || '')?.[1];
 // BOM, then Content-Type charset, then an in-document HTML meta / XML declaration; unknown labels decode as UTF-8.
-export function sniffCharset(bytes, type = '') {
+export function sniffCharset(bytes, type = '', prescanBytes=2048) {
   if (bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf) return 'utf-8';
   if (bytes[0]===0xfe&&bytes[1]===0xff) return 'utf-16be';
   if (bytes[0]===0xff&&bytes[1]===0xfe) return 'utf-16le';
   const declared = charsetOf(type); if (declared) return declared;
-  const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, 2048)), t = type.toLowerCase(), bare = !t.trim();
+  const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, prescanBytes)), t = type.toLowerCase(), bare = !t.trim();
   const found = (/html/.test(t) || bare && /<(?:!doctype\s+html|html|head|meta)\b/i.test(head)) && /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([\w.:-]+)/i.exec(head)?.[1]
     || (/xml/.test(t) || bare) && /^\s*<\?xml\b[^>]*?\bencoding\s*=\s*["']([\w.:-]+)/i.exec(head)?.[1];
-  return found && !/^utf-16/i.test(found) ? found : 'utf-8';
+  return found && !/^utf-?16/i.test(found) ? found : 'utf-8';
 }
 function textDecoderFor(label) { try { return new TextDecoder(label); } catch { return new TextDecoder(); } }
 function textSink(type) {
@@ -40,7 +40,7 @@ function textSink(type) {
   };
 }
 export async function httpText(raw, options = {}) {
-  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, accept, classifyText, ...init } = options;
+  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, accept, classifyText, classifyResponse, ...init } = options;
   const run = currentRun(), parent = explicitSignal || run?.signal;
   let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false,selfLimited=false,observedStatus,observedHeaders;
   if (pinnedOrigin && (new URL(url).origin !== pinnedOrigin || new URL(url).protocol !== 'https:')) throw failure('URL_BLOCKED', 'Credentialed API origin is not allowed.');
@@ -71,7 +71,11 @@ export async function httpText(raw, options = {}) {
       startNetworkTimer();
       dispatched=true;
       response = await abortable(fetcher(url, { ...init, headers, redirect: 'manual', signal: controller.signal }), controller.signal);
-      if (![301,302,303,307,308].includes(response.status)) break;
+      if (![301,302,303,307,308].includes(response.status)) {
+        const observed=classifyResponse?.(response);
+        if(observed){observedStatus=observed.status;observedHeaders=new Headers(response.headers);if(observed.retryAfter!=null)observedHeaders.set('retry-after',String(observed.retryAfter));}
+        break;
+      }
       pauseNetworkTimer();
       response.body?.cancel().catch(() => {}); release?.(response.status,response.headers); release=undefined;
       if (pinnedOrigin) throw failure('REDIRECT_DENIED', 'Credentialed API redirects are disabled.');

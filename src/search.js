@@ -64,11 +64,16 @@ export async function githubSearch(env, {
   };
   if (kind === "code" && publicToken) headers.Authorization = "Bearer " + publicToken;
 
-  const res = await httpText(url, { headers, pinnedOrigin: "https://api.github.com", timeoutMs: 10000, maxBytes: 1_000_000 });
+  const retryDelay = response => {
+    const reset = response.headers.get("x-ratelimit-remaining") === "0" && Number(response.headers.get("x-ratelimit-reset"));
+    return response.headers.get("retry-after") || (reset > 0 ? String(Math.max(1, Math.ceil(reset - Date.now() / 1000))) : undefined);
+  };
+  const res = await httpText(url, { headers, pinnedOrigin: "https://api.github.com", timeoutMs: 10000, maxBytes: 1_000_000,
+    classifyResponse: response => (response.status === 403 && (response.headers.get("x-ratelimit-remaining") === "0" || response.headers.has("retry-after"))) || response.status === 429
+      ? {status:429,retryAfter:retryDelay(response)} : undefined });
   if (!res.ok) {
     // GitHub's primary rate limit is a 403/429 with x-ratelimit-remaining: 0 and an epoch-seconds reset.
-    const reset = res.headers.get("x-ratelimit-remaining") === "0" && Number(res.headers.get("x-ratelimit-reset"));
-    const retryAfter = res.headers.get("retry-after") || (reset > 0 ? String(Math.max(1, Math.ceil(reset - Date.now() / 1000))) : undefined);
+    const retryAfter = retryDelay(res);
     throw Object.assign(failure("UPSTREAM_HTTP", "GitHub HTTP " + res.status), { status: res.status, retryAfter });
   }
   let body;

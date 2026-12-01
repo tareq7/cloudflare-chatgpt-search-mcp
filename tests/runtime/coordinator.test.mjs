@@ -152,3 +152,18 @@ test('GDELT DOC spacing begins after the preceding response completes',{timeout:
   await call();await call();assert.ok(starts[1]-ends[0]>=4900,'second DOC dispatch honors a five-second completion gap');
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('GitHub primary limit 403 pauses coordinator dispatch until reset',{timeout:30000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-github-limit-'));let mf,calls=0;
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'github-throttle'},outboundService:async req=>{
+    assert.equal(new URL(req.url).hostname,'api.github.com');calls++;
+    return new Response('rate limited',{status:403,headers:{'x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.ceil(Date.now()/1000)+120)}});
+  }}));
+  const call=async(method,args=[])=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method,args,owner:'github-throttle'})});return r.json()};
+  const first=await call('execute',['github_search',{query:'first'}]);assert.equal(first.code,'UPSTREAM_HTTP');assert.equal(first.status,403);
+  const second=await call('execute',['github_search',{query:'second'}]);assert.equal(second.code,'PROVIDER_COOLDOWN');assert.equal(calls,1);
+  const snapshot=await call('snapshot');assert.ok(snapshot.providers.github.circuit.blocked_until>=Date.now()+115000);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});

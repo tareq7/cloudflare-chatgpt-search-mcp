@@ -83,11 +83,31 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';
   const published_date=dates.length===1?dates[0]:null;
-  if(!publicationMatches(published_date,filters))continue;
+  if(!filters.defer_publication_filter&&!publicationMatches(published_date,filters))continue;
   e.publication_status=publication_status;e.published_date=published_date;
   counts.set(host,(counts.get(host)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6)),lexical_relevance:Number(e.lexical_relevance.toFixed(3))});if(out.length>=limit)break;
  }
  return out.map(protectEvidence);
+}
+function reconciledCandidates(groups,args,candidateLimit){
+ const dedupe=args.content_dedup!==false;
+ const dateRestricted=!!(args.require_published_date||args.start_date||args.end_date);
+ const poolLimit=dedupe&&dateRestricted?100:candidateLimit;
+ let results=mergeEvidence(groups,poolLimit,poolLimit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true,defer_publication_filter:dedupe&&dateRestricted});
+ const before=results.length;
+ if(dedupe)results=dedupeContent(results);
+ const duplicates=before-results.length;
+ // Reconcile the observed family first, even if a mirror's date is outside the requested range.
+ return {results:results.filter(r=>publicationMatches(r.published_date,args)).slice(0,candidateLimit),duplicates};
+}
+function selectResults(results,args){
+ const counts=new Map(),out=[];
+ for(const r of results){const host=new URL(r.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=(args.max_per_domain||3))continue;counts.set(host,(counts.get(host)||0)+1);out.push(r);if(out.length>=(args.limit||10))break;}
+ return out;
+}
+function deadlineResults(groups,args){
+ const {results}=reconciledCandidates(groups,args,Math.min(80,Math.max((args.limit||10)*4,32)));
+ return selectResults(results,args).map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)}));
 }
 async function runSearch(env,queries,args){
  const expansion=expandQueries(queries,args);queries=expansion.queries;
@@ -119,22 +139,19 @@ async function runSearch(env,queries,args){
   }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));
  if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
- if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:mergeEvidence(groups,args.limit||10,args.max_per_domain||3,args.max_chars_per_result||1000,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
+ if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
  await Promise.all(jobs);
  if(!args.providers){
   // Keyless fallback for empty queries runs concurrently in batches of 4; completed groups stay
   // visible to the deadline snapshot, then fallback groups/errors are restored to query order.
-  const empty=queries.filter(query=>!mergeEvidence(groups.filter(g=>g.query===query),1,100,args.max_chars_per_result||1000,args).length),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
+  const empty=queries.filter(query=>!reconciledCandidates(groups.filter(g=>g.query===query),args,Math.min(80,Math.max((args.limit||10)*4,32))).results.length),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
   for(let i=0;i<empty.length;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));
   groups.splice(g0,Infinity,...groups.slice(g0).sort((a,b)=>order(a)-order(b)));errors.splice(e0,Infinity,...errors.slice(e0).sort((a,b)=>order(a)-order(b)));
  }
  report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
- const outputLimit=args.limit||10,candidateLimit=Math.min(80,Math.max(outputLimit*4,32));let results=mergeEvidence(groups,candidateLimit,candidateLimit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true});
- const contentBefore=results.length;if(args.content_dedup!==false)results=dedupeContent(results);const contentDuplicates=contentBefore-results.length;
- // Content-family merging can turn individually dated mirrors into an unknown
- // publication date. Apply the caller contract again to final family metadata.
- results=results.filter(r=>publicationMatches(r.published_date,args));
+ const candidateLimit=Math.min(80,Math.max((args.limit||10)*4,32));
+ let {results,duplicates:contentDuplicates}=reconciledCandidates(groups,args,candidateLimit);
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  let rerankDetails=[];
  if(args.rerank&&results.length){
@@ -165,8 +182,7 @@ async function runSearch(env,queries,args){
    reranked=true;
   }
  }
- const domainCounts=new Map(),selectedResults=[];
- for(const r of results){const host=new URL(r.url).hostname.replace(/^www\./,'');if((domainCounts.get(host)||0)>=(args.max_per_domain||3))continue;domainCounts.set(host,(domainCounts.get(host)||0)+1);selectedResults.push(r);if(selectedResults.length>=outputLimit)break;}
+ const selectedResults=selectResults(results,args);
  const selectedUrls=new Set(selectedResults.flatMap(r=>[r.url,...(r.source_urls||[]),...(r.alternate_urls||[])]));
  const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r)||injectionIndicators(r.title+'\n'+(r.content||r.snippet||'')).length)return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
  return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,specialist_coverage:specialistCoverage,...(rerankDetails.length?{rerank_details:rerankDetails}:{}),...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:errors.length>0||groups.some(g=>g.partial),reranked},40000);

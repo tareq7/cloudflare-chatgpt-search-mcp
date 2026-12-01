@@ -55,3 +55,9 @@ test('GDELT fallback deliberately admits429 and excludes400/404 query errors',()
  assert.equal(bulkFallback({status:429}),true);
  assert.equal(bulkFallback({status:400}),false);assert.equal(bulkFallback({status:404}),false);
 });
+
+test('WARC archived HTML detects a UTF-16 BOM without HTTP charset',async()=>{
+ const html='<html><head><title>Café 東京</title></head><body><main>Historical café 東京</main></body></html>';
+ const {capture,read}=warc({target:'https://example.com/bom',body:Buffer.concat([Buffer.from([255,254]),Buffer.from(html,'utf16le')]),mime:'text/html'});
+ const page=await extractWarc(read,capture);assert.equal(page.title,'Café 東京');assert.equal(page.content,'Historical café 東京');
+});

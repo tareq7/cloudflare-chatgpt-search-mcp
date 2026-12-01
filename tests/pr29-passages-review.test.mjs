@@ -51,3 +51,14 @@ test('normalization mapping is bounded for compatibility-expansion-heavy source 
  assert.ok(r.passages.every(p=>p.untrusted_excerpt.length<=3000));
  assert.ok(['complete_in_returned_passage','normalization_map_limit'].includes(r.quote_excerpt_status));
 });
+
+test('oversized first quote does not hide a later bounded occurrence',()=>{
+ const quote=('source quotation detail '.repeat(55)).trim();
+ const first=quote.replaceAll(' ',' '.repeat(12));
+ const content=first+' filler '.repeat(400)+quote+' end';
+ const r=selectPassages(content,'unmatched query terms',{quote,max_passages:1});
+ assert.equal(r.quote_status,'present_in_extracted_text');
+ assert.equal(r.quote_excerpt_status,'complete_in_returned_passage');
+ assert.ok(r.passages[0].untrusted_excerpt.includes(quote));
+ assert.ok(r.passages[0].start>=first.length);
+});
