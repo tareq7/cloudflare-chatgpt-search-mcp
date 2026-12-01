@@ -72,22 +72,32 @@ export async function githubSearch(env, {
     throw Object.assign(failure("UPSTREAM_HTTP", "GitHub HTTP " + res.status), { status: res.status, retryAfter });
   }
   let body;
-  try { body = JSON.parse(res.text); if (!body || typeof body !== "object") throw 0; } catch { throw failure("INVALID_RESPONSE", "GitHub did not return valid JSON."); }
+  try {
+    body = JSON.parse(res.text);
+    if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.items)) throw 0;
+  } catch { throw failure("INVALID_RESPONSE", "GitHub did not return valid search data."); }
 
-  const items = (body.items || []).filter(item => item.private !== true && item.repository?.private !== true).map((item) => ({
-    name: item.full_name || item.name || item.title || item.path || "",
-    url: item.html_url || item.repository?.html_url || "",
-    description:
-      String(item.description || item.body || item.text_matches?.[0]?.fragment || "").slice(0, 2000),
-    repository:
-      item.repository?.full_name ||
-      item.repository_url?.split("/repos/")[1] ||
-      item.full_name ||
-      undefined,
-    stars: item.stargazers_count,
-    language: item.language,
-    updated_at: item.updated_at,
-  }));
+  const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const text = (...values) => values.find(value => typeof value === "string" && value.length > 0) || "";
+  const items = body.items.flatMap(item => {
+    if (!object(item) || item.private === true || item.private != null && typeof item.private !== "boolean") return [];
+    if (item.repository != null && !object(item.repository)) return [];
+    const repository = item.repository;
+    if (repository?.private === true || repository?.private != null && typeof repository.private !== "boolean") return [];
+    const name = text(item.full_name, item.name, item.title, item.path);
+    const rawUrl = text(item.html_url, repository?.html_url);
+    if (!name || !rawUrl) return [];
+    let url; try { url = publicUrl(rawUrl); } catch { return []; }
+    return [{
+      name,
+      url,
+      description: text(item.description, item.body, Array.isArray(item.text_matches) ? item.text_matches[0]?.fragment : undefined).slice(0, 2000),
+      repository: text(repository?.full_name, typeof item.repository_url === "string" ? item.repository_url.split("/repos/")[1] : undefined, item.full_name) || undefined,
+      stars: Number.isFinite(item.stargazers_count) ? item.stargazers_count : undefined,
+      language: typeof item.language === "string" || item.language === null ? item.language : undefined,
+      updated_at: typeof item.updated_at === "string" ? item.updated_at : undefined,
+    }];
+  });
 
   return {
     query,
