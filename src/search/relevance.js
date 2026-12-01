@@ -1,6 +1,16 @@
+// Domain provenance signals guide ranking; they do not verify factual claims.
+export const normalizeRankingText=value=>String(value||'').normalize('NFKD').replace(/([\p{Script=Latin}])\p{M}+/gu,'$1').normalize('NFKC').toLowerCase().replace(/œ/gu,'oe').replace(/æ/gu,'ae').replace(/[\u064B-\u065F\u0670\u0640]/gu,'').replace(/[أإآ]/gu,'ا');
+export const FRENCH_RANKING_STOPWORDS=Object.freeze('a au aux avec ce ces cet cette ceux dans de des du elle elles en est et eux il ils je la le les leur leurs lui ma mais me mes moi mon nous on ou par pour pourquoi que quel quelle quelles quels qui sa se ses son sont sous sur ta te tes toi ton tu un une vos votre vous y comment'.split(' '));
+const PUBLISHERS=Object.freeze(['cloudflare.com','python.org','nodejs.org','jina.ai','openai.com','modelcontextprotocol.io','w3.org','ietf.org','rfc-editor.org','worldbank.org','imf.org','oecd.org','un.org','europa.eu']);
+export function sourceAuthoritySignals(rawUrl){
+ let hostname;try{hostname=new URL(rawUrl).hostname.toLowerCase().replace(/^www\./,'');}catch{return {primary_source_candidate:false,basis:'invalid_url',truth_verified:false};}
+ const government=/(^|\.)gov(?:\.[a-z]{2})?$/.test(hostname)||/(^|\.)gouv\.fr$/.test(hostname)||/(^|\.)gob\.es$/.test(hostname);
+ const publisher=PUBLISHERS.find(d=>hostname===d||hostname.endsWith('.'+d));
+ return {primary_source_candidate:government||!!publisher,basis:government?'government_domain_pattern':publisher?'known_publisher_domain':'unverified_publisher',...(publisher?{publisher_domain:publisher}:{}),truth_verified:false};
+}
 // A conservative lexical floor, not a claim that a source proves a fact.
-const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/gu,'').replace(/[أإآ]/gu,'ا').replace(/\bmcp\b/gu,'model context protocol').replace(/\bss(304|316)\b/gu,'stainless steel $1');
-const stop=new Set(('what is the a an of and or to in for how does do are with between difference different mean standard latest news documentation docs uae saudi arabia china ما الفرق بين كيف على في و من عن هل السعودية الامارات').split(' '));
+const normalize=value=>normalizeRankingText(value).replace(/\bmcp\b/gu,'model context protocol').replace(/\bss(304|316)\b/gu,'stainless steel $1');
+const stop=new Set([...FRENCH_RANKING_STOPWORDS,...('what is the a an of and or to in for how does do are with between difference different mean standard latest news documentation docs uae saudi arabia china ما الفرق بين كيف على في و من عن هل السعودية الامارات').split(' ')]);
 const context=new Set(['cloudflare','workers','worker']);
 function terms(query){
  const text=normalize(query).replace(/\bsite:[^\s)]+/gu,'');
