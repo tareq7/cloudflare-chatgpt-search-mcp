@@ -36,11 +36,11 @@ export async function evaluateSemanticGaps(state,rank){
    const ranking=await rank({query,documents:docs.map(d=>d.text),top_n:docs.length,model:'jina-reranker-v3.5'});
    const seen=new Set(),scores=[];
    for(const row of ranking?.results||[]){
-    if(!Number.isInteger(row.index)||row.index<0||row.index>=docs.length||seen.has(row.index)||!Number.isFinite(row.relevance_score))throw Object.assign(new Error('Invalid semantic ranks'),{code:'INVALID_SEMANTIC_RANKS'});
+    if(!Number.isInteger(row.index)||row.index<0||row.index>=docs.length||seen.has(row.index)||!Number.isFinite(row.relevance_score)||row.relevance_score<0||row.relevance_score>1)throw Object.assign(new Error('Invalid semantic ranks'),{code:'INVALID_SEMANTIC_RANKS'});
     seen.add(row.index);scores.push(row);
    }
    // Missing ranks are unknown, never evidence that omitted passages fail.
-   if(scores.length!==docs.length||ranking.model&&ranking.model!=='jina-reranker-v3.5')throw Object.assign(new Error('Incomplete semantic ranks'),{code:'INVALID_SEMANTIC_RANKS'});
+   if(scores.length!==docs.length||ranking.model!=='jina-reranker-v3.5')throw Object.assign(new Error('Incomplete semantic ranks'),{code:'INVALID_SEMANTIC_RANKS'});
    const evidence=scores.filter(r=>r.relevance_score>=SEMANTIC_THRESHOLD).map(r=>({source_url:docs[r.index].source_url,passage_index:r.index,score:r.relevance_score})).sort((a,b)=>b.score-a.score);
    output.push({query,status:evidence.length?'covered_candidate':'uncovered',best_score:Math.max(...scores.map(r=>r.relevance_score)),evidence});
   }catch(error){
