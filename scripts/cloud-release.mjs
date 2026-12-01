@@ -28,7 +28,7 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
   // A verified rollback leaves the failed upload as newest. Permit another
   // guarded release only when the deployment history proves that exact
   // version was activated by this release mechanism and then rolled back.
-  const rolledBack=previous.annotations?.['workers/message']==='Rollback failed Search MCP release'&&history[1]?.annotations?.['workers/message']==='Activate verified Search MCP release'&&active(history[1])===latest&&history[2]&&active(history[2])===old;
+  const rolledBack=history.length>=3&&previous.annotations?.['workers/message']==='Rollback failed Search MCP release'&&history[1]?.annotations?.['workers/message']==='Activate verified Search MCP release'&&active(history[1])===latest&&active(history[2])===old;
   if(!rolledBack)throw Error('Unactivated or concurrent version exists; reconcile before deploying');
   const failed=await get('/versions/'+latest);
   const failedCommit=failed.annotations?.['workers/commit_sha'];
