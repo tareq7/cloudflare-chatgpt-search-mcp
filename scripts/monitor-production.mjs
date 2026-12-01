@@ -25,8 +25,12 @@ export async function monitorProduction({origin,token,request=fetch,now=Date.now
  const alerts=m.quality.alerts.slice(0,50).map(a=>({code:clean(a.code),severity:a.severity==='error'?'error':'warning',provider:clean(a.provider),category:clean(a.category),language:clean(a.language),...(Number.isFinite(a.current)?{current:a.current}:{}),...(Number.isFinite(a.baseline)?{baseline:a.baseline}:{})}));
  const providers=m.providers.slice(0,40).map(p=>({provider:clean(p.provider),status:clean(p.status),...(Number.isFinite(p.observation_age_ms)?{observation_age_ms:p.observation_age_ms}:{}),...(Number.isInteger(p.last_http_status)?{last_http_status:p.last_http_status}:{})}));
  for(const p of providers)if(p.status==='degraded')alerts.push({code:'PROVIDER_OBSERVED_FAILURE',severity:'error',provider:p.provider});
+ const lastProbe=m.scheduled_probes;
+ const scheduled_probes=lastProbe?{status:clean(lastProbe.status),probe_count:Number.isInteger(lastProbe.probe_count)?lastProbe.probe_count:0,...(Number.isFinite(lastProbe.age_ms)?{age_ms:lastProbe.age_ms}:{})}:{status:'not_observed',probe_count:0};
+ if(scheduled_probes.status==='degraded')alerts.push({code:'SCHEDULED_PROVIDER_PROBE_FAILED',severity:'error'});
+ else if(scheduled_probes.status==='not_observed'||scheduled_probes.age_ms>8*3600000)alerts.push({code:'SCHEDULED_PROVIDER_PROBE_UNOBSERVED_OR_STALE',severity:'warning'});
  return {schema:1,ok:!alerts.some(a=>a.severity==='error'),observed_at:new Date(now).toISOString(),version:r.version,source_commit:r.source_commit,tool_count:r.tool_count,
-  provider_probes:0,additional_ai_requests:0,authorization_denials:denials.map(x=>x.status),providers,
+  provider_probes:0,additional_ai_requests:0,authorization_denials:denials.map(x=>x.status),providers,scheduled_probes,
   quality:{status:clean(m.quality.status),minimum_samples:m.quality.minimum_samples||10},alerts};
 }
 export async function main(){
