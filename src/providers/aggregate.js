@@ -155,7 +155,12 @@ async function runSearch(env,queries,args){
  if(!args.providers){
   // Keyless fallback for empty queries runs concurrently in batches of 4; completed groups stay
   // visible to the deadline snapshot, then fallback groups/errors are restored to query order.
-  const empty=queries.filter(query=>!reconciledCandidates(groups.filter(g=>g.query===query),args,Math.min(80,Math.max((args.limit||10)*4,32))).results.length),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
+  // Mirrors and URL aliases can span query angles. Decide fallback eligibility
+  // from the combined reconciled families so a later date conflict cannot
+  // discard an angle's only result after its fallback was skipped. Do not
+  // impose the final result limit when checking each angle's contribution.
+  const usableQueries=new Set(reconciledCandidates(groups,args,Infinity).results.flatMap(row=>row.queries||[]));
+  const empty=queries.filter(query=>!usableQueries.has(query)),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
   for(let i=0;i<empty.length;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));
   groups.splice(g0,Infinity,...groups.slice(g0).sort((a,b)=>order(a)-order(b)));errors.splice(e0,Infinity,...errors.slice(e0).sort((a,b)=>order(a)-order(b)));
  }

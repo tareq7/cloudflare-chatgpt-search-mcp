@@ -32,7 +32,12 @@ function htmlCharset(head) {
     }
     const direct=attrs.get('charset')?.trim();
     const indirect=attrs.get('http-equiv')?.trim().toLowerCase()==='content-type'?/(?:^|[;\s])charset\s*=\s*["']?\s*([^"';\s,>]+)/i.exec(attrs.get('content')||'')?.[1]:undefined;
-    const label=direct||indirect;if(label)return label;
+    const label=direct||indirect;
+    if(label){
+      // Unsupported labels do not consume the encoding declaration: a later
+      // meta element can still identify the page's actual legacy charset.
+      try{new TextDecoder(label);return label;}catch{/* Continue the bounded prescan. */}
+    }
   }
 }
 // BOM, then Content-Type charset, then an in-document HTML meta / XML declaration; unknown labels decode as UTF-8.

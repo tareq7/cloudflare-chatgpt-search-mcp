@@ -31,4 +31,56 @@ test('GDELT fast mode rejects redirects without fetching redirect destinations',
 test('GDELT fast mode falls back after DOC exceeds its byte bound',async()=>{let calls=0;await mock(async url=>{calls++;return new URL(url).hostname==='api.gdeltproject.org'?new Response('x',{headers:{'content-length':'262145'}}):new Response('<rss><channel></channel></rss>');},async()=>{const x=await gdeltNews({},{query:'climate',search_in:'fast'});assert.equal(x.errors[0].code,'RESPONSE_TOO_LARGE');assert.equal(calls,2);});});
 test('GDELT fast fallback rejects malformed RSS rather than reporting successful coverage',async()=>mock(async url=>new URL(url).hostname==='api.gdeltproject.org'?j({},503):new Response('<!DOCTYPE rss><rss><channel></channel></rss>'),async()=>{const x=await gdeltNews({},{query:'climate',search_in:'fast'});assert.equal(x.coverage.mode,'unavailable');assert.equal(x.coverage.feed_read,false);assert.equal(x.errors.at(-1).code,'INVALID_RESPONSE');}));
 
+test('GDELT fast DOC enforces streamed bytes without trusting Content-Length',async()=>{
+ let cancelled=false;const hosts=[];
+ await mock(async url=>{
+  const host=new URL(url).hostname;hosts.push(host);
+  if(host!=='api.gdeltproject.org')return new Response('<rss><channel></channel></rss>');
+  return new Response(new ReadableStream({start(controller){controller.enqueue(new Uint8Array(262145));},cancel(){cancelled=true;}}));
+ },async()=>{
+  const result=await gdeltNews({},{query:'climate',search_in:'fast'});
+  assert.equal(result.errors[0].code,'RESPONSE_TOO_LARGE');assert.equal(cancelled,true);
+  assert.deepEqual(hosts,['api.gdeltproject.org','data.gdeltproject.org']);
+ });
+});
+
+test('GDELT fast RSS clips oversized streamed feeds and preserves complete prefix items',async()=>{
+ let cancelled=false;const hosts=[];
+ const item=(path)=>'<item><title>Climate report</title><link>https://example.com/'+path+'</link><pubDate>'+new Date(Date.now()-60000).toUTCString()+'</pubDate></item>';
+ const prefix='<rss><channel>'+item('prefix');
+ const feed=prefix+' '.repeat(262144-prefix.length)+item('beyond-bound')+'</channel></rss>';
+ await mock(async url=>{
+  const host=new URL(url).hostname;hosts.push(host);
+  if(host==='api.gdeltproject.org')return j({},503);
+  return new Response(new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode(feed));},cancel(){cancelled=true;}}));
+ },async()=>{
+  const result=await gdeltNews({},{query:'climate',search_in:'fast'});
+  assert.deepEqual(result.results.map(row=>row.url),['https://example.com/prefix']);
+  assert.equal(result.coverage.response_clipped,true);assert.equal(result.coverage.feed_read,true);
+  assert.equal(result.partial,true);assert.equal(cancelled,true);assert.deepEqual(result.coverage.files_read,[]);
+  assert.deepEqual(hosts,['api.gdeltproject.org','data.gdeltproject.org']);
+ });
+});
+
+for(const [stage,budget]of [['doc',5000],['rss',3000]]){
+ test('GDELT fast '+stage+' cancels a stalled body within its network budget',async()=>{
+  let cancelled=false,signal;const hosts=[];
+  await mock(async(url,init)=>{
+   const host=new URL(url).hostname;hosts.push(host);
+   const stalled=stage==='doc'?host==='api.gdeltproject.org':host==='data.gdeltproject.org';
+   if(!stalled)return stage==='doc'?new Response('<rss><channel></channel></rss>'):j({},503);
+   signal=init.signal;
+   return new Response(new ReadableStream({pull(){return new Promise(()=>{});},cancel(){cancelled=true;}}));
+  },async()=>{
+   const started=performance.now(),result=await gdeltNews({},{query:'climate',search_in:'fast'}),elapsed=performance.now()-started;
+   assert.equal(result.errors.find(error=>error.endpoint===(stage==='doc'?'doc':'gal_feed')).code,'DEADLINE_EXCEEDED');
+   assert.equal(signal.aborted,true);assert.equal(cancelled,true);
+   assert.ok(elapsed>=budget-100,'must exercise the real timeout');
+   assert.ok(elapsed<budget+2500,'must use the fast network budget');
+   assert.deepEqual(hosts,['api.gdeltproject.org','data.gdeltproject.org']);
+   assert.deepEqual(result.coverage.files_read,[]);
+  });
+ });
+}
+
 test('GDELT DOC locally ranks simple titles and deduplicates without requesting additional rows',async()=>{let calls=0;await mock(async url=>{calls++;assert.equal(new URL(url).searchParams.get('maxrecords'),'3');return j({articles:[{url:'https://example.com/1',title:'News bulletin'},{url:'https://example.com/1?utm_source=feed',title:'News bulletin'},{url:'https://example.com/2',title:'Climate change'}]});},async()=>{const r=await gdeltNews({},{query:'"climate change"',limit:3});assert.deepEqual(r.results.map(x=>x.url),['https://example.com/2','https://example.com/1']);assert.equal(r.coverage.duplicates_suppressed,1);assert.equal(r.partial,true);assert.equal(calls,1);});});

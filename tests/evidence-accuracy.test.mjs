@@ -126,3 +126,29 @@ test('You.com fallback queries run concurrently and keep query-ordered groups an
   assert.deepEqual(r.errors.filter(e=>e.provider==='you_free').map(e=>e.query),['alpha storage','gamma storage']);
  });
 });
+
+test('deep search falls back after reconciling conflicting dates across angles',async()=>{
+ const queries=['screen protector manufacturing','screen protector quality'];
+ const body='A detailed article reports careful observations about the screen protector manufacturing process and quality assurance. The team checked each panel before delivery and documented the results for customers. Warranty terms remain available on the official product page.';
+ for(const sameUrl of [false,true])for(const requireDate of [false,true]){
+  const fallback=[];
+  await mock(async(url,init)=>{
+   const request=JSON.parse(init.body);
+   if(new URL(url).hostname==='api.tavily.com'){
+    const index=queries.indexOf(request.query);assert.ok(index>=0);
+    return Response.json({results:[{url:'https://mirror.example/'+(sameUrl?'shared':index),title:'Screen protector manufacturing quality',content:body,published_date:day(-index-1)}]});
+   }
+   assert.equal(new URL(url).hostname,'api.you.com');
+   if(request.method==='initialize')return Response.json({jsonrpc:'2.0',id:1,result:{protocolVersion:'2025-06-18'}});
+   if(request.method==='notifications/initialized')return new Response(null,{status:202});
+   const query=request.params.arguments.query;fallback.push(query);
+   return Response.json({jsonrpc:'2.0',id:2,result:{structuredContent:{results:{web:[{url:'https://independent.example/'+queries.indexOf(query),title:query,description:'Independent original report for '+query,published_date:day(-1)}]}}}});
+  },async()=>{
+   const result=await deepSearch({TAVILY_API_KEY:'fixture'},{queries,require_published_date:requireDate});
+   assert.deepEqual(fallback,requireDate?queries:[],JSON.stringify({sameUrl,requireDate}));
+   if(requireDate){
+    assert.equal(result.results.length,2);assert.ok(result.results.every(row=>row.url.startsWith('https://independent.example/')));
+   }else assert.equal(result.results.length,1);
+  });
+ }
+});

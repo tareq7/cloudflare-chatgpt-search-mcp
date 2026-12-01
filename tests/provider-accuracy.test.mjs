@@ -104,6 +104,15 @@ test('direct CDXJ does not claim the canonical key is exhausted when nothing mat
 });
 
 // 7. Wayback availability normalization
+test('Wayback availability preserves numbered www subdomains as distinct hosts',async()=>{
+ const snap=original=>async()=>text(JSON.stringify({archived_snapshots:{closest:{available:true,status:'200',timestamp:'20261129042707',url:'https://web.archive.org/web/20261129042707/'+original}}}));
+ for(const [original,target] of [['https://www2.example.com/page','https://example.com/page'],['https://example.com/page','https://www2.example.com/page'],['https://www2.example.com/page','https://www3.example.com/page']]){
+  await assert.rejects(waybackAvailable(snap(original),target),{code:'INVALID_RESPONSE',message:'Availability capture does not match requested URL.'});
+ }
+ const exact=await waybackAvailable(snap('https://www2.example.com/page'),'https://www2.example.com/page');
+ assert.equal(exact.length,1);assert.equal(exact[0].url,'https://www2.example.com/page');
+});
+
 test('Wayback availability tolerates Wayback URL normalization and treats non-200 snapshots as no capture',async()=>{
  const snap=(original,status='200')=>async()=>text(JSON.stringify({archived_snapshots:{closest:{available:true,status,timestamp:'20261129042707',url:'http://web.archive.org/web/20261129042707/'+original}}}));
  const x=await waybackAvailable(snap('http://example.com/page/?b=2&a=1'),'https://www.example.com/page?a=1&b=2');

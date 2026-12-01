@@ -85,3 +85,14 @@ test('HTML charset prescan ignores comments and unrelated attributes and canonic
  assert.equal(sniffCharset(bytes('<meta content="text/html; charset=gbk" http-equiv="Content-Type">'),'text/html'),'gbk');
  for(const alias of ['utf-16','unicode','ucs-2','csunicode','unicodefeff','unicodefffe','iso-10646-ucs-2'])assert.equal(sniffCharset(bytes('<meta charset="'+alias+'">'),'text/html'),'utf-8',alias);
 });
+
+test('HTML charset prescan skips unsupported declarations before a valid legacy charset',async()=>{
+ for(const invalid of ['<meta charset="x-unsupported">','<meta http-equiv="Content-Type" content="text/html; charset=x-unsupported">']){
+  for(const valid of ['<meta charset="windows-1256">','<meta http-equiv="Content-Type" content="text/html; charset=windows-1256">']){
+   const body=bytes('<html><head>',invalid,valid,'</head><body>',ar,'</body></html>');
+   assert.equal(sniffCharset(body,'text/html'),'windows-1256');
+   assert.ok((await text(chunked(body,7),{'content-type':'text/html'})).includes('مرحبا'));
+  }
+ }
+ assert.equal(sniffCharset(bytes('<meta charset="x-unsupported">'),'text/html'),'utf-8');
+});
