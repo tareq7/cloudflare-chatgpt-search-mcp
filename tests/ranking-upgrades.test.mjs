@@ -87,3 +87,13 @@ test('resume rejects conflicting saved rankings before issuing model requests',a
  const conflicting={...first,results:[...first.results].reverse()};
  await assert.rejects(runComparison({data,sample_sha256:'hash',records:[first,conflicting],adapter:()=>assert.fail('No model calls allowed for conflicting checkpoint')}),/Conflicting checkpoint/);
 });
+
+test('single-term relevance outranks unrelated government domain candidates',()=>{
+ const rows=rank('café',[
+  {url:'https://unrelated.gov/income-tax',title:'Income tax'},
+  {url:'https://cafe.example/menu',title:'Café espresso'},
+ ]);
+ assert.equal(rows[0].url,'https://cafe.example/menu');
+ assert.equal(rows[0].lexical_relevance,1);
+ assert.equal(rows[1].lexical_relevance,0);
+});
