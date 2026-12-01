@@ -120,9 +120,13 @@ function headerEnd(bytes,start=0,max=65536){
  for(let i=start;i+3<end;i++)if(bytes[i]===13&&bytes[i+1]===10&&bytes[i+2]===13&&bytes[i+3]===10)return i;
  throw failure('INVALID_WARC','Archived headers are missing or exceed the header bound.');
 }
-function headers(bytes,start,end){
- // Header bytes are octets (RFC 9110); latin1 never rejects legacy non-UTF-8 values.
- let lines;try{lines=new TextDecoder('latin1').decode(bytes.subarray(start,end)).split('\r\n');}catch{throw failure('INVALID_WARC','Archived headers are not decodable.');}
+function headers(bytes,start,end,warc=false){
+ // WARC1.0/1.1 permits UTF-8 field values (IIPC WARC specification).
+ // HTTP obs-text remains opaque octets; WHATWG latin1 is windows-1252,
+ // so decode HTTP headers byte-for-code-point instead of corrupting C1 bytes.
+ const raw=bytes.subarray(start,end);
+ const text=warc?new TextDecoder('utf-8').decode(raw):Array.from(raw,b=>String.fromCharCode(b)).join('');
+ const lines=text.split('\r\n');
  const first=lines.shift(),values=new Map();
  for(const line of lines){
   const p=line.indexOf(':');if(p<1||/^[ \t]/.test(line))throw failure('INVALID_WARC','Malformed archived header.');
@@ -162,7 +166,7 @@ export async function extractWarc(read,capture,maxChars=6000){
  const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('content-range')||'');
  if(res.status!==206||!m||Number(m[1])!==offset||Number(m[2])!==end||!Number.isSafeInteger(Number(m[3]))||Number(m[3])<=end||!(res.body instanceof Uint8Array)||res.body.byteLength!==length)throw failure('INVALID_RANGE','Archive did not return the exact WARC byte range.');
  if(res.body[0]!==31||res.body[1]!==139)throw failure('INVALID_WARC','Expected a gzip-compressed WARC record.');
- const bytes=await decompress(res.body,'gzip',12*1024*1024),wend=headerEnd(bytes),warc=headers(bytes,0,wend);
+ const bytes=await decompress(res.body,'gzip',12*1024*1024),wend=headerEnd(bytes),warc=headers(bytes,0,wend,true);
  if(!/^WARC\/1\.[01]$/.test(warc.first)||warc.values.get('warc-type')!=='response')throw failure('UNSUPPORTED_WARC','Archive record is not a WARC HTTP response.');
  let recorded;try{recorded=publicUrl(warc.values.get('warc-target-uri'));}catch{throw failure('INVALID_WARC','Archive target URL is missing.');}
  if(recorded!==target)throw failure('WARC_TARGET_MISMATCH','Archive record does not match the capture URL.');
@@ -192,7 +196,9 @@ export async function extractWarc(read,capture,maxChars=6000){
  if(!charset){
   // Without an HTTP charset, honour the document's own <meta> or XML declaration (HTML prescan bound).
   const head=new TextDecoder('latin1').decode(body.subarray(0,4096));
-  const sniffed=(mime.includes('html')?/<meta\b[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)/i:/^\s*<\?xml\b[^>]*?encoding\s*=\s*["']([A-Za-z0-9._:-]+)/i).exec(head)?.[1];
+  const meta=mime.includes('html')?/<meta\b[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)/i.exec(head)?.[1]:undefined;
+  const xml=mime.includes('xml')?/^\s*<\?xml\b[^>]*?encoding\s*=\s*["']([A-Za-z0-9._:-]+)/i.exec(head)?.[1]:undefined;
+  const sniffed=meta||xml;
   try{charset=sniffed&&!/^utf-?16/i.test(sniffed)?new TextDecoder(sniffed).encoding:'utf-8';}catch{charset='utf-8';}
  }
  let text;try{text=new TextDecoder(charset).decode(body);}catch{throw failure('UNSUPPORTED_ENCODING','Archived character encoding is unsupported.');}
