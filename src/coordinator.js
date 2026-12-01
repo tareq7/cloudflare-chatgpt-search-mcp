@@ -257,13 +257,19 @@ export class SearchCoordinator extends DurableObject {
     try {
       // Fixed public canary. Fresh bypasses result cache; no reranking or inference.
       // Existing admission, provider concurrency, circuits, retries and kill switches apply.
-      const value=await this.executeValue('web_search',{query:'site:docs.python.org Python documentation tutorial',providers:configured,topic:'technical',language:'en',limit:3,max_chars_per_result:500,max_per_domain:3,fresh:true,rerank:false,content_dedup:false});
-      const outcomes=configured.map(provider=>{
-        const errors=(value.errors||[]).filter(e=>e.provider===provider);
-        const completed=(value.providers||[]).some(p=>p.provider===provider);
-        const count=(value.results||[]).filter(r=>(r.providers||[]).includes(provider)).length;
-        return {provider,status:errors.length?'failed':completed?(count?'passed':'empty'):'unknown',result_count:count,error_count:errors.length,...(errors[0]?{code:clean(errors[0].code)}:{})};
-      });
+      const query='site:docs.python.org Python documentation tutorial';
+      const outcomes=await Promise.all(configured.map(async provider=>{
+        // Read each provider's own normalized results. Fused top-k evidence can
+        // exclude a healthy provider and must never define its canary outcome.
+        const [tool,args]=provider==='jina'?['jina_search',{query,language:'en',limit:3,max_chars_per_result:500,fresh:true}]:
+          provider==='tavily'?['tavily_search',{query,topic:'general',language:'en',search_depth:'basic',max_results:3,include_domains:['docs.python.org'],include_answer:false,fresh:true}]:
+          ['you_free_search',{query,limit:3,fresh:true}];
+        const reply=await this.execute(tool,args);
+        if(!reply.ok)return {provider,status:'failed',result_count:0,error_count:1,code:clean(reply.code)};
+        const value=reply.value,count=Array.isArray(value?.results)?value.results.length:null;
+        const errors=(value?.errors||[]).length,partial=!!(value?.partial||value?.incomplete_results);
+        return {provider,status:errors||partial?'failed':count===null?'unknown':count?'passed':'empty',result_count:Math.min(100,count||0),error_count:errors||Number(partial),...(count===null?{code:'INVALID_RESULT_SCHEMA'}:{})};
+      }));
       return save({schema:1,status:outcomes.every(p=>p.status==='passed')?'passed':'degraded',observed_at:new Date().toISOString(),probe_count:configured.length,additional_ai_requests:0,outcomes});
     } catch(e) {
       return save({schema:1,status:'degraded',observed_at:new Date().toISOString(),probe_count:configured.length,additional_ai_requests:0,outcomes:configured.map(provider=>({provider,status:'failed',result_count:0,error_count:1,code:clean(e?.code)}))});
