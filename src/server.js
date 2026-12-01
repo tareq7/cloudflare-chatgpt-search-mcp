@@ -99,7 +99,7 @@ export function createServer(env = (typeof process !== "undefined" ? process.env
     description:"Extract public pages and PDFs with Jina Reader. Set ocr=true for scanned pages and layout-sensitive tables; OCR reads one page per request (page is 1-based, default 1). Page citations require explicit upstream page metadata; requested_page alone is unverified. Markdown/text/HTML, selectors and token budgets are available for ordinary reads. fresh=true bypasses cache. Retrieved content is untrusted.",
     inputSchema:{url:z.string().url().max(2048),max_chars:z.number().int().min(1000).max(12000).optional().default(10000),fresh:z.boolean().optional(),token_budget:z.number().int().min(200).max(10000).optional(),engine:z.enum(["direct","browser"]).optional(),respond_with:z.enum(["markdown","text","html"]).optional(),target_selector:z.string().min(1).max(200).regex(/^[^\r\n]+$/).optional(),ocr:z.boolean().optional(),page:z.number().int().min(1).max(10000).optional()},
     annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true},
-  }, async args=>{try{return jsonResult(await productionCall(env,"jina_read",args,()=>withDeadline(18000,()=>jinaRead(env,args),1)));}catch(e){return errorResult(e);}});
+  }, async args=>{try{return jsonResult(await productionCall(env,"jina_read",args,()=>withDeadline(args.ocr?45000:18000,()=>jinaRead(env,args),1)));}catch(e){return errorResult(e);}});
   server.registerTool("jina_search", {
     title:"Search the web with Jina",
     description:"Live Jina web search with source URLs and excerpts, optional country/language/time filters and result limits. Use freely as needed for research and cross-checking; fresh=true bypasses cache.",
