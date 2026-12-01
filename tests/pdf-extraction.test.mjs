@@ -72,3 +72,27 @@ test('semantic mode sends synonym-only source windows to reranker and reports un
  assert.equal(r.passages[0].matched_terms,0);assert.equal(r.passages[0].semantic_relevance,0.91);
  assert.equal(r.not_entailment_verification,true);
 });
+
+test('actual direct fetch extraction preserves table spans and headers through verify_passages',async()=>{
+ const saved=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response('<html><body><main><p>Storage latency measurements.</p><table><thead><tr><th rowspan="2">Metric</th><th colspan="2">Storage</th></tr><tr><th>Read latency</th><th>Write latency</th></tr></thead><tbody><tr><th>Latency</th><td>18 ms</td><td>22 ms</td></tr></tbody></table></main></body></html>',{headers:{'content-type':'text/html'}});};
+ try{
+  const r=await verifyPassages({}, {url:'https://example.com/table',query:'storage latency'});
+  assert.equal(calls,1);assert.equal(r.extraction,'direct');
+  const row=r.structured_rows.find(x=>x.cells.includes('18 ms'));
+  assert.ok(row);assert.deepEqual(row.cells,['Latency','18 ms','22 ms']);
+  assert.deepEqual(row.column_headers,['Metric','Storage / Read latency','Storage / Write latency']);
+ }finally{globalThis.fetch=saved;}
+});
+test('explicit no-source-text PDF extraction triggers one OCR fallback, while authentication failures do not',async()=>{
+ let calls=0;
+ const r=await verifyPassages({}, {url,query:'storage latency'},{
+  reader:async(u,o)=>{calls++;if(!o.ocr)throw Object.assign(Error('No readable source'),{code:'NO_SOURCE_TEXT'});return {url,content:'Storage latency was 18 ms.',ocr:true,requested_page:1,page_citation_status:'unverified'};}
+ });
+ assert.equal(calls,2);assert.equal(r.fallback_reason,'insufficient_pdf_text_ocr');
+ let denied=0;
+ await assert.rejects(verifyPassages({}, {url,query:'storage latency'},{
+  reader:async()=>{denied++;throw Object.assign(Error('denied'),{code:'JINA_AUTH_FAILED'});}
+ }),{code:'JINA_AUTH_FAILED'});
+ assert.equal(denied,1);
+});
