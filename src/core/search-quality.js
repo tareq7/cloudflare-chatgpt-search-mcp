@@ -5,7 +5,7 @@ import {publicUrl} from './http.js';
 export const QUALITY_FIELDS=Object.freeze(['samples','successes','errors','skipped','partial','empty','latency_samples','latency_ms','returned','valid_urls','distinct_urls','duplicates','official_domain_urls','dated_urls','recent_urls','comparable_urls','exclusive_urls']);
 const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_search:'you_free',brave_search:'brave',gdelt_news:'gdelt',federal_register_search:'federal_register',github_search:'github',crossref_verify:'crossref'});
 const PROVIDERS=new Set(Object.values(DIRECT));
-const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
+const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
 const DAY=86400000;
 export const qualityDay=now=>Math.floor(now/DAY);
 export const blankQuality=()=>Object.fromEntries(QUALITY_FIELDS.map(k=>[k,0]));
@@ -23,11 +23,45 @@ function normalized(raw){
 function official(host){
  return /(^|\.)gov(?:\.[a-z]{2})?$/.test(host)||/(^|\.)(?:edu|ac)(?:\.[a-z]{2})?$/.test(host)||['worldbank.org','un.org','europa.eu','who.int','oecd.org','wto.org','imf.org','crossref.org'].some(d=>host===d||host.endsWith('.'+d));
 }
+const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const ymd=(y,m,d)=>{const day=String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),t=Date.parse(day+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===day?day:null;};
+const NAMED_ZONES=Object.freeze({z:0,ut:0,utc:0,gmt:0,est:-300,edt:-240,cst:-360,cdt:-300,mst:-420,mdt:-360,pst:-480,pdt:-420});
+function clockDay(written,raw,{iso=false}={}){
+ if(!raw)return written;
+ const time=raw.match(iso?/^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s*(z|[+-]\d{2}(?::?\d{2})?)?$/i:/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([a-z]{1,3}|[+-]\d{4}|[+-]\d{2}:\d{2})?$/i);
+ if(!time)return null;
+ // ISO has a fractional-seconds capture; the RFC form does not.
+ const zone=(iso?time[5]:time[4])?.toLowerCase(),hour=Number(time[1]),minute=Number(time[2]),second=Number(time[3]||0);
+ if(hour>23||minute>59||second>59)return null;
+ if(!zone)return written; // No offset is asserted: retain the explicit written day.
+ let offset=NAMED_ZONES[zone];
+ if(offset===undefined){
+  const numeric=zone.match(/^([+-])(\d{2})(?::?(\d{2}))?$/);
+  if(!numeric||Number(numeric[2])>23||Number(numeric[3]||0)>59)return null;
+  offset=(numeric[1]==='-'?-1:1)*(Number(numeric[2])*60+Number(numeric[3]||0));
+ }
+ const timeMs=Date.parse(written+'T00:00:00Z')+(hour*3600+minute*60+second)*1000-offset*60000;
+ const day=Number.isFinite(timeMs)?new Date(timeMs).toISOString().slice(0,10):null;
+ return day&&/^\d{4}-\d{2}-\d{2}$/.test(day)?day:null;
+}
+// Provider publication day. Explicit supported RFC named zones have fixed UTC
+// offsets; unknown abbreviations and ambiguous numeric date forms stay unknown.
+export function utcDay(raw){
+ if(typeof raw!=='string')return null;const s=raw.trim();
+ const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ](.+))$/i);
+ if(iso){const written=ymd(iso[1],iso[2],iso[3]);return written?clockDay(written,iso[4],{iso:true}):null;}
+ const prefix='(?:(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\\.?[,]?\\s+)?';
+ const first=new RegExp('^'+prefix+'(\\d{1,2})\\s+([a-z]{3,9})\\.?[,]?\\s+(\\d{4})(?:$|\\s+(.+))$','i').exec(s);
+ const last=first?null:new RegExp('^'+prefix+'([a-z]{3,9})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?[,]?\\s+(\\d{4})(?:$|\\s+(.+))$','i').exec(s);
+ const m=first||last;if(!m)return null;
+ const day=first?m[1]:m[2],name=(first?m[2]:m[1]).toLowerCase(),month=MONTHS.indexOf(name.slice(0,3))+1;
+ if(!month||name.length>3&&!['january','february','march','april','may','june','july','august','september','october','november','december','sept'].includes(name))return null;
+ const written=ymd(m[3],month,day);return written?clockDay(written,m[4]):null;
+}
 function publication(raw,now){
- if(typeof raw!=='string')return null;
- const day=raw.match(/^(\d{4}-\d{2}-\d{2})(?:$|T| )/)?.[1];
- if(!day)return null;const d=Date.parse(day+'T00:00:00Z');
- return Number.isFinite(d)&&new Date(d).toISOString().slice(0,10)===day&&qualityDay(d)<=qualityDay(now)?d:null;
+ const day=utcDay(raw);if(!day)return null;const d=Date.parse(day+'T00:00:00Z');
+ // One day of tolerance for publishers ahead of UTC.
+ return qualityDay(d)<=qualityDay(now)+1?d:null;
 }
 function collect(results,now){
  const seen=new Map(), m=blankQuality(), rows=Array.isArray(results)?results.slice(0,100):[];

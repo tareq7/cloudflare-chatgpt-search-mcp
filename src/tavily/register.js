@@ -222,7 +222,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
             fresh: zod.boolean().optional().describe("Bypass cached results"),
             urls: zod.union([zod.string().url(), zod.array(zod.string().url()).min(1).max(20)]).describe("1-20 public https:// URLs; any invalid fails closed"),
             query: zod.string().min(1).max(4000).optional(),
-            chunks_per_source: zod.number().int().min(1).max(5).optional().default(3),
+            chunks_per_source: zod.number().int().min(1).max(5).optional().describe("Requires query; defaults to 3 when a query is supplied"),
             extract_depth: zod.enum(["basic", "advanced"]).optional().default("basic"),
             include_images: zod.boolean().optional(),
             include_favicon: zod.boolean().optional(),

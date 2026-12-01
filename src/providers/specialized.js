@@ -1,3 +1,4 @@
+import {quoteNorm} from '../core/quote-normalization.js';
 const languageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.js';
 import {gdeltNgrams} from './gdelt-ngrams.js';
@@ -50,19 +51,21 @@ export async function archiveSearch(env,args){
  const wayback=async()=>{
   const results=[],errors=[];
   try{
-   const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'statuscode:200',limit:n});
-   const page=await fetchPage(env,{url:source,max_chars:50000,render_js:false},{timeoutMs:9000,maxBytes:800000});if(page.truncated||page.extraction!=="text")throw failure("INVALID_RESPONSE","Wayback CDX response is truncated or not raw text.");const rows=json(page.content);
+   // A negative CDX limit returns the newest captures (a positive one the oldest); one extra row detects truncation.
+   const source=endpoint('https://web.archive.org/cdx/search/cdx',{url:target.replace(/^https?:\/\//,''),output:'json',filter:'statuscode:200',limit:-(n+1)});
+   const page=await fetchPage(env,{url:source,max_chars:50000},{timeoutMs:9000,maxBytes:800000});if(page.truncated||page.extraction!=="text")throw failure("INVALID_RESPONSE","Wayback CDX response is truncated or not raw text.");const rows=json(page.content);
    if(!Array.isArray(rows))throw failure('INVALID_RESPONSE','Unexpected Wayback index.');
+   let capped=false;
    if(rows.length){
     const header=rows[0];if(!Array.isArray(header)||!['timestamp','original','statuscode'].every(k=>header.includes(k)))throw failure('INVALID_RESPONSE','Wayback index header missing required fields.');
     const t=header.indexOf('timestamp'),u=header.indexOf('original'),s=header.indexOf('statuscode'),m=header.indexOf('mimetype'),d=header.indexOf('digest');
-    const seen=new Set();
-    for(const row of rows.slice(1,n+1)){
+    const seen=new Set(),data=rows.slice(1).sort((a,b)=>String(a?.[t]).localeCompare(String(b?.[t])));capped=data.length>n;
+    for(const row of capped?data.slice(-n):data){
      if(!Array.isArray(row)||!/^\d{14}$/.test(row[t])||String(row[s])!=='200')continue;
      try{const original=publicUrl(row[u]),key=row[t]+' '+original;if(seen.has(key))continue;seen.add(key);results.push({provider:'wayback',url:original,capture_at:row[t],status:'200',mime:m>=0?row[m]:null,digest:d>=0?row[d]:null,archive_url:'https://web.archive.org/web/'+row[t]+'/'+row[u],source_url:source,index_method:'cdx'});}catch{}
     }
    }
-   return {results,errors,coverage:{mode:'cdx',complete:true,requested_limit:n,limit_reached:results.length>=n}};
+   return {results,errors,coverage:{mode:'cdx',complete:!capped,selection:'newest',requested_limit:n,limit_reached:capped}};
   }catch(e){errors.push({provider:'wayback',endpoint:'cdx',...providerError(e)});if(!retryableArchive(e))return{results,errors,coverage:{mode:'unavailable',complete:false}};}
   try{return{results:await waybackAvailable(read,target),errors,coverage:{mode:'availability',complete:false,maximum_captures:1}};}
   catch(e){errors.push({provider:'wayback',endpoint:'availability',...providerError(e)});return{results,errors,coverage:{mode:'unavailable',complete:false}};}
@@ -74,16 +77,35 @@ export async function archiveSearch(env,args){
  if(args.include_content){for(const capture of results.filter(r=>r.provider==='common_crawl').slice(0,args.content_limit||1)){try{capture.page=await extractWarc(read,capture,args.max_chars||6000);}catch(e){capture.content_error=providerError(e);errors.push({provider:'common_crawl',endpoint:'warc',...providerError(e)});}}}
  return boundArchiveResult({target,results,errors,coverage,partial:errors.length>0||completed.some(([,r])=>!r.coverage.complete),retrieved_at:now(),note:'CDX canonical URL capture indexes; availability provides at most one closest snapshot. Direct CDXJ fallback searches bounded official index byte ranges. Use next_cursor for Common Crawl continuation. include_content retrieves bounded archived response text from WARC references.'});
 }
+const DOC_MAX_HOURS=90*24;
+// GDELT DOC reports throttling and query errors as plain-text HTTP 200 bodies.
+// Use the same classifier for transport health and the provider's typed error.
+function gdeltThrottle(raw){
+ const text=String(raw||'').trim();
+ if(text&&!/^[{[<]/.test(text)&&text.length<2000&&/limit requests to one every/i.test(text))return {status:429,retryAfter:String(+/one every (\d+) seconds?/i.exec(text)?.[1]||5)};
+}
+function gdeltDoc(raw){
+ const text=String(raw||'').trim();
+ if(text&&!/^[{[<]/.test(text)&&text.length<2000){
+  const throttle=gdeltThrottle(text);if(throttle)throw Object.assign(failure('RATE_LIMITED','GDELT DOC rate limit reached.'),throttle);
+  throw failure('INVALID_ARGUMENT','GDELT rejected the query: '+text.replace(/\s+/g,' ').slice(0,200));
+ }
+ return json(raw);
+}
 export async function gdeltNews(env,{query,language,timespan='7d',limit=15,search_in='auto',batches}){
  if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');
  if(batches&&['doc','metadata'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
  if(search_in==='body_ngrams'||batches)return gdeltNgrams(read,{query,language,timespan,limit,batches});
  if(search_in==='metadata'){const data=await gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});return {...data,errors:data.errors.filter(e=>!(e.endpoint==='doc'&&e.code==='DOC_NOT_REQUESTED'))};}
  const n=limitOf(limit,50),q=query+(language?' sourcelang:'+(/^[A-Za-z]{2,3}$/.test(language)?languageNames.of(language.toLowerCase()).toLowerCase():language):'');
+ // DOC searches a rolling three-month window; longer requests are clamped and reported as partial.
+ const span=/^(\d+)([hdw])$/.exec(timespan),clamped=+span[1]*{h:1,d:24,w:168}[span[2]]>DOC_MAX_HOURS,docSpan=clamped?DOC_MAX_HOURS/24+'d':timespan;
  try{
-  const raw=json((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan,maxrecords:n}),{timeoutMs:12000})).text);
-  if(!Array.isArray(raw.articles))throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
-  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:raw.articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),coverage:{mode:'doc',complete:true},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'};
+  const raw=gdeltDoc((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan:docSpan,maxrecords:n}),{timeoutMs:12000,classifyText:gdeltThrottle})).text);
+  const articles=Array.isArray(raw?.articles)?raw.articles:raw&&typeof raw==='object'&&!Array.isArray(raw)&&!Object.keys(raw).length?[]:null;
+  if(!articles)throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
+  const capped=articles.length>=n;
+  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),...((clamped||capped)?{partial:true}:{}),coverage:{mode:'doc',complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
  }catch(e){if(!bulkFallback(e)||search_in==='doc')throw e;
    let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches,max_batches:2,reserve_ms:15000});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
    if(body.results.length)return {...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]};
@@ -100,9 +122,8 @@ export async function crossrefVerify(env,{doi,query,limit=10}){
  return {provider:'crossref',results:rows.map(r=>{const updates=r['updated-by']||[],updatesTo=r['update-to']||[];return {doi:r.DOI,url:r.URL,title:r.title?.[0],published:r.published,updates,updates_to:updatesTo,retraction_indicated:[...updates,...updatesTo].some(x=>/retract/i.test(String(x.type||x['update-type']||'')))};}),retrieved_at:now(),note:'Crossref incorporates Retraction Watch metadata. No reported update is not proof that a work is unretracted; inspect linked notices.'};
 }
 export async function validateCitation(env,{url,quote}){
- const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000,render_js:false});
- const normalize=s=>String(s||'').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
- const content=normalize(page.content),title=normalize(page.title),needle=normalize(quote);
+ const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000});
+ const content=quoteNorm(page.content),title=quoteNorm(page.title),needle=quoteNorm(quote);
  return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
 export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation};

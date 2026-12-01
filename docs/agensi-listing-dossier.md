@@ -1,6 +1,6 @@
 # Agensi.io Marketplace Listing Dossier: Cloudflare Search MCP
 
-This dossier contains the complete listing collateral, product positioning, listing card layout, and metadata for publishing **Cloudflare Search MCP** on [Agensi.io](https://agensi.io).
+This dossier contains the listing collateral, product positioning, listing card layout, and metadata for publishing **Cloudflare Search MCP** on [Agensi.io](https://agensi.io). It describes the v1.11.1 server and its 32 registered tools; keep it in sync with `src/catalog.js` and the README.
 
 ---
 
@@ -9,15 +9,15 @@ This dossier contains the complete listing collateral, product positioning, list
 | Field | Value |
 |---|---|
 | **Skill Name** | `cloudflare-search-mcp` |
-| **Listing Title** | Cloudflare Web Search MCP — 100% Free Autonomous Agent Research |
-| **Short Tagline / Hook** | Deep web research, supplier sourcing, and doc extraction with zero API billing. Compatible with Claude Code, Cursor, Copilot & 20+ agents. |
+| **Listing Title** | Cloudflare Search MCP — Evidence-First Web Research for AI Agents |
+| **Short Tagline / Hook** | Multi-provider web search, page extraction, archives and official statistics with provenance, deduplication and quotation checks. |
 | **Category** | Developer Tools / Research & Web |
-| **Price** | Free ($0) / Recommended Free Community Tier |
+| **Price** | Free skill (MIT). Some providers need your own API keys and may bill you under their terms. |
 | **License** | MIT |
 | **Author / Creator** | Tareq Naji |
-| **Compatible Agents** | Claude Code, Cursor, VS Code (GitHub Copilot), Codex CLI, Windsurf, Roo Code, ChatGPT Web |
-| **Keywords / Tags** | `mcp`, `web-search`, `deep-research`, `duckduckgo`, `searxng`, `github-search`, `free-search`, `cloudflare` |
-| **Submission Archive** | `dist/cloudflare-search-mcp-skill.zip` |
+| **Compatible Agents** | Local stdio: any MCP client that can launch a Node.js 22+ command (Claude Code, Cursor, VS Code / GitHub Copilot, Codex CLI, Windsurf, Roo Code). Remote Worker: ChatGPT (the owner OAuth flow accepts only ChatGPT's client metadata documents). |
+| **Keywords / Tags** | `mcp`, `web-search`, `deep-research`, `tavily`, `jina`, `github-search`, `web-archive`, `gdelt`, `open-data`, `cloudflare` |
+| **Submission Archive** | `dist/cloudflare-search-mcp-skill.zip`, generated locally by `npm run package:skill` (`dist/` is gitignored and not committed) |
 
 ---
 
@@ -27,23 +27,24 @@ Agensi.io creators utilize a 1920×1080 presentation card on their listing page.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│  CLOUDFLARE SEARCH MCP                                               [ AGENSI VERIFIED ]│
-│  Autonomous Deep Web Research for 20+ AI Coding Agents               [ 100% FREE STACK ]│
+│  CLOUDFLARE SEARCH MCP                                                                 │
+│  Evidence-first web research for AI agents                                             │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                                        │
-│   🔍 ZERO-COST RESEARCH          ⚡ MULTI-TIER RESILIENCE       🛡️ SECURE & ISOLATED    │
-│   100% free search stack.        SearXNG JSON/HTML metasearch   Read-only design with  │
-│   Zero paid API credits          + DuckDuckGo HTML/Lite         SSRF protection and    │
-│   consumed (no Exa or Brave).    + Bing HTML organic fallback.  prompt injection guard.│
+│   MULTI-PROVIDER SEARCH          SPECIALIST SOURCES             OWNER-SCOPED & BOUNDED │
+│   Tavily + Jina indexes,         Wayback, Common Crawl, GDELT,  Owner OAuth on the     │
+│   query-specific specialists,    Crossref, Federal Register,    Worker, bounded HTTP,  │
+│   keyless YOU.COM fallback.      World Bank, Eurostat, Comtrade. untrusted-text flags. │
 │                                                                                        │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │  SUPPORTED RUNTIMES:                                                                   │
-│  [Claude Code]   [Cursor]   [GitHub Copilot]   [Codex]   [Windsurf]   [ChatGPT Web]    │
+│  Local stdio: [Claude Code] [Cursor] [GitHub Copilot] [Codex] [Windsurf]               │
+│  Remote Worker: [ChatGPT]                                                              │
 │                                                                                        │
 │  HOW IT WORKS:                                                                         │
-│  1. Unzip to ~/.claude/skills/ or .cursor/mcp.json                                     │
-│  2. Agent automatically decides when to trigger search, multi_search, or fetch_page   │
-│  3. Enjoy unlimited, private web research directly inside your agent terminal          │
+│  1. Install the skill; clone the server repository for local stdio                     │
+│  2. Agent chooses web_search, deep_search, batch_read, fetch_page or a specialist tool │
+│  3. Results carry source URLs, providers and dates; verify before relying on them      │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -52,33 +53,48 @@ Agensi.io creators utilize a 1920×1080 presentation card on their listing page.
 ## 3. Marketplace Listing Body (Sales Copy)
 
 ### Headline
-**Stop paying per-query search API bills. Equip your AI coding agents with unlimited, resilient, multi-angle web research.**
+**Give your AI agents multi-provider, multi-angle web research that keeps source provenance and flags what it could not verify.**
 
 ### The Problem
-Most search tools for AI coding agents force you into costly subscription tiers or pay-per-token API plans (Exa, Brave Search, Serper). When an agent enters an autonomous debugging loop, it can burn through dollars of search credits in minutes. Furthermore, raw search MCPs lack the instructional logic (`SKILL.md`) that guides agents on *when* and *how* to decompose complex queries, verify primary sources, and avoid prompt injections.
+Raw search MCPs return unranked snippets with little provenance, and they rarely tell the agent *when* to decompose a question, read the primary source, or treat page text as untrusted. Agents then cite mirrors, stale pages or prompt-injected content.
 
 ### The Solution: Cloudflare Search MCP Skill
-**Cloudflare Search MCP** pairs a battle-tested Model Context Protocol server with an intelligent, specification-compliant **Agent Skill**. 
+**Cloudflare Search MCP** pairs a Model Context Protocol server with an **Agent Skill** (`SKILL.md`) that tells agents which tool to use and how to treat retrieved evidence.
 
-It runs on a **100% free search engine stack**:
-1. **SearXNG Metasearch**: Privacy-first metasearch aggregation (JSON & HTML).
-2. **DuckDuckGo HTML & Lite**: High-speed, unmetered web discovery with canonical redirect resolution.
-3. **Bing Organic HTML**: Deep fallback with automated tracking canonicalization.
-4. **Google & Bing News RSS**: Independent parsing with publisher domain filtering.
-5. **GitHub API Integration**: Direct repository, issue, and code search without web noise.
-6. **Safe Page Extraction (`fetch_page`)**: Clean text extraction with strict SSRF defense.
+Provider stack (each is optional unless noted):
+1. **Tavily** (API key; paid plans and credits apply) — search, extract, map, crawl and asynchronous research.
+2. **Jina** (API key for search and reranking; Reader also works anonymously) — search, Reader extraction (including upstream rendering) and multilingual reranking.
+3. **YOU.COM free endpoint** (keyless) — fallback when the routed indexes return nothing.
+4. **Brave Search API** (opt-in; requires an owner-confirmed free-credit account and `BRAVE_API_KEY`) — independent index; responses are not cached or retained.
+5. **GitHub public search API** — public repositories, issues and pull requests.
+6. **Public data sources** (no key) — Wayback Machine, Common Crawl, GDELT, Crossref, US Federal Register, World Bank, Eurostat and the UN Comtrade public preview.
+7. **Direct page extraction (`fetch_page`)** — public HTML/text/JSON/XML with charset detection; no JavaScript rendering.
 
 ### Key Capabilities
-- **`search`**: General web, news, supplier, commerce, and technical search profiles. Supports geographic context expansions for Saudi Arabia (`SA`), United Arab Emirates (`AE`), and China (`CN`).
-- **`multi_search`**: Spawns up to 6 distinct research angles concurrently with automatic URL deduplication and domain diversity.
-- **`fetch_page`**: Reads primary documentation sources directly, with optional headless JavaScript rendering via Cloudflare Browser Run.
-- **`github_search`**: Pinpoints relevant repositories, PR discussions, and code examples.
+- **`web_search`**: Concurrently queries configured Tavily/Jina indexes plus a query-specific specialist, merges and deduplicates URLs and mirrored content, filters by topic, language, time range or publication date, and can flag corroborating or conflicting claims.
+- **`deep_search`**: Runs up to four distinct query angles (optionally expanded across Arabic, English and French) with optional Jina reranking.
+- **`batch_read` / `fetch_page` / `jina_read`**: Read up to four public pages at once, a single page directly, or PDFs and rendered pages through Jina Reader.
+- **`verify_passages` / `validate_citation`**: Select relevant passages from the original source and check exact quotation presence.
+- **`research_session`** (remote Worker only): Persistent, resumable owner-scoped research with step-by-step advances.
+- **`archive_search`, `gdelt_news`, `crossref_verify`**: Historical captures, multilingual news and DOI/retraction metadata, with partial coverage reported explicitly.
+- **`github_search`**: Public repositories, issues and pull requests (no code search).
+- **Official data and regulations**: `world_bank_indicator`, `eurostat_data`, `un_comtrade_preview`, `federal_register_search`.
 
-### One-Minute Installation
+All 32 tools are listed in `SKILL.md` `allowed-tools`.
+
+### Installation
+
+Local stdio requires a clone of the server repository; the skill ZIP contains only `SKILL.md`, references and example configs.
+
+```bash
+git clone https://github.com/tareq7/cloudflare-chatgpt-search-mcp.git
+cd cloudflare-chatgpt-search-mcp
+npm ci --ignore-scripts --no-audit --no-fund
+```
 
 #### In Claude Code:
 ```bash
-claude mcp add tareq-search -- node ./scripts/stdio-server.mjs
+claude mcp add tareq-search -- node /path/to/cloudflare-chatgpt-search-mcp/scripts/stdio-server.mjs
 ```
 
 #### In Cursor (`.cursor/mcp.json`):
@@ -87,35 +103,37 @@ claude mcp add tareq-search -- node ./scripts/stdio-server.mjs
   "mcpServers": {
     "tareq-search": {
       "command": "node",
-      "args": ["${workspaceFolder}/scripts/stdio-server.mjs"]
+      "args": ["/path/to/cloudflare-chatgpt-search-mcp/scripts/stdio-server.mjs"]
     }
   }
 }
 ```
 
-#### In ChatGPT Web:
-Connect directly via Streamable HTTP and OAuth 2.1 to your hosted Cloudflare Worker.
+Provide `JINA_API_KEY` / `TAVILY_API_KEY` through the client's protected environment settings if you want those providers. Direct page extraction, GitHub, YOU.COM and the public data sources need no key.
+
+#### In ChatGPT:
+Deploy your own Cloudflare Worker, then connect ChatGPT to its `/mcp` URL and complete the owner OAuth 2.1 + PKCE authorization flow.
 
 ---
 
 ## 4. Agensi 8-Point Security Verification
 
-Every release is audited against Agensi's automated security standard:
-- ✅ **1. Valid Structure**: Strict `SKILL.md` YAML frontmatter and folder hierarchy.
-- ✅ **2. Safe Types**: Pure Markdown, JSON, and clean ESM Node.js. No binary executables.
-- ✅ **3. No Destructive Commands**: Zero dangerous bash or disk wipe commands.
-- ✅ **4. Zero Hardcoded Secrets**: Worker secrets and tokens are isolated; templates contain placeholders only.
-- ✅ **5. No Env Harvesting**: Reads only explicit search configurations.
-- ✅ **6. Audited Network Access**: Outbound requests strictly connect to documented public search endpoints.
-- ✅ **7. Prompt Injection Defense**: Instructs agents to isolate untrusted web text.
-- ✅ **8. No Unauthorized Calls**: No background analytics, telemetry, or third-party pings.
+Status of the skill package against Agensi's automated security standard:
+- **1. Valid Structure**: `SKILL.md` YAML frontmatter and folder hierarchy are checked by `npm run package:skill`.
+- **2. Safe Types**: The skill ZIP contains only Markdown and JSON. The server itself (not in the ZIP) is ESM Node.js.
+- **3. No Destructive Commands**: The skill contains no shell commands beyond the documented install/launch steps.
+- **4. No Hardcoded Secrets**: The packager scans every packaged file for common token patterns; templates use placeholders only.
+- **5. Environment Access**: The local stdio server passes its **entire** process environment to the server and reads the provider variables it needs. Launch it with only the variables you intend to share.
+- **6. Network Access**: Provider tools connect to pinned, documented API origins. `fetch_page`, `batch_read`, `verify_passages` and `validate_citation` fetch caller-supplied public URLs. URL validation is lexical (scheme, credentials, reserved host names, literal private IPs); on Cloudflare Workers `global_fetch_strictly_public` blocks private destinations, but local stdio does not resolve DNS, so a public name pointing at a private address is not blocked. Run stdio in a sandbox or isolated network when reading arbitrary URLs.
+- **7. Prompt Injection Handling**: Retrieved text is labelled untrusted and common injection indicators are quarantined heuristically; this is not a complete defense.
+- **8. No Third-Party Telemetry**: No analytics or telemetry is sent to third parties. On the Worker, owner-scoped provider observations, quality counters and an evidence ledger are stored in the owner's Durable Object.
 
 ---
 
 ## 5. Pricing & Go-To-Market Strategy
 
 - **Recommendation**: Launch as a **Free Community Skill** on Agensi.io.
-- **Rationale**: 
-  - Agensi has **65,000+ monthly visitors** searching for web research tools.
-  - Turning the 1-star ChatGPT-only rating into a top-rated, universal AI agent skill establishes creator credibility.
-  - Generates inbound interest for custom enterprise search MCP deployments and high-ticket consulting while keeping hosting costs at $0.
+- **Rationale**:
+  - The skill and server are MIT-licensed and free; users bring their own provider keys where needed and are billed only by those providers.
+  - A universal local-stdio skill complements the ChatGPT-hosted Worker deployment.
+  - Generates inbound interest for custom search MCP deployments and consulting.

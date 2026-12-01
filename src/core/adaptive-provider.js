@@ -1,9 +1,12 @@
 import {failure} from './http.js';
+import {MAX_COOLDOWN_MS} from './retry-after.js';
 // HTTP headers alone do not prove the response body was consumed. Preserve
 // explicit upstream throttling/outages even if their error body was interrupted.
 export function networkOutcome(status, metadata = {}) {
  if(status===429||status>=500)return {status,abandon:false};
  if(metadata.cancelled||metadata.dispatched===false)return {status:undefined,abandon:true};
+ // The upstream answered; the client refused the body (size/type limits). Healthy, not an outage.
+ if(status>=200&&status<400&&metadata.self_limited&&!metadata.timed_out)return {status,abandon:false,self_limited:true};
  if(status>=200&&status<400&&(metadata.timed_out||metadata.completed===false))return {status:undefined,abandon:false};
  return {status,abandon:false};
 }
@@ -29,7 +32,7 @@ export class AdaptiveGate {
 export class ProviderRecovery {
  constructor({clock=Date.now}={}){this.clock=clock;this.states=new Map();this.generations=new Map();}
  admit(resource,persisted){
-  const now=this.clock(),local=this.states.get(resource),until=Math.max(persisted?.blocked_until||0,local?.until||0),generation=this.generations.get(resource)||0;
+  const now=this.clock(),local=this.states.get(resource),until=Math.min(Math.max(persisted?.blocked_until||0,local?.until||0),now+MAX_COOLDOWN_MS),generation=this.generations.get(resource)||0;
   if(until>now)throw Object.assign(failure('PROVIDER_COOLDOWN','Upstream provider is temporarily paused.'),{retryAfter:String(Math.ceil((until-now)/1000)),cooldownReason:local?.reason||persisted?.reason});
   if(until&&local?.probing)throw failure('PROVIDER_RECOVERING','One request is checking provider recovery.');
   if(until){this.states.set(resource,{...local,until,generation,probing:true,reason:local?.reason||persisted?.reason});return {generation,probe:true};}
@@ -39,8 +42,8 @@ export class ProviderRecovery {
   const old=this.states.get(resource);
   if(!status||status===429||status>=500){
    const failures=(old?.failures||0)+1,generation=(this.generations.get(resource)||0)+1;
-   const proposed=Math.max(blockedUntil||0,this.clock()+Math.min(300000,30000*2**Math.min(3,failures-1)));
-   const until=Math.max(old?.until||0,proposed);
+   const now=this.clock(),proposed=Math.min(now+MAX_COOLDOWN_MS,Math.max(blockedUntil||0,now+Math.min(300000,30000*2**Math.min(3,failures-1))));
+   const until=Math.min(now+MAX_COOLDOWN_MS,Math.max(old?.until||0,proposed));
    const next={until,failures,generation,probing:false,reason:old?.until>proposed?old.reason:status===429?'rate_limited':'unavailable'};
    this.generations.set(resource,generation);this.states.set(resource,next);return {until,reason:next.reason};
   }

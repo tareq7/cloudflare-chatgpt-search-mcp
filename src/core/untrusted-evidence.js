@@ -14,12 +14,13 @@ export function injectionIndicators(text){
 }
 
 // Quarantine instruction-like metadata/text while preserving the citation URL.
+const TEXT_FIELDS=['title','snippet','content','raw_content','description','abstract','summary','text','excerpt','highlights'];
 export function protectEvidence(record){
- const titleFlags=injectionIndicators(record.title||'');
- const contentFlags=injectionIndicators(record.content||record.snippet||'');
- const combinedFlags=injectionIndicators(String(record.title||'')+'\n'+String(record.content||record.snippet||''));
- const flags=[...new Set([...titleFlags,...contentFlags,...combinedFlags])];
- return {...record,content_is_untrusted:true,source_flags:flags,...(flags.length?{title:'[quarantined source title]',content:'',snippet:'',content_quarantined:true}:{})};
+ // Every emitted text field is scanned alone and joined (split title/body attacks).
+ const texts=TEXT_FIELDS.filter(k=>record[k]!=null&&record[k]!=='').map(k=>[k,Array.isArray(record[k])?record[k].join('\n'):String(record[k])]);
+ const flags=[...new Set([...texts.flatMap(([,v])=>injectionIndicators(v)),...injectionIndicators(texts.map(([,v])=>v).join('\n'))])];
+ const blank=Object.fromEntries(texts.filter(([k])=>!['title','content','snippet'].includes(k)).map(([k])=>[k,Array.isArray(record[k])?[]:'']));
+ return {...record,content_is_untrusted:true,source_flags:flags,...(flags.length?{...blank,title:'[quarantined source title]',content:'',snippet:'',content_quarantined:true}:{})};
 }
 
 const normalizeChallenge=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[\u0622\u0623\u0625]/g,'\u0627');

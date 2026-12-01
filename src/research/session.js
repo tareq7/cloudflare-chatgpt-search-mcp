@@ -3,7 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 const TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
-const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS']);
+const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
 const clamp=(v,min,max,def)=>Number.isInteger(v)?Math.max(min,Math.min(max,v)):def;
 const enc=v=>JSON.stringify(v);
@@ -11,16 +11,50 @@ const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fro
 const host=u=>new URL(u).hostname.toLowerCase().replace(/^www\./,'');
 const variants={en:['official primary source documentation','limitations conflicting evidence independent assessment','updated data methodology'],ar:['مصادر رسمية ووثائق أصلية','أدلة متعارضة وقيود وتقييم مستقل','بيانات محدثة ومنهجية'],fr:['sources officielles documents originaux','preuves contradictoires limites évaluation indépendante','données actualisées méthodologie']};
 const safeError=e=>({code:String(e?.code||'STEP_FAILED').slice(0,80),message:String(e?.message||'Research step failed.').slice(0,200)});
-export function initialState(args,now){
+function planState(args,now,{legacy=false,callerFirst=true}={}){
  const query=String(args.query||'').trim();if(!query||query.length>500)throw failure('INVALID_ARGUMENT','A research query is required.');
  const language=['ar','fr','en'].includes(args.language)?args.language:'en';
- const max_rounds=clamp(args.max_rounds,1,8,4),max_sources=clamp(args.max_sources,1,16,8),min_domains=clamp(args.min_domains,1,max_sources,Math.min(3,max_sources));
+ const provided=(args.angles||[]).map(a=>typeof a==='string'?{query:a,language}:{query:a?.query,language:a?.language});
+ if(!legacy&&(provided.length>4||provided.some(a=>typeof a.query!=='string'||!a.query.trim()||a.query.length>500||!['ar','fr','en'].includes(a.language))))throw failure('INVALID_ARGUMENT','Supply at most four valid caller research angles.');
+ const requiredRounds=new Set([query,...provided.filter(a=>a.query&&['ar','fr','en'].includes(a.language)).map(a=>a.query)]).size;
+ const max_rounds=clamp(args.max_rounds,1,8,legacy?4:Math.max(4,requiredRounds)),max_sources=clamp(args.max_sources,1,16,8),min_domains=clamp(args.min_domains,1,max_sources,Math.min(3,max_sources));
+ if(!legacy&&args.max_rounds!==undefined&&max_rounds<requiredRounds)throw failure('INVALID_ARGUMENT','max_rounds must fit the original query and every distinct caller angle.');
  const [primary,counter,extra]=variants[language].map(s=>query.slice(0,500-s.length-1)+' '+s);
- const provided=(args.angles||[]).map(a=>typeof a==='string'?{query:a,language}:{query:a.query,language:a.language});
  const expanded=expandQueries([query],{expansion_languages:(args.expansion_languages||[]).filter(l=>l!==language)}).expansions;
- const rows=[{query,language,method:'original'},{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'},...provided.map(a=>({...a,method:'caller_supplied_angle'})),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
- const seen=new Set();const plan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;}).slice(0,max_rounds);
- return {schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:plan,searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
+ const original={query,language,method:'original'},angles=provided.map(a=>({...a,method:'caller_supplied_angle'})),fixed=[{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'}];
+ const rows=[original,...(callerFirst?[...angles,...fixed]:[...fixed,...angles]),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
+ const seen=new Set(),fullPlan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;});
+ const state={schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:fullPlan.slice(0,max_rounds),searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
+ return {state,provided,fullPlan};
+}
+export function initialState(args,now){return planState(args,now).state;}
+function startIdentity(args,plan){
+ const s=plan.state;
+ // Preserve every caller input, including angles/expansions outside a clipped
+ // generated template tail. Future planner ordering cannot alias another request.
+ return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[]};
+}
+const hashStart=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(enc(stable(value))))),x=>x.toString(16).padStart(2,'0')).join('');
+const legacyIdentity=s=>({query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,planned_queries:s.planned_queries});
+async function verifyExistingStart(row,args,now){
+ const stored=JSON.parse(row.state);
+ if(stored.start_request){
+  const identity=startIdentity(args,planState(args,now));
+  if(await hashStart(identity)!==row.request_hash)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research request.');
+  return;
+ }
+ // Prior schema2 rows retained only the clipped generated plan, not the original
+ // caller request. Rebuild both historical orderings without changing that row.
+ // A saturated prefix can hide old caller angles. Preserve historical
+ // same-key replay and expose that ambiguity without rewriting the old plan.
+ const candidates=[planState(args,now,{legacy:true,callerFirst:false}),planState(args,now,{legacy:true,callerFirst:true})];
+ const matches=[];
+ for(const candidate of candidates)if(await hashStart(legacyIdentity(candidate.state))===row.request_hash)matches.push(candidate);
+ if(!matches.length)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research plan.');
+ // Only caller inputs matter: clipping a generated template does not hide
+ // an explicit caller angle. A legacy hash cannot prove omitted inputs.
+ // Return the stored job ID for safe recovery and label the weaker identity.
+ return 'legacy_plan_match_only';
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
 function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);if(x.verified_domain)hosts.add(x.verified_domain);}return [...hosts];}
@@ -129,12 +163,21 @@ export class ResearchSessions{
   this.sql.exec('DELETE FROM research_sessions WHERE id IN (SELECT id FROM research_sessions WHERE expires<=? ORDER BY expires LIMIT 8)',now);
   if(action==='start'){
    if(!/^[A-Za-z0-9_-]{12,80}$/.test(args.request_key||''))throw failure('INVALID_ARGUMENT','A stable request_key is required for start.');
-   const state=initialState(args,now);
-   const canonical=enc(stable({query:state.query,language:state.language,max_rounds:state.max_rounds,max_sources:state.max_sources,min_domains:state.min_domains,planned_queries:state.planned_queries}));
-   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical))),x=>x.toString(16).padStart(2,'0')).join('');
+   const previous=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
+   if(previous){
+    const legacyIdentityStatus=await verifyExistingStart(previous,args,now);
+    return this.storage.transactionSync(()=>{
+     const current=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
+     if(!current||current.id!==previous.id||current.request_hash!==previous.request_hash)throw failure('ADMISSION_RETRY','Research request changed during identity verification; retry the same request.');
+     return {...view(current.id,JSON.parse(current.state),args),...(legacyIdentityStatus?{request_identity:legacyIdentityStatus}: {})};
+    });
+   }
+   const plan=planState(args,now),state=plan.state;
+   state.start_request=startIdentity(args,plan);
+   const hash=await hashStart(state.start_request);
    return this.storage.transactionSync(()=>{
     const existing=this.sql.exec('SELECT * FROM research_sessions WHERE request_key=? AND expires>?',args.request_key,now).toArray()[0];
-    if(existing){if(existing.request_hash!==hash)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research plan.');return view(existing.id,JSON.parse(existing.state),args);}
+    if(existing){if(existing.request_hash!==hash)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for another research request.');return view(existing.id,JSON.parse(existing.state),args);}
     this.sql.exec('DELETE FROM research_sessions WHERE request_key=? AND expires<=?',args.request_key,now);
     if(this.sql.exec('SELECT COUNT(*) AS n FROM research_sessions').one().n>=RETAINED_SESSIONS)throw failure('RESEARCH_STORAGE_FULL','Retained session storage is full; delete a settled session or retry after expiry.');
     const id=crypto.randomUUID();this.sql.exec('INSERT INTO research_sessions(id,request_key,request_hash,state,revision,expires) VALUES(?,?,?,?,?,?)',id,args.request_key,hash,enc(state),0,state.expires_at);

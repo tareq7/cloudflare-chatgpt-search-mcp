@@ -8,7 +8,7 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "test": "node --test",
-    "check": "node --check src/search.js && node --check src/server.js && node --check src/index.js && node --check scripts/stdio-server.mjs && node --check scripts/package-agensi-skill.mjs",
+    "check": "node -e \"const{readdirSync}=require('node:fs'),{execFileSync}=require('node:child_process');for(const d of ['src','scripts','tests'])for(const f of readdirSync(d,{recursive:true}))if(/[.]m?js$/.test(f))execFileSync(process.execPath,['--check',d+'/'+f],{stdio:'inherit'})\"",
     "check:deploy": "wrangler deploy --dry-run",
     "start:stdio": "node scripts/stdio-server.mjs",
     "package:skill": "node scripts/package-agensi-skill.mjs",
@@ -20,15 +20,14 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.2.1",
-    "@modelcontextprotocol/client": "2.3.1",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@modelcontextprotocol/server": "2.3.1",
     "agents": "0.29.0",
     "cheerio": "1.2.0",
-    "fast-xml-parser": "5.12.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.3.1",
     "esbuild": "0.28.2",
     "miniflare": "5.20261019.1-beta",
     "wrangler": "4.151.3"
@@ -39,6 +38,8 @@
   "overrides": {
     "body-parser": "2.4.0",
     "hono": "4.13.16",
-    "@hono/node-server": "2.1.6"
+    "@hono/node-server": "2.1.6",
+    "cross-spawn": "7.1.2",
+    "undici": "7.30.1"
   }
 }

@@ -469,8 +469,9 @@ function assertEnum(v, name, allowed) {
 
 function validateDateString(s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new Error(`Date must be YYYY-MM-DD: ${s}`);
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) throw new Error(`Invalid date: ${s}`);
+  const d = new Date(s + "T00:00:00Z");
+  // V8 rolls impossible days forward (2026-02-31 -> 2026-03-03); require a round trip.
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) throw new Error(`Invalid date: ${s}`);
   return s;
 }
 
@@ -610,7 +611,11 @@ export async function tavilyExtract(env, params = {}, opts = {}) {
     include_usage: params.include_usage !== false,
   };
   if (params.query != null) body.query = assertString(params.query, "query", 1, 4000);
-  if (params.chunks_per_source != null) body.chunks_per_source = assertInt(params.chunks_per_source, "chunks_per_source", 1, 5);
+  // Tavily applies chunks_per_source only to query-focused extraction.
+  if (params.chunks_per_source != null) {
+    const chunks = assertInt(params.chunks_per_source, "chunks_per_source", 1, 5);
+    if (body.query) body.chunks_per_source = chunks;
+  }
   if (params.extract_depth) {
     assertEnum(params.extract_depth, "extract_depth", EXTRACT_DEPTHS);
     body.extract_depth = params.extract_depth;

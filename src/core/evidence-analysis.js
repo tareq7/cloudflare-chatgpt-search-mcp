@@ -1,3 +1,4 @@
+import {quoteNorm} from './quote-normalization.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 export function normalizeContent(text) {
   return String(text || '').normalize('NFKC').toLowerCase()
@@ -90,7 +91,12 @@ export function dedupeContent(results = []) {
       duplicate_method:methods.length===1?methods[0]:methods.length?'transitive_family':null};
     if(source_urls.length>1)out.alternate_urls=source_urls.filter(u=>u!==first.url);
     if(queries.length)out.queries=queries;
-    if(publication_dates.length)out.publication_dates=publication_dates;
+    if(publication_dates.length){
+      out.publication_dates=publication_dates;
+      // Mirrors can disagree; the family date is only as certain as its members.
+      const days=unique(publication_dates.map(d=>d.date));
+      out.published_date=days.length===1?days[0]:null;out.publication_status=days.length===1?'provider_reported':'conflicting';
+    }
     if(best!==members[0] || selected.content_source_url)out.content_source_url=selected.content_source_url || selected.url;
     // Truncation belongs to the selected excerpt, never the first URL's excerpt.
     if(selected.content_truncated)out.content_truncated=true;else delete out.content_truncated;
@@ -212,7 +218,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     }
     // Attribute evidence to the actual input result. An alias does not provide
     // permission to relabel an excerpt as another publisher's independent claim.
-    const original = results.find(r => sourceUrl(r.url) === url && normalizeContent(contentOf(r)).includes(normalizeContent(quote)));
+    const original = results.find(r => sourceUrl(r.url) === url && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
     if (!original || !mentions(quote,value)) {
       rejected.push({source_url:url, reason:'quotation_or_value_not_in_source'}); continue;
     }

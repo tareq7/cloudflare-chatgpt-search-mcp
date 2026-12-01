@@ -34,8 +34,8 @@ test('private targets fail before any dispatch and unsafe redirects fail before 
 });
 test('localized primary, contradiction and translated query angles are deterministic',()=>{
  const s=initialState({query:'garantie produit',language:'fr',max_rounds:5,angles:[{query:'product warranty',language:'en'}]},0);
- assert.equal(s.planned_queries[1].method,'primary_source');assert.equal(s.planned_queries[2].method,'counter_evidence');
- assert.equal(s.planned_queries[3].language,'en');assert.equal(nextAction(s).query,'garantie produit');
+ assert.equal(s.planned_queries[1].method,'caller_supplied_angle');assert.equal(s.planned_queries[1].language,'en');
+ assert.equal(s.planned_queries[2].method,'primary_source');assert.equal(s.planned_queries[3].method,'counter_evidence');assert.equal(nextAction(s).query,'garantie produit');
 });
 
 test('source table rows preserve separate cells and JSON paths',async()=>{
@@ -78,7 +78,7 @@ test('adaptive follow-up uses observed term gaps but never source-controlled tex
 });
 test('caller-supplied translation is not skipped even when host target is met',()=>{
  const s=initialState({query:'storage latency',max_rounds:5,min_domains:1,angles:[{query:'latence de stockage',language:'fr'}]},0);
- s.searched=s.planned_queries.slice(0,3).map(x=>({...x,checked_sources_at_search:0}));
+ s.searched=s.planned_queries.filter(x=>x.method!=='caller_supplied_angle').slice(0,3).map(x=>({...x,checked_sources_at_search:0}));
  s.sources=[{checked:true,verified_domain:'example.com',verification:{source_flags:[],passages:[{matched_terms:2,untrusted_excerpt:'storage latency'}]}}];
  assert.equal(nextAction(s).query,'latence de stockage');
 });

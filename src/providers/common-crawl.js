@@ -1,5 +1,5 @@
 import {load} from 'cheerio';
-import {publicUrl,failure} from '../core/http.js';
+import {publicUrl,failure,sniffCharset} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {commonCrawlDirect,crawlKey,retryableArchive,providerError} from './archive-fallbacks.js';
 
@@ -71,8 +71,11 @@ export async function commonCrawlSearch(read,target,args={}){
    if(rowOffset>lines.length)throw failure('INVALID_CURSOR','Cursor row exceeds archive page.');
    pagesRead++;
    examined.push({collection,page,page_size:pageSize,total_pages:pageCount,rows:lines.length});
+   let malformed=null;
    while(rowOffset<lines.length){
-    const raw=parse(lines[rowOffset]);rowOffset++;let row;
+    // Malformed rows are recorded (once per page) and skipped so the cursor cannot stall on them.
+    let raw;try{raw=parse(lines[rowOffset]);}catch(e){if(malformed)malformed.malformed_rows++;else errors.push(malformed={provider:'common_crawl',collection,page,row_offset:rowOffset,endpoint:'cdx_api',...providerError(e),malformed_rows:1});rowOffset++;continue;}
+    rowOffset++;let row;
     try{row=capture(raw,target,collection,source({page:String(page)}));}catch{row=null;}
     if(!row)continue;
     const id=row.collection+' '+row.url+' '+row.capture_at;
@@ -82,6 +85,8 @@ export async function commonCrawlSearch(read,target,args={}){
    if(rowOffset>=lines.length){page++;rowOffset=0;if(page>=pageCount){ci++;page=0;}}
   }catch(e){
    if(e?.code==='INVALID_CURSOR')throw e;
+   // The index server answers 404 when an exact URL has no captures in a collection.
+   if(e?.status===404){examined.push({collection,page,page_size:pageSize,rows:0,no_captures:true});ci++;page=0;rowOffset=0;continue;}
    errors.push({provider:'common_crawl',collection,page,endpoint:'cdx_api',...providerError(e)});
    // A direct index sample is a distinct degraded mode, never a continuation of
    // CDX pagination. Preserve the cursor so the caller can resume the API later.
@@ -115,8 +120,14 @@ function headerEnd(bytes,start=0,max=65536){
  for(let i=start;i+3<end;i++)if(bytes[i]===13&&bytes[i+1]===10&&bytes[i+2]===13&&bytes[i+3]===10)return i;
  throw failure('INVALID_WARC','Archived headers are missing or exceed the header bound.');
 }
-function headers(bytes,start,end){
- const lines=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(start,end)).split('\r\n'),first=lines.shift(),values=new Map();
+function headers(bytes,start,end,warc=false){
+ // WARC1.0/1.1 permits UTF-8 field values (IIPC WARC specification).
+ // HTTP obs-text remains opaque octets; WHATWG latin1 is windows-1252,
+ // so decode HTTP headers byte-for-code-point instead of corrupting C1 bytes.
+ const raw=bytes.subarray(start,end);
+ const text=warc?new TextDecoder('utf-8').decode(raw):Array.from(raw,b=>String.fromCharCode(b)).join('');
+ const lines=text.split('\r\n');
+ const first=lines.shift(),values=new Map();
  for(const line of lines){
   const p=line.indexOf(':');if(p<1||/^[ \t]/.test(line))throw failure('INVALID_WARC','Malformed archived header.');
   const name=line.slice(0,p).toLowerCase(),value=line.slice(p+1).trim();
@@ -155,7 +166,7 @@ export async function extractWarc(read,capture,maxChars=6000){
  const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('content-range')||'');
  if(res.status!==206||!m||Number(m[1])!==offset||Number(m[2])!==end||!Number.isSafeInteger(Number(m[3]))||Number(m[3])<=end||!(res.body instanceof Uint8Array)||res.body.byteLength!==length)throw failure('INVALID_RANGE','Archive did not return the exact WARC byte range.');
  if(res.body[0]!==31||res.body[1]!==139)throw failure('INVALID_WARC','Expected a gzip-compressed WARC record.');
- const bytes=await decompress(res.body,'gzip',12*1024*1024),wend=headerEnd(bytes),warc=headers(bytes,0,wend);
+ const bytes=await decompress(res.body,'gzip',12*1024*1024),wend=headerEnd(bytes),warc=headers(bytes,0,wend,true);
  if(!/^WARC\/1\.[01]$/.test(warc.first)||warc.values.get('warc-type')!=='response')throw failure('UNSUPPORTED_WARC','Archive record is not a WARC HTTP response.');
  let recorded;try{recorded=publicUrl(warc.values.get('warc-target-uri'));}catch{throw failure('INVALID_WARC','Archive target URL is missing.');}
  if(recorded!==target)throw failure('WARC_TARGET_MISMATCH','Archive record does not match the capture URL.');
@@ -181,8 +192,12 @@ export async function extractWarc(read,capture,maxChars=6000){
  const encoding=(http.values.get('content-encoding')||'identity').toLowerCase();
  if(encoding==='gzip'||encoding==='deflate')body=await decompress(body,encoding,8*1024*1024);
  else if(encoding!=='identity')throw failure('UNSUPPORTED_ENCODING','Archived content encoding is unsupported.');
- const charset=/charset\s*=\s*["']?([^;"'\s]+)/i.exec(http.values.get('content-type')||'')?.[1]||'utf-8';
- let text;try{text=new TextDecoder(charset).decode(body);}catch{throw failure('UNSUPPORTED_ENCODING','Archived character encoding is unsupported.');}
+ const type=http.values.get('content-type')||'';
+ const charset=sniffCharset(body,type,4096);
+ let text;
+ try{text=new TextDecoder(charset).decode(body);}catch{
+  text=new TextDecoder().decode(body);
+ }
  let title='',content=text;
  if(mime==='text/html'||mime==='application/xhtml+xml'){
   const $=load(text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,300);
