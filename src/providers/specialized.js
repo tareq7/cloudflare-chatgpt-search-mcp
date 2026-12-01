@@ -78,10 +78,15 @@ export async function archiveSearch(env,args){
 }
 const DOC_MAX_HOURS=90*24;
 // GDELT DOC reports throttling and query errors as plain-text HTTP 200 bodies.
+// Use the same classifier for transport health and the provider's typed error.
+function gdeltThrottle(raw){
+ const text=String(raw||'').trim();
+ if(text&&!/^[{[<]/.test(text)&&text.length<2000&&/limit requests to one every/i.test(text))return {status:429,retryAfter:String(+/one every (\d+) seconds?/i.exec(text)?.[1]||5)};
+}
 function gdeltDoc(raw){
  const text=String(raw||'').trim();
  if(text&&!/^[{[<]/.test(text)&&text.length<2000){
-  if(/limit requests to one every/i.test(text))throw Object.assign(failure('RATE_LIMITED','GDELT DOC rate limit reached.'),{status:429,retryAfter:String(+/one every (\d+) seconds?/i.exec(text)?.[1]||5)});
+  const throttle=gdeltThrottle(text);if(throttle)throw Object.assign(failure('RATE_LIMITED','GDELT DOC rate limit reached.'),throttle);
   throw failure('INVALID_ARGUMENT','GDELT rejected the query: '+text.replace(/\s+/g,' ').slice(0,200));
  }
  return json(raw);
@@ -95,11 +100,11 @@ export async function gdeltNews(env,{query,language,timespan='7d',limit=15,searc
  // DOC searches a rolling three-month window; longer requests are clamped and reported as partial.
  const span=/^(\d+)([hdw])$/.exec(timespan),clamped=+span[1]*{h:1,d:24,w:168}[span[2]]>DOC_MAX_HOURS,docSpan=clamped?DOC_MAX_HOURS/24+'d':timespan;
  try{
-  const raw=gdeltDoc((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan:docSpan,maxrecords:n}),{timeoutMs:12000})).text);
+  const raw=gdeltDoc((await read(endpoint('https://api.gdeltproject.org/api/v2/doc/doc',{query:q,mode:'artlist',format:'json',sort:'datedesc',timespan:docSpan,maxrecords:n}),{timeoutMs:12000,classifyText:gdeltThrottle})).text);
   const articles=Array.isArray(raw?.articles)?raw.articles:raw&&typeof raw==='object'&&!Array.isArray(raw)&&!Object.keys(raw).length?[]:null;
   if(!articles)throw failure('INVALID_RESPONSE','GDELT response lacks articles.');
   const capped=articles.length>=n;
-  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),...(clamped?{partial:true}:{}),coverage:{mode:'doc',complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
+  return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:articles.flatMap(r=>{try{return [{url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain}];}catch{return [];}}).slice(0,n),...((clamped||capped)?{partial:true}:{}),coverage:{mode:'doc',complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
  }catch(e){if(!bulkFallback(e)||search_in==='doc')throw e;
    let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches,max_batches:2,reserve_ms:15000});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
    if(body.results.length)return {...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]};

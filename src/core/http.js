@@ -40,9 +40,9 @@ function textSink(type) {
   };
 }
 export async function httpText(raw, options = {}) {
-  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, accept, ...init } = options;
+  const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, accept, classifyText, ...init } = options;
   const run = currentRun(), parent = explicitSignal || run?.signal;
-  let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false,selfLimited=false;
+  let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false,selfLimited=false,observedStatus,observedHeaders;
   if (pinnedOrigin && (new URL(url).origin !== pinnedOrigin || new URL(url).protocol !== 'https:')) throw failure('URL_BLOCKED', 'Credentialed API origin is not allowed.');
   const controller = new AbortController();
   // Provider admission is bounded by the parent tool deadline, not charged to
@@ -62,7 +62,7 @@ export async function httpText(raw, options = {}) {
   if (parent?.aborted) abort(); else parent?.addEventListener('abort', abort, { once: true });
   try {
     for (let redirects=0;;redirects++) {
-      response=undefined;dispatched=false;completed=false;selfLimited=false;controller.signal.throwIfAborted();
+      response=undefined;dispatched=false;completed=false;selfLimited=false;observedStatus=undefined;observedHeaders=undefined;controller.signal.throwIfAborted();
       if (run && run.attempts >= run.maxAttempts) throw failure('BUDGET_EXHAUSTED', 'Operation request budget exhausted.');
       if(run?.beforeFetch) release=await run.beforeFetch(url,controller.signal);
       controller.signal.throwIfAborted();
@@ -100,10 +100,14 @@ export async function httpText(raw, options = {}) {
       if(binary)chunks.push(chunk.value);else text += decoder.write(chunk.value);
     }
     if(binary){const body=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}completed=true;return {status:response.status,ok:response.ok,headers:response.headers,url,body,clipped};}text += decoder.end();
+    // Classify complete provider-specific application throttles before releasing
+    // the admission ticket; never turn a clipped or non-success body into a throttle.
+    const observed=!clipped&&response.ok&&classifyText?.(text);
+    if(observed){observedStatus=observed.status;observedHeaders=new Headers(response.headers);if(observed.retryAfter!=null)observedHeaders.set('retry-after',String(observed.retryAfter));}
     completed=true;
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
-    try{release?.(response?.status,response?.headers,{dispatched,completed,self_limited:selfLimited&&!completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted});}finally{
+    try{release?.(observedStatus??response?.status,observedHeaders??response?.headers,{dispatched,completed,self_limited:selfLimited&&!completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted});}finally{
     pauseNetworkTimer(); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});
     }

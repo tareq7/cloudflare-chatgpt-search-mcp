@@ -8,7 +8,7 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "test": "node --test",
-    "check": "node -e \"const{readdirSync}=require('node:fs'),{execFileSync}=require('node:child_process');for(const d of ['src','scripts','tests'])for(const f of readdirSync(d,{recursive:true}))if(/\\\\.m?js$/.test(f))execFileSync(process.execPath,['--check',d+'/'+f],{stdio:'inherit'})\"",
+    "check": "node -e \"const{readdirSync}=require('node:fs'),{execFileSync}=require('node:child_process');for(const d of ['src','scripts','tests'])for(const f of readdirSync(d,{recursive:true}))if(/[.]m?js$/.test(f))execFileSync(process.execPath,['--check',d+'/'+f],{stdio:'inherit'})\"",
     "check:deploy": "wrangler deploy --dry-run",
     "start:stdio": "node scripts/stdio-server.mjs",
     "package:skill": "node scripts/package-agensi-skill.mjs",
@@ -39,6 +39,7 @@
     "body-parser": "2.4.0",
     "hono": "4.13.16",
     "@hono/node-server": "2.1.6",
-    "cross-spawn": "7.1.2"
+    "cross-spawn": "7.1.2",
+    "undici": "7.30.1"
   }
 }

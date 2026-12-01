@@ -55,9 +55,11 @@ test('window-anchored injection indicators taint source flags and block semantic
 });
 
 test('caller angles survive max_rounds truncation ahead of fixed templates',()=>{
- const s=initialState({query:'storage latency',max_rounds:2,angles:['latence de stockage','storage latency',{query:'زمن التخزين',language:'ar'}]},0);
- assert.deepEqual(s.planned_queries.map(x=>x.method),['original','caller_supplied_angle']);
- assert.equal(s.planned_queries[1].query,'latence de stockage');
+ const angles=['latence de stockage','storage latency',{query:'زمن التخزين',language:'ar'}];
+ assert.throws(()=>initialState({query:'storage latency',max_rounds:2,angles},0),{code:'INVALID_ARGUMENT'});
+ const s=initialState({query:'storage latency',max_rounds:3,angles},0);
+ assert.deepEqual(s.planned_queries.map(x=>x.method),['original','caller_supplied_angle','caller_supplied_angle']);
+ assert.deepEqual(s.planned_queries.map(x=>x.query),['storage latency','latence de stockage','زمن التخزين']);
  const wide=initialState({query:'storage latency',max_rounds:5,angles:['latence de stockage']},0);
  assert.deepEqual(wide.planned_queries.slice(0,4).map(x=>x.method),['original','caller_supplied_angle','primary_source','counter_evidence']);
 });

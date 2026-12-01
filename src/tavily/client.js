@@ -612,7 +612,10 @@ export async function tavilyExtract(env, params = {}, opts = {}) {
   };
   if (params.query != null) body.query = assertString(params.query, "query", 1, 4000);
   // Tavily applies chunks_per_source only to query-focused extraction.
-  if (params.chunks_per_source != null && body.query) body.chunks_per_source = assertInt(params.chunks_per_source, "chunks_per_source", 1, 5);
+  if (params.chunks_per_source != null) {
+    const chunks = assertInt(params.chunks_per_source, "chunks_per_source", 1, 5);
+    if (body.query) body.chunks_per_source = chunks;
+  }
   if (params.extract_depth) {
     assertEnum(params.extract_depth, "extract_depth", EXTRACT_DEPTHS);
     body.extract_depth = params.extract_depth;

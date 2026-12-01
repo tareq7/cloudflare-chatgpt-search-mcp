@@ -102,7 +102,7 @@ test('Brave responses are ephemeral and never enter the provenance ledger',{time
 });
 
 test('archive and GDELT fallbacks work in the actual Worker runtime and respect DOC cooldown',{timeout:60000},async()=>{
- const root=await mkdtemp(join(tmpdir(),'search-public-fallbacks-'));let mf,docCalls=0;
+ const root=await mkdtemp(join(tmpdir(),'search-public-fallbacks-'));let mf,docCalls=0,plainDoc=false;
  const {gzipSync}=await import('node:zlib');
  const collection='CC-MAIN-2026-47',capture={url:'https://example.com/',status:'200',digest:'fixture',filename:'crawl-data/'+collection+'/segments/test/warc/test.warc.gz',offset:'1',length:'10'};
  const block=gzipSync('com,example)/ 20261101000000 '+JSON.stringify(capture)+'\n');
@@ -119,14 +119,17 @@ test('archive and GDELT fallbacks work in the actual Worker runtime and respect 
    if(u.hostname==='index.commoncrawl.org')return new Response('index unavailable',{status:521});
    if(u.hostname==='data.commoncrawl.org'){if(u.pathname.endsWith('index.html'))return new Response(collection);return ranged(u.pathname.endsWith('cluster.idx')?cluster:block,req);}
    if(u.pathname.startsWith('/gdeltv5/'))return new Response('No sampled NGrams fixture',{status:404});
-   if(u.hostname==='api.gdeltproject.org'){docCalls++;return new Response('Rate limited',{status:429,headers:{'retry-after':'120'}});}
+   if(u.hostname==='api.gdeltproject.org'){docCalls++;return plainDoc?new Response('Please limit requests to one every 120 seconds.',{headers:{'content-type':'text/plain'}}):new Response('Rate limited',{status:429,headers:{'retry-after':'120'}});}
    if(u.pathname.endsWith('feed.rss')){assert.equal(u.hostname,'data.gdeltproject.org');return new Response('<rss><channel><lastBuildDate>'+stamp.toUTCString()+'</lastBuildDate></channel></rss>');}assert.equal(u.hostname,'storage.googleapis.com');assert.ok(u.pathname.startsWith('/data.gdeltproject.org/gdeltv3/gal/'));return new Response(gal);
   }}));
-  const call=async(tool,args={})=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:[tool,args],owner:'fallbacks'})});assert.equal(r.status,200);return r.json()};
+  const call=async(tool,args={},owner='fallbacks')=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:[tool,args],owner})});assert.equal(r.status,200);return r.json()};
   const archive=await call('archive_search',{url:'https://example.com/',limit:2});assert.equal(archive.ok,true);assert.deepEqual(archive.value.results.map(x=>x.provider),['wayback','common_crawl']);assert.equal(archive.value.partial,true);
   const first=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(first.ok,true);assert.equal(first.value.results.length,1);assert.equal(first.value.coverage.mode,'gal_metadata');assert.equal(first.value.partial,true);
   const again=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(again.ok,true);assert.equal(again.value.results.length,1);assert.equal(docCalls,1,'primary DOC 429 circuit prevents another upstream DOC request');assert.equal(again.value.errors[0].code,'PROVIDER_COOLDOWN');
   const health=(await call('provider_health')).value;assert.equal(health.providers.wayback_availability.last_observed.last_status,200);assert.equal(health.providers.common_crawl_data.last_observed.last_status,206);assert.equal(health.providers.gdelt_data.last_observed.last_status,200);assert.equal(health.providers.gdelt.circuit.active,true);
+  plainDoc=true;const firstPlain=await call('gdelt_news',{query:'football',search_in:'doc'},'plain-throttle');assert.equal(firstPlain.code,'RATE_LIMITED');assert.equal(firstPlain.status,429);
+  const secondPlain=await call('gdelt_news',{query:'different',search_in:'doc'},'plain-throttle');assert.equal(secondPlain.code,'PROVIDER_COOLDOWN');assert.equal(docCalls,2,'plain-text DOC throttle must block dispatch before the retry interval');
+  const plainHealth=(await call('provider_health',{},'plain-throttle')).value;assert.equal(plainHealth.providers.gdelt.circuit.active,true);assert.ok(plainHealth.providers.gdelt.circuit.blocked_until>=Date.now()+115000);assert.equal(plainHealth.providers.gdelt.last_observed.last_status,429);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
 

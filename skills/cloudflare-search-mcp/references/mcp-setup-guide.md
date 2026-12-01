@@ -8,7 +8,7 @@ Use this when the owner has deployed the Worker.
 
 1. Deploy from the repository with a private Wrangler configuration (Worker name, OAuth KV namespace, `SEARCH_COORDINATOR` Durable Object binding, `PUBLIC_ORIGIN`). The checked-in `wrangler.jsonc` contains placeholders only.
 2. Configure the owner secrets: `OWNER_ID`, `AUTH_EPOCH` (2 or higher), `OWNER_CREDENTIAL_SHA256` and `OWNER_SESSION_KEY`. Generate a random 32-byte credential as 64 lowercase hex characters, keep it private, and store the SHA-256 of that hex text as `OWNER_CREDENTIAL_SHA256`. `OWNER_SESSION_KEY` is a separate random 64-hex-character key.
-3. Add optional provider secrets with `wrangler secret put`: `JINA_API_KEY`, `TAVILY_API_KEY`, and for Brave both `BRAVE_API_KEY` and `BRAVE_FREE_ACCOUNT_CONFIRMED=1`. Tavily is used only when `TAVILY_ENABLED` is not `"0"` (the checked-in template sets `"0"`).
+3. Add optional provider secrets with `wrangler secret put`: `JINA_API_KEY`, `TAVILY_API_KEY`, and for Brave `BRAVE_API_KEY`. Set the non-secret flag `BRAVE_FREE_ACCOUNT_CONFIRMED` to `1` in the private Wrangler variables or bindings only when the Brave free account is confirmed. Tavily is used only when `TAVILY_ENABLED` is not `"0"` (the checked-in template sets `"0"`).
 4. Check `GET https://<your-worker>/health`; it returns the version and tool catalog without authentication.
 5. In ChatGPT, add a connector with the MCP URL `https://<your-worker>/mcp`. ChatGPT starts OAuth 2.1 with PKCE; the Worker's `/authorize` page asks for the owner credential, then issues an owner-bound grant with the `search:read` scope.
 6. Refresh the connector's tools after schema changes. Authenticated `GET /mcp/schema` returns the current manifest.

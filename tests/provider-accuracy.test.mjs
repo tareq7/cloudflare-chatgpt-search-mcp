@@ -39,7 +39,7 @@ test('GDELT DOC clamps timespans beyond three months and flags truncation at max
   assert.equal(span,'12w');assert.equal(y.coverage.complete,true);assert.equal(y.coverage.truncated,false);assert.equal(y.partial,undefined);
  });
  await mock(async()=>j({articles:articles(max)}),async()=>{
-  const x=await gdeltNews({},{query:'climate',limit:5});assert.equal(x.results.length,5);assert.equal(x.coverage.complete,false);assert.equal(x.coverage.truncated,true);
+  const x=await gdeltNews({},{query:'climate',limit:5});assert.equal(x.results.length,5);assert.equal(x.coverage.complete,false);assert.equal(x.coverage.truncated,true);assert.equal(x.partial,true);
  });
  await mock(async()=>j({}),async()=>{const x=await gdeltNews({},{query:'zzqx'});assert.deepEqual(x.results,[]);assert.equal(x.coverage.complete,true);});
 });
@@ -119,6 +119,8 @@ test('Tavily rejects rolled-over calendar dates and sends chunks_per_source only
  await mock(async(url,init)=>{bodies.push(JSON.parse(init.body));return j({results:[]});},async()=>{
   await assert.rejects(tavilySearch(env,{query:'x',start_date:'2026-02-31'}),/Invalid date/);
   await assert.rejects(tavilySearch(env,{query:'x',end_date:'2026-13-01'}),/Invalid date/);
+  await assert.rejects(tavilyExtract(env,{urls:["https://example.com/"],chunks_per_source:0}),/chunks_per_source/);
+  await assert.rejects(tavilyExtract(env,{urls:["https://example.com/"],chunks_per_source:6,query:"pricing"}),/chunks_per_source/);
   assert.equal(bodies.length,0);
   await tavilySearch(env,{query:'x',start_date:'2024-02-29'});assert.equal(bodies[0].start_date,'2024-02-29');
   await tavilyExtract(env,{urls:['https://example.com/'],chunks_per_source:3});assert.equal('chunks_per_source' in bodies[1],false);

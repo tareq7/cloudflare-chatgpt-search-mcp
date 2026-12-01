@@ -78,7 +78,7 @@ Provider stack (each is optional unless noted):
 - **`research_session`** (remote Worker only): Persistent, resumable owner-scoped research with step-by-step advances.
 - **`archive_search`, `gdelt_news`, `crossref_verify`**: Historical captures, multilingual news and DOI/retraction metadata, with partial coverage reported explicitly.
 - **`github_search`**: Public repositories, issues and pull requests (no code search).
-- **Official statistics**: `world_bank_indicator`, `eurostat_data`, `un_comtrade_preview`, `federal_register_search`.
+- **Official data and regulations**: `world_bank_indicator`, `eurostat_data`, `un_comtrade_preview`, `federal_register_search`.
 
 All 32 tools are listed in `SKILL.md` `allowed-tools`.
 
