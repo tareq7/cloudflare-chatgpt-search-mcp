@@ -94,13 +94,13 @@ test('scheduled canaries honor configuration, fresh admission, kill switch, cool
   const provider=async req=>{
    const u=new URL(req.url);requests.push(u.hostname);
    const result={url:'https://docs.python.org/3/tutorial/',title:'Python documentation tutorial',content:'Python documentation tutorial official reference guide',description:'Python documentation tutorial official reference guide'};
-   if(u.hostname==='s.jina.ai')return jinaStatus===200?Response.json({code:200,data:[result]}):new Response('rate limit',{status:jinaStatus,headers:{'retry-after':'3600'}});
-   if(u.hostname==='api.tavily.com'){const body=await req.json();assert.equal(body.include_answer,false);return Response.json({results:[result]});}
+   if(u.hostname==='s.jina.ai')return jinaStatus===200?Response.json({code:200,data:[1,2,3].map(i=>({...result,url:'https://docs.python.org/3/jina-'+i}))}):new Response('rate limit',{status:jinaStatus,headers:{'retry-after':'3600'}});
+   if(u.hostname==='api.tavily.com'){const body=await req.json();assert.equal(body.include_answer,false);return Response.json({results:[1,2,3].map(i=>({...result,url:'https://docs.python.org/3/tavily-'+i}))});}
    if(u.hostname==='api.you.com'){
     const body=await req.json();
     if(body.method==='initialize')return Response.json({jsonrpc:'2.0',id:1,result:{protocolVersion:'2025-06-18'}});
     if(body.method==='notifications/initialized')return new Response(null,{status:202});
-    assert.equal(body.params.name,'you-search');return Response.json({jsonrpc:'2.0',id:2,result:{structuredContent:{results:{web:[result]}}}});
+    assert.equal(body.params.name,'you-search');return Response.json({jsonrpc:'2.0',id:2,result:{structuredContent:{results:{web:[1,2,3].map(i=>({...result,url:'https://docs.python.org/3/you-'+i}))}}}});
    }
    assert.fail('Unexpected provider '+u.hostname);
   };
@@ -109,6 +109,7 @@ test('scheduled canaries honor configuration, fresh admission, kill switch, cool
   mf=make({JINA_API_KEY:'fixture',TAVILY_API_KEY:'fixture',TAVILY_ENABLED:'1'});
   const simultaneous=await Promise.all([call('runMonitorProbes'),call('runMonitorProbes')]);
   const ran=simultaneous.find(r=>r.probe_count===3);assert.ok(ran);assert.equal(ran.status,'passed');
+  assert.deepEqual(ran.outcomes.map(p=>[p.provider,p.result_count]),[['jina',3],['tavily',3],['you_free',3]],'nine distinct provider results remain three each even though a fused top-three list would discard six');
   assert.ok(simultaneous.some(r=>['already_running','skipped_recent'].includes(r.status)));assert.equal(requests.filter(h=>h==='s.jina.ai').length,1);
   assert.equal(requests.filter(h=>h==='api.tavily.com').length,1);assert.equal(requests.filter(h=>h==='api.you.com').length,3);
   const before=requests.length;assert.equal((await call('runMonitorProbes')).status,'skipped_recent');assert.equal(requests.length,before);
