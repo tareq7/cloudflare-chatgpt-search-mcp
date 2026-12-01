@@ -14,13 +14,13 @@ function storage(t){
 }
 const rank=score=>async args=>({model:'jina-reranker-v3.5',results:args.documents.map((_,index)=>({index,relevance_score:score}))});
 const evidence=(text,matched_terms=0)=>({url:'https://one.example/report',extraction_sha256:'distinct-content-hash',source_flags:[],minimum_matching_terms:2,passages:[{untrusted_excerpt:text,matched_terms,quarantined:false}]});
-async function runSession(t,{query='reduce storage latency',text='Caching frequently accessed records lowers response delays.',score=0.9,fail=false,semantic_gaps}={}){
+async function runSession(t,{query='reduce storage latency',text='Caching frequently accessed records lowers response delays.',score=0.9,fail=false,failCode='JINA_UNAVAILABLE',semantic_gaps}={}){
  const calls=[],store=storage(t);
  const sessions=new ResearchSessions(store,async(tool,args)=>{
   calls.push({tool,args});
   if(tool==='web_search')return {results:[{url:'https://one.example/report',title:'Independent observations'}]};
   if(tool==='verify_passages')return evidence(text);
-  if(tool==='jina_rerank'){if(fail)throw Object.assign(new Error('unavailable'),{code:'JINA_UNAVAILABLE'});return rank(score)(args);}
+  if(tool==='jina_rerank'){if(fail)throw Object.assign(new Error('unavailable'),{code:failCode});return rank(score)(args);}
   throw Error('Unexpected tool '+tool);
  });
  let value=await sessions.run({action:'start',request_key:'semantic-start-000001',query,min_domains:1,max_rounds:1,max_sources:1,...(semantic_gaps===undefined?{}:{semantic_gaps})});
@@ -75,4 +75,17 @@ test('source injection is excluded and source text never generates an aspect',as
  let called=false;
  const result=await evaluateSemanticGaps(state,async()=>{called=true;throw Error('must not rank malicious content');});
  assert.equal(called,false);assert.equal(result.status,'unknown');assert.deepEqual(result.aspects.map(x=>x.query),['storage latency']);
+});
+
+test('semantic admission contention preserves the public session revision for retry',async t=>{
+ const {value}=await runSession(t,{fail:true,failCode:'BUSY'});
+ assert.equal(value.status,'ready');assert.equal(value.retryable,true);
+ assert.equal(value.revision,2);assert.equal(value.checked_sources,1);assert.equal(value.searches.length,1);
+});
+test('out-of-range scores and an unexpected model cannot establish coverage',async()=>{
+ const state={query:'storage latency',sources:[{url:'https://one.example/report',checked:true,verification:evidence('A cache reduces access delay.')} ]};
+ for(const result of [
+  {model:'jina-reranker-v3.5',results:[{index:0,relevance_score:9}]},
+  {model:'other-model',results:[{index:0,relevance_score:0.9}]}
+ ])assert.equal((await evaluateSemanticGaps(state,async()=>result)).status,'unknown');
 });
