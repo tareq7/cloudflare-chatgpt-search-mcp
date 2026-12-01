@@ -43,3 +43,41 @@ test('known product documentation is a publisher candidate, not proof of every c
  assert.equal(r.source_authority.publisher_domain,'cloudflare.com');
  assert.equal(r.source_authority.truth_verified,false);
 });
+
+import {validateSample,requestsFor,validateResult,comparisonReport,runComparison,MODELS} from '../scripts/benchmarks/jina-miracl-comparison.mjs';
+const sample=()=>({dataset:'mteb/MIRACLReranking',dataset_revision:'fixture',original_revision:'fixture',queries:['ar','en','fr'].flatMap(language=>Array.from({length:70},(_,q)=>({id:language+':'+q,language,query:'question '+q,documents:Array.from({length:16},(_,i)=>({id:String(i),text:'Candidate passage '+i,grade:i===15?1:0}))})))});
+const response=request=>({query_id:request.query_id,model:request.model,sample_sha256:request.sample_sha256,request_sha256:request.request_sha256,results:Array.from({length:16},(_,i)=>({index:15-i,relevance_score:(16-i)/16})),elapsed_ms:5});
+test('210-query comparison excludes grades and qrels from every model payload',()=>{
+ const requests=requestsFor(sample(),'fixture-hash');
+ assert.equal(requests.length,420);
+ assert.deepEqual(new Set(requests.map(x=>x.model)),new Set(MODELS));
+ for(const request of requests){
+  assert.deepEqual(Object.keys(request.args),['model','query','documents','top_n']);
+  assert.equal(request.args.documents.length,16);
+  assert.ok(request.args.documents.every(d=>typeof d==='string'));
+ }
+});
+test('benchmark requires exact language quotas, candidate judgments and complete permutations',()=>{
+ const data=sample();data.queries[0].language='en';assert.throws(()=>validateSample(data),/70 queries/);
+ const request=requestsFor(sample(),'hash')[0],valid=response(request);
+ assert.equal(validateResult(valid,request),valid);
+ for(const record of [{...valid,request_sha256:'different'},{...valid,model:'unknown'},{...valid,results:valid.results.slice(1)},{...valid,results:valid.results.map(()=>valid.results[0])}])assert.throws(()=>validateResult(record,request));
+});
+test('paired report abstains from complete comparisons until both models cover all queries',()=>{
+ const data=sample(),requests=requestsFor(data,'hash');
+ const partial=comparisonReport(data,'hash',[response(requests[0])]);
+ assert.equal(partial.complete,false);assert.equal(partial.paired_queries,0);assert.equal(partial.missing.length,419);
+ const report=comparisonReport(data,'hash',requests.map(response));
+ assert.equal(report.complete,true);assert.equal(report.paired_queries,210);
+ for(const language of ['ar','en','fr'])for(const model of MODELS){
+  assert.equal(report.by_language[language][model].operations,70);
+  assert.equal(report.by_language[language][model].ndcg_at_k,1);
+  assert.equal(report.by_language[language][model].mrr_at_k,1);
+ }
+ assert.equal(report.paired_delta_v35_minus_v2.ndcg_at_k,0);
+});
+test('live adapter path resumes only validated completed operations and records real dispatch counts',async()=>{
+ const data=sample(),requests=requestsFor(data,'hash'),records=requests.slice(0,2).map(response);let calls=0,saved=0;
+ const report=await runComparison({data,sample_sha256:'hash',records,concurrency:3,adapter:async args=>{calls++;return {model:args.model,results:response(requests[0]).results};},onResult:()=>{saved++;}});
+ assert.equal(calls,418);assert.equal(saved,418);assert.equal(report.complete,true);
+});
