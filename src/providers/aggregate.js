@@ -1,3 +1,4 @@
+import {normalizeRankingText,FRENCH_RANKING_STOPWORDS,sourceAuthoritySignals} from '../search/relevance.js';
 const gdeltLanguageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {protectEvidence,injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js';
 export {blockedEvidence};
@@ -27,14 +28,14 @@ function publishedDay(raw){
 }
 function crossrefDay(published){const p=published?.['date-parts']?.[0];return Array.isArray(p)&&p.length>=3?publishedDay(p.slice(0,3).map((n,i)=>String(n).padStart(i?2:4,'0')).join('-')):null;}
 function sourceKind(host){
- if(/(^|\.)gov(?:\.[a-z]{2})?$/.test(host))return 'government_domain';
+ if(sourceAuthoritySignals('https://'+host).basis==='government_domain_pattern')return 'government_domain';
  if(/(^|\.)(?:edu|ac)(?:\.[a-z]{2})?$/.test(host))return 'academic_domain';
  if(host==='github.com'||host.endsWith('.github.com'))return 'repository_platform';
  return 'other_domain';
 }
-const STOP=new Set(['a','an','and','are','as','at','by','for','from','in','is','of','on','or','the','to','with','official','best','what','how','\u0641\u064a','\u0645\u0646','\u0639\u0644\u0649','\u0627\u0644\u0649','\u0639\u0646','\u0648','de','du','des','le','la','les','et']);
-const normalizeText=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[\u0622\u0623\u0625]/g,'\u0627');
-function terms(s){return [...new Set((normalizeText(s).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>t.length>=2&&!STOP.has(t)))];}
+const STOP=new Set([...FRENCH_RANKING_STOPWORDS,'a','an','and','are','as','at','by','for','from','in','is','of','on','or','the','to','with','official','best','what','how','\u0641\u064a','\u0645\u0646','\u0639\u0644\u0649','\u0627\u0644\u0649','\u0639\u0646','\u0648','de','du','des','le','la','les','et']);
+const normalizeText=normalizeRankingText;
+function terms(s){return [...new Set((normalizeText(s).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>(t.length>=2||/^\d+$/.test(t))&&!STOP.has(t)))];}
 function present(text,tokenSet,t){
  if(tokenSet.has(t))return true;
  if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
@@ -63,7 +64,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
      ?JSON.stringify([parsed.origin,parsed.pathname.replace(/\/$/,''),parsed.search,normalizedTitle]):null;
    let e=entries.get(url);
    if(!e&&slashKey)e=slashAliases.get(slashKey);
-   if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
+   if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),source_authority:sourceAuthoritySignals(url),publication_dates:[]};}
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
    entries.set(url,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
@@ -76,7 +77,8 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
   }
  }
  const counts=new Map(),out=[];
- for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score*(0.45+1.55*b.lexical_relevance)-a.rank_score*(0.45+1.55*a.lexical_relevance)||a.url.localeCompare(b.url))){
+ const rankingScore=e=>e.rank_score*(0.45+1.55*e.lexical_relevance)*(e.lexical_relevance>=0.45&&e.source_authority.primary_source_candidate?1.08:1);
+ for(const e of [...new Set(entries.values())].sort((a,b)=>rankingScore(b)-rankingScore(a)||a.url.localeCompare(b.url))){
   const host=new URL(e.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=maxPerDomain)continue;
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';
