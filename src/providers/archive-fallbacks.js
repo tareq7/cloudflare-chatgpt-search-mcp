@@ -1,6 +1,6 @@
 import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
-import {newsCollector,knownMissing,rememberMissing,forgetMissing,simpleRankingClauses} from './gdelt-local.js';
+import {newsCollector,knownMissing,rememberMissing,forgetMissing,simpleRankingClauses,rankingWords} from './gdelt-local.js';
 
 const CC='https://data.commoncrawl.org';
 const GAL='https://data.gdeltproject.org/gdeltv3/gal/';
@@ -137,7 +137,7 @@ function xmlText(raw){
  return raw.replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi,(m,v)=>{const named={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};if(v.toLowerCase() in named)return named[v.toLowerCase()];const n=v[1]?.toLowerCase()==='x'?parseInt(v.slice(2),16):Number(v.slice(1));return Number.isInteger(n)&&n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)?String.fromCodePoint(n):m;});
 }
 function rssMatches(xml,terms,earliest,now,limit){
- const collector=newsCollector(terms.map(t=>t.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>x.length),limit);if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw failure('INVALID_RESPONSE','Unexpected GDELT RSS document type.');
+ const collector=newsCollector(terms.map(rankingWords).filter(x=>x.length),limit);if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw failure('INVALID_RESPONSE','Unexpected GDELT RSS document type.');
  for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){
   const item=m[1],title=xmlText(item.match(/<title>([\s\S]*?)<\/title>/)?.[1]||'');
   if(!title||!terms.every(t=>normalize(title).includes(t)))continue;
@@ -170,7 +170,7 @@ export async function gdeltGal(read,{query,language,timespan,limit},primary){
  if(!span||+span[1]<1)throw failure('INVALID_ARGUMENT','Timespan must be a positive number of hours, days or weeks.');
  if(!terms)return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:[],partial:true,errors:[...errors,{provider:'gdelt',endpoint:'gal',code:'FALLBACK_UNSUPPORTED_QUERY'}],coverage:{mode:'gal_metadata',complete:false},retrieved_at:new Date().toISOString(),note:'DOC is unavailable; its advanced query operators cannot be evaluated against GAL title and description metadata.'};
  const now=Date.now(),minutes=Math.floor(now/60000)*60000,earliest=now-+span[1]*({h:3600000,d:86400000,w:604800000}[span[2]]);
- const results=[],collector=newsCollector(simpleRankingClauses(query),limit),files=[],missing=[],cachedMissing=[];
+ const results=[],collector=newsCollector(simpleRankingClauses(query),limit,[],{descriptionRanking:true}),files=[],missing=[],cachedMissing=[];
  // The minute files arrive in bursts. The official RSS header identifies the most
  // recent published batch without having to download and parse the entire feed.
  let anchor=minutes-15*60000;const observedBatches=[];let feedMatches=[],feedRead=false;
