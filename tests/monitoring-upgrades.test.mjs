@@ -81,3 +81,48 @@ test('SQLite monitoring reports and cached reranks use the real coordinator path
   assert.equal(JSON.stringify(report).includes('fixture-key'),false);assert.equal(JSON.stringify(report).includes('fixture intent'),false);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('scheduled canaries honor configuration, fresh admission, kill switch, cooldown and duplicate fencing',{timeout:60000},async()=>{
+ const {build}=await import('esbuild');const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');
+ const {mkdtemp,rm,readFile}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const root=await mkdtemp(join(tmpdir(),'search-probes-'));let mf;
+ try{
+  const fixture="import {SearchCoordinator as Base} from './src/coordinator.js'; export class SearchCoordinator extends Base {clearProbeStamp(){this.ctx.storage.sql.exec('DELETE FROM monitor_runs');return true;}} export default {async fetch(req,env){const {method,args=[],owner='scheduled'}=await req.json();if(!['execute','runMonitorProbes','monitoringReport','clearProbeStamp'].includes(method))return new Response(null,{status:403});return Response.json(await env.SEARCH_COORDINATOR.getByName(owner)[method](...args));}};";
+  await build({stdin:{contents:fixture,resolveDir:process.cwd(),sourcefile:'probe-fixture.js'},bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  const script=await readFile(join(root,'worker.mjs'),'utf8');
+  const requests=[];let jinaStatus=200;
+  const provider=async req=>{
+   const u=new URL(req.url);requests.push(u.hostname);
+   const result={url:'https://docs.python.org/3/tutorial/',title:'Python documentation tutorial',content:'Python documentation tutorial official reference guide',description:'Python documentation tutorial official reference guide'};
+   if(u.hostname==='s.jina.ai')return jinaStatus===200?Response.json({code:200,data:[result]}):new Response('rate limit',{status:jinaStatus,headers:{'retry-after':'3600'}});
+   if(u.hostname==='api.tavily.com'){const body=await req.json();assert.equal(body.include_answer,false);return Response.json({results:[result]});}
+   if(u.hostname==='api.you.com'){
+    const body=await req.json();
+    if(body.method==='initialize')return Response.json({jsonrpc:'2.0',id:1,result:{protocolVersion:'2025-06-18'}});
+    if(body.method==='notifications/initialized')return new Response(null,{status:202});
+    assert.equal(body.params.name,'you-search');return Response.json({jsonrpc:'2.0',id:2,result:{structuredContent:{results:{web:[result]}}}});
+   }
+   assert.fail('Unexpected provider '+u.hostname);
+  };
+  const make=bindings=>new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'test',...bindings},outboundService:provider}));
+  const call=async(method,args=[],owner='scheduled')=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method,args,owner})});assert.equal(r.status,200);return r.json();};
+  mf=make({JINA_API_KEY:'fixture',TAVILY_API_KEY:'fixture',TAVILY_ENABLED:'1'});
+  const simultaneous=await Promise.all([call('runMonitorProbes'),call('runMonitorProbes')]);
+  const ran=simultaneous.find(r=>r.probe_count===3);assert.ok(ran);assert.equal(ran.status,'passed');
+  assert.ok(simultaneous.some(r=>['already_running','skipped_recent'].includes(r.status)));assert.equal(requests.filter(h=>h==='s.jina.ai').length,1);
+  assert.equal(requests.filter(h=>h==='api.tavily.com').length,1);assert.equal(requests.filter(h=>h==='api.you.com').length,3);
+  const before=requests.length;assert.equal((await call('runMonitorProbes')).status,'skipped_recent');assert.equal(requests.length,before);
+  const report=await call('monitoringReport');assert.equal(report.scheduled_probes.status,'passed');assert.equal(report.scheduled_probes.probe_count,3);
+  assert.equal(JSON.stringify(report).includes('docs.python.org'),false);assert.equal(JSON.stringify(report).includes('fixture'),false);
+  jinaStatus=429;const failed=await call('runMonitorProbes',[],'rate-limited');assert.equal(failed.status,'degraded');
+  assert.equal(failed.outcomes.find(p=>p.provider==='jina').status,'failed');
+  const after429=requests.filter(h=>h==='s.jina.ai').length;
+  await call('clearProbeStamp',[],'rate-limited');const cooldown=await call('runMonitorProbes',[],'rate-limited');
+  assert.equal(cooldown.outcomes.find(p=>p.provider==='jina').code,'PROVIDER_COOLDOWN');
+  assert.equal(requests.filter(h=>h==='s.jina.ai').length,after429,'canary respects persisted circuit without retrying upstream');
+  await mf.dispose();mf=make({GLOBAL_KILL_SWITCH:'1',JINA_API_KEY:'fixture'});const stopped=requests.length;
+  assert.equal((await call('runMonitorProbes')).status,'disabled');assert.equal(requests.length,stopped);
+  await mf.dispose();mf=make({TAVILY_ENABLED:'0'});const unconfigured=await call('runMonitorProbes');
+  assert.equal(unconfigured.probe_count,1);assert.deepEqual(unconfigured.outcomes.map(p=>p.provider),['you_free'],'missing keyed providers are skipped while configured keyless YOU remains');
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
