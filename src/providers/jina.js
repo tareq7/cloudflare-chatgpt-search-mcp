@@ -38,7 +38,7 @@ export async function jinaRead(env,{url,max_chars=10000,token_budget,engine,resp
  const target=publicUrl(url);validateReaderPage({ocr,page});
  if(ocr&&respond_with&&respond_with!=='markdown')throw failure('INVALID_ARGUMENT','OCR returns Markdown; omit respond_with or select markdown.');
  // Use the owner's key when configured; anonymous mode remains available without a key.
- const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',headers:{'Content-Type':'application/json',...(token_budget?{'X-Token-Budget':String(token_budget)}:{}),...(engine?{'X-Engine':engine}:{}),...(ocr?{'X-Respond-With':'jina-ocr-v1','X-Page':String(page??1)}:respond_with?{'X-Respond-With':respond_with}:{}),...(target_selector?{'X-Target-Selector':target_selector}:{})},body:JSON.stringify({url:target})});
+ const data=await jinaRequest('https://r.jina.ai','/',env.JINA_API_KEY,fetcher,{method:'POST',timeoutMs:ocr?35000:15000,headers:{'Content-Type':'application/json',...(ocr?{'X-Timeout':'30'}:{}),...(token_budget?{'X-Token-Budget':String(token_budget)}:{}),...(engine?{'X-Engine':engine}:{}),...(ocr?{'X-Respond-With':'jina-ocr-v1','X-Page':String(page??1)}:respond_with?{'X-Respond-With':respond_with}:{}),...(target_selector?{'X-Target-Selector':target_selector}:{})},body:JSON.stringify({url:target})});
  const parsed=item(data,Math.min(max_chars,12000)),scope=readerPageScope(data,{ocr,page});
  return {provider:'jina-reader',...parsed,...scope,...(!ocr&&/\.pdf(?:$|[?#])/i.test(target)?{document_complete:false,extraction_scope:'document_text_extent_unknown'}:{})};
 }
