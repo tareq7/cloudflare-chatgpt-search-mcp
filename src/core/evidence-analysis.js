@@ -192,6 +192,28 @@ function autoClaims(results) {
   }
   return claims;
 }
+// Keep literal quotation matching strict. Locale punctuation can encode either
+// decimals or digit grouping; an overlapping interpretation is reason to review
+// formatting, not to claim equivalence or disagreement.
+function numericInterpretations(raw){
+ const normalized=normalizeContent(raw);
+ if(!/^[+-]?\d+(?:[.,]\d+)*%?$/.test(normalized))return new Set();
+ const pct=normalized.endsWith('%')?'%':'',sign=normalized.startsWith('-')?'-':'',body=normalized.replace(/^[+-]/,'').replace(/%$/,'');
+ const values=new Set();
+ const canonical=(whole,fraction='')=>{whole=whole.replace(/^0+(?=\d)/,'');fraction=fraction.replace(/0+$/,'');values.add((whole==='0'&&!fraction?'':sign)+whole+(fraction?'.'+fraction:'')+pct);};
+ if(/^\d+$/.test(body))canonical(body);
+ if(/^\d+[.,]\d+$/.test(body)){const [whole,fraction]=body.split(/[.,]/);canonical(whole,fraction);}
+ if(/^\d{1,3}(?:,\d{3})+$/.test(body)||/^\d{1,3}(?:\.\d{3})+$/.test(body))canonical(body.replace(/[.,]/g,''));
+ if(/^\d{1,3}(?:,\d{3})+\.\d+$/.test(body)){const [whole,fraction]=body.split('.');canonical(whole.replace(/,/g,''),fraction);}
+ if(/^\d{1,3}(?:\.\d{3})+,\d+$/.test(body)){const [whole,fraction]=body.split(',');canonical(whole.replace(/\./g,''),fraction);}
+ return values;
+}
+function formattingOverlap(values){
+ if(values.length<2)return false;
+ let common=numericInterpretations(values[0].value);
+ for(const row of values.slice(1)){const next=numericInterpretations(row.value);common=new Set([...common].filter(v=>next.has(v)));if(!common.size)return false;}
+ return common.size>0;
+}
 export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
   const families = dedupeContent(results), byUrl = new Map();
   const {find,union}=unionFind(families.length);
@@ -244,14 +266,15 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
         corroboration_candidate:independent>=2,independent_source_count_heuristic:independent};
     });
     return {subject:g.subject,metric:g.metric,unit:g.unit,time:g.time,values,
-      status:values.length>1?'conflict_candidate':values.some(v=>v.corroboration_candidate)?'corroboration_candidate':'single_evidence_family',
+      status:values.length>1?(formattingOverlap(values)?'numeric_format_review_candidate':'conflict_candidate'):values.some(v=>v.corroboration_candidate)?'corroboration_candidate':'single_evidence_family',
       extraction:g.automatic?'numeric_template_candidate':'caller_supplied_context',requires_review:true};
   });
-  return {claims:out,conflicts:out.filter(g=>g.status==='conflict_candidate'),rejected,
+  return {claims:out,conflicts:out.filter(g=>g.status==='conflict_candidate'),format_review:out.filter(g=>g.status==='numeric_format_review_candidate'),rejected,
     method:'attributed_quote_and_context_comparison',truth_verified:false,limitations:[
       'Provider agreement is not independent evidence. Mirrors and duplicate content count as one evidence family.',
       'Distinct hostnames are only an independence heuristic; common ownership, syndication and source copying may remain undetected.',
       'Numeric template candidates may compare different events, units or times; inspect the quotations before drawing conclusions.',
+      'Numeric formatting overlap is ambiguous: inspect original locale, unit and precision; no equivalence is asserted.',
       'Quoted presence and matching context do not establish semantic entailment or truth. No source is declared authoritative.'
     ]};
 }

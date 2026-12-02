@@ -1,4 +1,5 @@
 import {publicUrl} from './http.js';
+import {institutionalDomain} from './source-kind.js';
 
 // Pure, local-only measurements. No raw queries, result bodies, titles or URLs leave
 // the function; only bounded numeric counters are persisted by the coordinator.
@@ -20,9 +21,7 @@ function normalized(raw){
  const u=new URL(publicUrl(raw));for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['fbclid','gclid','msclkid'].includes(k.toLowerCase()))u.searchParams.delete(k);
  return u.href;
 }
-function official(host){
- return /(^|\.)gov(?:\.[a-z]{2})?$/.test(host)||/(^|\.)(?:edu|ac)(?:\.[a-z]{2})?$/.test(host)||['worldbank.org','un.org','europa.eu','who.int','oecd.org','wto.org','imf.org','crossref.org'].some(d=>host===d||host.endsWith('.'+d));
-}
+const official=institutionalDomain;
 const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 const ymd=(y,m,d)=>{const day=String(y).padStart(4,'0')+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),t=Date.parse(day+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===day?day:null;};
 const NAMED_ZONES=Object.freeze({z:0,ut:0,utc:0,gmt:0,est:-300,edt:-240,cst:-360,cdt:-300,mst:-420,mdt:-360,pst:-480,pdt:-420});
@@ -89,7 +88,7 @@ function outcome(provider,results,error,elapsed,now,partial=false){
  return {provider,m,urls};
 }
 export function directQuality(tool,args,value,error,elapsed,now=Date.now()){
- const provider=DIRECT[tool];if(!provider||['hit','coalesced'].includes(value?.cache?.status))return [];
+ const provider=DIRECT[tool];if(!provider||['hit','hit_partial','coalesced'].includes(value?.cache?.status))return [];
  // Only normalized URL-result arrays. Never treat a dataset's repeated dataset URL
  // as duplicate search evidence or unknown provider schemas as empty.
  if(!error&&!Array.isArray(value?.results))return [];

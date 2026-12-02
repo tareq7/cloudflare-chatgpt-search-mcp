@@ -81,3 +81,15 @@ test('readiness polling spans the explicit Durable Object deferral plus propagat
  const result=await runRelease({...f.args,wait:async ms=>{elapsed+=ms;},probe:async()=>({version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:elapsed>=DO_UPDATE_DELAY_SECONDS*1000+30000,anonymous_blocked:true})});
  assert.equal(result.health_verified,true);assert.ok(elapsed>=210000);assert.deepEqual(f.activations,['new']);
 });
+
+test('rollback retries transient POST failures and preserves original health error',async()=>{
+ const f=fixture({unhealthy:true});const original=f.args.api;let failures=0;
+ f.args.api=async(method,path,body)=>{if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='old'&&failures++<2)throw Error('transient API failure');return original(method,path,body);};
+ await assert.rejects(runRelease(f.args),/Release health.*rolled back to old/);
+ assert.equal(f.active(),'old');assert.equal(failures,3);
+});
+test('wall-clock probe bound leaves time to rollback even with slow network probes',async()=>{
+ const f=fixture();let now=0,probes=0;
+ await assert.rejects(runRelease({...f.args,now:()=>now,wait:async ms=>{now+=ms;},probe:async()=>{probes++;now+=10000;return {version:'old'};}}),/rolled back/);
+ assert.ok(probes<RELEASE_PROBE_ATTEMPTS);assert.ok(now<=280000);assert.equal(f.active(),'old');
+});

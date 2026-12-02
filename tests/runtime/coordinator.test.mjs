@@ -58,7 +58,7 @@ test('owner coordinator scopes cached tavily_search results by arguments and own
  try{
   await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
   mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'test-owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture'},outboundService:async request=>{
-   const host=new URL(request.url).hostname;assert.equal(host,'api.tavily.com');const body=await request.json();dispatched.push(body.country||null);assert.deepEqual(body.include_domains,['docs.example.com']);assert.equal(request.headers.get('authorization'),'Bearer fixture');return Response.json({results:[{title:'Limits',url:'https://docs.example.com/limits',content:'CPU source'}]});
+   const host=new URL(request.url).hostname;assert.equal(host,'api.tavily.com');const body=await request.json();dispatched.push(body.country||null);assert.deepEqual(body.include_domains,['docs.example.com']);assert.equal(request.headers.get('authorization'),'Bearer fixture');return Response.json({results:[{title:'Limits',url:'https://docs.example.com/limits',content:'CPU source '+dispatched.length}]});
   }}));
   const args={query:'CPU limits',include_domains:['docs.example.com'],max_results:3};
   const call=async(a,owner='owner')=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['tavily_search',a],owner})});assert.equal(r.status,200);return r.json();};
@@ -66,6 +66,8 @@ test('owner coordinator scopes cached tavily_search results by arguments and own
   const repeat=await call(args);assert.equal(repeat.value.cache.status,'hit');assert.equal(dispatched.length,1);
   await call({...args,country:'saudi arabia'});assert.deepEqual(dispatched,[null,'saudi arabia'],'country is part of shared cache key');
   await call(args,'other-owner');assert.equal(dispatched.length,3,'different coordinator owners cannot share cache');
+  const refreshed=await call({...args,fresh:true});assert.equal(refreshed.value.cache.status,'miss');assert.equal(dispatched.length,4);assert.equal(refreshed.value.results[0].content,'CPU source 4');
+  const afterRefresh=await call(args);assert.equal(afterRefresh.value.cache.status,'hit');assert.equal(dispatched.length,4);assert.equal(afterRefresh.value.results[0].content,'CPU source 4','fresh refresh replaces the ordinary cache entry');
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
 
@@ -125,7 +127,7 @@ test('archive and GDELT fallbacks work in the actual Worker runtime and respect 
   const call=async(tool,args={},owner='fallbacks')=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:[tool,args],owner})});assert.equal(r.status,200);return r.json()};
   const archive=await call('archive_search',{url:'https://example.com/',limit:2});assert.equal(archive.ok,true);assert.deepEqual(archive.value.results.map(x=>x.provider),['wayback','common_crawl']);assert.equal(archive.value.partial,true);
   const first=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(first.ok,true);assert.equal(first.value.results.length,1);assert.equal(first.value.coverage.mode,'gal_metadata');assert.equal(first.value.partial,true);
-  const again=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(again.ok,true);assert.equal(again.value.results.length,1);assert.equal(docCalls,1,'primary DOC 429 circuit prevents another upstream DOC request');assert.equal(again.value.errors[0].code,'PROVIDER_COOLDOWN');
+  const again=await call('gdelt_news',{query:'football',language:'english',limit:1});assert.equal(again.ok,true);assert.equal(again.value.results.length,1);assert.equal(docCalls,1,'primary DOC 429 circuit prevents another upstream DOC request');assert.equal(again.value.cache.status,'hit_partial');assert.deepEqual(again.value.errors[0],first.value.errors[0]);
   const health=(await call('provider_health')).value;assert.equal(health.providers.wayback_availability.last_observed.last_status,200);assert.equal(health.providers.common_crawl_data.last_observed.last_status,206);assert.equal(health.providers.gdelt_data.last_observed.last_status,200);assert.equal(health.providers.gdelt.circuit.active,true);
   plainDoc=true;const firstPlain=await call('gdelt_news',{query:'football',search_in:'doc'},'plain-throttle');assert.equal(firstPlain.code,'RATE_LIMITED');assert.equal(firstPlain.status,429);
   const secondPlain=await call('gdelt_news',{query:'different',search_in:'doc'},'plain-throttle');assert.equal(secondPlain.code,'PROVIDER_COOLDOWN');assert.equal(docCalls,2,'plain-text DOC throttle must block dispatch before the retry interval');
@@ -148,7 +150,7 @@ test('GDELT DOC spacing begins after the preceding response completes',{timeout:
  try{
   await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
   mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'spacing'},outboundService:async req=>{assert.equal(new URL(req.url).hostname,'api.gdeltproject.org');starts.push(Date.now());await new Promise(r=>setTimeout(r,250));ends.push(Date.now());return Response.json({articles:[]});}}));
-  const call=async()=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['gdelt_news',{query:'football',search_in:'doc'}],owner:'spacing'})});const data=await r.json();assert.equal(data.ok,true);};
+  const call=async()=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['gdelt_news',{query:'football',search_in:'doc',fresh:true}],owner:'spacing'})});const data=await r.json();assert.equal(data.ok,true);};
   await call();await call();assert.ok(starts[1]-ends[0]>=4900,'second DOC dispatch honors a five-second completion gap');
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });

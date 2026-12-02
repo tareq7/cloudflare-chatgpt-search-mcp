@@ -12,7 +12,8 @@ export function classifyQuery(query,topic){
 export function routeProviders(env,queries,args={},observations={}){
  const available={tavily:!!env.TAVILY_API_KEY&&env.TAVILY_ENABLED!=='0',jina:!!env.JINA_API_KEY,you_free:true,github:true,gdelt:true,crossref:true,federal_register:true};
  const categories=queries.map(query=>classifyQuery(query,args.topic));
- const specialist=category=>({repository:'github',news:'gdelt',scholarly:'crossref',regulatory:'federal_register'})[category];
+ const dateRestricted=!!(args.require_published_date||args.start_date||args.end_date);
+ const specialist=category=>category==='news'&&dateRestricted?undefined:({repository:'github',news:'gdelt',scholarly:'crossref',regulatory:'federal_register'})[category];
  const broad=['tavily','jina'].filter(p=>available[p]);
  // Only reorder dispatch; do not silently drop a configured provider.
  const healthScore=p=>{const r=observations[p];return r&&r.samples>=10?((r.successes+1)/(r.samples+2))/(1+Math.max(0,r.mean_latency_ms||0)/15000):0.5;};

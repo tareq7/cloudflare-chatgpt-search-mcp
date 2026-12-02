@@ -38,7 +38,7 @@ export async function federalRegister(env,{query,start_date,end_date,type,page=1
  const url=urlFor('https://www.federalregister.gov/api/v1/documents.json',{'conditions[term]':query,'conditions[publication_date][gte]':start_date,'conditions[publication_date][lte]':end_date,'conditions[type][]':type,order:'newest',page,per_page:limit(count)});
  const data=await get(url);
  if(!Array.isArray(data.results))throw failure('INVALID_RESPONSE','Federal Register returned no valid document list.');
- return source('federal_register',url,{total:data.count,total_pages:data.total_pages,page,results:data.results.map(r=>({url:r.html_url,official_pdf_url:r.pdf_url,title:clip(r.title,400),document_number:r.document_number,document_type:r.type,publication_date:r.publication_date,abstract:clip(r.abstract,1200),agencies:(r.agencies||[]).map(a=>a.name||a.raw_name).slice(0,10)})),note:'Regulatory discovery, not a legal determination. Verify official GovInfo PDF and effective date; proposed rules are not final rules.'});
+ return source('federal_register',url,{total:data.count,total_pages:data.total_pages,page,results:data.results.map(r=>({url:r.html_url,official_pdf_url:r.pdf_url,title:clip(r.title,400),document_number:r.document_number,document_type:r.type,publication_date:r.publication_date,abstract:clip(r.abstract,1200),agencies:(r.agencies||[]).map(a=>a?.name||a?.raw_name).filter(v=>typeof v==='string'&&v.length>0).slice(0,10)})),note:'Regulatory discovery, not a legal determination. Verify official GovInfo PDF and effective date; proposed rules are not final rules.'});
 }
 export async function eurostat(env,{dataset,filters,last_periods=3}){
  valid(dataset,/^[A-Za-z0-9_]{1,80}$/,'dataset code');

@@ -12,7 +12,7 @@ export function createProvider(origin) {
   const apiHandler = { fetch: withOwnerGuard(async (request, env, ctx) => {
     if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/schema')return Response.json({version:VERSION,schema_sha256:SCHEMA_HASH,tools:TOOL_SCHEMA},{headers:{'Cache-Control':'no-store'}});
     if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/readiness'){
-      try{const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();return Response.json({...snapshot,version:VERSION,source_commit:env.RELEASE_COMMIT||null},{headers:{'Cache-Control':'no-store'}});}
+      try{const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();return Response.json({...snapshot,worker_version:VERSION,worker_source_commit:env.RELEASE_COMMIT||null},{headers:{'Cache-Control':'no-store'}});}
       catch{return Response.json({status:'unavailable',code:'READINESS_UNAVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});}
     }
     return env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).handleMcp(request);
@@ -37,7 +37,7 @@ export function createProvider(origin) {
         if(different)return new Response(null,{status:401,headers});
         try{
           const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();
-          if(snapshot.version!==VERSION||snapshot.schema_sha256!==SCHEMA_HASH||snapshot.tools?.length!==TOOL_NAMES.length||snapshot.kill_switch===true)throw Error('Coordinator not ready');
+          if(snapshot.version!==VERSION||snapshot.source_commit!==(env.RELEASE_COMMIT||null)||snapshot.schema_sha256!==SCHEMA_HASH||snapshot.tools?.length!==TOOL_NAMES.length||snapshot.kill_switch===true)throw Error('Coordinator not ready');
           return Response.json({ok:true,version:VERSION,source_commit:env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,tool_count:TOOL_NAMES.length},{headers});
         }catch{return new Response(null,{status:503,headers});}
       }
