@@ -18,9 +18,9 @@ function storage(t){
 }
 // The public server path needs the owner coordinator; drive the real session
 // store through the same LOCAL_COORDINATOR seam the other protocol tests use.
-async function connect(t){
+async function connect(t,execute){
  const sessions=new ResearchSessions(storage(t),async()=>assert.fail('start must not dispatch'),()=>1000);
- const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',LOCAL_COORDINATOR:{async execute(name,args){return {ok:true,value:await sessions.run(args)};}}});
+ const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',LOCAL_COORDINATOR:{execute:execute||(async(name,args)=>({ok:true,value:await sessions.run(args)}))}});
  const [a,b]=InMemoryTransport.createLinkedPair(),client=new Client({name:'research-session-test',version:'1'});
  await server.connect(a);await client.connect(b);
  t.after(async()=>{await client.close();await server.close();});
@@ -62,12 +62,40 @@ test('research_session start accepts the new options and its output validates',a
  assert.equal(plain.stop_criteria.mode,'default');assert.equal('objectives' in plain,false);
 });
 
+// Only the server's own input-validation rejection may be converted into "rejected".
+// A server failure, transport error or any unexpected exception must propagate.
+const INVALID_PARAMS=-32602;
+async function rejectedByValidation(client,args){
+ let result;
+ try{result=await client.callTool({name:'research_session',arguments:args});}
+ catch(e){if(e?.code===INVALID_PARAMS)return true;throw e;}
+ if(result.isError!==true)return false;
+ const text=(result.content||[]).map(x=>x?.text||'').join(' ');
+ if(/^Input validation error:/.test(text)&&result.structuredContent?.code===undefined)return true;
+ throw new Error('research_session failed without a validation error: '+text);
+}
+
 test('research_session rejects too many objectives and non-boolean stop_when_sufficient',async t=>{
  const client=await connect(t);
  const base={action:'start',request_key:'mcp-research-0003',query:'storage latency'};
- for(const extra of [{objectives:['a','b','c','d','e']},{objectives:['']},{objectives:['x'.repeat(301)]},{objectives:'a'},{stop_when_sufficient:'yes'},{stop_when_sufficient:1}]){
-  let rejected=false;
-  try{const r=await client.callTool({name:'research_session',arguments:{...base,...extra}});rejected=r.isError===true;}catch{rejected=true;}
-  assert.equal(rejected,true,JSON.stringify(extra));
+ for(const extra of [{objectives:['a','b','c','d','e']},{objectives:['']},{objectives:['x'.repeat(301)]},{objectives:'a'},{stop_when_sufficient:'yes'},{stop_when_sufficient:1}])
+  assert.equal(await rejectedByValidation(client,{...base,...extra}),true,JSON.stringify(extra));
+ // A valid request is not a validation rejection.
+ assert.equal(await rejectedByValidation(client,{...base,request_key:'mcp-research-0004'}),false);
+});
+
+test('MCP validation handling does not swallow server failures',async t=>{
+ const args={action:'start',request_key:'mcp-research-0005',query:'storage latency'};
+ // A coordinator/server failure is an error result, but not a validation error.
+ const failing=await connect(t,async()=>{throw Object.assign(new Error('upstream 503'),{code:'SERVICE_UNAVAILABLE'});});
+ await assert.rejects(rejectedByValidation(failing,args),/failed without a validation error: .*upstream 503/);
+ // Even an invalid request still surfaces as validation (the schema rejects before the coordinator runs).
+ assert.equal(await rejectedByValidation(failing,{...args,objectives:'a'}),true);
+ // Thrown non-validation errors (transport failure, unexpected exception, 5xx-style codes) propagate unchanged.
+ for(const failure of [new Error('connection reset'),Object.assign(new Error('internal error'),{code:-32603}),Object.assign(new Error('HTTP 500'),{status:500}),new TypeError('boom')]){
+  const thrower={async callTool(){throw failure;}};
+  await assert.rejects(rejectedByValidation(thrower,args),e=>e===failure,failure.message);
  }
+ // Only the InvalidParams error code is converted when the client throws.
+ assert.equal(await rejectedByValidation({async callTool(){throw Object.assign(new Error('Invalid params'),{code:INVALID_PARAMS});}},args),true);
 });
