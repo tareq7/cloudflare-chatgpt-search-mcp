@@ -136,3 +136,43 @@ test('admission rejections never lower quality or extraction metrics; genuine fa
  assert.equal(genuine.extraction.get('timeout'),1);
  assert.equal(genuine.outcomes.get('timeout'),1);
 });
+test('Tavily 432/433 from the real client are quota end to end, with fetch stubbed (no network)',async()=>{
+ const tv=await import('../src/tavily/client.js'),env={TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-tavily'},orig=globalThis.fetch;
+ try{
+  for(const status of [432,433]){
+   globalThis.fetch=async()=>Response.json({detail:'plan'},{status});
+   const error=await tv.tavilySearch(env,{query:'x'}).then(()=>null,e=>e);
+   assert.equal(error.code,'TAVILY_HTTP_'+status);
+   assert.equal(classifyError(error),'auth_or_quota',String(status));assert.equal(classifyOutcome(null,error),'auth_or_quota');
+  }
+  globalThis.fetch=async()=>Response.json({},{status:434});
+  assert.equal(classifyError(await tv.tavilySearch(env,{query:'x'}).then(()=>null,e=>e)),'upstream_error','other Tavily statuses are unchanged');
+ }finally{globalThis.fetch=orig;}
+});
+test('origin refusals and PDF outcomes keep their bundle classification',()=>{
+ for(const code of ['SOURCE_ACCESS_RESTRICTED','SOURCE_BLOCKED'])for(const status of [undefined,401,403]){
+  assert.equal(classifyError({code,status}),'upstream_error',code+' '+status+': the origin refused, not our credentials');
+  assert.equal(extractionOutcomes('fetch_page',null,{code,status})[0].outcome,'blocked_or_redirect',code);
+ }
+ const expected={PDF_NO_TEXT_LAYER:'no_readable_text',PDF_CONTENT:'unsupported_content',PDF_INVALID:'unsupported_content',PDF_PARSE_FAILED:'unsupported_content',PDF_UNSUPPORTED_ENCODING:'unsupported_content',PDF_AMBIGUOUS_STRUCTURE:'unsupported_content',PDF_TIME_LIMIT:'timeout',PDF_BYTE_LIMIT:'too_large',PDF_PAGE_LIMIT:'too_large'};
+ for(const [code,outcome] of Object.entries(expected)){
+  assert.equal(extractionOutcomes('fetch_page',null,{code})[0].outcome,outcome,code);
+  assert.equal(extractionOutcomes('batch_read',{results:[],errors:[{url:'https://p.example/a.pdf',code}]})[0].outcome,outcome,'batch '+code);
+ }
+ assert.equal(OUTCOME_CLASSES.includes('origin_refused'),false,'outcome classes and stored columns are unchanged');
+});
+test('page failure codes are own-property lookups: prototype keys never select a mapping',()=>{
+ for(const code of ['constructor','__proto__','toString','hasOwnProperty','valueOf']){
+  assert.equal(extractionOutcomes('fetch_page',null,{code})[0].outcome,'fetch_failed',code);
+  assert.deepEqual(extractionOutcomes('batch_read',{results:[],errors:[{url:'https://p.example/',code}]}),[{tool:'batch_read',outcome:'fetch_failed',pages:1,truncated:0}],code);
+ }
+});
+test('the url-less batch deadline marker never reaches per-page rows, even beside real page errors and results',()=>{
+ const marker={code:'DEADLINE_EXCEEDED'},page={url:'https://a.example/',content:'x',extraction:'main'};
+ const value={provider:'direct',results:[page],errors:[{url:'https://b.example/',code:'PAGE_EMPTY'},marker,{...marker,url:''}],partial:true};
+ const rows=extractionOutcomes('batch_read',value);
+ assert.equal(rows.reduce((n,r)=>n+r.pages,0),2,'one success + one real page error; both url-less markers excluded');
+ assert.equal(rows.some(r=>r.outcome==='timeout'),false);
+ assert.equal(classifyOutcome(value,null),'partial','the marker still marks the whole call partial');
+ assert.equal(JSON.stringify(rows).includes('example'),false,'no URLs in rows');
+});
