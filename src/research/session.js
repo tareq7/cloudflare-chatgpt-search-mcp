@@ -191,6 +191,9 @@ export function evidenceGaps(state){
  const missing=terms.filter(t=>!has(t));
  const searchedQueries=new Set((state.searched||[]).map(x=>x.query));
  const searchedObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective').map(x=>x.objective));
+ // Relaxation of an objective rests only on a successful dedicated search; a failed
+ // attempt is still reported as searched but cannot relax anything.
+ const succeededObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective'&&!failedSearch(x)).map(x=>x.objective));
  // A term is advisory only when every condition holds: opted in; usable evidence
  // verified against a caller-declared other-language angle; every caller angle
  // searched; the original-language attempt to close the gap already ran; the
@@ -204,8 +207,8 @@ export function evidenceGaps(state){
  const queryIdentifiers=identifierTokens(state.query);
  const blocking=missing.filter(t=>!relaxable(t,conditions.original_language_gap_search,queryIdentifiers));
  const relaxed=new Set(missing.filter(t=>!blocking.includes(t)));
- const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
-  const blockers=miss.filter(t=>!relaxable(t,searched,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
+ const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,attempted=succeededObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
+  const blockers=miss.filter(t=>!relaxable(t,attempted,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
   return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,...(credit?{search_credit:{query:credit.query,method:credit.method}}:{}),blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{})};});
  return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,blocking_missing_terms:blocking,advisory_missing_terms:missing.filter(t=>!blocking.includes(t)),lexical_gate:!missing.length?'none':blocking.length?'blocking':'advisory_cross_language',cross_language_sources,relaxed_terms:[...relaxed],relaxation_conditions:conditions,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,...(objectives.length?{objectives}:{}),lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
