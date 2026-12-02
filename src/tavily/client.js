@@ -441,7 +441,7 @@ export function truncateOutput(value, maxBytes = MAX_OUTPUT_BYTES) {
     if (size(fallback) <= maxBytes) return fallback;
     // Extremely long single URL: a safe valid JSON envelope, not an invalid
     // sliced JSON string. A 40 KB URL cannot itself be faithfully included.
-    return { truncated: true, _note: "Single source identifier exceeds output size.", request_id: compact.request_id };
+    return { truncated: true, _note: "Single source identifier exceeds output size.", ...(typeof compact.request_id==="string"&&compact.request_id.length<=200?{request_id:compact.request_id}:{}), ...(typeof compact.status==="string"&&compact.status.length<=100?{status:compact.status}:{}) };
   }
   return compact;
 }

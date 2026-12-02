@@ -10,10 +10,10 @@ export async function fetchPage(env, {
   const safe = publicUrl(url);
   const cap = Math.max(1000, Math.min(Number(max_chars) || 30000, 50000));
 
-  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw new Error("Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
+  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw failure(t.includes("application/pdf")?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
   if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
   const type = (res.headers.get("content-type") || "").toLowerCase();
-  if (!/(text|html|json|xml|javascript)/.test(type)) throw new Error("Unsupported content type: " + type);
+  if (!/(text|html|json|xml|javascript)/.test(type)) throw failure(type.includes("application/pdf")?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + type);
   let text=res.text.trim(),title,extraction='text',tableRows=[];
   if(type.includes('html')){
     const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
@@ -33,7 +33,7 @@ export async function fetchPage(env, {
     text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
   if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
-  return { url: res.url, renderer: "direct-fetch", content_type: type, title, extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
 }
 
 export async function githubSearch(env, {

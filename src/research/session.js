@@ -2,6 +2,7 @@ import {failure,publicUrl} from '../core/http.js';
 import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
+import {sourcePriority} from '../core/source-kind.js';
 const TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
@@ -60,13 +61,24 @@ function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.ma
 function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);if(x.verified_domain)hosts.add(x.verified_domain);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
 // automatic search queries. Source text is never reinterpreted as instructions.
+// Match inflected forms only as an advisory lexical signal, not entailment.
+function coverageAliases(token){
+ const values=new Set([token]);
+ if(/^\p{Script=Arabic}+$/u.test(token)){
+  for(const prefix of ['\u0648\u0627\u0644','\u0628\u0627\u0644','\u0643\u0627\u0644','\u0641\u0627\u0644','\u0644\u0644','\u0627\u0644','\u0628','\u0644','\u0643','\u0648','\u0641']){
+   if(token.startsWith(prefix)&&[...token.slice(prefix.length)].length>=3)values.add(token.slice(prefix.length));
+  }
+ }else if(/^[a-z]{5,}$/.test(token)&&token.endsWith('s'))values.add(token.slice(0,-1));
+ if(/^[\p{Script=Latin}]+$/u.test(token))values.add(token.normalize('NFD').replace(/\p{M}/gu,''));
+ return values;
+}
 export function evidenceGaps(state){
- const covered=new Set(),terms=queryTerms(state.query);
+ const covered=new Set(),terms=queryTerms(state.query),aliases=new Set();let semantic_passages=0;
  for(const source of state.sources.filter(usable)){
-  for(const p of source.verification.passages||[]){if(!p.quarantined&&p.untrusted_excerpt)for(const t of evidenceTokens(p.untrusted_excerpt))covered.add(t);}
+  for(const p of source.verification.passages||[]){if(!p.quarantined&&p.untrusted_excerpt){for(const t of evidenceTokens(p.untrusted_excerpt)){covered.add(t);for(const alias of coverageAliases(t))aliases.add(alias);}if(Number.isFinite(p.semantic_relevance))semantic_passages++;}}
  }
- const missing=terms.filter(t=>!covered.has(t));
- return {query_terms:terms,covered_terms:terms.filter(t=>covered.has(t)),missing_terms:missing,distinct_hosts:domains(state),target_hosts:state.min_domains,lexical_coverage_only:true};
+ const missing=terms.filter(t=>!covered.has(t)&&![...coverageAliases(t)].some(a=>aliases.has(a)));
+ return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
 const followupSuffix={en:['primary evidence data','independent evidence findings','original study methods','contradictory results limitations'],ar:['أدلة أولية وبيانات','أدلة مستقلة ونتائج','منهجية الدراسة الأصلية','نتائج متعارضة وقيود'],fr:['preuves primaires données','résultats sources indépendantes','méthodes étude originale','résultats contradictoires limites']};
 function adaptiveSearch(state,gaps){
@@ -105,7 +117,7 @@ export function nextAction(state){
  const goal=verifiedDomains.size>=state.min_domains&&!gaps.missing_terms.length;
  // Lexical gaps are advisory for translated evidence. Distinct host coverage
  // remains the completion goal; the report exposes any residual term gaps.
- const candidates=state.sources.filter(s=>!s.checked&&!s.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||(b.search_rank_score||0)-(a.search_rank_score||0));
+ const candidates=state.sources.filter(s=>!s.checked&&!s.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
  const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
  const explicitAngle=state.planned_queries.find(x=>x.method==='caller_supplied_angle'&&!state.searched.some(y=>y.query===x.query));

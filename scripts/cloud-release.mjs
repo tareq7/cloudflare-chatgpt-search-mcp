@@ -13,7 +13,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // then leave 90s for propagation, retaining the full readiness gate.
 export const DO_UPDATE_DELAY_SECONDS=180;
 export const RELEASE_PROBE_INTERVAL_MS=3000;
-export const RELEASE_PROBE_ATTEMPTS=1+Math.ceil((DO_UPDATE_DELAY_SECONDS+90)*1000/RELEASE_PROBE_INTERVAL_MS);
+export const RELEASE_PROBE_WINDOW_MS=(DO_UPDATE_DELAY_SECONDS+90)*1000;
+export const RELEASE_PROBE_ATTEMPTS=1+Math.ceil(RELEASE_PROBE_WINDOW_MS/RELEASE_PROBE_INTERVAL_MS);
 const active=d=>{const vs=d?.versions||[];if(vs.length!==1||vs[0].percentage!==100||!vs[0].version_id)throw Error('Refusing release during a multi-version or missing deployment');return vs[0].version_id;};
 const bindings=v=>v.resources.bindings;
 function bindingParity(before,after,commit){
@@ -22,7 +23,7 @@ function bindingParity(before,after,commit){
  if(bindings(after).find(x=>x.name==='RELEASE_COMMIT')?.text!==commit)throw Error('Release commit mismatch');
  if(!same(before.resources.script_runtime,after.resources.script_runtime))throw Error('Runtime drift');
 }
-export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,report=()=>{}}){
+export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,now=Date.now,report=()=>{},rollbackProbe}){
  if(!exclusiveWriter)throw Error('Exclusive deployment writer required: Cloudflare activation has no compare-and-swap API');
  const get=async(path)=>api('GET',path);
  const deployment=async()=>{const r=await get('/deployments');if(!r.deployments?.[0])throw Error('No active deployment');return r.deployments[0];};
@@ -52,28 +53,56 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  bindingParity(before,after,commit);
  if(active(await deployment())!==old||(await get('/versions?per_page=1')).items?.[0]?.id!==next)throw Error('Concurrent production change; uploaded version left inactive');
  const body=id=>({strategy:'percentage',code_update_strategy:{mode:'deferred',max_delay:DO_UPDATE_DELAY_SECONDS},versions:[{version_id:id,percentage:100}],annotations:{'workers/message':id===next?'Activate verified Search MCP release':'Rollback failed Search MCP release'}});
+ const activeWithRetry=async()=>{let last;for(let i=0;i<3;i++){try{return active(await deployment());}catch(e){last=e;if(i<2)await wait(1000*(i+1));}}throw last;};
  let activated=false;
  try{
-  try{await api('POST','/deployments',body(next));}catch(e){const now=active(await deployment());if(now!==next)throw e;}
-  activated=active(await deployment())===next;if(!activated)throw Error('Version not active');
-  for(let i=0;i<RELEASE_PROBE_ATTEMPTS;i++){
+  try{await api('POST','/deployments',body(next));}catch(e){
+   // An interrupted POST may still have activated the candidate; reconcile before writing again.
+   let current;for(let i=0;i<4;i++){current=await activeWithRetry();if(current!==old)break;if(i<3)await wait(5000);}
+   if(current!==next)throw Error(e.message+'; activation outcome not confirmed; inspect deployment history');
+  }
+  activated=(await activeWithRetry())===next;if(!activated)throw Error('Version not active');
+  const probeDeadline=now()+RELEASE_PROBE_WINDOW_MS;
+  for(let i=0;i<RELEASE_PROBE_ATTEMPTS&&(i===0||now()<probeDeadline);i++){
    try{
     const r=await probe();
     const checks={version:r?.version===VERSION,commit:r?.source_commit===commit,schema:r?.schema_sha256===SCHEMA_HASH,tools:Array.isArray(r?.tools)&&same([...r.tools].sort(),[...TOOL_NAMES].sort()),readiness:r?.release_ready===true,authorization:r?.anonymous_blocked===true};
     report({event:'release_probe',attempt:i+1,checks,statuses:r?.statuses});
     if(Object.values(checks).every(Boolean)&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};
    }catch(error){report({event:'release_probe_error',attempt:i+1,kind:error?.name||'Error'});}
-   if(i<RELEASE_PROBE_ATTEMPTS-1)await wait(RELEASE_PROBE_INTERVAL_MS);
+   if(i<RELEASE_PROBE_ATTEMPTS-1&&now()<probeDeadline)await wait(Math.min(RELEASE_PROBE_INTERVAL_MS,probeDeadline-now()));
   }
   throw Error('Release health, schema, authorization or readiness verification failed');
  }catch(error){
-  const current=active(await deployment());
+  let current;
+  try{current=await activeWithRetry();}catch(reconcile){throw Error(error.message+'; rollback state unknown: '+reconcile.message,{cause:error});}
   if(current===next){
-   await api('POST','/deployments',body(old));
-   if(active(await deployment())!==old)throw Error('Rollback could not be verified; inspect Cloudflare deployment');
-   throw Error(error.message+'; rolled back to '+old);
+   let restored=false,last;
+   for(let i=0;i<3;i++){
+    try{
+     current=await activeWithRetry();
+     if(current===old){restored=true;break;}
+     if(current!==next)throw Error('Concurrent activation detected');
+     await api('POST','/deployments',body(old));
+     current=await activeWithRetry();if(current===old){restored=true;break;}
+     if(current!==next)throw Error('Concurrent activation detected');
+    }catch(e){last=e;if(current!==next&&current!==old)break;}
+    if(i<2)await wait(2000*(i+1));
+   }
+   if(!restored){try{current=await activeWithRetry();restored=current===old;}catch(e){last=e;}}
+   if(!restored)throw Error(error.message+'; rollback FAILED; last observed version='+current+'; '+(last?.message||'restore not confirmed'),{cause:error});
+   if(rollbackProbe){
+    const oldCommit=all.find(b=>b.name==='RELEASE_COMMIT')?.text,stop=now()+RELEASE_PROBE_WINDOW_MS;
+    let healthy=false;
+    for(let i=0;i<RELEASE_PROBE_ATTEMPTS&&(i===0||now()<stop);i++){
+     try{const r=await rollbackProbe();if(r?.source_commit===oldCommit&&r.release_ready===true&&r.anonymous_blocked===true&&(await activeWithRetry())===old){healthy=true;break;}}catch{/* retry transient propagation */}
+     if(i<RELEASE_PROBE_ATTEMPTS-1&&now()<stop)await wait(Math.min(RELEASE_PROBE_INTERVAL_MS,stop-now()));
+    }
+    if(!healthy)throw Error(error.message+'; rolled back to '+old+' but prior readiness is unverified',{cause:error});
+   }
+   throw Error(error.message+'; rolled back to '+old,{cause:error});
   }
-  if(activated&&current!==old)throw Error('Concurrent activation detected; no rollback attempted');
+  if(current!==old)throw Error(error.message+'; concurrent activation detected; no rollback attempted',{cause:error});
   throw error;
  }
 }
@@ -98,7 +127,7 @@ export async function main(){
   const [h,anon,ready,denied,scoped]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/release/readiness',{...opts,headers:{Authorization:'Bearer '+readiness}}),fetch(origin+'/release/readiness',opts),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+readiness}})]);
   const statuses={health:h.status,readiness:ready.status,anonymous_mcp:anon.status,anonymous_release:denied.status,scoped_schema:scoped.status};
   const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok?await ready.json().catch(()=>({})): {};
-  return {...a,statuses,release_ready:b.ok===true&&b.version===VERSION&&b.source_commit===commit&&b.schema_sha256===SCHEMA_HASH&&b.tool_count===TOOL_NAMES.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
+  return {...a,statuses,release_ready:b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
  // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');
@@ -108,7 +137,7 @@ export async function main(){
  const pre=await fetch(origin+'/release/readiness',{headers:{Authorization:'Bearer '+readiness},redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!pre.ok)throw Error('Release readiness credential invalid or unavailable; no production changes made');
  if(env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),credential_scope:'release_readiness',no_production_changes:true}));return;}
- const result=await runRelease({api,probe,bytes,commit,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1',report:event=>console.log(JSON.stringify(event))});
+ const result=await runRelease({api,probe,rollbackProbe:probe,bytes,commit,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1',report:event=>console.log(JSON.stringify(event))});
  console.log(JSON.stringify(result,null,2));
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await main();
