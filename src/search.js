@@ -1,6 +1,8 @@
 import { load } from "cheerio";
 import { httpText, publicUrl, failure } from "./core/http.js";
 import { utcDay } from "./core/search-quality.js";
+import { extractPageDates } from "./core/page-dates.js";
+import { assertNotChallenge, challengeFromMarkup } from "./providers/challenge-pages.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0";
 const PDF_DISPOSITION = /\bfilename\*?=(?:UTF-8''|")?[^;"\r\n]*\.pdf(?:["';\s]|$)/i;
@@ -100,6 +102,22 @@ function extractHtmlMetadata($, pageUrl) {
   return Object.keys(meta).length ? meta : null;
 }
 
+// Publication and modification dates are reported independently: a page that
+// declares only one still reports it. The bundle's metadata parser keeps its
+// published_date (existing behaviour); page-dates adds modified_date and the
+// basis for each value.
+function mergeDates(metadata, dates) {
+  const published = metadata?.published_date || dates?.published_date || null;
+  const modified = dates?.modified_date || metadata?.modified_date || null;
+  if (!published && !modified) return {};
+  const evidence = dates?.date_evidence || { published: null, modified: null, note: "Dates are what the page or server declares; they are not independently verified." };
+  const basis = (day, own) => !day ? null : own?.date === day ? own : { date: day, basis: "html_metadata" };
+  const out = { ...evidence, published: basis(published, evidence.published), modified: basis(modified, evidence.modified) };
+  delete out.modified_before_published;
+  if (published && modified && modified < published) out.modified_before_published = true;
+  return { ...(published ? { published_date: published } : {}), ...(modified ? { modified_date: modified } : {}), date_evidence: out };
+}
+
 export async function fetchPage(env, {
   url,
   max_chars = 30000,
@@ -108,13 +126,19 @@ export async function fetchPage(env, {
   const cap = Math.max(1000, Math.min(Number(max_chars) || 30000, 50000));
 
   const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw failure(isPdfResponse(r.headers)?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
-  if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
+  if (!res.ok) {
+    // A challenge served with a non-2xx status (Cloudflare uses 403 and 503) is an origin refusal, not a transient upstream error.
+    if (challengeFromMarkup(res.text, res.headers)) throw Object.assign(failure("SOURCE_BLOCKED","Source returned an access challenge; no alternate fetch is attempted."),{status:res.status});
+    throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
+  }
   const type = (res.headers.get("content-type") || "").toLowerCase();
   if (!/(text|html|json|xml|javascript)/.test(type)) throw failure(isPdfResponse(res.headers)?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + type);
-  let text=res.text.trim(),title,extraction='text',tableRows=[],metadata=null;
+  let text=res.text.trim(),title,extraction='text',tableRows=[],metadata=null,dates=null;
   if(type.includes('html')){
     const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
     metadata=extractHtmlMetadata($,res.url);
+    // Declared dates are read before <script> (JSON-LD) is removed.
+    try{dates=extractPageDates($,res.headers);}catch{dates=null;}
     $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
     const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
@@ -130,8 +154,11 @@ export async function fetchPage(env, {
     root.find('h1,h2,h3,h4,p,li,tr,pre,blockquote,section,div').each((_,element)=>{$(element).append('\n');});
     text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  else{try{dates=extractPageDates(null,res.headers);}catch{dates=null;}}
+  // Reject bot walls before they can become evidence (HTML and plain text; JSON/XML payloads are data, not interstitials).
+  if(/html|text\/plain/.test(type)||res.headers.get("cf-mitigated"))assertNotChallenge({title:title??'',content:text},{headers:res.headers,status:res.status});
   if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
-  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(metadata?.published_date?{published_date:metadata.published_date}:{}),...(metadata?{metadata}:{}),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...mergeDates(metadata,dates),...(metadata?{metadata}:{}),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
 }
 
 export async function githubSearch(env, {
