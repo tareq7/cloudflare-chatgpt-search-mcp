@@ -111,7 +111,10 @@ test('English will and shall are forecast cues; noun will and goodwill are not',
 });
 test('French pas seulement is not negation and pas moins/plus de is a bound; plain pas stays negation',()=>{
  const seulement=flagsOf('Le revenu n’est pas seulement 12% en 2024.','12%','2024');
- assert.equal(seulement.flags.includes('negation_cue'),false);assert.equal(seulement.plain_assertion,true);
+ assert.equal(seulement.flags.includes('negation_cue'),false);
+ // "Not only X" is non-exclusive: neither a negation nor an exact claim for X.
+ assert.ok(seulement.flags.includes('comparison_or_approximation_cue'));assert.equal(seulement.plain_assertion,false);
+ assert.equal(seulement.negation_candidate,false);
  for(const bound of ['pas moins de','pas plus de']){
   const f=flagsOf('Le revenu n’est '+bound+' 12% en 2024.','12%','2024');
   assert.equal(f.flags.includes('negation_cue'),false,bound);assert.ok(f.flags.includes('comparison_or_approximation_cue'),bound);assert.equal(f.plain_assertion,false,bound);
@@ -120,6 +123,10 @@ test('French pas seulement is not negation and pas moins/plus de is a bound; pla
  assert.equal(flagsOf('Le revenu ne fut pas 12% en 2024.','12%','2024').negation_candidate,true);
  // English counterparts.
  assert.equal(flagsOf('Revenue was not only 12% in 2024.','12%','2024').flags.includes('negation_cue'),false);
+ for(const q of ['Revenue was not only 12% in 2024.','Le revenu est non seulement 12% en 2024.','Le revenu n\u2019est pas seulement 12% en 2024.']){
+  const f=flagsOf(q,'12%','2024');
+  assert.equal(f.flags.includes('negation_cue'),false,q);assert.ok(f.flags.includes('comparison_or_approximation_cue'),q);assert.equal(f.plain_assertion,false,q);
+ }
  assert.ok(flagsOf('Revenue was no more than 12% in 2024.','12%','2024').flags.includes('comparison_or_approximation_cue'));
 });
 test('French mais and Arabic لكن/ولكن end the clause so negation and hedges do not leak',()=>{
@@ -132,4 +139,20 @@ test('French mais and Arabic لكن/ولكن end the clause so negation and hedg
  assert.equal(flagsOf('الإيرادات لم تكن 12% في 2024 لكن الأرباح نشرت.','12%','2024').negation_candidate,true);
  // Arabic words that merely contain the letters are not boundaries (no \b / substring split).
  assert.equal(flagsOf('الإيرادات لكنيسة 12% في 2024.','12%','2024').flags.includes('ambiguous_value_scope'),false);
+});
+test('multi-year and open-ended time spans are flagged even without a claim time',()=>{
+ // flagsOf defaults an undefined time to 2025, so call assertionFeatures directly.
+ const noTime=(q,v,time)=>assertionFeatures(q,v,time);
+ for(const time of [undefined,'unspecified'])for(const q of ['Revenue was 12% over 2019-2023.','Revenue was 12% between 2020 and 2024.','Revenue was 12% in 2020 and again in 2024.']){
+  const f=noTime(q,'12%',time);
+  assert.ok(f.flags.includes('time_context_uncertain'),q);assert.equal(f.plain_assertion,false,q);
+ }
+ for(const q of ['Revenue was 12% in recent years.','Revenue was 12% over the past decade.','Revenue was 12% over the last 5 years.','Le revenu \u00e9tait de 12% ces dix derni\u00e8res ann\u00e9es.','Le revenu \u00e9tait de 12% ces derni\u00e8res ann\u00e9es.']){
+  const f=noTime(q,'12%',undefined);
+  assert.ok(f.flags.includes('relative_time_cue'),q);assert.equal(f.plain_assertion,false,q);
+ }
+ // A single year or no year stays a plain assertion; a claim time that is absent from the clause is still flagged.
+ assert.equal(noTime('Revenue was 12% in 2024.','12%',undefined).plain_assertion,true);
+ assert.equal(noTime('Revenue was 12% in 2024.','12%','2023').flags.includes('time_context_uncertain'),true);
+ assert.equal(noTime('Revenue was 12% in 2024, 2024 again.','12%','2024').flags.includes('time_context_uncertain'),false);
 });

@@ -194,10 +194,10 @@ function modalMay(clause){
 }
 // Parentheses are not clause boundaries: a parenthesized qualifier belongs to the clause it sits in (see splitQualifiers).
 const clauseBreak=/[;\u061b]|\s+(?:but|mais|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644|\u0648?\u0644\u0643\u0646)\s+|(?<=[.!?\u061f])\s+/iu;
-const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|not only|pas seulement|non seulement|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
 // Relative time expressions are reported, never resolved to calendar dates:
 // the reference point (publication, update or crawl time) is not established.
-const shiftCue=/(?<![\p{L}\p{N}])(?:(?:last|next|previous|prior|coming|past) (?:year|quarter|month|week|fiscal year)|year[- ]to[- ]date|ytd|so far|to date|as of|since last|l'année (?:dernière|prochaine|passée)|l'an (?:dernier|prochain|passé)|jusqu'à présent|(?:العام|السنة|الشهر) (?:الماضي|الماضية|المقبل|القادم)|حتى الان)(?![\p{L}\p{N}])/gu;
+const shiftCue=/(?<![\p{L}\p{N}])(?:(?:last|next|previous|prior|coming|past) (?:year|quarter|month|week|fiscal year)|(?:recent|past|last) (?:\p{Nd}+ |few |several )?(?:years|decades?)|ces (?:\p{Nd}+ |dix )?derni\u00e8res (?:ann\u00e9es|d\u00e9cennies)|la derni\u00e8re d\u00e9cennie|year[- ]to[- ]date|ytd|so far|to date|as of|since last|l'année (?:dernière|prochaine|passée)|l'an (?:dernier|prochain|passé)|jusqu'à présent|(?:العام|السنة|الشهر) (?:الماضي|الماضية|المقبل|القادم)|حتى الان)(?![\p{L}\p{N}])/gu;
 const presentCue=/(?<![\p{L}\p{N}])(?:currently|presently|now|today|this (?:year|quarter|month|week)|recently|latest|actuellement|aujourd'hui|cette année|récemment|حاليا|اليوم|الان|هذا العام|مؤخرا)(?![\p{L}\p{N}])/gu;
 export function temporalContext(text,{time,published_date}={}){
  // Typographic apostrophes are folded for cue matching only; quotes are never rewritten.
@@ -283,10 +283,9 @@ export function assertionFeatures(quote,value,time,{published_date}={}){
   if(matches.length!==1)flags.add('ambiguous_value_scope');
   if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))||rangeEndpoint(clause,m)))flags.add('comparison_or_approximation_cue');
  }
- if(time&&String(time)!=='unspecified'){
-  const years=new Set(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
-  if(!mentions(clause,time)||years.size>1)flags.add('time_context_uncertain');
- }
+ // Several distinct years (ranges, "between X and Y") are ambiguous with or without a claim time.
+ const years=new Set(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
+ if(years.size>1||time&&String(time)!=='unspecified'&&!mentions(clause,time))flags.add('time_context_uncertain');
  // Temporal cues come from the whole clause, qualifiers included; temporalContext does its own lowercase normalization.
  const temporal=temporalContext(casedClauses[0]??normalized,{time,published_date});
  for(const f of temporal.flags)flags.add(f);

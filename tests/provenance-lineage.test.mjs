@@ -49,3 +49,19 @@ test('ties keep input order, duplicate sources in one record count once, and inp
  assert.deepEqual(r.sources[0].entries.map(e=>e.evidence_id),['t2','t1']);
  assert.deepEqual(records,before);
 });
+test('URL length is bounded on the normalized URL, not only the raw URL',()=>{
+ // Raw is short, but percent-encoding expands it past the limit.
+ const expanding='https://example.com/'+'\u00e9'.repeat(1000);
+ assert.ok(expanding.length<LINEAGE_LIMITS.max_url_length);
+ assert.equal(normalizeSourceUrl(expanding),null);
+ assert.deepEqual(buildLineage([rec('e','2026-01-01T00:00:00Z',[expanding,A])]).sources.map(s=>s.source_url),[A]);
+ // Raw is long, but the dropped query and fragment leave a short normalized URL.
+ const shrinking='https://example.com/a?q='+'x'.repeat(3000)+'#'+'y'.repeat(500);
+ assert.ok(shrinking.length>LINEAGE_LIMITS.max_url_length);
+ assert.equal(normalizeSourceUrl(shrinking),A);
+ assert.deepEqual(buildLineage([rec('s','2026-01-01T00:00:00Z',[shrinking])],{source_url:A}).sources.map(s=>s.source_url),[A]);
+ // A normalized URL exactly at the limit passes; one character more does not. Absurdly long raw input is not parsed.
+ const atLimit='https://example.com/'+'a'.repeat(LINEAGE_LIMITS.max_url_length-'https://example.com/'.length);
+ assert.equal(normalizeSourceUrl(atLimit),atLimit);assert.equal(normalizeSourceUrl(atLimit+'a'),null);
+ assert.equal(normalizeSourceUrl('https://example.com/a?q='+'x'.repeat(LINEAGE_LIMITS.max_url_length*8)),null);
+});

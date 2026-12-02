@@ -13,6 +13,8 @@ import {publicUrl,failure} from '../core/http.js';
 import {errorMetadata} from '../core/error-catalog.js';
 
 export const EXTERNAL_EVIDENCE_LIMITS=Object.freeze({max_urls:8,max_url_length:2048,max_rejected_reported:32,max_hashes:512});
+// Candidates examined per call (accepted, rejected or duplicate); entries beyond this are reported as omitted, never silently dropped.
+export const EXTERNAL_EVIDENCE_MAX_CANDIDATES=EXTERNAL_EVIDENCE_LIMITS.max_urls*4;
 export const EXTERNAL_EVIDENCE_CONTRACT=Object.freeze({
  schema:1,
  input:Object.freeze({query:'non-empty string',urls:'array of URL strings (or objects whose only honored field is `url`)',existing_hashes:'extraction_sha256 values already counted by the caller'}),
@@ -20,7 +22,7 @@ export const EXTERNAL_EVIDENCE_CONTRACT=Object.freeze({
  url_policy:'public http(s) only; credentials, private/reserved hosts and over-long URLs are rejected; fragments are dropped; duplicates are collapsed',
  trust:'Caller URLs are leads, never evidence. Caller-provided text, snippets, titles or hashes are ignored. A URL is counted only after it is independently refetched through verify and the result has a non-quarantined passage with matched_terms >= minimum_matching_terms, no source_flags, and an extraction_sha256 not seen before.',
  retries:'Each accepted URL is verified at most once; failures (including nonretryable SOURCE_ACCESS_RESTRICTED) are reported as not counted and never retried here.',
- output:'{schema:1, records:[{origin:"caller_provided",requested_url,verified_url,verified_domain,extraction_sha256,extraction_provenance,counted,reason?,error_code?,retryable?}], rejected:[{url,reason}], counted_domains:[]}',
+ output:'{schema:1, records:[{origin:"caller_provided",requested_url,verified_url,verified_domain,extraction_sha256,extraction_provenance,counted,reason?,error_code?,retryable?}], rejected:[{url,reason,omitted_count?}] (reason candidate_limit_exceeded reports candidates beyond max_urls*4 that were not examined), counted_domains:[]}',
 });
 
 const safeText=(x,n)=>String(x??'').slice(0,n);
@@ -29,7 +31,7 @@ export function normalizeExternalEvidence(urls){
  const reject=(url,reason)=>{if(rejected.length<limits.max_rejected_reported)rejected.push({url:safeText(url,200),reason});};
  if(!Array.isArray(urls))return {accepted,rejected:[{url:'',reason:'urls_must_be_an_array'}]};
  // Only the url field of an entry is read; any other caller-provided field is dropped.
- for(const entry of urls.slice(0,limits.max_urls*4)){
+ for(const entry of urls.slice(0,EXTERNAL_EVIDENCE_MAX_CANDIDATES)){
   const raw=typeof entry==='string'?entry:entry&&typeof entry==='object'?entry.url:undefined;
   if(typeof raw!=='string'||!raw.trim()){reject('', 'not_a_url_string');continue;}
   const text=raw.trim();
@@ -41,7 +43,10 @@ export function normalizeExternalEvidence(urls){
   if(accepted.length>=limits.max_urls){reject(text,'over_limit');continue;}
   seen.add(normalized);accepted.push(normalized);
  }
- return {accepted,rejected};
+ // The truncation notice always survives the rejected-list cap: it takes the last slot when the list is full.
+ const candidates_omitted=Math.max(0,urls.length-EXTERNAL_EVIDENCE_MAX_CANDIDATES);
+ if(candidates_omitted){if(rejected.length>=limits.max_rejected_reported)rejected.pop();rejected.push({url:'',reason:'candidate_limit_exceeded',omitted_count:candidates_omitted});}
+ return {accepted,rejected,candidates_omitted};
 }
 const hostOf=url=>{try{return new URL(url).hostname.toLowerCase().replace(/\.$/,'').replace(/^www\./,'');}catch{return null;}};
 const SHA256=/^[a-f0-9]{64}$/;
