@@ -99,11 +99,11 @@ test('reader output, short direct text and PDFs with unreadable pages are not co
  const unreadable=await run({url:'https://example.com/r.pdf',quote:'absent quotation'},{pdf:async()=>pdf});
  assert.equal(unreadable.truncation.quote_absence_conclusive,false);assert.notEqual(unreadable.quote_status,'not_found_in_extracted_text');
  const readable=await run({url:'https://example.com/r.pdf',quote:'absent quotation'},{pdf:async()=>({...pdf,unreadable_pages:[],truncated:false,source_truncated:false})});
- assert.equal(readable.truncation.quote_absence_conclusive,true);assert.equal(readable.quote_status,'not_found_in_extracted_text');
+ assert.equal(readable.truncation.quote_absence_conclusive,false);assert.equal(readable.quote_status,'not_found_in_unverified_extraction');
 });
-test('complete direct text and truncation keep their existing statuses',async()=>{
+test('full direct text is not conclusive and truncation keeps its status',async()=>{
  const full=await run({url:'https://example.com/d',quote:'absent quotation'},{direct:async()=>({url:'https://example.com/d',content:article})});
- assert.equal(full.truncation.quote_absence_conclusive,true);assert.equal(full.absence_conclusive,true);assert.equal(full.quote_status,'not_found_in_extracted_text');
+ assert.equal(full.truncation.quote_absence_conclusive,false);assert.equal(full.absence_conclusive,false);assert.equal(full.quote_status,'not_found_in_unverified_extraction');
  const cut=await run({url:'https://example.com/d',quote:'absent quotation'},{direct:async()=>({url:'https://example.com/d',content:article,truncated:true})});
  assert.equal(cut.quote_status,'not_found_in_truncated_extraction');assert.equal(cut.truncation.quote_absence_conclusive,false);
 });
