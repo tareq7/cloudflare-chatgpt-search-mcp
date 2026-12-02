@@ -55,8 +55,10 @@ export function bucketLabels(){return [...LATENCY_BOUNDS_MS.map(b=>'le_'+b),'gt_
 export const OUTCOME_CLASSES=Object.freeze(['success','partial','empty','cache_hit','skipped','invalid_request','busy','timeout','rate_limited','auth_or_quota','upstream_error','unclassified_error']);
 const SKIPPED=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','SERVICE_DISABLED','JINA_KEY_REQUIRED']);
 const INVALID=new Set(['INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','INVALID_CURSOR','INVALID_RANGE','INVALID_COLLECTION','INVALID_RERANK_MODEL','INVALID_WARC_REFERENCE','UNKNOWN_TOOL','UNSUPPORTED_QUERY','URL_BLOCKED','IDEMPOTENCY_CONFLICT','SEMANTIC_POOL_TOO_SMALL','RESEARCH_NOT_FOUND']);
-const BUSY=new Set(['BUSY','ADMISSION_RETRY','RESEARCH_BUSY']);
-const TIMEOUT=new Set(['DEADLINE_EXCEEDED','ADMISSION_TIMEOUT']);
+// Admission/capacity rejections are availability signals, not tool quality: they
+// share the `busy` class and are never counted as timeouts or extraction attempts.
+const BUSY=new Set(['BUSY','ADMISSION_RETRY','ADMISSION_TIMEOUT','RESEARCH_BUSY']);
+const TIMEOUT=new Set(['DEADLINE_EXCEEDED']);
 const QUOTA=new Set(['QUOTA_EXHAUSTED','BUDGET_EXHAUSTED','JINA_AUTH_FAILED','JINA_CREDITS_EXHAUSTED','RESEARCH_STORAGE_FULL']);
 const CACHED=new Set(['hit','hit_partial','coalesced']);
 export function classifyError(error){
@@ -85,7 +87,7 @@ export function classifyOutcome(value,error){
 // excluded because they do not re-measure extraction.
 export const EXTRACTION_TOOLS=Object.freeze(['fetch_page','jina_read','batch_read','tavily_extract']);
 export const EXTRACTION_OUTCOMES=Object.freeze(['main_content','body_fallback','plain_text','provider_text','empty_text','no_readable_text','blocked_or_redirect','unsupported_content','http_error','timeout','too_large','provider_failed','fetch_failed']);
-const EXTRACT_ERRORS=Object.freeze({PAGE_EMPTY:'no_readable_text',NO_SOURCE_TEXT:'no_readable_text',SOURCE_BLOCKED:'blocked_or_redirect',REDIRECT_DENIED:'blocked_or_redirect',INVALID_REDIRECT:'blocked_or_redirect',TOO_MANY_REDIRECTS:'blocked_or_redirect',PDF_CONTENT:'unsupported_content',UNSUPPORTED_CONTENT_TYPE:'unsupported_content',UNSUPPORTED_ENCODING:'unsupported_content',UPSTREAM_HTTP:'http_error',DEADLINE_EXCEEDED:'timeout',ADMISSION_TIMEOUT:'timeout',RESPONSE_TOO_LARGE:'too_large'});
+const EXTRACT_ERRORS=Object.freeze({PAGE_EMPTY:'no_readable_text',NO_SOURCE_TEXT:'no_readable_text',SOURCE_BLOCKED:'blocked_or_redirect',REDIRECT_DENIED:'blocked_or_redirect',INVALID_REDIRECT:'blocked_or_redirect',TOO_MANY_REDIRECTS:'blocked_or_redirect',PDF_CONTENT:'unsupported_content',UNSUPPORTED_CONTENT_TYPE:'unsupported_content',UNSUPPORTED_ENCODING:'unsupported_content',UPSTREAM_HTTP:'http_error',DEADLINE_EXCEEDED:'timeout',RESPONSE_TOO_LARGE:'too_large'});
 function pageFailure(error){
  const cls=classifyError(error);
  if(['skipped','invalid_request','busy'].includes(cls)&&error?.code!=='URL_BLOCKED')return null;

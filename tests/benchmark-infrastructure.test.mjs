@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,writeFileSync,rmSync,existsSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,rmSync,existsSync,mkdirSync,copyFileSync,symlinkSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {validatePool,evaluatePool,splitContamination,normalizeQuery,qrels,scoreJudged} from '../scripts/lib/judgments.mjs';
@@ -181,6 +182,43 @@ test('fresh MIRACL ranking requires reserved samples and rejects contamination',
   const unpinned=run(script,[fp,out,'--reserved',dp,'--reserved',hp]);
   assert.notEqual(unpinned.status,0);assert.match(unpinned.stderr,/must include both pinned samples/);assert.equal(existsSync(out),false);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('fresh MIRACL ranking succeeds against real pinned hashes of isolated temporary fixtures',()=>{
+ // The pins are the same sidecar JSON files the script reads beside itself. They are written into an isolated
+ // temporary copy of the script tree from the real SHA-256 of temporary license-safe fixtures: no production pin,
+ // hash constant or verification switch is overridden, and the repository's own pins are untouched.
+ const dir=mkdtempSync(join(tmpdir(),'fresh-pinned-'));
+ try{
+  const bench=join(dir,'scripts','benchmarks');mkdirSync(bench,{recursive:true});
+  copyFileSync(join(root,'scripts/benchmarks/miracl-ranking.mjs'),join(bench,'miracl-ranking.mjs'));
+  symlinkSync(join(root,'scripts/lib'),join(dir,'scripts','lib'),'dir');symlinkSync(join(root,'src'),join(dir,'src'),'dir');
+  // Synthetic placeholder text (CC0-1.0, authored for this test). Grades are arbitrary scaffolding for the sample format,
+  // not relevance judgments; assertions below are about hashes and structure only.
+  const doc=(i,g)=>({id:'d'+i,text:'synthetic passage '+i,grade:g});
+  const q=(id,query)=>({id,language:'fr',query,documents:Array.from({length:16},(_,i)=>doc(i,i===2?1:0))});
+  const fresh={dataset:'fixture',split:'fresh',languages:['fr'],per_language:2,queries:[q('fr:f1','nouvelle question un'),q('fr:f2','nouvelle question deux')]};
+  const dev={queries:[q('fr:d1','premier sujet synthétique')]},holdout={queries:[q('fr:h1','second sujet synthétique')]};
+  const w=(n,v)=>{const p=join(dir,n);writeFileSync(p,JSON.stringify(v));return p;};
+  const digest=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
+  const fp=w('fresh.json',fresh),dp=w('dev.json',dev),hp=w('hold.json',holdout),out=join(dir,'out.json');
+  const devSha=digest(dp),holdSha=digest(hp);
+  writeFileSync(join(bench,'miracl-baseline.json'),JSON.stringify({sample_sha256:devSha}));
+  writeFileSync(join(bench,'miracl-holdout-baseline.json'),JSON.stringify({sample_sha256:holdSha}));
+  const script=join(dir,'scripts/benchmarks/miracl-ranking.mjs');
+  const exec=args=>spawnSync(process.execPath,[script,...args],{encoding:'utf8',timeout:20000,cwd:dir});
+  const ok=exec([fp,out,'--reserved',dp,'--reserved',hp]);
+  assert.equal(ok.status,0,ok.stderr);
+  const rep=JSON.parse(readFileSync(out,'utf8'));
+  assert.equal(rep.split,'fresh');assert.equal(rep.query_count,2);assert.equal(rep.reserved_samples_checked,2);
+  assert.deepEqual(rep.reserved_sample_sha256,[devSha,holdSha].sort());
+  assert.equal(rep.sample_sha256,digest(fp));
+  assert.match(rep.low_sample_warning,/not statistically reliable/);
+  // Negative control: the pin is real. Changing a reserved file after pinning (still disjoint) is refused before ranking.
+  rmSync(out);dev.queries[0].query='sujet modifié après épinglage';w('dev.json',dev);
+  const mismatch=exec([fp,out,'--reserved',dp,'--reserved',hp]);
+  assert.notEqual(mismatch.status,0);assert.match(mismatch.stderr,/must include both pinned samples/);assert.equal(existsSync(out),false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ assert.equal(existsSync(dir),false);
 });
 test('assertFreshDisjoint demands both reserved samples and rejects ID or normalized-text overlap',async()=>{
  const {assertFreshDisjoint}=await import('../scripts/lib/judgments.mjs');

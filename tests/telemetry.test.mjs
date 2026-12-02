@@ -44,7 +44,7 @@ test('outcomes are classified from typed codes; uncoded failures are not guessed
  assert.equal(classifyOutcome({results:[],cache:{status:'hit'}}),'cache_hit');
  assert.equal(classifyOutcome({content:'x'}),'success');
  assert.equal(classifyOutcome(undefined),'unclassified_error');
- const cases={PROVIDER_NOT_CONFIGURED:'skipped',PROVIDER_COOLDOWN:'skipped',INVALID_ARGUMENT:'invalid_request',URL_BLOCKED:'invalid_request',BUSY:'busy',ADMISSION_RETRY:'busy',DEADLINE_EXCEEDED:'timeout',ADMISSION_TIMEOUT:'timeout',JINA_RATE_LIMITED:'rate_limited',JINA_CREDITS_EXHAUSTED:'auth_or_quota',JINA_UNAVAILABLE:'upstream_error',UPSTREAM_HTTP:'upstream_error',TOOL_FAILED:'unclassified_error'};
+ const cases={PROVIDER_NOT_CONFIGURED:'skipped',PROVIDER_COOLDOWN:'skipped',INVALID_ARGUMENT:'invalid_request',URL_BLOCKED:'invalid_request',BUSY:'busy',ADMISSION_RETRY:'busy',DEADLINE_EXCEEDED:'timeout',ADMISSION_TIMEOUT:'busy',JINA_RATE_LIMITED:'rate_limited',JINA_CREDITS_EXHAUSTED:'auth_or_quota',JINA_UNAVAILABLE:'upstream_error',UPSTREAM_HTTP:'upstream_error',TOOL_FAILED:'unclassified_error'};
  for(const [code,expected] of Object.entries(cases))assert.equal(classifyOutcome(null,{code}),expected,code);
  assert.equal(classifyError({code:'UPSTREAM_HTTP',status:429}),'rate_limited');
  assert.equal(classifyError({code:'TAVILY_HTTP_403',status:403}),'auth_or_quota');
@@ -78,4 +78,41 @@ test('extraction outcomes count attempted pages only and never record URLs or co
  for(const r of all)assert.ok(EXTRACTION_OUTCOMES.includes(r.outcome));
  assert.equal(JSON.stringify(all).includes('secret'),false);assert.equal(JSON.stringify(all).includes('private'),false);
  assert.ok(one('batch_read',{results:Array.from({length:500},()=>({content:'a',extraction:'main'}))})[0].pages<=100,'bounded per call');
+});
+test('admission rejections never lower quality or extraction metrics; genuine failures still do',async()=>{
+ const {directQuality,blankQuality,qualityRates,QUALITY_FIELDS}=await import('../src/core/search-quality.js');
+ const now=Date.UTC(2026,0,15);
+ const ok={results:[{url:'https://a.example.org/1',published_date:'2026-01-10'}]};
+ const tally=(events)=>{
+  const q=blankQuality(),extraction=new Map(),outcomes=new Map();
+  for(const [tool,value,error] of events){
+   for(const row of directQuality(tool,{},value,error,100,now))for(const k of QUALITY_FIELDS)q[k]+=row[k];
+   const outcome=classifyOutcome(value,error);outcomes.set(outcome,(outcomes.get(outcome)||0)+1);
+   for(const r of extractionOutcomes(tool==='tavily_search'?'fetch_page':tool,value,error))extraction.set(r.outcome,(extraction.get(r.outcome)||0)+r.pages);
+  }
+  return {q,rates:qualityRates(q),extraction,outcomes};
+ };
+ const page={content:'x',extraction:'main'};
+ const baseline=[['tavily_search',ok],['tavily_search',ok],['fetch_page',page],['fetch_page',page]];
+ const base=tally(baseline);
+ const admission=[['tavily_search',null,{code:'ADMISSION_TIMEOUT'}],['tavily_search',null,{code:'ADMISSION_RETRY'}],['fetch_page',null,{code:'ADMISSION_TIMEOUT'}],['fetch_page',null,{code:'ADMISSION_RETRY'}]];
+ const withAdmission=tally([...baseline,...admission]);
+ // Quality: success/error counts, rates and latency are identical to baseline; rejections land only in `skipped`.
+ const strip=({samples,skipped,...rest})=>rest;
+ assert.deepEqual(strip(withAdmission.q),strip(base.q));
+ assert.equal(withAdmission.q.errors,0);assert.equal(withAdmission.q.skipped,2);
+ assert.equal(withAdmission.rates.success_rate_pct,base.rates.success_rate_pct);
+ assert.equal(withAdmission.rates.success_rate_pct,100);
+ assert.equal(withAdmission.rates.low_sample_warning,base.rates.low_sample_warning);
+ assert.equal(withAdmission.rates.mean_latency_ms,base.rates.mean_latency_ms);
+ // Extraction outcomes: rejections are not page attempts, so the distribution is unchanged.
+ assert.deepEqual([...withAdmission.extraction],[...base.extraction]);
+ assert.ok(!withAdmission.extraction.has('timeout'));
+ // Tool outcomes: admission rejections sit in the separate `busy` bucket, never `timeout` or an error class.
+ assert.equal(withAdmission.outcomes.get('busy'),4);assert.equal(withAdmission.outcomes.get('timeout'),undefined);
+ // Genuine failures still lower the metrics.
+ const genuine=tally([...baseline,['tavily_search',null,{code:'UPSTREAM_HTTP',status:500}],['fetch_page',null,{code:'DEADLINE_EXCEEDED'}]]);
+ assert.equal(genuine.q.errors,1);assert.ok(genuine.rates.success_rate_pct<base.rates.success_rate_pct);
+ assert.equal(genuine.extraction.get('timeout'),1);
+ assert.equal(genuine.outcomes.get('timeout'),1);
 });
