@@ -46,3 +46,43 @@ test('research session persists, fences duplicate revisions and cancellation, is
   const final=await call({action:'status',job_id:next});assert.equal(final.value.status,'cancelled');assert.equal(final.value.searches.length,0);
  }finally{release?.();await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+// Real coordinator + aggregate path for opt-in sessions, with and without a Jina key.
+async function optInSession(extraBindings,jina){
+ const root=await mkdtemp(join(tmpdir(),'search-research-rerank-'));let mf;const seen={tavily:0,jina:[]};
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},resourcePersistencePath:join(root,'state'),bindings:{OWNER_ID:'test-owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-key',...extraBindings},outboundService:async req=>{
+   const u=new URL(req.url),h=u.hostname;
+   if(h==='api.tavily.com'){seen.tavily++;return Response.json({results:[{url:'https://one.example.com/measurement',title:'Storage latency measurement',content:'storage latency measurements'},{url:'https://two.example.org/report',title:'Storage latency evidence',content:'storage latency research'}]});}
+   if(h.endsWith('jina.ai')){seen.jina.push(h+u.pathname);return jina(req);}
+   assert.ok(['one.example.com','two.example.org'].includes(h),h);
+   return new Response('<html><head><title>Storage latency measurements</title></head><body><main><p>'+('Storage latency benchmark measurement under load. '.repeat(12))+'Unique evidence at '+h+'</p></main></body></html>',{headers:{'content-type':'text/html'}});
+  }}));
+  const call=async args=>{const r=await mf.dispatchFetch('https://test.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['research_session',args],owner:'research-owner'})});assert.equal(r.status,200);const body=await r.json();assert.equal(body.ok,true,JSON.stringify(body));return body.value;};
+  let value=await call({action:'start',query:'storage latency',request_key:'research-rerank-0001',min_domains:2,max_rounds:6,max_sources:8,stop_when_sufficient:true});
+  for(let i=0;i<20&&!['complete','exhausted'].includes(value.status);i++)value=await call({action:'advance',job_id:value.job_id,expected_revision:value.revision});
+  return {value,seen};
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+}
+
+test('keyless opt-in research skips rerank, completes, and never contacts Jina', {timeout:60000}, async()=>{
+ const {value,seen}=await optInSession({},()=>assert.fail('no Jina request is allowed without JINA_API_KEY'));
+ assert.equal(value.status,'complete',JSON.stringify(value.stop_criteria));
+ assert.equal(value.stop_criteria.sufficient,true);assert.equal(value.stop_criteria.early_stop_gates.counter_evidence_search_ok,true);
+ assert.ok(value.searches.length>=2);assert.ok(value.searches.some(s=>s.method==='counter_evidence'));
+ assert.ok(!JSON.stringify(value.searches).includes('JINA_KEY_REQUIRED'));
+ for(const s of value.searches){assert.equal(s.partial,false);assert.deepEqual(s.errors,[]);assert.equal(s.rerank.reason,'JINA_KEY_NOT_CONFIGURED');assert.equal(s.rerank.requested,false);}
+ assert.ok(value.stop_criteria.advisories.some(a=>/reranking was skipped because JINA_API_KEY is not configured/.test(a)));
+ assert.deepEqual(seen.jina,[]);assert.ok(seen.tavily>=2);
+});
+
+test('keyed opt-in research still blocks completion on a real Jina rerank failure', {timeout:60000}, async()=>{
+ // Jina search routing may also be active with a key; fail it too so only the gate decides.
+ const {value,seen}=await optInSession({JINA_API_KEY:'fixture-jina'},()=>new Response('unavailable',{status:503}));
+ assert.ok(seen.jina.includes('api.jina.ai/v1/rerank'),JSON.stringify(seen.jina));
+ assert.notEqual(value.status,'complete');assert.equal(value.status,'exhausted');
+ assert.ok(value.searches.some(s=>s.errors.some(e=>e.provider==='jina-rerank')),JSON.stringify(value.searches));
+ assert.equal(value.stop_criteria.early_stop_gates.counter_evidence_search_ok,false);
+ for(const s of value.searches)assert.equal('rerank' in s,false);
+});

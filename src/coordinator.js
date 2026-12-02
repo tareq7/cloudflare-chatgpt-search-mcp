@@ -23,7 +23,7 @@ export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
-    this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args));
+    this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args),Date.now,{rerankAvailable:()=>!!this.env.JINA_API_KEY});
     ctx.blockConcurrencyWhile(async () => {
       initializeResearch(ctx.storage.sql);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS consent_nonces (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);

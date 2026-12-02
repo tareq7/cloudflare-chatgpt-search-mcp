@@ -215,6 +215,7 @@ export function stopCriteria(state){
  const rounds=state.searched.length,checked=state.sources.filter(x=>x.checked).length,roundsOut=rounds>=state.max_rounds,sourcesOut=checked>=state.max_sources,sufficient=!unmet.length;
  const advisories=['Lexical coverage only: query-term overlap is not entailment or truth verification.','Host count is not independence proof.'];
  if(early)advisories.push('The counter-evidence gate proves a counter-evidence search and a usable source read happened, not that contradictions were assessed.');
+ if(state.searched.some(x=>x.rerank?.reason==='JINA_KEY_NOT_CONFIGURED'))advisories.push('Semantic result reranking was skipped because JINA_API_KEY is not configured; provider result order was used.');
  if(gaps.relaxed_terms.length)advisories.push('Cross-language relaxation applied to terms: '+gaps.relaxed_terms.join(', ')+'.');
  return {mode:early?'stop_when_sufficient':'default',sufficient,unmet,...(gates?{early_stop_gates:gates}:{}),limits:{max_rounds:state.max_rounds,rounds_used:rounds,max_sources:state.max_sources,sources_checked:checked,round_budget_exhausted:roundsOut,source_budget_exhausted:sourcesOut},advisories,completion_confidence:sufficient?'gated':roundsOut||sourcesOut?'budget_exhausted':'not_sufficient',sufficiency_is_not_truth_verification:true};
 }
@@ -309,7 +310,7 @@ export function initializeResearch(sql){
  CREATE INDEX IF NOT EXISTS research_sessions_expiry ON research_sessions(expires);`);
 }
 export class ResearchSessions{
- constructor(storage,execute,clock=Date.now){this.storage=storage;this.sql=storage.sql;this.execute=execute;this.clock=clock;}
+ constructor(storage,execute,clock=Date.now,options={}){this.storage=storage;this.sql=storage.sql;this.execute=execute;this.clock=clock;this.options=options||{};}
  read(id,now){const row=this.sql.exec('SELECT * FROM research_sessions WHERE id=? AND expires>?',id,now).toArray()[0];if(!row)throw failure('RESEARCH_NOT_FOUND','Research session missing or expired.');return row;}
  async run(args){
   const now=this.clock(),action=args.action;
@@ -356,8 +357,10 @@ export class ResearchSessions{
   });
   if(claimed.response)return claimed.response;
   const {step,s,lease}=claimed;let result,error;
+  // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
+  const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
-   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank:true,content_dedup:true});
+   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
    else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
@@ -372,7 +375,7 @@ export class ResearchSessions{
     return {...view(id,current,args),retryable:true,step_error:error};
    }
    if(step.type==='search'){
-    const entry={query:step.query,language:step.language,method:step.method,...(step.reason?{reason:step.reason}:{}),...(step.objective?{objective:step.objective}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code}))};
+    const entry={query:step.query,language:step.language,method:step.method,...(step.reason?{reason:step.reason}:{}),...(step.objective?{objective:step.objective}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code})),...(step.type==='search'&&!rerank?{rerank:{requested:false,reason:'JINA_KEY_NOT_CONFIGURED'}}:{})};
     current.searched.push(entry);
     const added=addSources(current,result?.results,step);
     if(current.schema===2)entry.new_sources=added;

@@ -678,3 +678,43 @@ test('opt-in sessions that exhaust round and source budgets with an unmet gate e
  const def=await session(t,{action:'start',request_key:'planner-exhaust-0003',query:'storage latency',min_domains:2,max_rounds:3},{page:()=>'unrelated passage words'});
  assert.equal(def.v.status,'complete');assert.equal(def.v.stop_criteria.mode,'default');assert.equal(def.v.stop_criteria.sufficient,false);
 });
+
+test('rerank availability: keyless sessions skip rerank, complete and record provenance; the default is unchanged; genuine provider errors stay blocking',async t=>{
+ const start=key=>({action:'start',request_key:key,query:'storage latency',min_domains:2,stop_when_sufficient:true});
+ const harness=(options,provider)=>{
+  const calls=[];
+  const exec=async(tool,args)=>{
+   if(tool==='web_search'){calls.push(args);const n=calls.length,extra=provider?.(args)||{};return {results:[{url:`https://h${n}a.example/r`,title:'Storage latency'},{url:`https://h${n}b.example/r`,title:'Storage latency'}],partial:false,errors:[],...extra};}
+   return fixturePage(args.url,'storage latency');
+  };
+  return {calls,sessions:options===undefined?new ResearchSessions(storage(t),exec,()=>1000):new ResearchSessions(storage(t),exec,()=>1000,options)};
+ };
+ const advisory='Semantic result reranking was skipped because JINA_API_KEY is not configured; provider result order was used.';
+ // Keyless: rerank is never requested, so no JINA_KEY_REQUIRED partial can block completion.
+ const keyless=harness({rerankAvailable:()=>false});
+ const v=await drive(keyless.sessions,start('planner-keyless-00001'));
+ assert.ok(keyless.calls.length>=2);assert.ok(keyless.calls.every(a=>a.rerank===false));
+ assert.equal(v.status,'complete');assert.equal(v.stop_criteria.sufficient,true);
+ assert.ok(v.searches.length>=2);
+ for(const s of v.searches)assert.deepEqual(s.rerank,{requested:false,reason:'JINA_KEY_NOT_CONFIGURED'});
+ assert.ok(v.stop_criteria.advisories.includes(advisory));
+ // Default (no options): historical behaviour, rerank requested and entry shape unchanged.
+ const def=harness();
+ const d=await drive(def.sessions,start('planner-default-rr-001'));
+ assert.ok(def.calls.length>=2);assert.ok(def.calls.every(a=>a.rerank===true));
+ assert.equal(d.status,'complete');
+ for(const s of d.searches)assert.equal('rerank' in s,false);
+ assert.equal(d.stop_criteria.advisories.includes(advisory),false);
+ // Keyed: a Jina rerank failure is a genuine provider error and still blocks opt-in completion.
+ const keyed=harness({rerankAvailable:()=>true},args=>args.query.includes('conflicting')?{errors:[{provider:'jina-rerank',code:'JINA_UNAVAILABLE'}],partial:true}:{});
+ const k=await drive(keyed.sessions,start('planner-keyed-err-0001'));
+ assert.ok(keyed.calls.every(a=>a.rerank===true));
+ assert.notEqual(k.status,'complete');assert.equal(k.stop_criteria.early_stop_gates.counter_evidence_search_ok,false);
+ for(const s of k.searches)assert.equal('rerank' in s,false);
+ // Keyless with a genuine retrieval provider error is not relaxed either.
+ const bad=harness({rerankAvailable:()=>false},args=>args.query.includes('conflicting')?{errors:[{provider:'tavily',code:'TAVILY_UNAVAILABLE'}],partial:true}:{});
+ const b=await drive(bad.sessions,start('planner-keyless-err-001'));
+ assert.ok(bad.calls.every(a=>a.rerank===false));
+ assert.notEqual(b.status,'complete');assert.equal(b.stop_criteria.early_stop_gates.counter_evidence_search_ok,false);
+ assert.ok(b.searches.some(s=>s.errors.some(e=>e.code==='TAVILY_UNAVAILABLE')));
+});
