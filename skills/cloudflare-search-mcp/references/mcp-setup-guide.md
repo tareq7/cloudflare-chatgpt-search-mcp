@@ -1,4 +1,4 @@
-# Search MCP setup guide (v1.12.4)
+# Search MCP setup guide (v1.13.0)
 
 The skill package contains only instructions and example configurations. The MCP server itself lives in the repository https://github.com/tareq7/cloudflare-chatgpt-search-mcp. There are two ways to connect.
 

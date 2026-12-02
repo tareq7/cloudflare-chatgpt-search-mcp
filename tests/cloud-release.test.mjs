@@ -268,7 +268,7 @@ test('M5: committed wrangler.jsonc parses and matches a realistic production wit
 test('M5: environment-managed set is explicit and placeholder values never cause drift',()=>{
  assert.deepEqual(Object.keys(ENVIRONMENT_MANAGED_BINDINGS).sort(),['OAUTH_KV','OWNER_ID','PUBLIC_ORIGIN','RELEASE_COMMIT','RELEASE_READINESS_SHA256']);
  assert.deepEqual([...VALUE_VERIFIED_VARS],['AUTH_EPOCH','GLOBAL_KILL_SWITCH']);
- assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID']);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','CONTACT_EMAIL','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','TOOL_PROFILE','WEBSEARCH_GATEWAY_ID']);
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  const cfg=checkedIn();
  for(const [name,patch] of [['OWNER_ID',{text:'someone-else'}],['PUBLIC_ORIGIN',{text:'https://other.example.net'}],['OAUTH_KV',{namespace_id:'ffffffffffffffffffffffffffffffff'}]])
@@ -282,7 +282,9 @@ test('M5: environment-managed set is explicit and placeholder values never cause
 test('M5: security vars are verified by value against production plain_text bindings',()=>{
  const cfg=checkedIn();
  assert.match(configDrift({...cfg,vars:{...cfg.vars,AUTH_EPOCH:'2'}},prod(withBinding('AUTH_EPOCH',{text:'1'}))).join(),/security var AUTH_EPOCH local="2" production="1"/);
- assert.match(configDrift(cfg,prod(withBinding('GLOBAL_KILL_SWITCH',{text:'1'}))).join(),/security var GLOBAL_KILL_SWITCH local="0" production="1"/);
+ // The kill switch is one-directional: an active production switch is inherited (safe), so it never blocks a hotfix.
+ assert.deepEqual(configDrift(cfg,prod(withBinding('GLOBAL_KILL_SWITCH',{text:'1'}))),[]);
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,GLOBAL_KILL_SWITCH:'1'}},prod(withBinding('GLOBAL_KILL_SWITCH',{text:'0'}))).join(),/security var GLOBAL_KILL_SWITCH local="1" production="0"/);
  assert.match(configDrift(cfg,prod(withBinding('AUTH_EPOCH',{type:'secret_text',text:undefined}))).join(),/binding type mismatch: AUTH_EPOCH/);
  assert.match(configDrift({...cfg,vars:{...cfg.vars,GLOBAL_KILL_SWITCH:true}},prod(withBinding('GLOBAL_KILL_SWITCH',{type:'json',json:false}))).join(),/security var GLOBAL_KILL_SWITCH local=true production=false/);
 });
@@ -332,7 +334,11 @@ test('M5: known binding sections are name- and type-aware',()=>{
  const extra=Object.entries(expected).map(([name,type])=>({name,type,...(name==='SVC'?{service:'target'}:{})}));
  assert.deepEqual(localBindings(cfg).unsupported,[]);
  assert.deepEqual(configDrift(cfg,prod([...prodBindings(),...extra])),[]);
- assert.match(configDrift(cfg,prod(prodBindings())).join(),/bindings missing in production: AE,AI,BROWSER,DB,DISPATCH,HD,IMG,MAIL,MTLS,PIPE,Q,R2,SS,SVC,VEC,VM,WF/);
+ // AI and BROWSER are optional: declared locally but absent in production only leaves the feature off.
+ assert.match(configDrift(cfg,prod(prodBindings())).join(),/bindings missing in production: AE,DB,DISPATCH,HD,IMG,MAIL,MTLS,PIPE,Q,R2,SS,SVC,VEC,VM,WF(?:;|$)/);
+ const {ai:_ai,browser:_browser,...withoutOptional}=checkedIn();
+ assert.deepEqual(configDrift({...withoutOptional,ai:{binding:'AI'},browser:{binding:'BROWSER'}},prod(prodBindings().filter(b=>!['AI','BROWSER'].includes(b.name)))),[]);
+ assert.deepEqual(configDrift(withoutOptional,prod([...prodBindings().filter(b=>!['AI','BROWSER'].includes(b.name)),{name:'AI',type:'ai'},{name:'BROWSER',type:'browser'}])),[]);
  assert.match(configDrift(cfg,prod([...prodBindings(),...extra.map(b=>b.name==='AI'?{name:'AI',type:'plain_text',text:'x'}:b)])).join(),/binding type mismatch: AI local=ai production=plain_text/);
  assert.match(configDrift({...cfg,vars:{...cfg.vars,NEW_VAR:'x'}},prod([...prodBindings(),...extra,{name:'NEW_VAR',type:'secret_text'}])).join(),/binding type mismatch: NEW_VAR local=plain_text production=secret_text/);
 });
@@ -409,7 +415,7 @@ test('production-managed: fail-closed intent policy and security checks on the a
  for(const d of [configDrift(cfg,P(actualProduction())),configDrift(on,P(actualWith('TAVILY_ENABLED',{text:'0'})))])assert.doesNotMatch(d.join(),/redacted/);
  // AUTH_EPOCH and GLOBAL_KILL_SWITCH remain value-verified.
  assert.match(configDrift(cfg,P(actualWith('AUTH_EPOCH',{text:'3'}))).join(),/security var AUTH_EPOCH local="2" production="3"/);
- assert.match(configDrift(cfg,P(actualWith('GLOBAL_KILL_SWITCH',{text:'1'}))).join(),/security var GLOBAL_KILL_SWITCH local="0" production="1"/);
+ assert.deepEqual(configDrift(cfg,P(actualWith('GLOBAL_KILL_SWITCH',{text:'1'}))),[]);
  // Unknown unmanaged plain-text or resource bindings remain prohibited; secrets are still ignored.
  assert.deepEqual(configDrift(cfg,P([...actualProduction(),{name:'SURPRISE_FLAG',type:'plain_text',text:'1'},{name:'EXTRA_KV',type:'kv_namespace'},{name:'NEW_SECRET',type:'secret_text'}])),['bindings removed locally: EXTRA_KV,SURPRISE_FLAG']);
  // Runtime and migration remain verified on the actual shape.
@@ -444,9 +450,11 @@ const withVar=(name,value)=>({...checkedIn(),vars:{...checkedIn().vars,[name]:va
 const withBindings=(extra,names=[])=>[...prodBindings().filter(b=>!names.includes(b.name)),...extra];
 // Counts uploads (POST /versions) and activations so a gate can be proven to run first.
 function counted(f){const calls={uploads:0,posts:0};const inner=f.args.api;f.args.api=async(m,p,b)=>{if(m==='POST'&&p.startsWith('/versions?'))calls.uploads++;if(m==='POST')calls.posts++;return inner(m,p,b);};return calls;}
-test('PR52-1: the nine production-managed vars from PR55 are unchanged',()=>{
- assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,9);
- assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),NINE_MANAGED);
+test('PR52-1: the nine production-managed vars from PR55 are unchanged, plus TOOL_PROFILE and CONTACT_EMAIL',()=>{
+ assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,11);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).filter(n=>!['TOOL_PROFILE','CONTACT_EMAIL'].includes(n)).sort(),NINE_MANAGED);
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.TOOL_PROFILE,{values:['core','full']});
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.CONTACT_EMAIL,{});
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  assert.deepEqual(PRODUCTION_MANAGED_VARS.TAVILY_ENABLED,{placeholder:'0',values:['0','1']});
  for(const n of NINE_MANAGED.filter(n=>n!=='TAVILY_ENABLED'))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});

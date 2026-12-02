@@ -34,6 +34,7 @@
         "timeout": 0,
         "rate_limited": 0,
         "auth_or_quota": 0,
+        "origin_refused": 0,
         "upstream_error": 0,
         "unclassified_error": 0
       },
@@ -75,6 +76,7 @@
         "timeout": 0,
         "rate_limited": 0,
         "auth_or_quota": 0,
+        "origin_refused": 0,
         "upstream_error": 3,
         "unclassified_error": 1
       },
@@ -116,6 +118,7 @@
         "timeout": 0,
         "rate_limited": 0,
         "auth_or_quota": 0,
+        "origin_refused": 0,
         "upstream_error": 0,
         "unclassified_error": 0
       },
@@ -157,6 +160,7 @@
         "timeout": 0,
         "rate_limited": 1,
         "auth_or_quota": 0,
+        "origin_refused": 0,
         "upstream_error": 0,
         "unclassified_error": 0
       },
@@ -198,6 +202,7 @@
         "timeout": 0,
         "rate_limited": 0,
         "auth_or_quota": 0,
+        "origin_refused": 0,
         "upstream_error": 0,
         "unclassified_error": 0
       },
@@ -239,6 +244,7 @@
         "timeout": 1,
         "rate_limited": 0,
         "auth_or_quota": 0,
+        "origin_refused": 0,
         "upstream_error": 0,
         "unclassified_error": 0
       },
@@ -552,5 +558,5 @@
     "Synthetic replay: deterministic regression of telemetry computation only. Not production traffic, not live provider behaviour and not a relevance judgment."
   ],
   "fixture_sha256": "9fa5bee68c76de0a5c4200bffb97b89699a2c0970fc60b2252e1a31890856f22",
-  "report_sha256": "87608d0308543e16cd6938a9f8e8b5ebda7995e4d172eaea8de2aeb09c388b43"
+  "report_sha256": "2bca41658d0e2dc594df0d22722756bb3da6a6e174627d4cb715cacec5de665b"
 }

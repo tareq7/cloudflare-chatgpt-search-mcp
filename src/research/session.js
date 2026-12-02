@@ -408,25 +408,45 @@ export class ResearchSessions{
   if(action==='cancel')return this.storage.transactionSync(()=>{const row=this.read(id,now),s=JSON.parse(row.state);if(terminal.has(s.status))return view(id,s,args);s.status='cancelled';s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=? WHERE id=?',enc(s),s.revision,id);return {...view(id,s,args),in_flight:!!row.lease&&row.lease_until>now};});
   if(action!=='advance')throw failure('INVALID_ARGUMENT','Unknown research action.');
   if(!Number.isInteger(args.expected_revision))throw failure('INVALID_ARGUMENT','expected_revision from the latest status is required.');
+  // Several steps per call (max_steps, 1 to 3) cut round trips. At most one
+  // search runs per call so one call stays well under the Workers Free limit of
+  // 50 outside requests; reads are cheap. Each step is committed on its own.
+  const maxSteps=Math.max(1,Math.min(3,Number.isInteger(args.max_steps)?args.max_steps:1)),started=this.clock();
+  let expected=args.expected_revision,response,steps=0,searches=0;
+  for(;;){
+   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0});
+   response=r.response;
+   if(!r.step)break;
+   steps++;if(r.step==='search')searches++;
+   if(steps>=maxSteps||terminal.has(response.status)||response.stale_step_discarded||response.retryable||response.in_flight||response.revision_changed||this.clock()-started>30000)break;
+   expected=response.revision;
+  }
+  return maxSteps>1?{...response,steps_run:steps}:response;
+ }
+ // One research step: claim it under a lease, run it, commit it.
+ async advanceOnce(id,args,{allowSearch=true}={}){
+  const now=this.clock();
   const claimed=this.storage.transactionSync(()=>{
    const row=this.read(id,now),s=JSON.parse(row.state);
    if(s.revision!==args.expected_revision||terminal.has(s.status))return {response:{...view(id,s,args),revision_changed:s.revision!==args.expected_revision}};
    if(row.lease&&row.lease_until>now)return {response:{...view(id,s,args),in_flight:true}};
    const step=nextAction(s);
+   if(step&&step.type==='search'&&!allowSearch)return {response:view(id,s,args)};
    if(!step){s.status=settledStatus(s);s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=?',enc(s),s.revision,id);return {response:view(id,s,args)};}
    const lease=crypto.randomUUID();this.sql.exec('UPDATE research_sessions SET lease=?,lease_until=? WHERE id=?',lease,now+LEASE,id);
    return {step,s,lease};
   });
-  if(claimed.response)return claimed.response;
+  if(claimed.response)return {response:claimed.response,step:null};
   const {step,s,lease}=claimed;let result,error;
   // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
-   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
+   // Cached provider results (a few minutes old at most) are acceptable; wait for every provider so the step is complete.
+   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,rerank,content_dedup:true,wait_for_all:true});
    else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
-  return this.storage.transactionSync(()=>{
+  const response=this.storage.transactionSync(()=>{
    const end=this.clock(),row=this.read(id,end),current=JSON.parse(row.state);
    if(row.lease!==lease||current.revision!==s.revision||terminal.has(current.status)){
     if(row.lease===lease)this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
@@ -451,5 +471,6 @@ export class ResearchSessions{
    this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=? AND lease=?',enc(current),current.revision,id,lease);
    return view(id,current,args);
   });
+  return {response,step:response.stale_step_discarded||response.retryable?null:step.type};
  }
 }

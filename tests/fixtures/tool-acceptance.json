@@ -127,5 +127,15 @@
     "url": "https://example.com",
     "query": "fixture",
     "quote": "fixture"
+  },
+  "search": {
+    "query": "fixture"
+  },
+  "fetch": {
+    "id": "https://example.com/"
+  },
+  "source_search": {
+    "source": "openalex",
+    "query": "fixture"
   }
 }

@@ -121,7 +121,7 @@ const GLOSSARY = [
   {en: 'evacuation', ar: 'إجلاء', fr: 'évacuation'},
 ];
 const escapeRegex = text => text.replace(/[.*+?^$}{()|[\]\\]/g, '\\$&');
-export function expandQueries(queries, {expansion_languages = [], query_translations = []} = {}) {
+export function expandQueries(queries, {expansion_languages = [], query_translations = [], machine_translations = []} = {}) {
   const originals = unique((queries || []).map(q => String(q).trim()).filter(Boolean)).slice(0, 4);
   const expanded = [...originals], expansions = [];
   const add = (query, language, method, original_query) => {
@@ -133,6 +133,12 @@ export function expandQueries(queries, {expansion_languages = [], query_translat
     if (row && ['ar', 'en', 'fr'].includes(row.language) &&
         (!row.original_query || originals.includes(row.original_query))) {
       add(row.query, row.language, 'caller_supplied_translation', row.original_query || null);
+    }
+  }
+  // Workers AI translations (optional) come after the caller's own and before curated substitutions.
+  for (const row of machine_translations.slice(0, 6)) {
+    if (row && ['ar', 'en', 'fr'].includes(row.language) && originals.includes(row.original_query)) {
+      add(row.query, row.language, 'machine_translation', row.original_query);
     }
   }
   for (const language of unique(expansion_languages).filter(l => ['ar', 'en', 'fr'].includes(l))) {
@@ -159,8 +165,9 @@ export function expandQueries(queries, {expansion_languages = [], query_translat
   }
   return {queries:expanded, expansions, notes:[
     'Curated substitutions are query variants, not complete translations; original queries are retained.',
+    ...(machine_translations.length ? ['Machine translations come from Workers AI (m2m100) and may be imprecise; caller-supplied translations are preferred.'] : []),
     'Names, numbers and text outside matched glossary terms are unchanged. Quoted/operator queries require caller translations.',
-    'At most four distinct queries are executed per call; expansion uses no inference or network requests.'
+    'At most four distinct queries are executed per call. Without machine translations, expansion uses no inference or network requests.'
   ]};
 }
 function hostname(url) {
@@ -179,7 +186,7 @@ function mentions(text, phrase) {
 }
 // These are conservative lexical cues, not a natural-language inference model.
 // Keep qualified evidence for inspection, but do not count it as an assertion.
-const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas(?!\s+(?:seulement(?![\p{L}\p{N}])|(?:moins|plus)\s+de(?![\p{L}\p{N}])|(?:moins|plus)\s+d['\u2019]))|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
+const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas(?!\s+(?:seulement(?![\p{L}\p{N}])|(?:moins|plus)\s+de(?![\p{L}\p{N}])|(?:moins|plus)\s+d['\u2019]))|nothing|none|neither|nor|nobody|jamais|aucun|aucune|rien|ni|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
 // A determiner must start a word: the "a" ending "Tesla" or the "ill" ending "Bill" is not a determiner.
 // "this/that will" is the pronoun plus modal; "will of"/"will and testament" remains the noun.
 // "projects" after a bare name can be a verb or a noun; both are left uncertain rather than asserted.
@@ -210,7 +217,7 @@ function modalMay(clause){
 // Brackets and quotation marks delimit a qualifier: a break inside them does not end the clause (see delimitedGroups).
 const clauseBreak=/[;\u061b]|\s+(?:but|mais|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644|\u0648?\u0644\u0643\u0646)\s+|(?<=[.!?\u061f])\s+/giu;
 const sentenceBreak=/(?<=[.!?\u061f])\s+/gu;
-const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|not only|pas seulement|non seulement|over|under|about|around|approximately|between|up to|plus de|moins de|plus d['\u2019]|moins d['\u2019]|pas plus d['\u2019]|pas moins d['\u2019]|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|not only|pas seulement|non seulement|over|under|above|below|beneath|exceed(?:s|ed|ing)?|in excess of|upwards of|nearly|almost|roughly|close to|as (?:much|many|high|low|few|little) as|about|around|approximately|between|up to|plus de|moins de|au-dessus d['\u2019e]\s*|au-del\u00e0 d['\u2019e]\s*|en dessous d['\u2019e]\s*|pr\u00e8s d['\u2019e]\s*|presque|d\u00e9pass\p{L}*|plus d['\u2019]|moins d['\u2019]|pas plus d['\u2019]|pas moins d['\u2019]|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646|\u062a\u0642\u0631\u064a\u0628\u0627|\u0642\u0631\u0627\u0628\u0629|\u0645\u0627 \u064a\u0642\u0631\u0628 \u0645\u0646|\u064a\u062a\u062c\u0627\u0648\u0632|\u062a\u062c\u0627\u0648\u0632|\u0641\u0648\u0642|\u062a\u062d\u062a)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
 // Relative time expressions are reported, never resolved to calendar dates:
 // the reference point (publication, update or crawl time) is not established.
 const shiftCue=/(?<![\p{L}\p{N}])(?:(?:last|next|previous|prior|coming|past) (?:year|quarter|month|week|fiscal year)|(?:recent|past|last) (?:\p{Nd}+ |few |several )?(?:years|decades?)|ces (?:\p{Nd}+ |dix )?derni\u00e8res (?:ann\u00e9es|d\u00e9cennies)|la derni\u00e8re d\u00e9cennie|year[- ]to[- ]date|ytd|so far|to date|as of|since last|l'année (?:dernière|prochaine|passée)|l'an (?:dernier|prochain|passé)|jusqu'à présent|(?:العام|السنة|الشهر) (?:الماضي|الماضية|المقبل|القادم)|حتى الان)(?![\p{L}\p{N}])/gu;

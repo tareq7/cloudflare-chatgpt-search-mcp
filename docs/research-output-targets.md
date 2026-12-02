@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Relevance benchmark | 6 synthetic queries | 210 fixed MIRACL dev queries (70 Arabic, 70 English, 70 French), 3,360 candidate passages | At least 200 real dataset queries |
 | Deep-search execution | 55 seconds per call | Durable owner-scoped research sessions, explicit revision-fenced advance calls, 7-day retention | Resume research across calls without losing committed evidence |
-| MCP output schema coverage | 0 of 32 declared | 32 of 32 tool-specific JSON object schemas | 100% of advertised tools |
+| MCP output schema coverage | 0 of 32 declared | 35 of 35 tool-specific JSON object schemas | 100% of advertised tools |
 
 The synthetic smoke benchmark remains a fast regression check. The independent MIRACL benchmark has a pinned dataset revision, checksums and per-language baseline metrics. Run the Independent multilingual ranking benchmark workflow for the real-dataset check. The dataset evaluation measures fixed candidate reranking, not live recall or human judgments of new search outputs. MTEB zeros may include unjudged candidates.
 

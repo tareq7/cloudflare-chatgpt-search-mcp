@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Client,InMemoryTransport} from '@modelcontextprotocol/client';
 import {createServer} from '../src/server.js';
-import {TOOL_NAMES} from '../src/catalog.js';
+import {TOOL_NAMES,ALL_TOOL_NAMES} from '../src/catalog.js';
 import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
 import {TOOL_SCHEMA,SCHEMA_VERSION} from '../src/generated/tool-schema.js';
 
@@ -15,6 +15,9 @@ const official={provider:'fixture',source_url:url,retrieved_at,results:[]};
 const aggregate={queries:['fixture'],retrieved_at,results:[row],specialist_coverage:[],providers:[{provider:'fixture',query:'fixture'}],errors:[],partial:false,reranked:false};
 const id='11111111-1111-4111-8111-111111111111';
 const success={
+ search:{results:[{id:url,title,url,text:content}]},
+ fetch:{id:url,title,text:content,url,metadata:{extraction:'direct'}},
+ source_search:{provider:'openalex',source:'openalex',source_url:url,retrieved_at,results:[{title,url,content,published_date:null}],total:1},
  fetch_page:{...page,renderer:'direct-fetch'},
  github_search:{query:'fixture',kind:'repositories',total_count:1,incomplete_results:false,results:[{name:'example/repo',url,description:'Example',stars:1}]},
  jina_read:{...page,provider:'jina-reader'},jina_search:{provider:'jina-search',query:'fixture',results:[page]},
@@ -42,19 +45,20 @@ const success={
  tavily_usage:{account:{plan:'fixture'},key:{usage:0}},tavily_logs:{logs:[{request_id:id}],total_count:1},
  tavily_feedback:{request_id:id,status:'success',success:true}
 };
-const wrongFields={fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success'};
+const wrongFields={search:'results',fetch:'text',source_search:'results',fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success'};
 test('every advertised tool has a nonempty output schema and exactly one typed positive/negative fixture',()=>{
- assert.equal(SCHEMA_VERSION,7);
- for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...TOOL_NAMES].sort());
+ assert.equal(SCHEMA_VERSION,8);
+ // Schemas and fixtures cover every tool, including the TOOL_PROFILE=full ones.
+ for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...ALL_TOOL_NAMES].sort());
  for(const tool of TOOL_SCHEMA){
   assert.equal(tool.outputSchema.type,'object',tool.name);
   assert.ok(Object.keys(tool.outputSchema.properties).length>0,tool.name);
   assert.ok(tool.outputSchema.properties[wrongFields[tool.name]],tool.name);
  }
 });
-test('all 32 MCP protocol calls validate success, preserve extensions, and reject wrong field types',async()=>{
+test('every MCP protocol call (full profile) validates success, preserves extensions, and rejects wrong field types',async()=>{
  let mode='success';
- const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',LOCAL_COORDINATOR:{execute:async(name)=>{
+ const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',TOOL_PROFILE:'full',LOCAL_COORDINATOR:{execute:async(name)=>{
   if(mode==='empty')return {ok:true,value:{}};
   if(mode==='error')return {ok:false,code:'FIXTURE_FAILURE',error:'Fixture error'};
   const value=structuredClone(success[name]);value.fixture_extension={preserved:true};
@@ -67,8 +71,8 @@ test('all 32 MCP protocol calls validate success, preserve extensions, and rejec
  const client=new Client({name:'output-contract-test',version:'1'});
  try{
   await server.connect(a);await client.connect(b);
-  const tools=await client.listTools();assert.equal(tools.tools.length,32);
-  for(const name of TOOL_NAMES){
+  const tools=await client.listTools();assert.equal(tools.tools.length,ALL_TOOL_NAMES.length);
+  for(const name of ALL_TOOL_NAMES){
    mode='success';
    const result=await client.callTool({name,arguments:inputs[name]});
    assert.notEqual(result.isError,true,name+': '+JSON.stringify(result.content));

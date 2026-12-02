@@ -5,7 +5,6 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {makePdf} from '../fixtures/make-pdf.mjs';
 
 test('actual Workers OAuth: owner login, nonce race, token refresh, audience and legacy grant denial', { timeout: 60000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'search-mcp-auth-'));
@@ -25,9 +24,10 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
       bindings: { PUBLIC_ORIGIN: origin, OWNER_ID: 'owner-1', AUTH_EPOCH: '2', OWNER_CREDENTIAL_SHA256: digest, RELEASE_READINESS_SHA256:releaseDigest, RELEASE_COMMIT:'fixture-release', OWNER_SESSION_KEY: 'b'.repeat(64), JINA_API_KEY: 'fixture-jina-key', TAVILY_API_KEY:'fixture-tavily-key' },
       outboundService: async request => {
         externalCalls++;
-        if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
+        if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.ok(['https://example.com/','https://example.com/source.pdf'].includes((await request.json()).url));return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
         if(request.url==='https://s.jina.ai/example?num=5'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');return Response.json({code:200,data:[{url:'https://example.com/',title:'Example',content:'Search fixture'}]});}
-        if(request.url==='https://example.com/source.pdf')return new Response(makePdf(['Introduction','Storage latency measured at 23 milliseconds.','Conclusion']),{headers:{'content-type':'application/pdf'}});
+        // Without an AI binding the PDF path only probes the origin status, then falls back to Reader.
+        if(request.url==='https://example.com/source.pdf')return new Response('%PDF-1.4\n% fixture\n',{headers:{'content-type':'application/pdf'}});
         if(request.url==='https://example.com/')return new Response('<html><title>Storage latency</title><main><p>Storage latency measurements under load.</p></main></html>',{headers:{'content-type':'text/html'}});
         assert.equal(request.url, clientId, 'only public CIMD metadata may be fetched by these tests');
         return Response.json({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }, { headers: { 'Cache-Control': 'public,max-age=3600' } });
@@ -50,7 +50,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     const scoped=await invoke('/release/readiness',{headers:{Authorization:'Bearer '+releaseToken}});
     assert.equal(scoped.status,200);const scopedBody=await scoped.json();
     assert.deepEqual(Object.keys(scopedBody).sort(),['ok','schema_sha256','source_commit','tool_count','version']);
-    assert.equal(scopedBody.tool_count,32);assert.equal(scopedBody.source_commit,'fixture-release');
+    assert.equal(scopedBody.tool_count,29);assert.equal(scopedBody.source_commit,'fixture-release');
     assert.equal((await toolList(releaseToken)).status,401);
     assert.equal((await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+releaseToken}})).status,401);
     assert.equal((await invoke('/mcp/readiness')).status,401,'readiness must require owner OAuth');
@@ -79,18 +79,18 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     assert.equal(exchanged.status, 200);
     const credentials = await exchanged.json();
     const listing = await toolList(credentials.access_token);
-    assert.equal(listing.status, 200, (await listing.clone().text()).slice(0, 400)); const listed=await listing.text(); assert.match(listed, /fetch_page/); assert.match(listed, /github_search/); assert.doesNotMatch(listed, /bright_data_search|olostep_search|groundcheck_claim/); assert.match(listed, /jina_read/); assert.match(listed, /jina_search/); assert.match(listed, /tavily_search/); assert.match(listed, /tavily_feedback/); assert.doesNotMatch(listed, /gemini_free_research|multi_search|\"name\":\"search\"/);
+    assert.equal(listing.status, 200, (await listing.clone().text()).slice(0, 400)); const listed=await listing.text(); assert.match(listed, /fetch_page/); assert.match(listed, /github_search/); assert.doesNotMatch(listed, /bright_data_search|olostep_search|groundcheck_claim/); assert.match(listed, /jina_read/); assert.match(listed, /jina_search/); assert.match(listed, /tavily_search/); assert.doesNotMatch(listed, /tavily_feedback|provider_health/); assert.doesNotMatch(listed, /gemini_free_research|multi_search/);assert.match(listed, /\"name\":\"search\"/);assert.match(listed, /\"name\":\"source_search\"/);
     const oversize=await invoke('/mcp',{method:'POST',headers:{Authorization:'Bearer '+credentials.access_token,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'jina_search',arguments:{query:'x'.repeat(40000)}}})});assert.equal(oversize.status,413,'authenticated oversized request is rejected before MCP parsing');
     const excessive=await invoke('/mcp',{method:'POST',headers:{Authorization:'Bearer '+credentials.access_token,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:10,method:'tools/call',params:{name:'jina_search',arguments:{query:'fixture',ignored:Array(200).fill(0)}}})});assert.equal(excessive.status,200);assert.match(await excessive.text(),/Tool input has 202 elements|maximum.*128|too many.*elements|element.*limit/i,'patched SDK enforces element cap before tool execution');
     const invokeTool=async(name,args)=>{const response=await invoke('/mcp',{method:'POST',headers:{Authorization:'Bearer '+credentials.access_token,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:11,method:'tools/call',params:{name,arguments:args}})});const body=await response.text();assert.equal(response.status,200,body);return JSON.parse(body.startsWith('{')?body:body.split(/\r?\n/).find(x=>x.startsWith('data: ')).slice(6)).result;};
     const reader=await invokeTool('jina_read',{url:'https://example.com/'});assert.equal(reader.isError,undefined);assert.equal(reader.structuredContent.content,'Reader fixture');
     const search=await invokeTool('jina_search',{query:'example'});assert.equal(search.isError,undefined);assert.equal(search.structuredContent.results[0].content,'Search fixture');
     const authenticatedSchema=await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+credentials.access_token}});
-    assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,32);assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
+    assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,29);assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
     const passages=await invokeTool('verify_passages',{url:'https://example.com/',query:'storage latency',quote:'Storage latency measurements under load.'});
     assert.equal(passages.isError,undefined);assert.equal(passages.structuredContent.quote_status,'present_in_extracted_text');assert.ok(passages.structuredContent.passages.length);
     const pdf=await invokeTool('verify_passages',{url:'https://example.com/source.pdf',query:'storage latency',quote:'Storage latency measured at 23 milliseconds.'});
-    assert.equal(pdf.isError,undefined,JSON.stringify(pdf));assert.equal(pdf.structuredContent.extraction,'pdf_text_layer',JSON.stringify(pdf));assert.equal(pdf.structuredContent.document_pages,3);assert.equal(pdf.structuredContent.source_page_mapping,'physical_page_index');assert.ok(pdf.structuredContent.passages.some(p=>p.quote_match&&p.page_start<=2&&p.page_end>=2));
+    assert.equal(pdf.isError,undefined,JSON.stringify(pdf));assert.equal(pdf.structuredContent.extraction,'jina_reader',JSON.stringify(pdf));assert.equal(pdf.structuredContent.source_page_mapping,'unavailable');assert.deepEqual(pdf.structuredContent.extraction_provenance.attempts[0],{method:'pdf_markdown_conversion',outcome:'failed',reason:'PDF_CONVERTER_UNAVAILABLE'});
     const startArgs={action:'start',request_key:'oauth-research-fixture',query:'storage latency',max_rounds:1,max_sources:1,min_domains:1};
     const research=await invokeTool('research_session',startArgs);assert.equal(research.isError,undefined);const id=research.structuredContent.job_id;
     const status=await invokeTool('research_session',{action:'status',job_id:id});assert.equal(status.structuredContent.revision,0);

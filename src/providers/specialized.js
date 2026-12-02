@@ -4,6 +4,7 @@ import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.j
 import {gdeltNgrams} from './gdelt-ngrams.js';
 import {newsCollector,simpleRankingClauses} from './gdelt-local.js';
 import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
+import {sourceSearch,OPEN_SOURCE_HOSTS} from './open-sources.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
 import {waybackAvailable,commonCrawlLatest,commonCrawlDirect,gdeltGal,gdeltFastRss,retryableArchive,bulkFallback,providerError} from './archive-fallbacks.js';
@@ -129,5 +130,5 @@ export async function validateCitation(env,{url,quote}){
  const content=quoteNorm(page.content),title=quoteNorm(page.title),needle=quoteNorm(quote);
  return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
-export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation};
-export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','archive.org':'wayback_availability','index.commoncrawl.org':'common_crawl','data.commoncrawl.org':'common_crawl_data','api.gdeltproject.org':'gdelt','data.gdeltproject.org':'gdelt_data','api.crossref.org':'crossref'};
+export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation,source_search:sourceSearch};
+export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,...OPEN_SOURCE_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','archive.org':'wayback_availability','index.commoncrawl.org':'common_crawl','data.commoncrawl.org':'common_crawl_data','api.gdeltproject.org':'gdelt','data.gdeltproject.org':'gdelt_data','api.crossref.org':'crossref'};

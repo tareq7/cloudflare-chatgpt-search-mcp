@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
-import {TOOL_NAMES} from "../src/catalog.js";
+import {TOOL_NAMES,ADMIN_TOOL_NAMES,ALL_TOOL_NAMES} from "../src/catalog.js";
 import { createServer, jsonResult, errorResult } from "../src/server.js";
 
 test("createServer instantiates McpServer with all required agent tools", () => {
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.12.4");
+  assert.equal(server.server._serverInfo.version, "1.13.0");
+  assert.match(server.server._instructions, /search then fetch/);
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -22,44 +23,14 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all thirty-two production tools", () => {
+test("createServer registers the core tools by default and the admin tools only with TOOL_PROFILE=full", () => {
   const server = createServer({});
   const toolNames = Object.keys(server._registeredTools).sort();
   assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
-  assert.deepEqual(toolNames, [
-    "archive_search",
-    "batch_read",
-    "brave_search",
-    "crossref_verify",
-    "deep_search",
-    "eurostat_data",
-    "evidence_ledger",
-    "federal_register_search",
-    "fetch_page",
-    "gdelt_news",
-    "github_search",
-    "jina_read",
-    "jina_rerank",
-    "jina_search",
-    "provider_health",
-    "research_session",
-    "search_quality_report",
-    "tavily_crawl",
-    "tavily_extract",
-    "tavily_feedback",
-    "tavily_logs",
-    "tavily_map",
-    "tavily_research",
-    "tavily_research_status",
-    "tavily_search",
-    "tavily_usage",
-    "un_comtrade_preview",
-    "validate_citation",
-    "verify_passages",
-    "web_search",
-    "world_bank_indicator",
-    "you_free_search",
-  ]);
+  for (const name of ADMIN_TOOL_NAMES) assert.equal(name in server._registeredTools, false, name);
+  for (const name of ["search","fetch","source_search"]) assert.ok(toolNames.includes(name), name);
+  const full = Object.keys(createServer({TOOL_PROFILE:"full"})._registeredTools).sort();
+  assert.deepEqual(full,[...ALL_TOOL_NAMES].sort());
 });
 
 test("SKILL.md frontmatter matches registered tools in createServer", () => {
@@ -138,6 +109,8 @@ test('production tools use the owner coordinator and preserve response byte reje
 
 test('reduced tool schemas exclude unavailable modes', () => {
  const tools=createServer({})._registeredTools;
- for(const name of ['bright_data_search','olostep_search','groundcheck_claim','search','multi_search','serpapi_search'])assert.equal(name in tools,false);
+ for(const name of ['bright_data_search','olostep_search','groundcheck_claim','multi_search','serpapi_search'])assert.equal(name in tools,false);
+ // search is the ChatGPT deep-research tool: one query string, nothing from the removed legacy search stack.
+ assert.deepEqual(Object.keys(tools.search.inputSchema.shape),['query']);assert.deepEqual(Object.keys(tools.fetch.inputSchema.shape),['id']);
  assert.equal('render_js' in tools.fetch_page.inputSchema.shape,false);
 });

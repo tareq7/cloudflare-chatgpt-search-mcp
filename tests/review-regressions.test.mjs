@@ -34,7 +34,7 @@ test('routing reasons and specialist plural cases describe actual dispatch',()=>
  for(const q of ['systematic reviews','meta-analyses','journal articles'])assert.equal(classifyQuery(q),'scholarly');
  for(const q of ['executive orders','proposed rules'])assert.equal(classifyQuery(q),'regulatory');
  assert.equal(routeProviders({},['systematic reviews']).reason,'query_specialist');
- assert.deepEqual(routeProviders({},['systematic reviews']).providers,['crossref']);
+ assert.deepEqual(routeProviders({},['systematic reviews']).providers,['crossref','openalex']);
  assert.deepEqual(routeProviders({},['executive orders']).providers,['federal_register']);
  assert.equal(routeProviders({},['ordinary query']).reason,'keyless_fallback');
 });

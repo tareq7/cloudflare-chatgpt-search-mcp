@@ -93,11 +93,26 @@ export const PRODUCTION_MANAGED_VARS=Object.freeze({
  SERPAPI_ENABLED:Object.freeze({}),
  TAVILY_FREE_ACCOUNT_CONFIRMED:Object.freeze({}),
  TAVILY_VERIFIED_ADDON_CREDITS:Object.freeze({}),
- WEBSEARCH_GATEWAY_ID:Object.freeze({})
+ WEBSEARCH_GATEWAY_ID:Object.freeze({}),
+ // Optional operator settings read by src/: the tool profile shown to clients
+ // and a contact address used in polite User-Agent strings for free APIs.
+ TOOL_PROFILE:Object.freeze({values:Object.freeze(['core','full'])}),
+ CONTACT_EMAIL:Object.freeze({})
+});
+// Optional platform bindings. The code checks for them at runtime and works
+// without them, so a locally declared one may be missing in production (the
+// feature stays off) and a production-only one is not reported as removed.
+// When both sides have it, the binding type must still match.
+export const OPTIONAL_BINDINGS=Object.freeze({
+ AI:Object.freeze(['ai']),
+ BROWSER:Object.freeze(['browser'])
 });
 // Security-relevant vars that a code-only release cannot change. A local value
 // that differs from the production plain_text binding is drift (for example a
-// local AUTH_EPOCH bump that would silently not be applied).
+// local AUTH_EPOCH bump that would silently not be applied). GLOBAL_KILL_SWITCH
+// is one-directional: production "1" with local "0" is not drift, because the
+// release inherits "1" and stays disabled, which is the safe outcome and lets a
+// hotfix ship during an incident. Local "1" with production "0" is drift.
 export const VALUE_VERIFIED_VARS=Object.freeze(['AUTH_EPOCH','GLOBAL_KILL_SWITCH']);
 // Settings a code-only upload never applies and this script cannot read back
 // from the version API. Declaring them locally is an unapplied intent: fail closed.
@@ -137,6 +152,7 @@ function declaredConfigDrift(config,prod){
   if(p.type!==varType(want)){drift.push('var '+name+' type local='+varType(want)+' production='+p.type);continue;}
   const have=p.type==='plain_text'?p.text:p.json;
   if(have===undefined){undetermined('var',name);continue;}
+  if(name==='GLOBAL_KILL_SWITCH'&&want!=='1'&&have==='1')continue;
   if(!same(have,want))drift.push(VALUE_VERIFIED_VARS.includes(name)?'security var '+name+' local='+JSON.stringify(want)+' production='+JSON.stringify(have)+' (a code-only release cannot change it)':'var '+name+' value differs from production (values not shown; a code-only release cannot change it)');
  }
  // A script_name equal to this worker's own name is the same-script default.
@@ -214,13 +230,13 @@ export function configDrift(config,before,{productionMigrationTag}={}){
  if(!same(flags(config.compatibility_flags),flags(runtime.compatibility_flags)))drift.push('compatibility_flags local='+(config.compatibility_flags===undefined?'(omitted: none)':flags(config.compatibility_flags).join(','))+' production='+flags(runtime.compatibility_flags).join(','));
  if(config.usage_model!==undefined&&config.usage_model!==runtime.usage_model)drift.push('usage_model local='+config.usage_model+' production='+runtime.usage_model);
  const prod=new Map(bindings(before).map(b=>[b.name,b])),names=new Set(local.bindings.map(b=>b.name));
- const missing=[...names].filter(n=>!prod.has(n));
+ const missing=[...names].filter(n=>!prod.has(n)&&!OPTIONAL_BINDINGS[n]);
  if(missing.length)drift.push('bindings missing in production: '+missing.sort().join(','));
  const mismatched=[];
  for(const b of local.bindings){
   const p=prod.get(b.name);if(!p)continue;
   if(typeof p.type!=='string'){mismatched.push(b.name+' production type cannot be determined');continue;}
-  const allowed=ENVIRONMENT_MANAGED_BINDINGS[b.name]||[b.type];
+  const allowed=ENVIRONMENT_MANAGED_BINDINGS[b.name]||OPTIONAL_BINDINGS[b.name]||[b.type];
   if(!allowed.includes(p.type))mismatched.push(b.name+' local='+allowed.join('|')+' production='+p.type);
  }
  // Production-managed vars must be plain_text in production whether or not declared locally.
@@ -241,7 +257,7 @@ export function configDrift(config,before,{productionMigrationTag}={}){
   if(p?.type==='plain_text'&&want===p.text)continue;
   drift.push('production-managed var '+name+' declares a non-placeholder local value; a code-only release never applies it (change it in the production environment through a reviewed change)');
  }
- const removed=bindings(before).filter(b=>!names.has(b.name)&&!ENVIRONMENT_MANAGED_BINDINGS[b.name]&&!PRODUCTION_MANAGED_VARS[b.name]&&!SECRET_BINDING_TYPES.has(b.type)).map(b=>b.name);
+ const removed=bindings(before).filter(b=>!names.has(b.name)&&!ENVIRONMENT_MANAGED_BINDINGS[b.name]&&!PRODUCTION_MANAGED_VARS[b.name]&&!OPTIONAL_BINDINGS[b.name]&&!SECRET_BINDING_TYPES.has(b.type)).map(b=>b.name);
  if(removed.length)drift.push('bindings removed locally: '+removed.sort().join(','));
  const tag=(config.migrations||[]).at(-1)?.tag;
  if(tag&&typeof productionMigrationTag==='string'&&productionMigrationTag!==tag)drift.push('durable_object_migration local='+tag+' production='+(productionMigrationTag||'none'));
@@ -458,6 +474,8 @@ export async function main(){
  const localConfig=JSON.parse(stripJsonc(await readFile('wrangler.jsonc','utf8')));
  const readMigrationTag=migrationTagReader({account,token,worker});
  const drift=configDrift(localConfig,previous);
+ // A preflight reports drift instead of hiding it behind the thrown error.
+ if(drift.length&&env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),config_drift:drift,no_production_changes:true}));process.exitCode=1;return;}
  if(drift.length)throw Error('wrangler.jsonc differs from production and cannot be applied by a guarded release ('+drift.join('; ')+'); apply the configuration change through a reviewed wrangler deploy first. No production changes made.');
  const migrationTag=await verifyMigrationTag({localConfig,readMigrationTag});
  // Validate the existing scoped endpoint before making a new version.

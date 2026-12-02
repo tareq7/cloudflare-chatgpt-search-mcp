@@ -1,5 +1,6 @@
 import { load } from "cheerio";
 import { httpText, publicUrl, failure } from "./core/http.js";
+import { extractPageDates } from "./core/page-dates.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0";
 
@@ -14,9 +15,11 @@ export async function fetchPage(env, {
   if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
   const type = (res.headers.get("content-type") || "").toLowerCase();
   if (!/(text|html|json|xml|javascript)/.test(type)) throw failure(type.includes("application/pdf")?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + type);
-  let text=res.text.trim(),title,extraction='text',tableRows=[];
+  let text=res.text.trim(),title,extraction='text',tableRows=[],dates=null;
   if(type.includes('html')){
     const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
+    // Read declared dates before <script> (JSON-LD) is removed.
+    try{dates=extractPageDates($,res.headers);}catch{dates=null;}
     $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
     const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
@@ -32,8 +35,9 @@ export async function fetchPage(env, {
     root.find('h1,h2,h3,h4,p,li,tr,pre,blockquote,section,div').each((_,element)=>{$(element).append('\n');});
     text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  else{try{dates=extractPageDates(null,res.headers);}catch{dates=null;}}
   if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
-  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(dates||{}),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
 }
 
 export async function githubSearch(env, {

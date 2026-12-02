@@ -51,7 +51,7 @@ export async function withDeadline(milliseconds, task, maxAttempts = Infinity, o
   let timer, unlink = () => {};
   // A forced nested run never outlives, or ignores cancellation of, its parent.
   const budget = parent ? Math.min(milliseconds, remainingMs(parent)) : milliseconds;
-  const run = { signal: controller.signal, deadlineAt: Date.now()+budget, maxAttempts, attempts:0, beforeFetch:options.beforeFetch, observeQuality:options.observeQuality,routingObservations:options.routingObservations, deadlineCallbacks:[] };
+  const run = { signal: controller.signal, deadlineAt: Date.now()+budget, maxAttempts, attempts:0, beforeFetch:options.beforeFetch, observeQuality:options.observeQuality,routingObservations:options.routingObservations, providerCache:options.providerCache, browserBudget:options.browserBudget, deadlineCallbacks:[] };
   const expired = new Promise((resolve,reject)=>{
     let fired = false;
     const fire = reason => { if (fired) return; fired = true; const error = reason?.code ? reason : Object.assign(new Error('Tool deadline exceeded.'),{code:'DEADLINE_EXCEEDED'}); if(!controller.signal.aborted)controller.abort(error); const partial = deadlineSnapshot(run); if (partial !== undefined) resolve(partial); else reject(error); };

@@ -4,7 +4,6 @@ import {httpText} from '../src/core/http.js';
 import {withDeadline} from '../src/core/deadline.js';
 import {verifyPassages} from '../src/research/passages.js';
 import {verifyClaims} from '../src/core/evidence-analysis.js';
-import {makePdf} from './fixtures/make-pdf.mjs';
 
 const RESTRICTED=[401,402,403,407,451];
 const article='Storage latency is measured in milliseconds across the cluster. '.repeat(8);
@@ -36,10 +35,11 @@ test('quote only outside the selected main root is not found yet absence is not 
   assert.equal(s.quote_status,'not_found_in_unverified_extraction');assert.equal(s.absence_conclusive,false);
  }
 });
-test('a PDF whose pages carry only a text header is never conclusive',async()=>{
- const pdf=makePdf(['Storage report header','Storage report header','Storage report header']);
- const r=await withFetch(async()=>new Response(pdf,{headers:{'content-type':'application/pdf'}}),()=>run({url:'https://example.com/scan.pdf',quote:'scanned body text'},{reader:async()=>assert.fail('unused')}));
- assert.equal(r.extraction,'pdf_text_layer');assert.deepEqual(r.unreadable_pages,[]);
+test('a converted PDF whose pages carry only a text header is never conclusive',async()=>{
+ const pdf=new TextEncoder().encode('%PDF-1.4\n% fixture bytes; conversion is mocked\n');
+ const AI={toMarkdown:async files=>{assert.equal(files[0].blob.type,'application/pdf');return [{name:'document.pdf',format:'markdown',data:'Storage report header\n\nStorage report header\n\nStorage report header'}];}};
+ const r=await withFetch(async()=>new Response(pdf,{headers:{'content-type':'application/pdf'}}),()=>verifyPassages({AI},{query:'storage latency',url:'https://example.com/scan.pdf',quote:'scanned body text'},{reader:async()=>assert.fail('unused')}));
+ assert.equal(r.extraction,'pdf_markdown_conversion');assert.equal(r.source_page_mapping,'unavailable');assert.match(r.document_sha256,/^[a-f0-9]{64}$/);
  assert.equal(r.quote_status,'not_found_in_unverified_extraction');assert.equal(r.absence_conclusive,false);
  assert.equal(r.truncation.quote_absence_conclusive,false);assert.equal(r.truncation.extraction_verified_complete,false);
 });
@@ -115,7 +115,8 @@ test('unrestricted PDF failures keep their semantics and Reader fallback',async(
  // An oversized 200 PDF is still RESPONSE_TOO_LARGE at the PDF layer and falls back to Reader as before.
  for(const make of [big,()=>new Response('x',{headers:{'content-type':'application/pdf','content-length':String(3*MB)}})]){
   const rd=reader();
-  const r=await withFetch(async()=>make(),()=>run({url:'https://example.com/big.pdf'},{reader:rd}));
+  // With the converter bound, the 2 MB download cap applies before conversion.
+  const r=await withFetch(async()=>make(),()=>verifyPassages({AI:{toMarkdown:async()=>assert.fail('oversized PDFs are never converted')}},{query:'storage latency',url:'https://example.com/big.pdf'},{reader:rd}));
   assert.equal(rd.calls,1);assert.equal(r.extraction,'jina_reader');assert.equal(r.fallback_reason,'RESPONSE_TOO_LARGE');
   assert.equal(r.extraction_provenance.content_origin,'third_party_rendering');
  }

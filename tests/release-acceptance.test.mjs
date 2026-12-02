@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createServer} from '../src/server.js';
-import {TOOL_NAMES} from '../src/catalog.js';
+import {TOOL_NAMES,ADMIN_TOOL_NAMES,ALL_TOOL_NAMES} from '../src/catalog.js';
 
 const samples=JSON.parse(readFileSync(new URL('./fixtures/tool-acceptance.json',import.meta.url),'utf8'));
-const env={PUBLIC_ORIGIN:'https://fixture.example.com',OWNER_ID:'fixture-owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-key',JINA_API_KEY:'fixture-key'};
+const env={PUBLIC_ORIGIN:'https://fixture.example.com',OWNER_ID:'fixture-owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-key',JINA_API_KEY:'fixture-key',TOOL_PROFILE:'full'};
 function makeServer(execute, extra={}){
  return createServer({...env,LOCAL_COORDINATOR:{execute},...extra});
 }
@@ -15,10 +15,11 @@ function assertEnvelope(out){
  assert.ok(new TextEncoder().encode(JSON.stringify(out)).byteLength<=131072);
 }
 
-test('release acceptance fixtures cover exactly the thirty-two public tools',()=>{
- assert.equal(TOOL_NAMES.length,32);
- assert.deepEqual(Object.keys(samples).sort(),[...TOOL_NAMES].sort());
- assert.deepEqual(Object.keys(makeServer(()=>{})._registeredTools).sort(),[...TOOL_NAMES].sort());
+test('release acceptance fixtures cover every tool; the core profile hides only the admin tools',()=>{
+ assert.equal(TOOL_NAMES.length,29);assert.equal(ADMIN_TOOL_NAMES.length,6);assert.equal(ALL_TOOL_NAMES.length,35);
+ assert.deepEqual(Object.keys(samples).sort(),[...ALL_TOOL_NAMES].sort());
+ assert.deepEqual(Object.keys(makeServer(()=>{})._registeredTools).sort(),[...ALL_TOOL_NAMES].sort());
+ for(const profile of [undefined,'core','anything-else'])assert.deepEqual(Object.keys(makeServer(()=>{},{TOOL_PROFILE:profile})._registeredTools).sort(),[...TOOL_NAMES].sort(),String(profile));
 });
 
 for(const name of Object.keys(samples)){
@@ -73,7 +74,7 @@ test('feedback remains a mutating contract and all acceptance execution is synth
  assert.equal(server._registeredTools.research_session.annotations.readOnlyHint,false);
  assert.equal(server._registeredTools.research_session.annotations.idempotentHint,false);
  assert.equal(server._registeredTools.research_session.annotations.destructiveHint,true);
- for(const name of TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research','research_session'].includes(x))){
+ for(const name of ALL_TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research','research_session'].includes(x))){
   assert.equal(server._registeredTools[name].annotations.readOnlyHint,true,name);
  }
 });

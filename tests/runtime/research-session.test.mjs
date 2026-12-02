@@ -38,7 +38,8 @@ test('research session persists, fences duplicate revisions and cancellation, is
   let value=restored.value;for(let i=0;i<7&&!['complete','exhausted'].includes(value.status);i++){const r=await call({action:'advance',job_id:id,expected_revision:value.revision});assert.equal(r.ok,true,JSON.stringify(r));value=r.value;}
   assert.equal(value.status,'complete');assert.equal(value.goal.met,true);assert.equal(value.passage_source_domains.length,2);assert.equal(searches,3);assert.equal(reads,2);
   assert.equal((await call({action:'delete',job_id:id})).value.status,'deleted');assert.equal((await call({action:'status',job_id:id})).code,'RESEARCH_NOT_FOUND');
-  const another=await call({...start,request_key:'research-cancel-0002'});const next=another.value.job_id;
+  // A different query: research searches may reuse cached provider results, and this check needs a live request.
+  const another=await call({...start,query:'storage latency under load',request_key:'research-cancel-0002'});const next=another.value.job_id;
   hold=true;const waiting=new Promise(r=>{entered=r;});const inflight=call({action:'advance',job_id:next,expected_revision:0});await waiting;
   const duplicate=await call({action:'advance',job_id:next,expected_revision:0});assert.equal(duplicate.value.in_flight,true);assert.equal(searches,4);
   const cancel=await call({action:'cancel',job_id:next});assert.equal(cancel.value.status,'cancelled');

@@ -1,0 +1,33 @@
+name: Live provider contracts
+# Calls the real provider APIs once each to catch upstream changes that the
+# mocked test suite cannot see. Runs on GitHub-hosted runners (free for public
+# repositories), never on the Cloudflare Worker. Manual or weekly.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Live provider checks
+        env:
+          LIVE_PROVIDERS: "1"
+          # Optional. Keyed checks are skipped when a value is missing.
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          STACKEXCHANGE_KEY: ${{ secrets.STACKEXCHANGE_KEY }}
+        run: node --test tests/live/*.test.mjs

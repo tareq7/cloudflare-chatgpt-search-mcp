@@ -6,6 +6,11 @@ import {expandQueries,dedupeContent,verifyClaims} from '../core/evidence-analysi
 import {gdeltNews,crossrefVerify} from './specialized.js';
 import {federalRegister} from './official.js';
 import {youSearch} from './specialized.js';
+import {openalexSearch,wikipediaSearch,secEdgarSearch,hackernewsSearch,stackexchangeSearch,osvLookup} from './open-sources.js';
+import {VULNERABILITY_ID} from '../core/provider-routing.js';
+import {aiRerank,aiTranslate,aiAvailable,guessQueryLanguage} from './workers-ai.js';
+import {normalizeQuery,sha256Hex} from '../core/cache-keys.js';
+import {VERSION} from '../catalog.js';
 import {jinaSearch,jinaRead,jinaRerank} from './jina.js';
 import {tavilySearch,truncateOutput} from '../tavily/client.js';
 import {fetchPage,githubSearch} from '../search.js';
@@ -14,6 +19,7 @@ import {currentRun} from '../core/deadline.js';
 import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
 
+export const SOFT_DEADLINE_MS=12000;
 const safeError=(e)=>({code:e?.code||'PROVIDER_FAILED',message:'Provider or source request failed.',...(Number.isInteger(e?.status??e?.http_status)?{http_status:e.status??e.http_status}:{}),...((e?.retryAfter??e?.retry_after)?{retry_after:String(e.retryAfter??e.retry_after).slice(0,100)}:{})});
 export function canonicalSource(raw){
  const u=new URL(publicUrl(raw));
@@ -122,38 +128,95 @@ function deadlineResults(groups,args){
  const {results}=reconciledCandidates(groups,args,Math.min(80,Math.max((args.limit||10)*4,32)));
  return selectResults(results,args).map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)}));
 }
+// Provider-level cache: identical provider sub-queries (same provider, normalized
+// query and result-shaping arguments) reuse one upstream response for a short TTL.
+const BROAD=new Set(['tavily','jina','you_free']);
+const providerTtl=(provider,args)=>provider==='gdelt'||args.topic==='news'||args.time_range==='day'?120000:BROAD.has(provider)?300000:1800000;
+async function providerCacheKey(provider,query,language,args){
+ return 'pv1:'+await sha256Hex(['provider-cache-v1',VERSION,provider,normalizeQuery(query),language||'',args.topic||'',args.time_range||'',args.start_date||'',args.end_date||'',!!args.require_published_date,args.jina_country||'',args.limit||10,args.content_dedup!==false,!!args.verify_claims,args.max_chars_per_result||1000,!!args.providers]);
+}
+const cacheableRows=results=>(results||[]).slice(0,25).map(r=>r&&typeof r==='object'?{...r,...(typeof r.content==='string'?{content:r.content.slice(0,3000)}:{}),...(typeof r.snippet==='string'?{snippet:r.snippet.slice(0,3000)}:{}),...(typeof r.raw_content==='string'?{raw_content:undefined}:{})}:r);
+// Workers AI translations for requested expansion languages the caller did not
+// translate. Optional, cached, and never an error for the search itself.
+async function machineTranslations(env,queries,args){
+ const wanted=[...new Set(args.expansion_languages||[])].filter(l=>['ar','en','fr'].includes(l));
+ if(!wanted.length||!aiAvailable(env))return [];
+ const originals=[...new Set((queries||[]).map(q=>String(q).trim()).filter(Boolean))].slice(0,4);
+ const supplied=new Set((args.query_translations||[]).map(t=>(t.original_query||'')+'\u0000'+t.language));
+ const run=currentRun(),out=[];
+ for(const query of originals){
+  if(/["“”«»]|[:(){}]|\b(?:OR|AND|NOT)\b|(?:^|\s)[+-]\S/.test(query))continue;// operators need caller translations
+  const source=guessQueryLanguage(query,args.language);
+  for(const language of wanted){
+   if(language===source||supplied.has(query+'\u0000'+language)||supplied.has('\u0000'+language)||out.length>=3)continue;
+   const key='mt1:'+await sha256Hex([source,language,normalizeQuery(query)]);
+   let translated=!args.fresh?run?.providerCache?.get(key)?.text:null;
+   if(!translated){try{translated=await aiTranslate(env,{text:query,source_lang:source,target_lang:language});run?.providerCache?.set(key,{text:translated},86400000/4);}catch(e){if(run?.signal.aborted)throw e;continue;}}
+   if(translated&&normalizeQuery(translated)!==normalizeQuery(query))out.push({query:translated,language,original_query:query});
+  }
+ }
+ return out;
+}
 async function runSearch(env,queries,args){
- const expansion=expandQueries(queries,args);queries=expansion.queries;
+ const machine_translations=await machineTranslations(env,queries,args);
+ const expansion=expandQueries(queries,{...args,machine_translations});queries=expansion.queries;
  const routing=routeProviders(env,queries,args,currentRun()?.routingObservations||{});
  if(args.start_date&&!callerDay(args.start_date)||args.end_date&&!callerDay(args.end_date)||args.start_date&&args.end_date&&args.start_date>args.end_date)throw failure('INVALID_DATE_RANGE','Specify a valid non-future YYYY-MM-DD date range.');
  const retrieved_at=new Date().toISOString();
  const {available,providers}=routing;
- const errors=[],groups=[];const pending=new Map();
+ const errors=[],groups=[];const pending=new Map();let closed=false;const broadJobs=[];
  const specialistCoverage=[];
  const run=currentRun();let reported=false;
  const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
- const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(async provider=>{
+ const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(provider=>{const job=(async()=>{
   const queryLanguage=expansion.expansions.find(x=>x.query===query)?.language||args.language;
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
+   const cacheKey=run?.providerCache?await providerCacheKey(provider,query,queryLanguage,args):null;
+   const cached=cacheKey&&!args.fresh?run.providerCache.get(cacheKey):null;
+   if(cached&&Array.isArray(cached.results)){if(closed)return;if(cached.coverage)specialistCoverage.push({provider,query,coverage:cached.coverage,partial:false});groups.push({provider,query,results:cached.results,elapsed_ms:0,partial:false,cached:true});return;}
    const specialist=async()=>{
     if(provider==='you_free')return youSearch(env,{query,limit:args.limit});
     if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
     if(provider==='gdelt'){const r=await gdeltNews(env,{query,search_in:args.providers?'auto':'fast',limit:Math.min(args.limit||10,10),language:queryLanguage?gdeltLanguageNames.of(queryLanguage.toLowerCase()).toLowerCase():undefined,timespan:({day:'24h',week:'7d',month:'31d',year:'52w'})[args.time_range]||'7d'});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
     if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:(x.retraction_indicated?'Retraction indicated; inspect publisher notices. ':((x.updates||[]).length||(x.updates_to||[]).length)?'Publisher update notices present. ':'')+'DOI: '+x.doi+' '+[...(x.updates||[]),...(x.updates_to||[])].slice(0,5).map(n=>[n.type,n.DOI].filter(Boolean).join(': ')).join('; '),published_date:crossrefDay(x.published)}))};}
     if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
+    const plain=r=>({...r,results:r.results.map(({metadata,...x})=>x)});
+    const few=Math.min(args.limit||10,8);
+    if(provider==='openalex')return plain(await openalexSearch(env,{query,limit:few,start_date:args.start_date,end_date:args.end_date,arxiv_only:/\barxiv\b/i.test(query)}));
+    if(provider==='wikipedia')return plain(await wikipediaSearch(env,{query,language:['ar','en','fr'].includes(queryLanguage)?queryLanguage:undefined,limit:3}));
+    if(provider==='sec_edgar')return plain(await secEdgarSearch(env,{query,start_date:args.start_date,end_date:args.end_date,limit:few}));
+    if(provider==='hackernews')return plain(await hackernewsSearch(env,{query:query.replace(/\b(?:hacker news|show hn|ask hn)\b/ig,' ').trim()||query,limit:few,start_date:args.start_date,end_date:args.end_date}));
+    if(provider==='stackexchange')return plain(await stackexchangeSearch(env,{query,limit:few}));
+    if(provider==='osv'){const id=query.match(VULNERABILITY_ID)?.[0];if(!id)return {results:[]};return plain(await osvLookup(env,{query:id}));}
     throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
    };
    const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:args.content_dedup!==false||args.verify_claims?3000:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
+   if(closed)return;// arrived after the soft deadline; already reported as PROVIDER_SOFT_TIMEOUT
+   if(cacheKey&&!result.partial&&!(result.errors||[]).length)run.providerCache.set(cacheKey,{results:cacheableRows(result.results),...(result.coverage?{coverage:result.coverage}:{})},providerTtl(provider,args));
    if(result.coverage)specialistCoverage.push({provider,query,coverage:result.coverage,partial:!!result.partial});
    for(const e of result.errors||[])errors.push({provider,query,upstream_provider:e.provider||provider,...safeError(e),...(e.endpoint?{endpoint:String(e.endpoint).slice(0,100)}:{}),...(e.collection?{collection:String(e.collection).slice(0,100)}:{})});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial||!!result.errors?.length,...(result.usage?{usage:result.usage}:{})});
-  }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
- }));
+  }catch(e){if(!closed)errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
+ })();if(BROAD.has(provider)&&provider!=='you_free')broadJobs.push(job);return job;}));
  if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
- if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
- await Promise.all(jobs);
+ // on_snapshot (internal, used by the search tool) reshapes the partial result returned at the deadline.
+ if(run)run.onDeadline=()=>{report();const snapshot=truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);return typeof args.on_snapshot==='function'?args.on_snapshot(snapshot):snapshot;};
+ // Soft deadline: once the broad indexes have answered and some results exist,
+ // stop waiting for slow specialists (GDELT can take tens of seconds). They are
+ // reported as PROVIDER_SOFT_TIMEOUT, so the response is marked partial.
+ const allDone=Promise.all(jobs);
+ // soft_deadline_ms and wait_for_all are internal arguments (the MCP input schema strips them).
+ const softMs=Number.isFinite(args.soft_deadline_ms)?args.soft_deadline_ms:SOFT_DEADLINE_MS;
+ if(args.wait_for_all||!Number.isFinite(softMs))await allDone;
+ else{
+  let timer;const soft=new Promise(resolve=>{timer=setTimeout(resolve,softMs);});
+  const cut=await Promise.race([allDone.then(()=>false),soft.then(()=>Promise.all(broadJobs)).then(()=>groups.some(g=>g.results?.length))]);
+  clearTimeout(timer);
+  if(cut&&pending.size){closed=true;for(const p of pending.values())errors.push({provider:p.provider,query:p.query,code:'PROVIDER_SOFT_TIMEOUT',message:'Provider was still running after the soft deadline; results returned without it.',elapsed_ms:Date.now()-p.started});pending.clear();}
+  else if(!cut)await allDone;
+ }
  if(!args.providers){
   // Keyless fallback for empty queries runs concurrently in batches of 4; completed groups stay
   // visible to the deadline snapshot, then fallback groups/errors are restored to query order.
@@ -178,15 +241,20 @@ async function runSearch(env,queries,args){
   // model scores across angles. Keep unranked candidates in original order.
   const scored=await Promise.all(queries.map(async query=>{
    const pool=[...results].sort((a,b)=>Number(b.queries?.includes(query))-Number(a.queries?.includes(query))||lexicalScore(b,query)-lexicalScore(a,query)).slice(0,16);
-   try{
-    const ranking=await jinaRerank(env,{query,documents:pool.map(r=>(r.title+'\n'+r.content).slice(0,1500)),top_n:pool.length,model:args.rerank_model});
-    return {query,pool,ranking};
-   }catch(e){errors.push({provider:'jina-rerank',query,...safeError(e)});return null;}
+   const documents=pool.map(r=>(r.title+'\n'+r.content).slice(0,1500));
+   // Jina when a key exists; Workers AI (multilingual bge-m3) when Jina is absent or fails.
+   let jinaFailure;
+   if(env.JINA_API_KEY||!aiAvailable(env)){
+    try{return {query,pool,ranking:await jinaRerank(env,{query,documents,top_n:pool.length,model:args.rerank_model})};}
+    catch(e){if(currentRun()?.signal.aborted||!aiAvailable(env)){errors.push({provider:'jina-rerank',query,...safeError(e)});return null;}jinaFailure=safeError(e).code;}
+   }
+   try{return {query,pool,ranking:await aiRerank(env,{query,documents,top_n:pool.length}),...(jinaFailure?{fallback_from:'jina-rerank',fallback_reason:jinaFailure}:{})};}
+   catch(e){if(currentRun()?.signal.aborted)throw e;errors.push({provider:'workers-ai-rerank',query,...safeError(e)});return null;}
   }));
   const fused=new Map();
   for(const entry of scored.filter(Boolean)){
    const {query,pool,ranking}=entry;
-   rerankDetails.push({query,model:ranking.model,candidates:pool.length,ranked:ranking.results.length});
+   rerankDetails.push({query,model:ranking.model,candidates:pool.length,ranked:ranking.results.length,...(entry.fallback_from?{fallback_from:entry.fallback_from,fallback_reason:entry.fallback_reason}:{})});
    ranking.results.forEach((r,i)=>{
     const row=pool[r.index];if(!row)return;
     const previous=fused.get(row.url)||{score:0,best:null};

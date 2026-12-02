@@ -21,6 +21,16 @@
     "OWNER_ID": "primary-owner",
     "AUTH_EPOCH": "2"
   },
+  // Optional, both on the Workers Free plan. AI: PDF conversion (toMarkdown),
+  // reranking and translation fallbacks. BROWSER: last-resort rendering of
+  // JavaScript-only pages (10 browser minutes a day on Free; 8 are budgeted).
+  // The code works without them, and the guarded release does not require them.
+  "ai": {
+    "binding": "AI"
+  },
+  "browser": {
+    "binding": "BROWSER"
+  },
   "durable_objects": {
     "bindings": [
       {

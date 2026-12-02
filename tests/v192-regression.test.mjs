@@ -10,7 +10,7 @@ const env={TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',TAVILY_ENABLED:'1'};
 test('actual tools/list schema is synchronized; model and archive parameters are discoverable',()=>{
  const r=spawnSync(process.execPath,['scripts/sync-tool-schema.mjs','--check'],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);
  assert.match(r.stdout,new RegExp(SCHEMA_HASH));
- assert.equal(TOOL_SCHEMA.length,32);
+ assert.equal(TOOL_SCHEMA.length,29);// core profile; TOOL_PROFILE=full adds the six admin tools
  const tools=Object.fromEntries(TOOL_SCHEMA.map(t=>[t.name,t]));
  for(const k of ['rerank_model','expansion_languages','verify_claims'])assert.ok(tools.web_search.inputSchema.properties[k]);
  assert.ok(tools.archive_search.inputSchema.properties.include_content);

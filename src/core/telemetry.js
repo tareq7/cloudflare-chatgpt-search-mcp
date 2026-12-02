@@ -13,10 +13,13 @@ export const TRAFFIC_HEADER='x-search-mcp-traffic';
 
 // Deployment-level class. An explicit binding may only name a known class;
 // anything else falls back to origin-based detection.
+const PLACEHOLDER_ORIGIN=/^https:\/\/your-worker\.your-subdomain\.workers\.dev\/?$/i;
 export function baseTraffic(env={}){
  const configured=String(env.TELEMETRY_TRAFFIC_CLASS||'').trim().toLowerCase();
  if(TRAFFIC_CLASSES.includes(configured))return configured;
- return env.PUBLIC_ORIGIN?'production':'test';
+ // The checked-in template's placeholder origin is local development, not production.
+ const origin=String(env.PUBLIC_ORIGIN||'');
+ return origin&&!PLACEHOLDER_ORIGIN.test(origin)?'production':'test';
 }
 // A request may only DOWNGRADE itself to synthetic. It can never claim to be
 // production, so a header cannot inject data into production statistics.
@@ -52,13 +55,16 @@ export function bucketLabels(){return [...LATENCY_BOUNDS_MS.map(b=>'le_'+b),'gt_
 
 // Classified tool outcomes. Unknown or uncoded errors are reported as
 // `unclassified_error` rather than being folded into a confident class.
-export const OUTCOME_CLASSES=Object.freeze(['success','partial','empty','cache_hit','skipped','invalid_request','busy','timeout','rate_limited','auth_or_quota','upstream_error','unclassified_error']);
+export const OUTCOME_CLASSES=Object.freeze(['success','partial','empty','cache_hit','skipped','invalid_request','busy','timeout','rate_limited','auth_or_quota','origin_refused','upstream_error','unclassified_error']);
 const SKIPPED=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','SERVICE_DISABLED','JINA_KEY_REQUIRED']);
 const INVALID=new Set(['INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','INVALID_CURSOR','INVALID_RANGE','INVALID_COLLECTION','INVALID_RERANK_MODEL','INVALID_WARC_REFERENCE','UNKNOWN_TOOL','UNSUPPORTED_QUERY','URL_BLOCKED','IDEMPOTENCY_CONFLICT','SEMANTIC_POOL_TOO_SMALL','RESEARCH_NOT_FOUND']);
 // Admission/capacity rejections are availability signals, not tool quality: they
 // share the `busy` class and are never counted as timeouts or extraction attempts.
 const BUSY=new Set(['BUSY','ADMISSION_RETRY','ADMISSION_TIMEOUT','RESEARCH_BUSY']);
 const TIMEOUT=new Set(['DEADLINE_EXCEEDED']);
+// The origin website refused or withheld content. Its HTTP status (often 403)
+// says nothing about our provider credentials, so it is classified first.
+const ORIGIN=new Set(['SOURCE_ACCESS_RESTRICTED','SOURCE_BLOCKED','NO_SOURCE_TEXT']);
 const QUOTA=new Set(['QUOTA_EXHAUSTED','BUDGET_EXHAUSTED','JINA_AUTH_FAILED','JINA_CREDITS_EXHAUSTED','RESEARCH_STORAGE_FULL']);
 const CACHED=new Set(['hit','hit_partial','coalesced']);
 export function classifyError(error){
@@ -68,6 +74,7 @@ export function classifyError(error){
  if(INVALID.has(code))return 'invalid_request';
  if(BUSY.has(code))return 'busy';
  if(TIMEOUT.has(code))return 'timeout';
+ if(ORIGIN.has(code))return 'origin_refused';
  if(status===429||/RATE_LIMITED$/.test(code))return 'rate_limited';
  if(QUOTA.has(code)||status===401||status===402||status===403)return 'auth_or_quota';
  if(!code||code==='TOOL_FAILED')return 'unclassified_error';

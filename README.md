@@ -2,14 +2,16 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.11.1)
+## Current tools (v1.13.0)
 
 | Tool | Purpose |
 | --- | --- |
-| web_search | Concurrently query configured Tavily/Jina indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist; keyless YOU.COM fallback for queries with no results; merge/deduplicate/rank evidence |
-| deep_search | Up to four query angles with the same routing as web_search, optional Jina reranking |
+| search / fetch | ChatGPT deep-research pair: search returns `{results:[{id,title,url,text}]}` (id = source URL); fetch returns the full text for an id |
+| web_search | Concurrently query configured Tavily/Jina indexes plus up to two matching free specialists (GitHub, GDELT, Crossref, Federal Register, OpenAlex, Wikipedia, SEC EDGAR, Hacker News, Stack Exchange, OSV); keyless YOU.COM fallback for queries with no results; merge/deduplicate/rank evidence |
+| deep_search | Up to four query angles with the same routing as web_search, optional reranking |
+| source_search | One free source directly: openalex, arxiv (via OpenAlex), wikipedia, wikidata, sec_edgar, hackernews, stackexchange, osv |
 | batch_read | Extract up to four public pages |
-| fetch_page | Direct public HTML/text/JSON/XML extraction |
+| fetch_page | Direct public HTML/text/JSON/XML extraction, with page-declared publication dates |
 | github_search | Public repositories, issues and pull requests (owner-approved exception) |
 | jina_read | Public pages/PDFs, authenticated when key configured |
 | jina_search | Authenticated web search |
@@ -17,16 +19,15 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | tavily_search / tavily_extract | Provider-specific search and extraction |
 | tavily_map / tavily_crawl | Site discovery and extraction |
 | tavily_research / tavily_research_status | Start asynchronous research and retrieve status |
-| tavily_usage / tavily_logs | Provider usage and request metadata |
-| tavily_feedback | Submit explicit feedback |
 | you_free_search | Keyless YOU.COM fallback |
 | archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata; official fallback coverage is explicit |
 | validate_citation | Exact quotation check |
-| research_session | Persistent owner-scoped research with resumable search and read steps |
+| research_session | Persistent owner-scoped research; advance runs up to three steps per call |
 | verify_passages | Original-source passages, quotation presence and structured rows |
 | brave_search | Independent index; free-only verified configuration, no result retention |
 | world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |
-| provider_health / evidence_ledger / search_quality_report | Owner-scoped passive diagnostics |
+
+With `TOOL_PROFILE=full` the server also lists `provider_health`, `evidence_ledger`, `search_quality_report`, `tavily_usage`, `tavily_logs` and `tavily_feedback`. They are hidden by default so the model chooses among fewer, clearer tools. The schema hash, `/health` tool count and release checks describe the default (core) list.
 
 **Standalone-only policy:** Bright Data, Olostep, SerpApi and Groundcheck are used only through their own independent MCPs; this repository contains no integration for them and exposes no duplicate tools. Keyless YOU.COM remains because the standalone balance is zero. Brave is available only with owner-confirmed free-only credits and no paid spend. Brave responses are not cached or retained in the evidence ledger; use for immediate inference only. Do not integrate working standalone MCPs except the explicitly approved public GitHub search. Historical telemetry is preserved, not presented as active providers.
 
@@ -80,7 +81,7 @@ Tool execution uses a bounded FIFO admission queue (four active, up to 32 queued
 
 ## Research and reliability improvements (1.9.0)
 
-The public catalog contains 32 tools. Standalone providers remain standalone; no daily usage or credit ceiling is added.
+The default (core) catalog contains 29 tools; TOOL_PROFILE=full adds 6 admin and account tools (35 in total). Standalone providers remain standalone; no daily usage or credit ceiling is added.
 
 - `gdelt_news(search_in="fast")`: opt-in lightweight mode: one 5-second DOC request (256 KiB cap), then at most one 3-second RSS title sample (256 KiB cap) for simple queries without a source-language constraint. Partial coverage and errors are explicit; no bulk datasets, external processing, or additional dependencies. Existing modes unchanged.
 - GDELT results use deterministic title-clause ranking (description overlap as a secondary signal only for GAL metadata), conservative URL/tracking and exact unclipped long-headline deduplication within the same observation day and known language, and bounded early stopping. These are heuristics over sampled candidates, not semantic relevance or verified syndication. Automatic sampling skips exact dataset URLs with confirmed 404s in a five-minute, 256-entry isolate-local cache; explicit batches always retry. Ranking is limited to candidates already sampled; stop fetching batches once enough unique results are available to preserve latency. No extra requests or raised file limits.
@@ -93,7 +94,7 @@ The public catalog contains 32 tools. Standalone providers remain standalone; no
 - `verify_claims:true` compares attributed quotation/context observations. Optional `claims` entries provide subject, metric, value, unit, time, source_url and quote. Conflicts and corroboration are review candidates; truth and source independence are never asserted from provider agreement.
 - Provider concurrency increases after successes and decreases after failures within existing hard ceilings. Expired circuits admit one traffic-driven recovery probe. Retry-After is never shortened; cancelled or undispatched admissions do not create outage circuits. No background polling is added.
 - Warm-owner circuit memoization and in-memory network admission remove repeated per-fetch SQL execution leases while retaining durable tool leases, rate-limit state and observations. This removes five SQL statements from a normal first upstream fetch and six on subsequent fetches to that warm resource, compared with 1.8.1. Actual billed resource reductions depend on workload.
-- `node --test tests/release-acceptance.test.mjs` checks all 32 registered tool contracts, error envelopes, owner dispatch and kill switches with synthetic providers. It never submits live feedback.
+- `node --test tests/release-acceptance.test.mjs` checks all 35 tool contracts (full profile), error envelopes, owner dispatch and kill switches with synthetic providers. It never submits live feedback.
 - `node scripts/relevance-benchmark.mjs --check` evaluates reproducible Arabic/English/French judged fixtures using nDCG, MRR and precision. These synthetic regression judgments do not establish production relevance gains. See [release acceptance](docs/release-acceptance.md) for live judged dataset comparisons.
 
 Per-call bounds prevent runaway bytes, memory and fan-out; they do not restrict daily usage. Failed or incomplete samples never establish that no matching coverage exists.
@@ -130,3 +131,35 @@ Release automation uses a dedicated readiness credential restricted to GET /rele
 ### v1.12.0 output contracts
 
 All 32 advertised tools now declare output schemas through the MCP SDK. The generated catalog includes both input and output schemas, and CI verifies coverage and drift. Contracts validate stable response fields while preserving provider-owned extensions and explicitly compacted responses. See [research and output contract acceptance targets](docs/research-output-targets.md).
+
+### v1.13.0: Workers Free plan improvements
+The Worker is designed to stay on the Workers Free plan: 10 ms of CPU per request (network waits do not count), 50 outside requests per call with 6 starting at once, and 100,000 requests a day. Changes in this release:
+
+- **ChatGPT deep research:** new `search` and `fetch` tools in the shape deep research and company knowledge require. The id is the source URL, so `fetch` needs no stored state.
+- **Server instructions:** clients receive a short guide to which tool fits which task. Admin and account tools are hidden unless `TOOL_PROFILE=full`.
+- **Cache:** provider responses are cached per provider and normalized query (5 minutes for broad indexes, 2 minutes for news, 30 minutes for specialist sources), so `web_search`, `deep_search`, `search` and research sessions share upstream results. The result cache key no longer includes the deployed commit, so a redeploy of the same version keeps the cache. Capacity is 1,024 entries / 32 MB.
+- **Soft deadline:** once Tavily/Jina have answered, `web_search` stops waiting for slow specialists after 12 seconds and reports them as `PROVIDER_SOFT_TIMEOUT` (the response is marked partial). Research sessions still wait for every provider.
+- **Free sources:** `source_search` and automatic routing add OpenAlex, arXiv (through OpenAlex; the arXiv API refuses many cloud IP ranges), Wikipedia (ar/en/fr), Wikidata, SEC EDGAR full-text search, Hacker News, Stack Exchange and OSV. Each call makes one request. Specialists are added only on clear query signals and at most two per query.
+- **Dates:** `fetch_page`, `verify_passages` and `fetch` report the dates a page declares (JSON-LD, meta tags, `<time>`, `Last-Modified`) with their basis. These are publisher claims, not verified dates.
+- **PDFs:** the in-Worker pdf.js parser and its safe-subset gate are removed (CPU-heavy on the Free plan, and the gate rejected almost every real PDF). With the optional `AI` binding, PDF bytes are downloaded once (2 MB cap) and converted by Workers AI `toMarkdown`; page numbers are not preserved. Without it, PDFs use Jina Reader after an origin status check. The bundle shrinks from about 4.9 MB to 2.6 MB.
+- **Translation and ranking:** callers should pass `query_translations`. With the `AI` binding, missing `expansion_languages` translations come from Workers AI `m2m100` (cached), and reranking falls back to multilingual `bge-m3` when no Jina key is configured. Both stay far inside the 10,000 free neurons a day.
+- **JavaScript-only pages:** with the optional `BROWSER` binding, `verify_passages` and `fetch` can render a page with Browser Run Quick Actions as a last resort, after direct extraction and Reader. Usage is budgeted to 8 of the 10 free browser minutes a day.
+- **Research sessions:** `advance` accepts `max_steps` (1 to 3, default 1). At most one search runs per call, so a call stays well under 50 outside requests.
+- **Claim checks:** above, below, nearly, almost, roughly, exceed and their French/Arabic equivalents are bounds, and nothing/none/neither/nor are negation cues.
+- **Release script:** an active production kill switch no longer blocks a guarded release (the release inherits it). The `AI` and `BROWSER` bindings are optional, so a release proceeds whether or not production has them. `TOOL_PROFILE` and `CONTACT_EMAIL` are production-managed vars. A preflight now prints config drift instead of only failing.
+- **Telemetry:** origin refusals (`SOURCE_ACCESS_RESTRICTED`, `SOURCE_BLOCKED`, `NO_SOURCE_TEXT`) have their own `origin_refused` class. The template placeholder origin is classified as test traffic.
+- **Live checks:** `.github/workflows/live-providers.yml` runs one real request per provider (manual or weekly) on GitHub-hosted runners. `npm test` never touches the network.
+
+Optional production configuration (none is required):
+
+| Setting | Kind | Effect |
+| --- | --- | --- |
+| `AI` | Workers AI binding | PDF conversion, translation and reranking fallbacks |
+| `BROWSER` | Browser Run binding | Last-resort rendering of JavaScript-only pages |
+| `CONTACT_EMAIL` | plain-text var | Contact in User-Agent strings; required for SEC EDGAR |
+| `TOOL_PROFILE` | plain-text var | `full` also lists the admin and account tools |
+| `OPENALEX_API_KEY` | secret | Free OpenAlex key with its own daily budget (keyless requests share one per IP) |
+| `STACKEXCHANGE_KEY` | secret | Higher Stack Exchange quota (anonymous quota is shared per IP) |
+
+The `AI` and `BROWSER` bindings must exist in production before the features turn on. A guarded release inherits production bindings and never adds them; add them once through a reviewed `wrangler deploy` with your private configuration.
+

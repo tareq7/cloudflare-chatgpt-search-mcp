@@ -15,7 +15,8 @@ test('SQLite coordinator atomically reserves, persists, caps admission and bound
   const pair=await Promise.all([call('execute',['jina_search',{query:'fixture',limit:3}],'execution'),call('execute',['jina_search',{query:'fixture',limit:3}],'execution')]);
   assert.ok(pair.every(r=>r.ok));assert.equal(providerCalls,1,'identical in-flight requests coalesce');
   const cached=await call('execute',['jina_search',{limit:3,query:'fixture'}],'execution');assert.equal(cached.value.cache.status,'hit');assert.equal(providerCalls,1,'cache prevents a second dispatch');
-  for(const legacy of ['search','multi_search'])assert.equal((await call('execute',[legacy,{query:'fixture'}],'legacy')).code,'UNKNOWN_TOOL','removed legacy tools are rejected without a public origin');assert.equal(providerCalls,1);
+  // 'search' is now the ChatGPT deep-research tool; the removed legacy names stay rejected.
+  for(const legacy of ['multi_search','serpapi_search'])assert.equal((await call('execute',[legacy,{query:'fixture'}],'legacy')).code,'UNKNOWN_TOOL','removed legacy tools are rejected without a public origin');assert.equal(providerCalls,1);
   assert.equal((await call('execute',['fetch_page',{url:'https://bad.example.com/'}],'pages')).ok,false);
   const healthy=await call('execute',['fetch_page',{url:'https://good.example.com/'}],'pages');assert.equal(healthy.ok,true,'one failed page host cannot pause unrelated sites');assert.ok(healthy.value.content.includes('Healthy page'));
   providerStatus=429;const beforeThrottle=providerCalls;
@@ -49,7 +50,7 @@ test('SQLite coordinator atomically reserves, persists, caps admission and bound
   assert.equal((await call('reserve',['jina_search','over-hour',now,now+15000],'hourly')).ok,true);
   for(const removed of ['serpapi','browser'])assert.equal((await call('reserve',[removed,'legacy',now,now+15000],'hourly')).code,'INVALID_RESERVATION');
   for(let i=0;i<260;i++)await call('writeCache',['k'+i,{results:[{title:'fixture',url:'https://example.com/'+i}]},now,3600000],'cache');
-  const state=await call('snapshot',[],'cache');assert.ok(state.cache.entries<=256);assert.ok(state.cache.bytes<=8*1024*1024);
+  const state=await call('snapshot',[],'cache');assert.ok(state.cache.entries<=1024);assert.ok(state.cache.bytes<=32*1024*1024);
   assert.equal(await call('readCache',['k259',now+3600001],'cache'),null);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });

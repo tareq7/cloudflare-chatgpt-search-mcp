@@ -5,7 +5,8 @@ import {institutionalDomain} from './source-kind.js';
 // the function; only bounded numeric counters are persisted by the coordinator.
 export const QUALITY_FIELDS=Object.freeze(['samples','successes','errors','skipped','partial','empty','latency_samples','latency_ms','returned','valid_urls','distinct_urls','duplicates','official_domain_urls','dated_urls','recent_urls','comparable_urls','exclusive_urls']);
 const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_search:'you_free',brave_search:'brave',gdelt_news:'gdelt',federal_register_search:'federal_register',github_search:'github',crossref_verify:'crossref'});
-const PROVIDERS=new Set(Object.values(DIRECT));
+// Aggregate-only specialists (no direct tool of their own) are measured too.
+const PROVIDERS=new Set([...Object.values(DIRECT),'openalex','wikipedia','sec_edgar','hackernews','stackexchange','osv']);
 // JINA_KEY_REQUIRED is the Jina-specific form of an unconfigured provider.
 // ADMISSION_* are capacity rejections: counted as skipped so they never lower success rate.
 const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
@@ -100,6 +101,8 @@ export function directQuality(tool,args,value,error,elapsed,now=Date.now()){
 export function aggregateQuality(tool,args,groups,errors,now=Date.now()){
  const entries=[];
  for(const g of groups||[]){
+  // Provider results served from the cache are not new provider observations.
+  if(g.cached)continue;
   const row=outcome(g.provider,g.results,null,g.elapsed_ms,now,!!g.partial);
   if(row)entries.push({...row,query:g.query});
  }
