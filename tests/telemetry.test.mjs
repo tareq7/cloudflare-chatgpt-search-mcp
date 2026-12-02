@@ -68,7 +68,7 @@ test('extraction outcomes count attempted pages only and never record URLs or co
  assert.deepEqual(one('fetch_page',null,{code:'BUSY'}),[]);
  assert.deepEqual(one('fetch_page',{content:'x',extraction:'main',cache:{status:'hit'}}),[],'cache hits do not re-measure extraction');
  assert.deepEqual(one('web_search',{results:[]}),[]);
- const batch=one('batch_read',{results:[{content:'a',extraction:'main'},{content:'b',extraction:'main',truncated:true},{content:'c',extraction:'body'}],errors:[{url:'https://x.example.org',code:'PAGE_EMPTY'},{code:'UPSTREAM_HTTP'}]});
+ const batch=one('batch_read',{results:[{content:'a',extraction:'main'},{content:'b',extraction:'main',truncated:true},{content:'c',extraction:'body'}],errors:[{url:'https://x.example.org',code:'PAGE_EMPTY'},{url:'https://y.example.org',code:'UPSTREAM_HTTP'}]});
  assert.deepEqual(batch.find(r=>r.outcome==='main_content'),{tool:'batch_read',outcome:'main_content',pages:2,truncated:1});
  assert.equal(batch.find(r=>r.outcome==='no_readable_text').pages,1);assert.equal(batch.find(r=>r.outcome==='http_error').pages,1);
  assert.deepEqual(one('batch_read',null,{code:'DEADLINE_EXCEEDED'}),[],'a whole-batch failure is not attributed to pages');
@@ -78,6 +78,16 @@ test('extraction outcomes count attempted pages only and never record URLs or co
  for(const r of all)assert.ok(EXTRACTION_OUTCOMES.includes(r.outcome));
  assert.equal(JSON.stringify(all).includes('secret'),false);assert.equal(JSON.stringify(all).includes('private'),false);
  assert.ok(one('batch_read',{results:Array.from({length:500},()=>({content:'a',extraction:'main'}))})[0].pages<=100,'bounded per call');
+});
+test('batch_read deadline sentinel is a batch-level marker, not an attempted page',()=>{
+ const page={url:'https://a.example/',content:'x',extraction:'main'};
+ const rows=extractionOutcomes('batch_read',{provider:'direct',results:[page],errors:[{code:'DEADLINE_EXCEEDED'}],partial:true});
+ assert.deepEqual(rows,[{tool:'batch_read',outcome:'main_content',pages:1,truncated:0}],'url-less deadline marker must not count as a timeout page');
+ assert.deepEqual(extractionOutcomes('batch_read',{provider:'direct',results:[],errors:[{code:'DEADLINE_EXCEEDED'}],partial:true}),[],'marker alone attributes no pages');
+ const withPageTimeout=extractionOutcomes('batch_read',{results:[page],errors:[{url:'https://b.example/',code:'DEADLINE_EXCEEDED'},{code:'DEADLINE_EXCEEDED'}],partial:true});
+ assert.equal(withPageTimeout.find(r=>r.outcome==='timeout')?.pages,1,'a per-page timeout that identifies its url is still counted once');
+ for(const url of ['',null,undefined,42])assert.equal(extractionOutcomes('batch_read',{results:[],errors:[{url,code:'UPSTREAM_HTTP'}]}).length,0,'errors without a usable url are not attributed to pages');
+ assert.equal(extractionOutcomes('fetch_page',null,{code:'DEADLINE_EXCEEDED'})[0].outcome,'timeout','single-page tools are unchanged');
 });
 test('admission rejections never lower quality or extraction metrics; genuine failures still do',async()=>{
  const {directQuality,blankQuality,qualityRates,QUALITY_FIELDS}=await import('../src/core/search-quality.js');
