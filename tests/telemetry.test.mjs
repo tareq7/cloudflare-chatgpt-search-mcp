@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
+import {TelemetryWriteBudget,TELEMETRY_DAILY_WRITE_CAPS,baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
 
 test('deployment class: production only on a public origin, explicit binding limited to known classes',()=>{
  assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://x.example.com'}),'production');
@@ -175,4 +175,28 @@ test('the url-less batch deadline marker never reaches per-page rows, even besid
  assert.equal(rows.some(r=>r.outcome==='timeout'),false);
  assert.equal(classifyOutcome(value,null),'partial','the marker still marks the whole call partial');
  assert.equal(JSON.stringify(rows).includes('example'),false,'no URLs in rows');
+});
+test('the checked-in placeholder origin is test traffic, never production',()=>{
+ for(const origin of ['https://your-worker.your-subdomain.workers.dev','https://Your-Worker.Your-Subdomain.workers.dev/','  https://your-worker.your-subdomain.workers.dev  '])assert.equal(baseTraffic({PUBLIC_ORIGIN:origin}),'test',origin);
+ for(const origin of ['https://search.example.com','https://your-worker.your-subdomain.workers.dev.evil.example','https://my-worker.my-subdomain.workers.dev'])assert.equal(baseTraffic({PUBLIC_ORIGIN:origin}),'production',origin);
+ assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://your-worker.your-subdomain.workers.dev',TELEMETRY_TRAFFIC_CLASS:'synthetic'}),'synthetic','an explicit class still wins');
+ assert.equal(requestTraffic(baseTraffic({PUBLIC_ORIGIN:'https://your-worker.your-subdomain.workers.dev'}),'production'),'test','a header still cannot promote');
+});
+test('telemetry write budget: per-class daily caps, drops counted, bounded state, persisted in batches',()=>{
+ assert.deepEqual(Object.keys(TELEMETRY_DAILY_WRITE_CAPS).sort(),['production','synthetic','test']);
+ assert.ok(Object.isFrozen(TELEMETRY_DAILY_WRITE_CAPS));
+ assert.ok(Object.values(TELEMETRY_DAILY_WRITE_CAPS).reduce((a,b)=>a+b,0)<=25000,'a quarter of the 100,000 daily rows at most');
+ const saved=[],store=new Map(),b=new TelemetryWriteBudget({caps:{production:10,synthetic:3,test:3},flushEvery:4,load:(t,d)=>store.get(t+d)||0,save:(t,d,n)=>{store.set(t+d,n);saved.push([t,d,n]);}});
+ assert.equal(b.take('production',1,6),true);assert.equal(b.take('production',1,5),false,'would exceed the cap');assert.equal(b.take('production',1,4),true);assert.equal(b.take('production',1),false);
+ assert.deepEqual(b.snapshot('production',1),{traffic:'production',day:1,cap:10,used:10,dropped_since_restart:6});
+ assert.equal(b.take('synthetic',1,3),true,'synthetic usage cannot consume production budget, nor vice versa');assert.equal(b.take('synthetic',1),false);
+ assert.deepEqual(saved,[['production',1,6],['production',1,10],['synthetic',1,3]],'persisted once per 4 rows or at the cap, not per call');
+ for(const bad of ['legacy_unclassified','__proto__','constructor','toString','bogus'])assert.equal(b.take(bad,1),false,bad+' has no budget');
+ for(const rows of [0,-1,1.5,NaN,'2'])assert.equal(b.take('test',1,rows),false);
+ assert.equal(b.take('production',2),true,'a new day resets usage');assert.equal(b.snapshot('production',2).used,1);assert.equal(b.snapshot('production',2).dropped_since_restart,0);
+ assert.equal(b.state.size,1,'only the current day is held in memory');
+ const restarted=new TelemetryWriteBudget({caps:{production:10,synthetic:3,test:3},flushEvery:4,load:(t,d)=>store.get(t+d)||0,save:()=>{}});
+ assert.equal(restarted.take('synthetic',1),false,'persisted usage survives a restart');
+ const broken=new TelemetryWriteBudget({caps:{production:2,synthetic:1,test:1},load:()=>{throw new Error('sql');},save:()=>{throw new Error('sql');}});
+ assert.equal(broken.take('production',1,2),true,'storage failures never block or throw');assert.equal(broken.take('production',1),false);
 });

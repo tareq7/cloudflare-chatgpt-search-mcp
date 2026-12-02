@@ -13,10 +13,13 @@ export const TRAFFIC_HEADER='x-search-mcp-traffic';
 
 // Deployment-level class. An explicit binding may only name a known class;
 // anything else falls back to origin-based detection.
+// The checked-in wrangler template ships a placeholder origin; it is local development, never production.
+const PLACEHOLDER_ORIGIN=/^https:\/\/your-worker\.your-subdomain\.workers\.dev\/?$/i;
 export function baseTraffic(env={}){
  const configured=String(env.TELEMETRY_TRAFFIC_CLASS||'').trim().toLowerCase();
  if(TRAFFIC_CLASSES.includes(configured))return configured;
- return env.PUBLIC_ORIGIN?'production':'test';
+ const origin=String(env.PUBLIC_ORIGIN||'').trim();
+ return origin&&!PLACEHOLDER_ORIGIN.test(origin)?'production':'test';
 }
 // A request may only DOWNGRADE itself to synthetic. It can never claim to be
 // production, so a header cannot inject data into production statistics.
@@ -122,4 +125,39 @@ export function extractionOutcomes(tool,value,error){
   }
  }
  return [...counts.values()].map(row=>({tool,...row}));
+}
+
+// Free-plan write budget. Durable Object SQLite on Workers Free allows 100,000 rows
+// written per day for the whole account, so telemetry may use only a bounded slice.
+// Each traffic class has its own daily cap, which also stops synthetic or test
+// traffic from consuming production's share. Over-cap rows are dropped (counted,
+// never silently): telemetry is best-effort and must not displace product writes.
+// Usage is persisted at most once per `flushEvery` rows so the budget survives
+// Durable Object restarts while costing under 1% extra writes.
+export const TELEMETRY_DAILY_WRITE_CAPS=Object.freeze({production:20000,synthetic:2000,test:2000});
+export class TelemetryWriteBudget{
+ constructor({caps=TELEMETRY_DAILY_WRITE_CAPS,load=()=>0,save=()=>{},flushEvery=128}={}){
+  this.caps=caps;this.load=load;this.save=save;this.flushEvery=flushEvery;this.day=null;this.state=new Map();this.dropped=new Map();
+ }
+ slot(traffic,day){
+  // Only the current day is held, so memory is bounded by the number of traffic classes.
+  if(this.day!==day){this.day=day;this.state=new Map();this.dropped=new Map();}
+  let s=this.state.get(traffic);
+  if(!s){let used=0;try{used=Math.max(0,Math.floor(Number(this.load(traffic,day))||0));}catch{/* An unreadable counter must not block telemetry. */}s={used,flushed:used};this.state.set(traffic,s);}
+  return s;
+ }
+ // Reserve `rows` writes. Returns false (and counts the drop) when the cap would be exceeded.
+ take(traffic,day,rows=1){
+  if(!Object.hasOwn(this.caps,traffic)||!Number.isInteger(rows)||rows<1)return false;
+  const s=this.slot(traffic,day),cap=this.caps[traffic];
+  if(s.used+rows>cap){this.dropped.set(traffic,(this.dropped.get(traffic)||0)+rows);return false;}
+  s.used+=rows;
+  if(s.used-s.flushed>=this.flushEvery||s.used===cap){try{this.save(traffic,day,s.used);s.flushed=s.used;}catch{/* Best-effort persistence. */}}
+  return true;
+ }
+ snapshot(traffic,day){
+  if(!Object.hasOwn(this.caps,traffic))return {traffic,day,cap:0,used:0,dropped_since_restart:0};
+  const s=this.slot(traffic,day);
+  return {traffic,day,cap:this.caps[traffic],used:s.used,dropped_since_restart:this.dropped.get(traffic)||0};
+ }
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {sqlContext} from './sql-storage.mjs';
 const {SearchCoordinator}=await import('../../src/coordinator.js');
-const {LATENCY_BOUNDS_MS}=await import('../../src/core/telemetry.js');
+const {LATENCY_BOUNDS_MS,TRAFFIC_CLASSES}=await import('../../src/core/telemetry.js');
 globalThis.fetch=async()=>{throw new Error('Scenario must not reach the network');};
 const ORIGIN='https://search.example.com';
 
@@ -102,5 +102,32 @@ const ORIGIN='https://search.example.com';
  const rows=ctx.storage.sql.exec('SELECT traffic,tool,outcome FROM tool_latency').toArray();
  assert.ok(rows.every(x=>x.tool==='fetch_page'&&x.traffic==='production'&&['success','timeout'].includes(x.outcome)),'only enumerated dimension values are stored');
  assert.equal(ctx.storage.sql.exec('SELECT COUNT(*) n FROM extraction_outcomes').one().n,0);
+}
+// 6. Telemetry writes are capped per traffic class per day; drops are counted and tools keep working.
+{
+ const {ctx}=sqlContext();const c=new SearchCoordinator(ctx,{PUBLIC_ORIGIN:ORIGIN,OWNER_ID:'o'});
+ c.telemetryBudget.caps={production:6,synthetic:2,test:2};
+ for(let i=0;i<5;i++)assert.equal((await c.execute('provider_health',{},{traffic:'production'})).ok,true,'telemetry caps never fail a tool call');
+ assert.equal((await c.execute('provider_health',{},{traffic:'synthetic'})).ok,true);
+ assert.equal((await c.execute('provider_health',{},{traffic:'synthetic'})).ok,true);
+ const rows=c.telemetryReport({traffic:'all'}).rows.map(r=>[r.traffic,r.tool,r.calls]).sort();
+ assert.deepEqual(rows,[['production','provider_health',3],['synthetic','provider_health',1]],'3 production calls fit 6 rows; synthetic has its own cap and cannot use production share');
+ assert.equal(ctx.storage.sql.exec("SELECT calls FROM tool_metrics_v2 WHERE traffic='production'").one().calls,3,'counter and histogram tables are admitted together');
+ const budget=Object.fromEntries(c.telemetryReport({}).write_budget.map(b=>[b.traffic,b]));
+ assert.deepEqual([budget.production.cap,budget.production.used,budget.production.dropped_since_restart],[6,6,4]);
+ assert.deepEqual([budget.synthetic.used,budget.synthetic.dropped_since_restart],[2,2]);
+ // The cap is persisted, so a Durable Object restart does not reset it.
+ const restarted=new SearchCoordinator(ctx,{PUBLIC_ORIGIN:ORIGIN,OWNER_ID:'o'});
+ restarted.telemetryBudget.caps={production:6,synthetic:2,test:2};
+ await restarted.execute('provider_health',{},{traffic:'production'});
+ assert.equal(restarted.telemetryReport({}).rows[0].calls,3,'persisted usage keeps the restarted coordinator at its cap');
+ assert.ok(ctx.storage.sql.exec("SELECT COUNT(*) n FROM counters WHERE id LIKE 'telemetry_writes:%'").one().n<=TRAFFIC_CLASSES.length,'budget state is bounded to one row per class per day');
+ // Quality rows are admitted through the same budget.
+ const {blankQuality}=await import('../../src/core/search-quality.js');
+ const q=new SearchCoordinator(sqlContext().ctx,{PUBLIC_ORIGIN:ORIGIN,OWNER_ID:'o'});q.telemetryBudget.caps={production:2,synthetic:1,test:1};
+ const mk=provider=>({provider,category:'general',language:'en',...blankQuality(),samples:1,successes:1});
+ const count=()=>q.ctx.storage.sql.exec('SELECT COUNT(*) n FROM search_quality_v2').one().n;
+ q.recordQuality([mk('jina'),mk('tavily')],Date.now());assert.equal(count(),2,'within the cap');
+ q.recordQuality([mk('github')],Date.now());assert.equal(count(),2,'over-cap quality rows are dropped');
 }
 console.log('COORDINATOR_TELEMETRY_OK');
