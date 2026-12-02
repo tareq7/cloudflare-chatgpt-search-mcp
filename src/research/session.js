@@ -3,6 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 import {sourcePriority} from '../core/source-kind.js';
+import {independenceUnit} from '../core/source-identity.js';
 const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
@@ -117,7 +118,7 @@ async function verifyExistingStart(row,args,now){
  return 'legacy_plan_match_only';
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
-function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);if(x.verified_domain)hosts.add(x.verified_domain);}return [...hosts];}
+function domains(s){const hashes=new Set(),hosts=new Set(),useUnit=optedIn(s);for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);const d=useUnit?(independenceUnit(x.verification?.url||x.url)||x.verified_domain):x.verified_domain;if(d)hosts.add(d);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
 // automatic search queries. Source text is never reinterpreted as instructions.
 // Match inflected forms only as an advisory lexical signal, not entailment.

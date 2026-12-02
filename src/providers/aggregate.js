@@ -13,12 +13,45 @@ import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
+import {independenceUnit} from '../core/source-identity.js';
+import {LEGAL_RESTRICTION_STATUSES,extractionQuality} from '../research/passages.js';
 
 const safeError=(e)=>({code:e?.code||'PROVIDER_FAILED',message:'Provider or source request failed.',...(Number.isInteger(e?.status??e?.http_status)?{http_status:e.status??e.http_status}:{}),...((e?.retryAfter??e?.retry_after)?{retry_after:String(e.retryAfter??e.retry_after).slice(0,100)}:{})});
 export function canonicalSource(raw){
  const u=new URL(publicUrl(raw));
  for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['fbclid','gclid','msclkid'].includes(k.toLowerCase()))u.searchParams.delete(k);
  return u.href;
+}
+function normalizeDomainList(list){
+ if(!Array.isArray(list))return [];
+ return [...new Set(list.map(d=>String(d||'').trim().toLowerCase().replace(/^\*\./,'').replace(/^www\./,'').replace(/\.+$/,'')).filter(d=>/^[a-z0-9.-]+$/.test(d)&&d.includes('.')))].slice(0,10);
+}
+function hostMatchesDomain(hostname,domains){
+ const h=String(hostname||'').toLowerCase().replace(/^www\./,'');
+ return domains.some(d=>h===d||h.endsWith('.'+d));
+}
+function filetypeMatches(parsed,filetype){
+ if(!filetype)return true;
+ const p=parsed.pathname.toLowerCase();
+ if(filetype==='pdf')return /\.pdf$/.test(p)||/\/pdf\/[^/]+$/.test(p);
+ if(filetype==='json')return /\.json$/.test(p);
+ if(filetype==='xml')return /\.xml$/.test(p);
+ if(filetype==='txt')return /\.txt$/.test(p);
+ if(filetype==='html')return !/\.(?:pdf|json|xml|txt|csv|zip|gz|tar|docx?|xlsx?|pptx?)$/.test(p);
+ return true;
+}
+function queryWithSearchFilters(query,provider,args){
+ const parts=[query];
+ const inc=normalizeDomainList(args.include_domains),exc=normalizeDomainList(args.exclude_domains);
+ if(provider==='jina'||provider==='you_free'){
+  if(inc.length===1&&!/\bsite:/i.test(query))parts.push('site:'+inc[0]);
+  else if(inc.length>1&&inc.length<=3&&!/\bsite:/i.test(query))parts.push('('+inc.map(d=>'site:'+d).join(' OR ')+')');
+  for(const d of exc.slice(0,3))if(!query.toLowerCase().includes('-site:'+d))parts.push('-site:'+d);
+ }
+ if((provider==='jina'||provider==='you_free'||provider==='tavily')&&args.filetype&&!/\bfiletype:/i.test(query)){
+  parts.push('filetype:'+args.filetype);
+ }
+ return parts.join(' ').slice(0,500);
 }
 // Provider dates normalize to a UTC day; one day of tolerance for publishers ahead of UTC.
 const tomorrow=()=>new Date(Date.now()+86400000).toISOString().slice(0,10);
@@ -48,13 +81,18 @@ function lexicalScore(r,query){
 }
 export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filters={}){
  const entries=new Map();const slashAliases=new Map();
+ const incDomains=normalizeDomainList(filters.include_domains),excDomains=normalizeDomainList(filters.exclude_domains);
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
   const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
    const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
+   const parsed=new URL(url);
+   if(incDomains.length&&!hostMatchesDomain(parsed.hostname,incDomains))continue;
+   if(excDomains.length&&hostMatchesDomain(parsed.hostname,excDomains))continue;
+   if(filters.filetype&&!filetypeMatches(parsed,filters.filetype))continue;
    const rawContent=String(r.content||r.snippet||'');
    const content=rawContent.slice(0,filters.retain_content_for_analysis?20000:maxChars),content_truncated=!!r.truncated||rawContent.length>content.length;
-   const parsed=new URL(url),title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
+   const title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
    // A non-root single trailing slash may be a routing alias. Require corroborating
    // title metadata and retain each original source URL; do not rewrite citation URLs.
    const slashKey=parsed.pathname!=='/'&&!parsed.pathname.endsWith('//')&&normalizedTitle
@@ -77,13 +115,14 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  // upstream rank more strongly instead of letting lexical overlap dominate.
  const counts=new Map(),out=[];
  for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score*(0.45+0.70*b.lexical_relevance)-a.rank_score*(0.45+0.70*a.lexical_relevance)||a.url.localeCompare(b.url))){
-  const host=new URL(e.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=maxPerDomain)continue;
+  const host=new URL(e.url).hostname.replace(/^www\./,''),unit=independenceUnit(e.url)||host,bucket=filters.diversify_by_site?unit:host;
+  if((counts.get(bucket)||0)>=maxPerDomain)continue;
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';
   const published_date=dates.length===1?dates[0]:null;
   if(!filters.defer_publication_filter&&!publicationMatches(published_date,filters))continue;
-  e.publication_status=publication_status;e.published_date=published_date;
-  counts.set(host,(counts.get(host)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6)),lexical_relevance:Number(e.lexical_relevance.toFixed(3))});if(out.length>=limit)break;
+  e.publication_status=publication_status;e.published_date=published_date;e.independence_unit=unit;
+  counts.set(bucket,(counts.get(bucket)||0)+1);out.push({...e,rank_score:Number(e.rank_score.toFixed(6)),lexical_relevance:Number(e.lexical_relevance.toFixed(3))});if(out.length>=limit)break;
  }
  return out.map(protectEvidence);
 }
@@ -115,7 +154,7 @@ export function reconciledCandidates(groups,args,candidateLimit){
 }
 function selectResults(results,args){
  const counts=new Map(),out=[];
- for(const r of results){const host=new URL(r.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=(args.max_per_domain||3))continue;counts.set(host,(counts.get(host)||0)+1);out.push(r);if(out.length>=(args.limit||10))break;}
+ for(const r of results){const host=new URL(r.url).hostname.replace(/^www\./,''),bucket=args.diversify_by_site?(r.independence_unit||independenceUnit(r.url)||host):host;if((counts.get(bucket)||0)>=(args.max_per_domain||3))continue;counts.set(bucket,(counts.get(bucket)||0)+1);out.push(r);if(out.length>=(args.limit||10))break;}
  return out;
 }
 function deadlineResults(groups,args){
@@ -128,33 +167,51 @@ async function runSearch(env,queries,args){
  if(args.start_date&&!callerDay(args.start_date)||args.end_date&&!callerDay(args.end_date)||args.start_date&&args.end_date&&args.start_date>args.end_date)throw failure('INVALID_DATE_RANGE','Specify a valid non-future YYYY-MM-DD date range.');
  const retrieved_at=new Date().toISOString();
  const {available,providers}=routing;
+ const incDomains=normalizeDomainList(args.include_domains),excDomains=normalizeDomainList(args.exclude_domains);
  const errors=[],groups=[];const pending=new Map();
  const specialistCoverage=[];
- const run=currentRun();let reported=false;
+ const run=currentRun();let reported=false,settled=false;
  const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
  const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(async provider=>{
   const queryLanguage=expansion.expansions.find(x=>x.query===query)?.language||args.language;
+  const providerQuery=queryWithSearchFilters(query,provider,args);
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
    const specialist=async()=>{
-    if(provider==='you_free')return youSearch(env,{query,limit:args.limit});
+    if(provider==='you_free')return youSearch(env,{query:providerQuery,limit:args.limit});
     if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
     if(provider==='gdelt'){const r=await gdeltNews(env,{query,search_in:args.providers?'auto':'fast',limit:Math.min(args.limit||10,10),language:queryLanguage?gdeltLanguageNames.of(queryLanguage.toLowerCase()).toLowerCase():undefined,timespan:({day:'24h',week:'7d',month:'31d',year:'52w'})[args.time_range]||'7d'});return {...r,results:r.results.map(x=>({...x,content:x.description||x.matched_quadgrams?.join(' | ')||'',published_date:null}))};}
     if(provider==='crossref'){const r=await crossrefVerify(env,{query,limit:args.limit});return {...r,results:r.results.map(x=>({...x,title:x.title||'',content:(x.retraction_indicated?'Retraction indicated; inspect publisher notices. ':((x.updates||[]).length||(x.updates_to||[]).length)?'Publisher update notices present. ':'')+'DOI: '+x.doi+' '+[...(x.updates||[]),...(x.updates_to||[])].slice(0,5).map(n=>[n.type,n.DOI].filter(Boolean).join(': ')).join('; '),published_date:crossrefDay(x.published)}))};}
     if(provider==='federal_register'){const r=await federalRegister(env,{query,start_date:args.start_date,end_date:args.end_date,limit:args.limit});return {...r,results:r.results.map(x=>({...x,content:x.abstract,published_date:x.publication_date}))};}
     throw failure('INVALID_ARGUMENT','Unknown aggregate provider.');
    };
-   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query,limit:5,max_chars_per_result:args.content_dedup!==false||args.verify_claims?3000:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date});
+   const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query:providerQuery,limit:5,max_chars_per_result:args.content_dedup!==false||args.verify_claims?3000:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query:providerQuery,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date,...(incDomains.length?{include_domains:incDomains}:{}),...(excDomains.length?{exclude_domains:excDomains}:{})});
+   if(settled)return;
    if(result.coverage)specialistCoverage.push({provider,query,coverage:result.coverage,partial:!!result.partial});
    for(const e of result.errors||[])errors.push({provider,query,upstream_provider:e.provider||provider,...safeError(e),...(e.endpoint?{endpoint:String(e.endpoint).slice(0,100)}:{}),...(e.collection?{collection:String(e.collection).slice(0,100)}:{})});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial||!!result.errors?.length,...(result.usage?{usage:result.usage}:{})});
-  }catch(e){errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
+  }catch(e){if(!settled)errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  }));
  if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
- if(run)run.onDeadline=()=>{report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
- await Promise.all(jobs);
- if(!args.providers){
+ if(run)run.onDeadline=()=>{settled=true;report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
+ let softBudgetExceeded=false;
+ if(Number.isInteger(args.latency_budget_ms)&&args.latency_budget_ms>0&&jobs.length){
+  const softMs=Math.max(2000,Math.min(55000,args.latency_budget_ms));
+  let softTimer;
+  try{
+   await Promise.race([
+    Promise.all(jobs),
+    new Promise(resolve=>{softTimer=setTimeout(()=>{softBudgetExceeded=pending.size>0;settled=softBudgetExceeded;resolve();},softMs);}),
+   ]);
+  }finally{clearTimeout(softTimer);}
+  if(softBudgetExceeded){
+   for(const {provider,query,started} of pending.values())errors.push({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:'Provider exceeded caller latency_budget_ms.',elapsed_ms:Date.now()-started});
+  }
+ }else{
+  await Promise.all(jobs);
+ }
+ if(!args.providers&&!softBudgetExceeded){
   // Keyless fallback for empty queries runs concurrently in batches of 4; completed groups stay
   // visible to the deadline snapshot, then fallback groups/errors are restored to query order.
   // Mirrors and URL aliases can span query angles. Decide fallback eligibility
@@ -164,7 +221,7 @@ async function runSearch(env,queries,args){
   const coverage=reconciledCandidates(groups,args,Infinity);
   const usableQueries=new Set([...coverage.results.flatMap(row=>row.queries||[]),...coverage.uncomparedQueries]);
   const empty=queries.filter(query=>!usableQueries.has(query)),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
-  for(let i=0;i<empty.length;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query,limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));
+  for(let i=0;i<empty.length;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query:queryWithSearchFilters(query,'you_free',args),limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));
   groups.splice(g0,Infinity,...groups.slice(g0).sort((a,b)=>order(a)-order(b)));errors.splice(e0,Infinity,...errors.slice(e0).sort((a,b)=>order(a)-order(b)));
  }
  report();
@@ -204,12 +261,31 @@ async function runSearch(env,queries,args){
  const selectedResults=selectResults(results,args);
  const selectedUrls=new Set(selectedResults.flatMap(r=>[r.url,...(r.source_urls||[]),...(r.alternate_urls||[])]));
  const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r)||injectionIndicators(r.title+'\n'+(r.content||r.snippet||'')).length)return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
- return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(reconciliationTruncated?{content_reconciliation:{partial:true,observed:observedCandidates,compared:comparedCandidates,reason:"MIRROR_COMPARISON_LIMIT"}}:{}),specialist_coverage:specialistCoverage,...(rerankDetails.length?{rerank_details:rerankDetails}:{}),...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:reconciliationTruncated||errors.length>0||groups.some(g=>g.partial),reranked},40000);
+ return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(reconciliationTruncated?{content_reconciliation:{partial:true,observed:observedCandidates,compared:comparedCandidates,reason:"MIRROR_COMPARISON_LIMIT"}}:{}),specialist_coverage:specialistCoverage,...(rerankDetails.length?{rerank_details:rerankDetails}:{}),...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:softBudgetExceeded||reconciliationTruncated||errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}
+async function autoReadPage(env,{url,max_chars}){
+ let degraded=null;
+ try{
+  const page=await fetchPage(env,{url,max_chars});
+  if(!blockedEvidence(page)&&extractionQuality(page,'').sufficient)return page;
+  if(!blockedEvidence(page)&&page.content?.trim())degraded=page;
+ }catch(e){
+  if(LEGAL_RESTRICTION_STATUSES.includes(e?.status))throw Object.assign(failure('SOURCE_ACCESS_RESTRICTED','Origin refused access (HTTP '+e.status+'); no reader fallback is attempted for authentication, payment, authorization or legal restrictions.'),{status:e.status});
+  if(['URL_BLOCKED','SERVICE_DISABLED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code)||currentRun()?.signal.aborted)throw e;
+ }
+ try{
+  const rendered=await jinaRead(env,{url,max_chars});
+  if(degraded&&blockedEvidence(rendered))return degraded;
+  return {...rendered,fallback_from:degraded?'low_quality_direct':'direct_unavailable'};
+ }catch(e){
+  if(degraded&&!currentRun()?.signal.aborted)return degraded;
+  throw e;
+ }
+}
 export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
  const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>truncateOutput({provider,results:[...completed],errors:[...errors,{code:"DEADLINE_EXCEEDED"}],partial:true},40000);
- const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
+ const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}):provider==='auto'?autoReadPage(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
  return truncateOutput({provider,results:reads.filter(Boolean),errors,partial:errors.length>0},40000);
 }

@@ -7,6 +7,8 @@ import {OFFICIAL,OFFICIAL_HOSTS} from './official.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {fetchPage} from '../search.js';
 import {waybackAvailable,commonCrawlLatest,commonCrawlDirect,gdeltGal,gdeltFastRss,retryableArchive,bulkFallback,providerError} from './archive-fallbacks.js';
+import {blockedEvidence,injectionIndicators} from '../core/untrusted-evidence.js';
+import {verifyPassages,LEGAL_RESTRICTION_STATUSES} from '../research/passages.js';
 
 const now=()=>new Date().toISOString();
 const limitOf=(n,cap=20)=>Math.max(1,Math.min(cap,n||10));
@@ -23,20 +25,46 @@ function rpcMessage(raw,id){
  if(!result||result.error)throw failure('RPC_FAILED','Remote MCP returned an error or no matching response.');
  return result.result;
 }
-export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
- const origin=new URL(base).origin, headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
- const send=(body)=>read(base,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});
- const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.8.0'}}});
- const negotiated=rpcMessage(init.text,1)?.protocolVersion;
- if(!negotiated)throw failure('RPC_FAILED','Missing protocol version.');
- headers['MCP-Protocol-Version']=negotiated;
- if(init.headers.get('mcp-session-id'))headers['Mcp-Session-Id']=init.headers.get('mcp-session-id');
- await send({method:'notifications/initialized'});
- const result=rpcMessage((await send({id:2,method:'tools/call',params:{name,arguments:args}})).text,2);
+const REMOTE_SESSION_TTL_MS=10*60*1000;
+const remoteSessions=new Map();
+export function clearRemoteSessionCache(){remoteSessions.clear();}
+function decodeRemoteToolResult(result){
  if(!result||result.isError)throw failure('REMOTE_TOOL_FAILED','Remote provider tool reported failure.');
  if(result.structuredContent)return result.structuredContent;
  const text=(result.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n');
  try{return JSON.parse(text);}catch{return {text:text.slice(0,30000)};}
+}
+export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
+ const origin=new URL(base).origin;
+ const makeSend=hdrs=>(body)=>read(base,{method:'POST',headers:hdrs,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});
+ const cached=remoteSessions.get(base);
+ if(cached&&cached.expiresAt>Date.now()){
+  const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':cached.protocolVersion,...(cached.sessionId?{'Mcp-Session-Id':cached.sessionId}:{})};
+  try{
+   const result=rpcMessage((await makeSend(headers)({id:2,method:'tools/call',params:{name,arguments:args}})).text,2);
+   return decodeRemoteToolResult(result);
+  }catch(e){
+   // Clear stale session and retry full handshake once on session/protocol rejection.
+   remoteSessions.delete(base);
+   if(!(e?.code==='RPC_FAILED'||e?.code==='REMOTE_TOOL_FAILED'||e?.code==='UPSTREAM_HTTP'&&[400,401,404,410].includes(e?.status)))throw e;
+  }
+ }
+ const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
+ const send=makeSend(headers);
+ const init=await send({id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'tareq-search',version:'1.13.0'}}});
+ const negotiated=rpcMessage(init.text,1)?.protocolVersion;
+ if(!negotiated)throw failure('RPC_FAILED','Missing protocol version.');
+ headers['MCP-Protocol-Version']=negotiated;
+ const sessionId=init.headers.get('mcp-session-id')||null;
+ if(sessionId)headers['Mcp-Session-Id']=sessionId;
+ await send({method:'notifications/initialized'});
+ const result=rpcMessage((await send({id:2,method:'tools/call',params:{name,arguments:args}})).text,2);
+ const decoded=decodeRemoteToolResult(result);
+ if(sessionId){
+  if(remoteSessions.size>=8)remoteSessions.delete(remoteSessions.keys().next().value);
+  remoteSessions.set(base,{protocolVersion:negotiated,sessionId,expiresAt:Date.now()+REMOTE_SESSION_TTL_MS});
+ }
+ return decoded;
 }
 export async function youSearch(env,{query,limit=10}){
  const value=await remoteTool('https://api.you.com/mcp/free','you-search',{query,count:limitOf(limit),extraction:'none'});
@@ -125,9 +153,27 @@ export async function crossrefVerify(env,{doi,query,limit=10}){
  return {provider:'crossref',results:rows.map(r=>{const updates=r['updated-by']||[],updatesTo=r['update-to']||[];return {doi:r.DOI,url:r.URL,title:r.title?.[0],published:r.published,updates,updates_to:updatesTo,retraction_indicated:[...updates,...updatesTo].some(x=>/retract/i.test(String(x.type||x['update-type']||'')))};}),retrieved_at:now(),note:'Crossref incorporates Retraction Watch metadata. No reported update is not proof that a work is unretracted; inspect linked notices.'};
 }
 export async function validateCitation(env,{url,quote}){
- const target=publicUrl(url),page=await fetchPage(env,{url:target,max_chars:50000});
- const content=quoteNorm(page.content),title=quoteNorm(page.title),needle=quoteNorm(quote);
- return {url:target,quote_found:!!needle&&(content.includes(needle)||title.includes(needle)),matched_in:needle&&content.includes(needle)?'body':needle&&title.includes(needle)?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
+ const target=publicUrl(url),needle=quoteNorm(quote);
+ const jsShell=text=>text.length<3000&&/(?:enable|requires?|turn on) javascript|javascript (?:is )?(?:required|disabled)|<noscript/i.test(text);
+ const viaPassages=async()=>{
+  const v=await verifyPassages(env,{url:target,query:String(quote||'').trim().slice(0,500)||'source',quote,max_passages:2});
+  const inTitle=!!needle&&quoteNorm(v.title).includes(needle);
+  const inBody=v.quote_status==='present_in_extracted_text';
+  return {url:target,quote_found:inBody||inTitle,matched_in:inBody?'body':inTitle?'title':null,retrieved_at:v.retrieved_at,scope:'retrieved page title and body only',semantic_support:'not_assessed',extraction:v.extraction,source_truncated:Boolean(v.source_truncated),absence_conclusive:false,source_flags:v.source_flags,quarantined:v.source_flags.length>0,extraction_provenance:v.extraction_provenance,note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
+ };
+ if(/\.pdf(?:$|[?#])/i.test(target))return viaPassages();
+ let page;
+ try{page=await fetchPage(env,{url:target,max_chars:50000});}
+ catch(e){
+  if(LEGAL_RESTRICTION_STATUSES.includes(e?.status))throw Object.assign(failure('SOURCE_ACCESS_RESTRICTED','Origin refused access (HTTP '+e.status+'); no reader fallback is attempted for authentication, payment, authorization or legal restrictions.'),{status:e.status});
+  if(e?.code==='PDF_CONTENT'||e?.code==='PAGE_EMPTY')return viaPassages();
+  throw e;
+ }
+ if(blockedEvidence(page)||jsShell(page.content))return viaPassages();
+ const content=quoteNorm(page.content),title=quoteNorm(page.title);
+ const inBody=!!needle&&content.includes(needle),inTitle=!!needle&&title.includes(needle);
+ const flags=injectionIndicators(String(page.title||'')+'\n'+page.content);
+ return {url:target,quote_found:inBody||inTitle,matched_in:inBody?'body':inTitle?'title':null,retrieved_at:now(),scope:'retrieved page title and body only',semantic_support:'not_assessed',extraction:page.extraction,source_truncated:Boolean(page.truncated||page.source_truncated),absence_conclusive:false,source_flags:flags,quarantined:flags.length>0,note:'Missing quote may be due to extraction or truncation; exact presence does not establish entailment.'};
 }
 export const SPECIALIZED={...OFFICIAL,you_free_search:youSearch,archive_search:archiveSearch,gdelt_news:gdeltNews,crossref_verify:crossrefVerify,validate_citation:validateCitation};
 export const SPECIALIZED_HOSTS={...OFFICIAL_HOSTS,'api.you.com':'you_free','web.archive.org':'wayback','archive.org':'wayback_availability','index.commoncrawl.org':'common_crawl','data.commoncrawl.org':'common_crawl_data','api.gdeltproject.org':'gdelt','data.gdeltproject.org':'gdelt_data','api.crossref.org':'crossref'};

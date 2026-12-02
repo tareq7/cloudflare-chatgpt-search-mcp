@@ -18,17 +18,20 @@ import {failure} from './core/http.js';
 import {countsAsToolHealthFailure,errorMetadata} from './core/error-catalog.js';
 import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-after.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {registrableDomain} from './core/source-identity.js';
 import {TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
 
 // Traffic class of the outermost owner request. Nested research steps inherit it.
 const trafficContext=new AsyncLocalStorage();
 const TELEMETRY_RETENTION_DAYS=30;
+const SERIALIZED_PROVIDERS=new Set(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability']);
+const MAX_PAGE_HOST_GATES=64;
 
 // One consistency boundary per configured owner. Never expose this binding publicly.
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
+    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(8,32);this.providerNetworks=new Map();this.pageHostNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
     this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args),Date.now,{rerankAvailable:()=>!!this.env.JINA_API_KEY});
     ctx.blockConcurrencyWhile(async () => {
       initializeResearch(ctx.storage.sql);
@@ -221,13 +224,30 @@ export class SearchCoordinator extends DurableObject {
       const claimed=this.ctx.storage.sql.exec('INSERT INTO operation_claims VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires WHERE expires<=? RETURNING key',key,deadline,now).toArray().length;
       if(!claimed)throw failure('BUSY','Identical operation is still pending.');
     }
+    const pageHostGate=host=>{
+      const key=registrableDomain(host).registrable_domain||host.toLowerCase();
+      let gate=this.pageHostNetworks.get(key);
+      if(gate){this.pageHostNetworks.delete(key);this.pageHostNetworks.set(key,gate);return gate;}
+      if(this.pageHostNetworks.size>=MAX_PAGE_HOST_GATES){
+        for(const [oldKey,oldGate] of this.pageHostNetworks){if(oldGate.active===0&&!oldGate.queue.length){this.pageHostNetworks.delete(oldKey);break;}}
+      }
+      gate=new AdaptiveGate(2,32,{initialLimit:2});
+      this.pageHostNetworks.set(key,gate);
+      return gate;
+    };
     const beforeFetch=async(url,signal)=>{
-      let resource,circuit,attemptStarted,recoveryTicket,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
+      let resource,gate,circuit,attemptStarted,recoveryTicket,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
-        signal.throwIfAborted();const host=new URL(url).hostname;
-        resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(new URL(url).pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
-        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
-        releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
+        signal.throwIfAborted();const parsed=new URL(url),host=parsed.hostname;
+        resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(parsed.pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
+        if(resource==='page'){
+          gate=pageHostGate(host);
+        }else{
+          const serialized=SERIALIZED_PROVIDERS.has(resource);
+          if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(serialized?1:2,32,{initialLimit:serialized?1:2}));
+          gate=this.providerNetworks.get(resource);
+        }
+        releaseProvider=await gate.acquire(signal);
         if(resource!=='page'){
           if(!this.circuitMemo.has(resource)){
             // Fixed SQL text; resource and timestamp are bound parameters.
@@ -249,7 +269,7 @@ export class SearchCoordinator extends DurableObject {
           if(observed.abandon){this.recovery.abandon(resource,recoveryTicket);return;}
           const effectiveStatus=observed.status;
           this.lastProviderAttempt.set(resource,Date.now());
-          this.providerNetworks.get(resource).observe(effectiveStatus,Date.now()-attemptStarted);
+          gate.observe(effectiveStatus,Date.now()-attemptStarted);
           if(resource!=='page'){
             const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);
             if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MIN(MAX(blocked_until,excluded.blocked_until),?),reason=excluded.reason',resource,state.blocked_until,state.reason,Date.now()+MAX_COOLDOWN_MS);}
@@ -337,6 +357,6 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):true,last_observed:observations[name]||null,circuit:circuits[name]||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,source_commit:this.env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',this.trafficBase()).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),tool_metrics_legacy_unclassified:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',LEGACY_TRAFFIC).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),telemetry_traffic_class:this.trafficBase(),telemetry:(()=>{try{const r=this.telemetryReport({days:7},now);return {traffic:r.traffic,days:r.days,latency_bounds_ms:r.latency_bounds_ms,rows:r.rows.map(({tool,calls,outcomes,latency})=>({tool,calls,outcomes,latency})),extraction:r.extraction};}catch{return {unavailable:true};}})(),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,source_commit:this.env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',this.trafficBase()).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),tool_metrics_legacy_unclassified:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',LEGACY_TRAFFIC).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),telemetry_traffic_class:this.trafficBase(),telemetry:(()=>{try{const r=this.telemetryReport({days:7},now);return {traffic:r.traffic,days:r.days,latency_bounds_ms:r.latency_bounds_ms,rows:r.rows.map(({tool,calls,outcomes,latency})=>({tool,calls,outcomes,latency})),extraction:r.extraction};}catch{return {unavailable:true};}})(),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),page_host_gates:this.pageHostNetworks.size,recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:8,per_provider_concurrency:2,per_page_host_concurrency:2,serialized_providers:[...SERIALIZED_PROVIDERS],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }
