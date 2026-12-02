@@ -17,7 +17,9 @@ export const RELEASE_PROBE_WINDOW_MS=(DO_UPDATE_DELAY_SECONDS+90)*1000;
 export const RELEASE_PROBE_ATTEMPTS=1+Math.ceil(RELEASE_PROBE_WINDOW_MS/RELEASE_PROBE_INTERVAL_MS);
 const FENCE_ATTEMPTS=3;
 const active=d=>{const vs=d?.versions||[];if(vs.length!==1||vs[0].percentage!==100||!vs[0].version_id)throw Error('Refusing release during a multi-version or missing deployment');return vs[0].version_id;};
-const bindings=v=>v.resources.bindings;
+const describe=e=>e?.message||String(e);
+// Remote state that cannot be read or parsed is never treated as a match.
+const bindings=v=>{const b=v?.resources?.bindings;if(!Array.isArray(b))throw Error('Remote binding state cannot be determined (no binding list in the version resources). No production changes made.');return b;};
 function bindingParity(before,after,commit){
  const normalize=xs=>xs.map(x=>({...x,...(x.name==='RELEASE_COMMIT'?{text:'COMMIT'}:{})})).sort((a,b)=>a.name.localeCompare(b.name));
  if(!same(normalize(bindings(before)),normalize(bindings(after))))throw Error('Binding drift');
@@ -117,6 +119,49 @@ const OBJECT_BINDING_SECTIONS=Object.freeze({ai:'ai',browser:'browser',version_m
 // is unrecognised and fails closed too.
 const NON_BINDING_KEYS=new Set(['$schema','name','main','account_id','compatibility_date','compatibility_flags','usage_model','workers_dev','preview_urls','minify','build','rules','migrations','keep_vars','upload_source_maps','no_bundle','find_additional_modules','base_dir','tsconfig','define','alias','jsx_factory','jsx_fragment','dev','send_metrics','legacy_env','node_compat']);
 const varType=v=>typeof v==='string'?'plain_text':'json';
+const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+// Declared (local) values of non-managed bindings compared with the live
+// version. Anything that differs, is missing remotely, or cannot be determined
+// remotely is drift. The nine PRODUCTION_MANAGED_VARS and the
+// ENVIRONMENT_MANAGED_BINDINGS are exempt here: they are handled by the
+// production-managed policy and the environment-managed type check. Undeclared
+// extra remote bindings are reported by the 'bindings removed locally' check.
+function declaredConfigDrift(config,prod){
+ const drift=[],exempt=n=>!!PRODUCTION_MANAGED_VARS[n]||!!ENVIRONMENT_MANAGED_BINDINGS[n];
+ const undetermined=(what,name)=>drift.push(what+' '+name+': production state cannot be determined (treated as a mismatch)');
+ // Non-managed vars: value AND type (plain_text vs json vs secret_text).
+ if(isObject(config.vars))for(const [name,want] of Object.entries(config.vars)){
+  if(exempt(name))continue;
+  const p=prod.get(name);if(!p)continue;// reported as missing in production
+  if(typeof p.type!=='string'){undetermined('var',name);continue;}
+  if(p.type!==varType(want)){drift.push('var '+name+' type local='+varType(want)+' production='+p.type);continue;}
+  const have=p.type==='plain_text'?p.text:p.json;
+  if(have===undefined){undetermined('var',name);continue;}
+  if(!same(have,want))drift.push(VALUE_VERIFIED_VARS.includes(name)?'security var '+name+' local='+JSON.stringify(want)+' production='+JSON.stringify(have)+' (a code-only release cannot change it)':'var '+name+' value differs from production (values not shown; a code-only release cannot change it)');
+ }
+ // A script_name equal to this worker's own name is the same-script default.
+ const own=n=>n===config.name?undefined:n;
+ if(isObject(config.durable_objects)&&Array.isArray(config.durable_objects.bindings))for(const d of config.durable_objects.bindings){
+  const name=d?.name;if(typeof name!=='string'||!name)continue;
+  if(typeof d.class_name!=='string'||!d.class_name){drift.push('durable object binding '+name+' declares no class_name');continue;}
+  const p=prod.get(name);if(!p||p.type!=='durable_object_namespace')continue;// missing or wrong type reported elsewhere
+  if(typeof p.class_name!=='string'||!p.class_name){undetermined('durable object binding',name);continue;}
+  if(p.class_name!==d.class_name)drift.push('durable object binding '+name+' class_name local='+d.class_name+' production='+p.class_name);
+  if(own(d.script_name??undefined)!==own(p.script_name??undefined))drift.push('durable object binding '+name+' script_name local='+(d.script_name??'(none)')+' production='+(p.script_name??'(none)'));
+ }
+ if(Array.isArray(config.services))for(const sv of config.services){
+  const name=sv?.binding;if(typeof name!=='string'||!name)continue;
+  if(typeof sv.service!=='string'||!sv.service){drift.push('service binding '+name+' declares no target service');continue;}
+  const p=prod.get(name);if(!p||p.type!=='service')continue;
+  if(typeof p.service!=='string'||!p.service){undetermined('service binding',name);continue;}
+  // An undeclared environment is Cloudflare's 'production'; an undeclared entrypoint is the default one.
+  const env=x=>x??'production',entry=x=>x??null;
+  if(p.service!==sv.service)drift.push('service binding '+name+' service local='+sv.service+' production='+p.service);
+  if(env(sv.environment)!==env(p.environment))drift.push('service binding '+name+' environment local='+env(sv.environment)+' production='+env(p.environment));
+  if(entry(sv.entrypoint)!==entry(p.entrypoint))drift.push('service binding '+name+' entrypoint local='+(sv.entrypoint??'(default)')+' production='+(p.entrypoint??'(default)'));
+ }
+ return drift;
+}
 // Declared bindings as {name,type,section}, plus config sections this guarded
 // release cannot reason about.
 export function localBindings(config){
@@ -161,6 +206,7 @@ export function localBindingNames(config){return localBindings(config).bindings.
 export function configDrift(config,before,{productionMigrationTag}={}){
  const runtime=before?.resources?.script_runtime||{},drift=[];
  if(!config)return drift;
+ if(!isObject(before?.resources?.script_runtime))drift.push('production runtime settings cannot be determined');
  const local=localBindings(config);
  for(const key of local.unsupported)drift.push('unsupported config section: '+key);
  if(config.compatibility_date!==runtime.compatibility_date)drift.push('compatibility_date local='+(config.compatibility_date??'(omitted)')+' production='+runtime.compatibility_date);
@@ -172,7 +218,8 @@ export function configDrift(config,before,{productionMigrationTag}={}){
  if(missing.length)drift.push('bindings missing in production: '+missing.sort().join(','));
  const mismatched=[];
  for(const b of local.bindings){
-  const p=prod.get(b.name);if(!p||p.type===undefined)continue;
+  const p=prod.get(b.name);if(!p)continue;
+  if(typeof p.type!=='string'){mismatched.push(b.name+' production type cannot be determined');continue;}
   const allowed=ENVIRONMENT_MANAGED_BINDINGS[b.name]||[b.type];
   if(!allowed.includes(p.type))mismatched.push(b.name+' local='+allowed.join('|')+' production='+p.type);
  }
@@ -182,14 +229,8 @@ export function configDrift(config,before,{productionMigrationTag}={}){
   if(p.type!=='plain_text')mismatched.push(name+' local=(production-managed) plain_text production='+p.type);
  }
  if(mismatched.length)drift.push('binding type mismatch: '+mismatched.sort().join('; '));
- const vars=config.vars&&typeof config.vars==='object'&&!Array.isArray(config.vars)?config.vars:{};
- for(const name of VALUE_VERIFIED_VARS){
-  if(!(name in vars)||!prod.has(name))continue;
-  const p=prod.get(name),want=vars[name];
-  if(p.type!==varType(want))continue;// reported as a type mismatch above
-  const have=p.type==='plain_text'?p.text:p.json;
-  if(!same(have,want))drift.push('security var '+name+' local='+JSON.stringify(want)+' production='+JSON.stringify(have)+' (a code-only release cannot change it)');
- }
+ const vars=isObject(config.vars)?config.vars:{};
+ drift.push(...declaredConfigDrift(config,prod));
  // Values of production-managed vars are never printed.
  for(const [name,policy] of Object.entries(PRODUCTION_MANAGED_VARS)){
   const p=prod.get(name);
@@ -206,8 +247,22 @@ export function configDrift(config,before,{productionMigrationTag}={}){
  if(tag&&typeof productionMigrationTag==='string'&&productionMigrationTag!==tag)drift.push('durable_object_migration local='+tag+' production='+(productionMigrationTag||'none'));
  return drift;
 }
-export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,now=Date.now,report=()=>{},rollbackProbe,localConfig,productionMigrationTag,activationSettleMs=60000}){
+// Production gate: the live Durable Object migration tag (read through the
+// injected reader, an API call) must EXACTLY equal the last local migrations[].tag.
+// A missing local or live tag, a reader error or any difference aborts. Fail closed.
+export async function verifyMigrationTag({localConfig,readMigrationTag}){
+ const migrations=localConfig?.migrations,local=Array.isArray(migrations)?migrations.at(-1)?.tag:undefined;
+ if(typeof local!=='string'||!local)throw Error('Local wrangler.jsonc declares no Durable Object migration tag; the production migration tag cannot be verified. No production changes made.');
+ if(typeof readMigrationTag!=='function')throw Error('Live Durable Object migration tag reader required; the production migration tag cannot be verified. No production changes made.');
+ let live;
+ try{live=await readMigrationTag();}catch(e){throw Error('Cannot read the live Durable Object migration tag ('+describe(e)+'). No production changes made.',{cause:e});}
+ if(typeof live!=='string'||!live)throw Error('Live Durable Object migration tag is missing. No production changes made.');
+ if(live!==local)throw Error('Live Durable Object migration tag differs from wrangler.jsonc (local='+local+' live='+live+'); apply the migration through a reviewed wrangler deploy first. No production changes made.');
+ return live;
+}
+export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,now=Date.now,report=()=>{},rollbackProbe,localConfig,readMigrationTag,activationSettleMs=60000}){
  if(!exclusiveWriter)throw Error('Exclusive deployment writer required: Cloudflare activation has no compare-and-swap API');
+ if(!isObject(localConfig))throw Error('Local wrangler.jsonc configuration required to verify declared configuration against production. No production changes made.');
  const get=async(path)=>api('GET',path);
  const deployment=async()=>{const r=await get('/deployments');if(!r.deployments?.[0])throw Error('No active deployment');return r.deployments[0];};
  const history=(await get('/deployments')).deployments||[];
@@ -228,9 +283,10 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  const before=await get('/versions/'+old);
  const all=bindings(before);
  if(!all.some(b=>b.name==='RELEASE_COMMIT'))throw Error('Expected RELEASE_COMMIT binding missing');
- const drift=configDrift(localConfig,before,{productionMigrationTag});
+ const drift=configDrift(localConfig,before);
  if(drift.length)throw Error('wrangler.jsonc differs from production and cannot be applied by a guarded release ('+drift.join('; ')+'); apply the configuration change through a reviewed wrangler deploy first. No production changes made.');
- if(localConfig?.migrations?.length&&typeof productionMigrationTag!=='string')report({event:'migration_state_unverified',local_migration_tag:localConfig.migrations.at(-1).tag});
+ // No upload may happen ahead of this gate.
+ report({event:'migration_tag_verified',tag:await verifyMigrationTag({localConfig,readMigrationTag})});
  const metadata={main_module:'worker.mjs',compatibility_date:before.resources.script_runtime.compatibility_date,compatibility_flags:before.resources.script_runtime.compatibility_flags,usage_model:before.resources.script_runtime.usage_model,bindings:all.map(b=>b.name==='RELEASE_COMMIT'?{name:b.name,type:'plain_text',text:commit}:{name:b.name,type:'inherit'}),annotations:{'workers/tag':'v'+VERSION,'workers/message':'Guarded Search MCP cloud release','workers/commit_sha':commit}};
  const form=new FormData();form.append('metadata',new Blob([JSON.stringify(metadata)],{type:'application/json'}));form.append('worker.mjs',new Blob([bytes],{type:'application/javascript+module'}),'worker.mjs');
  const uploaded=await api('POST','/versions?bindings_inherit=strict',form);
@@ -240,7 +296,6 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  if(active(await deployment())!==old||(await get('/versions?per_page=1')).items?.[0]?.id!==next)throw Error('Concurrent production change; uploaded version left inactive');
  const body=id=>({strategy:'percentage',code_update_strategy:{mode:'deferred',max_delay:DO_UPDATE_DELAY_SECONDS},versions:[{version_id:id,percentage:100}],annotations:{'workers/message':id===next?'Activate verified Search MCP release':'Rollback failed Search MCP release'}});
  const activeWithRetry=async()=>{let last;for(let i=0;i<3;i++){try{return active(await deployment());}catch(e){last=e;if(i<2)await wait(1000*(i+1));}}throw last;};
- const describe=e=>e?.message||String(e);
  // Read the live version; never throws, so the caller can always decide to act.
  const observe=async()=>{try{return {id:await activeWithRetry()};}catch(e){return {error:e};}};
  let activationAttempted=false,activationConfirmed=false;
@@ -315,24 +370,63 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
    if(seen.id===next){report({event:'late_activation_fenced',target:old});await fence(seen,'settle window');}
    else if(seen.id&&seen.id!==old)throw fail('concurrent activation detected after rollback',seen.id);
   }
+  let probeFailure;
   if(rollbackProbe){
    const oldCommit=all.find(b=>b.name==='RELEASE_COMMIT')?.text,stop=now()+RELEASE_PROBE_WINDOW_MS;
-   let healthy=false;
-   for(let i=0;i<RELEASE_PROBE_ATTEMPTS&&(i===0||now()<stop);i++){
-    try{const r=await rollbackProbe();if(r?.source_commit===oldCommit&&r.release_ready===true&&r.anonymous_blocked===true&&(await activeWithRetry())===old){healthy=true;break;}}catch{/* retry transient propagation */}
-    if(i<RELEASE_PROBE_ATTEMPTS-1&&now()<stop)await wait(Math.min(RELEASE_PROBE_INTERVAL_MS,stop-now()));
-   }
-   if(!healthy)throw fail('rolled back to '+old+' but prior readiness is unverified',old);
+   let healthy=false,lastProbeError;
+   // A failing rollbackProbe is retried (propagation) but its error is kept and
+   // never bypasses the final observe/fence below.
+   try{
+    for(let i=0;i<RELEASE_PROBE_ATTEMPTS&&(i===0||now()<stop);i++){
+     try{const r=await rollbackProbe();if(r?.source_commit===oldCommit&&r.release_ready===true&&r.anonymous_blocked===true&&(await activeWithRetry())===old){healthy=true;break;}}catch(e){lastProbeError=e;}
+     if(i<RELEASE_PROBE_ATTEMPTS-1&&now()<stop)await wait(Math.min(RELEASE_PROBE_INTERVAL_MS,stop-now()));
+    }
+    if(!healthy)probeFailure=Error('rolled back to '+old+' but prior readiness is unverified'+(lastProbeError?' (last rollbackProbe error: '+describe(lastProbeError)+')':''),{cause:lastProbeError??error});
+   }catch(e){probeFailure=Error('rollbackProbe aborted unexpectedly ('+describe(e)+')',{cause:e});}
   }
   // "rolled back" is only reported when the final observation confirmed it.
   // An unreadable state here (even after a confirmed activation) needs a human.
-  let finalSeen=await observe();
-  if(finalSeen.error)last=finalSeen.error;
-  if(finalSeen.id===next){report({event:'late_activation_fenced',target:old});finalSeen=await fence(finalSeen,'final confirmation');}
-  else if(finalSeen.id&&finalSeen.id!==old)throw fail('concurrent activation detected after rollback',finalSeen.id);
-  if(finalSeen.id!==old)throw fail('rollback to '+old+' could not be confirmed ('+describe(last||Error('state unreadable'))+'); manual intervention required',finalSeen.id);
+  // This runs even when the rollback probe failed, so a failing probe can never
+  // leave a late activation un-fenced; its error is combined, not replaced.
+  let finalFailure,live;
+  try{
+   let finalSeen=await observe();
+   if(finalSeen.error)last=finalSeen.error;
+   if(finalSeen.id===next){report({event:'late_activation_fenced',target:old});finalSeen=await fence(finalSeen,'final confirmation');}
+   else if(finalSeen.id&&finalSeen.id!==old)throw fail('concurrent activation detected after rollback',finalSeen.id);
+   live=finalSeen.id;
+   if(finalSeen.id!==old)throw fail('rollback to '+old+' could not be confirmed ('+describe(last||Error('state unreadable'))+'); manual intervention required',finalSeen.id);
+  }catch(e){finalFailure=e;}
+  if(probeFailure&&finalFailure){
+   const combined=Error(error.message+'; '+describe(probeFailure)+'; final observe/fence also failed: '+describe(finalFailure),{cause:error});
+   combined.errors=[error,probeFailure,finalFailure];throw combined;
+  }
+  if(finalFailure)throw finalFailure;
+  if(probeFailure){
+   const failure=Error(error.message+'; '+describe(probeFailure)+'; live version='+(live||'unknown'),{cause:error});
+   failure.errors=[error,probeFailure];throw failure;
+  }
   throw Error(error.message+'; rolled back to '+old,{cause:error});
  }
+}
+// Reads the live Durable Object migration tag from the account script list. Any
+// transport/API failure throws; a missing worker row or tag resolves to undefined
+// so verifyMigrationTag rejects it. `fetchImpl` is injectable for tests.
+export function migrationTagReader({account,token,worker,fetchImpl=fetch}){
+ return async()=>{
+  const r=await fetchImpl('https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/scripts',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(45000)});
+  const j=await r.json();
+  if(!r.ok||!j?.success||!Array.isArray(j.result))throw Error('Cloudflare script list failed: HTTP '+r.status);
+  return j.result.find(x=>x?.id===worker)?.migration_tag;
+ };
+}
+// Message plus the cause chain / combined errors, so no failure is hidden.
+export function formatError(e,depth=0){
+ if(!(e instanceof Error)||depth>5)return String(e);
+ const parts=[e.message];
+ if(Array.isArray(e.errors))parts.push('errors: ['+e.errors.map(x=>formatError(x,depth+1)).join(' | ')+']');
+ else if(e.cause!==undefined)parts.push('caused by: '+formatError(e.cause,depth+1));
+ return parts.join('; ');
 }
 export async function main(){
  const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN;
@@ -362,16 +456,15 @@ export async function main(){
  const previous=await api('GET','/versions/'+active(current.deployments[0]));
  if(bindings(previous).find(b=>b.name==='PUBLIC_ORIGIN')?.text!==origin)throw Error('Configured origin differs from production binding; no readiness credential sent');
  const localConfig=JSON.parse(stripJsonc(await readFile('wrangler.jsonc','utf8')));
- // Best effort: the account script list reports the applied Durable Object migration tag.
- let productionMigrationTag;
- try{const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/scripts',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(45000)});const j=await r.json();const row=r.ok&&j.success&&Array.isArray(j.result)?j.result.find(x=>x.id===worker):undefined;if(row&&'migration_tag' in row)productionMigrationTag=typeof row.migration_tag==='string'?row.migration_tag:'';}catch{/* reported as unverified */}
- const drift=configDrift(localConfig,previous,{productionMigrationTag});
+ const readMigrationTag=migrationTagReader({account,token,worker});
+ const drift=configDrift(localConfig,previous);
  if(drift.length)throw Error('wrangler.jsonc differs from production and cannot be applied by a guarded release ('+drift.join('; ')+'); apply the configuration change through a reviewed wrangler deploy first. No production changes made.');
+ const migrationTag=await verifyMigrationTag({localConfig,readMigrationTag});
  // Validate the existing scoped endpoint before making a new version.
  const pre=await fetch(origin+'/release/readiness',{headers:{Authorization:'Bearer '+readiness},redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!pre.ok)throw Error('Release readiness credential invalid or unavailable; no production changes made');
- if(env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),credential_scope:'release_readiness',config_drift:drift,migration_tag_verified:typeof productionMigrationTag==='string',no_production_changes:true}));return;}
- const result=await runRelease({api,probe,rollbackProbe:probe,bytes,commit,localConfig,productionMigrationTag,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1',report:event=>console.log(JSON.stringify(event))});
+ if(env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),credential_scope:'release_readiness',config_drift:drift,migration_tag_verified:migrationTag,no_production_changes:true}));return;}
+ const result=await runRelease({api,probe,rollbackProbe:probe,bytes,commit,localConfig,readMigrationTag,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1',report:event=>console.log(JSON.stringify(event))});
  console.log(JSON.stringify(result,null,2));
 }
-if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await main();
+if(import.meta.url===pathToFileURL(process.argv[1]||'').href){try{await main();}catch(e){console.error('Release failed: '+formatError(e));process.exitCode=1;}}

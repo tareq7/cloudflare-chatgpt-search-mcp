@@ -36,9 +36,19 @@ export function deadlineSnapshot(run) {
   return value;
 }
 export async function withDeadline(milliseconds, task, maxAttempts = Infinity, options = {}) {
-  const parent = currentRun();
+  const parent = currentRun(), controller = new AbortController();
+  // A parent that is already aborted (or whose deadline has already passed) never
+  // starts new work: the task is not invoked and the child rejects with the
+  // parent's abort reason. A parent whose timer has not fired yet is treated as
+  // expired with the standard deadline error. Applies to forced children and
+  // to children sharing the parent run alike; live parents are unaffected.
+  if (parent && (parent.signal.aborted || remainingMs(parent) <= 0)) {
+    const reason = parent.signal.aborted ? parent.signal.reason : Object.assign(new Error('Tool deadline exceeded.'), { code: 'DEADLINE_EXCEEDED' });
+    controller.abort(reason); // the child run never starts, so it is born aborted
+    throw reason;
+  }
   if (parent && !options.forceNew) return task();
-  const controller = new AbortController(); let timer, unlink = () => {};
+  let timer, unlink = () => {};
   // A forced nested run never outlives, or ignores cancellation of, its parent.
   const budget = parent ? Math.min(milliseconds, remainingMs(parent)) : milliseconds;
   const run = { signal: controller.signal, deadlineAt: Date.now()+budget, maxAttempts, attempts:0, beforeFetch:options.beforeFetch, observeQuality:options.observeQuality,routingObservations:options.routingObservations, deadlineCallbacks:[] };
@@ -46,7 +56,7 @@ export async function withDeadline(milliseconds, task, maxAttempts = Infinity, o
     let fired = false;
     const fire = reason => { if (fired) return; fired = true; const error = reason?.code ? reason : Object.assign(new Error('Tool deadline exceeded.'),{code:'DEADLINE_EXCEEDED'}); if(!controller.signal.aborted)controller.abort(error); const partial = deadlineSnapshot(run); if (partial !== undefined) resolve(partial); else reject(error); };
     timer = setTimeout(() => fire(), budget);
-    if (parent) { const onAbort = () => { clearTimeout(timer); fire(parent.signal.reason); }; if (parent.signal.aborted) queueMicrotask(onAbort); else { parent.signal.addEventListener('abort', onAbort, { once: true }); unlink = () => parent.signal.removeEventListener('abort', onAbort); } }
+    if (parent) { const onAbort = () => { clearTimeout(timer); fire(parent.signal.reason); }; parent.signal.addEventListener('abort', onAbort, { once: true }); unlink = () => parent.signal.removeEventListener('abort', onAbort); }
   });
   return storage.run(run,async()=>{try{return await Promise.race([Promise.resolve().then(task),expired]);}finally{clearTimeout(timer);unlink();}});
 }
