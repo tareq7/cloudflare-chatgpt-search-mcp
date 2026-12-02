@@ -109,7 +109,7 @@ test('sufficient direct text never dispatches Reader',async()=>{
  const r=await verifyPassages({}, {url:'https://example.com/doc',query:'storage latency'},{
   direct:async()=>({url:'https://example.com/doc',content:article}),reader:async()=>assert.fail('must not call Reader')});
  assert.equal(r.extraction,'direct');assert.equal(r.extraction_provenance.selection,'direct_text');assert.equal(r.extraction_provenance.content_origin,'origin_response');
- assert.equal(r.truncation.basis,'none');assert.equal(r.truncation.quote_absence_conclusive,true);assert.equal(r.fallback_reason,undefined);
+ assert.equal(r.truncation.basis,'none');assert.equal(r.truncation.quote_absence_conclusive,false,'extracted HTML text is not a verified complete representation');assert.equal(r.fallback_reason,undefined);
 });
 test('low-quality direct text is kept when Reader fails or is not better',async()=>{
  const direct=async()=>({url:'https://example.com/s',content:'Storage menu.'});

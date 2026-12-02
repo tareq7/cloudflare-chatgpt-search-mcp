@@ -226,11 +226,12 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  selected.passages=selected.passages.slice(0,max_passages);
  if(method==='pdf_text_layer')selected.passages=selected.passages.map(p=>({...p,...pagesForSpan(page.page_map,p.start,p.end)}));
  const truncated=!!(page.truncated||page.source_truncated);
- // Absence is conclusive only for an untruncated origin response (direct HTML or PDF text layer)
- // whose completeness was verified: no shell/empty/short flags and not a degraded fallback,
- // or a PDF without unreadable pages. Reader renderings never qualify.
- const incomplete=['javascript_shell','empty_text','short_text'];
- const complete=!truncated&&(method==='direct'?selection==='direct_text'&&!!directQuality?.sufficient&&!directQuality.flags.some(f=>incomplete.includes(f)):method==='pdf_text_layer'?!(page.unreadable_pages?.length):false);
+ // Absence is never conclusive from extracted text. fetchPage keeps only the largest
+ // main/article root (or body) and drops nav/header/footer/aside/form/hidden elements;
+ // a PDF text layer can be readable while the body is image-only; Reader output is a
+ // third-party rendering. No current extractor yields an exact, verified complete
+ // representation of the source, so completeness stays false until one does.
+ const complete=false;
  if(selected.quote_status==='not_found_in_extracted_text'){
   if(truncated){selected.quote_status='not_found_in_truncated_extraction';selected.quote_excerpt_status='not_found_in_truncated_extraction';}
   else if(!complete){selected.quote_status='not_found_in_unverified_extraction';selected.quote_excerpt_status='not_found_in_unverified_extraction';}
@@ -240,7 +241,7 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  const truncation={source_truncated:truncated,extracted_characters:page.content.length,
   basis:!truncated?'none':method==='pdf_text_layer'?'pdf_page_or_character_limit':page.source_truncated?'byte_limit':'character_limit',
   ...(limit?{character_limit:limit}:{}),quote_absence_conclusive:complete,extraction_verified_complete:complete,
-  note:truncated?'Extraction is partial; absent text may exist beyond the limit.':method==='jina_reader'?'Third-party rendering may omit or reorder origin text.':complete?'Extraction reached the end of the retrieved text.':'Extraction completeness is unverified (script shell, short or degraded text, or unreadable pages); absent text may exist in the origin.'};
+  note:truncated?'Extraction is partial; absent text may exist beyond the limit.':method==='jina_reader'?'Third-party rendering may omit or reorder origin text.':'Extracted text is not a verified complete representation of the source; absence is not conclusive.'};
  const extraction_provenance={selected_method:method,selection,attempts:attempts.slice(0,4),
   content_origin:method==='jina_reader'?'third_party_rendering':'origin_response',
   attributed_source_url:resolved,

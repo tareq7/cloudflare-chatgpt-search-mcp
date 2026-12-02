@@ -112,14 +112,16 @@ export async function httpText(raw, options = {}) {
     }
     // Locally imposed limits are not upstream failures; they are reported as self_limited.
     if (accept) { selfLimited=true; await accept(response); selfLimited=false; }
-    if (Number(response.headers.get('content-length')) > maxBytes && !allowPartial) { selfLimited=true; throw failure('RESPONSE_TOO_LARGE', 'Response exceeded byte limit.'); }
+    // A non-2xx body is never required in full: clip it so the caller can act on the status first.
+    const tolerateOversize = allowPartial || !response.ok;
+    if (Number(response.headers.get('content-length')) > maxBytes && !tolerateOversize) { selfLimited=true; throw failure('RESPONSE_TOO_LARGE', 'Response exceeded byte limit.'); }
     reader = response.body?.getReader();
     const decoder = textSink(response.headers.get('content-type') || ''); let text='', bytes=0, clipped=false; const chunks=[];
     if (reader) while (true) {
       const chunk = await abortable(reader.read(), controller.signal); if (chunk.done) break;
       const remaining=maxBytes-bytes;
       if(chunk.value.byteLength>remaining){
-        if(!allowPartial){selfLimited=true;throw failure('RESPONSE_TOO_LARGE','Response exceeded byte limit.');}
+        if(!tolerateOversize){selfLimited=true;throw failure('RESPONSE_TOO_LARGE','Response exceeded byte limit.');}
         if(remaining>0){if(binary)chunks.push(chunk.value.subarray(0,remaining));else text+=decoder.write(chunk.value.subarray(0,remaining));}
         bytes=maxBytes;clipped=true;break;
       }

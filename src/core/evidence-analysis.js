@@ -363,7 +363,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
       // A truncated excerpt cannot establish absence from the full source.
       // Absence is only established when the matching result explicitly reports verified completeness.
       const matching=results.filter(r=>sourceUrl(r.url)===url);
-      const truncated=matching.some(r=>r.content_truncated||r.truncated||r.source_truncated);
+      const truncated=matching.some(r=>r.content_truncated||r.truncated||r.source_truncated||r.truncation?.source_truncated);
       const verifiedComplete=!truncated&&matching.length>0&&matching.every(r=>r.absence_conclusive===true||r.truncation?.quote_absence_conclusive===true);
       rejected.push({source_url:url, reason:'quotation_or_value_not_in_source',...(truncated?{source_excerpt_truncated:true}:{}),...(!verifiedComplete?{absence_not_established:true}:{})}); continue;
     }
@@ -384,7 +384,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     if (!evidence.some(e=>e.source_url===url&&e.quote===quote.slice(0,500)&&JSON.stringify(e.assertion)===JSON.stringify(assertion))) evidence.push({source_url:url,quote:quote.slice(0,500),assertion,
       hostname:hostname(url),registrable_domain:identity?.registrable_domain??null,independence_unit:identity?.independence_unit||hostname(url),
       ...(identity?.origin_candidates?{origin_candidates:identity.origin_candidates}:{}),
-      ...(original.content_truncated||original.truncated||original.source_truncated?{excerpt_truncated:true}:{}),
+      ...(original.content_truncated||original.truncated||original.source_truncated||original.truncation?.source_truncated?{excerpt_truncated:true}:{}),
       evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])});
   }
   const out=[...groups.values()].slice(0,20).map(g=>{
