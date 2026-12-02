@@ -26,3 +26,7 @@ test('monitoring is a pure computation with no fetch or inference',()=>{
  const old=globalThis.fetch;globalThis.fetch=()=>{throw Error('Unexpected network request');};
  try{assert.equal(aggregateQuality('web_search',{},[{provider:'jina',query:'test',results:[]}],[],now)[0].empty,1);assert.equal(directQuality('tavily_search',{}, {results:[]},null,5,now)[0].successes,1);}finally{globalThis.fetch=old;}
 });
+test('a missing Jina key is an unconfigured provider, not a provider failure',()=>{
+ const [r]=directQuality('jina_search',{},null,{code:'JINA_KEY_REQUIRED'},12,now);
+ assert.equal(r.skipped,1);assert.equal(r.errors,0);assert.equal(r.latency_samples,0);assert.equal(qualityRates(r).success_rate_pct,null);
+});
