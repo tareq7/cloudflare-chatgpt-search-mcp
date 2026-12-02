@@ -12,6 +12,31 @@ const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fro
 const host=u=>new URL(u).hostname.toLowerCase().replace(/^www\./,'');
 const variants={en:['official primary source documentation','limitations conflicting evidence independent assessment','updated data methodology'],ar:['مصادر رسمية ووثائق أصلية','أدلة متعارضة وقيود وتقييم مستقل','بيانات محدثة ومنهجية'],fr:['sources officielles documents originaux','preuves contradictoires limites évaluation indépendante','données actualisées méthodologie']};
 const safeError=e=>({code:String(e?.code||'STEP_FAILED').slice(0,80),message:String(e?.message||'Research step failed.').slice(0,200)});
+// Translation/language substitution never produces an angle the caller declared.
+const translatedMethods=new Set(['curated_term_substitution','caller_supplied_translation']);
+const isTranslated=x=>translatedMethods.has(x?.method)||!!x?.merged_methods?.some(m=>translatedMethods.has(m));
+const isCallerAngle=x=>x?.method==='caller_supplied_angle'||!!x?.merged_methods?.includes('caller_supplied_angle');
+// First occurrence of a query text wins and keeps its position. With mergeRoles
+// (opt-in sessions only) a duplicate that involves the counter-evidence role is
+// folded into one entry that keeps method 'counter_evidence' in either order,
+// recording the absorbed roles in merged_methods. Without it the historical
+// drop-the-later-duplicate behavior is unchanged.
+export function dedupePlanRows(rows,{mergeRoles=false}={}){
+ const kept=new Map(),out=[];
+ for(const a of rows){
+  if(!a.query||!['en','ar','fr'].includes(a.language))continue;
+  const prior=kept.get(a.query);
+  if(!prior){kept.set(a.query,a);out.push(a);continue;}
+  if(!mergeRoles)continue;
+  const roles=new Set([prior.method,...(prior.merged_methods||[]),a.method,...(a.merged_methods||[])]);
+  if(!roles.has('counter_evidence'))continue;
+  roles.delete('counter_evidence');
+  if(!roles.size)continue;
+  const merged={...prior,method:'counter_evidence',merged_methods:[...roles]};
+  kept.set(a.query,merged);out[out.indexOf(prior)]=merged;
+ }
+ return out;
+}
 function planState(args,now,{legacy=false,callerFirst=true}={}){
  const query=String(args.query||'').trim();if(!query||query.length>500)throw failure('INVALID_ARGUMENT','A research query is required.');
  const language=['ar','fr','en'].includes(args.language)?args.language:'en';
@@ -31,7 +56,7 @@ function planState(args,now,{legacy=false,callerFirst=true}={}){
  // Opt-in sessions must always plan counter-evidence inside the round budget, so it precedes the primary-source template.
  const ordered=options.stop_when_sufficient?[fixed[1],fixed[0]]:fixed;
  const rows=[original,...(callerFirst?[...angles,...ordered]:[...ordered,...angles]),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
- const seen=new Set(),fullPlan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;});
+ const fullPlan=dedupePlanRows(rows,{mergeRoles:options.stop_when_sufficient&&!legacy});
  const state={schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:fullPlan.slice(0,max_rounds),searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
  // Optional fields are added only when requested so existing schema-2 state,
  // stored identities and default planning remain byte-for-byte compatible.
@@ -110,6 +135,33 @@ function coverageAliases(token){
 // against a caller-declared other-language query cannot be scored lexically
 // against original-query terms; that mismatch is not evidence of a gap.
 function queryLanguages(state){const m=new Map();for(const x of [...(state.planned_queries||[]),...(state.searched||[])])if(x?.query&&!m.has(x.query))m.set(x.query,x.language);return m;}
+// Role of each query text across every planned or executed entry. A text that any
+// entry marks as translated can never be a relaxation basis, whatever else it is.
+function queryRoles(state){const m=new Map();for(const x of [...(state.planned_queries||[]),...(state.searched||[])]){if(!x?.query)continue;const r=m.get(x.query)||{angle:false,translated:false};r.angle=r.angle||isCallerAngle(x);r.translated=r.translated||isTranslated(x);m.set(x.query,r);}return m;}
+const failedSearch=x=>!!(x.error||x.partial||x.errors?.length);
+// The original-language gap search is the original query, verbatim (or clipped
+// by the 500-character bound), plus only its own missing terms and one fixed
+// localized suffix. Translated, relaxed or other-angle text never qualifies.
+function cleanGapQuery(state,query){
+ const q=String(query||''),suffix=(followupSuffix[state.language]||[]).find(x=>q.endsWith(x));
+ if(!suffix)return false;
+ const body=q.slice(0,q.length-suffix.length).trimEnd(),base=state.query,terms=new Set(queryTerms(base));
+ for(let k=Math.min(body.length,base.length);k>=0;k--){
+  const head=base.slice(0,k).trimEnd();
+  if(body===head)return true;
+  if(head&&body.startsWith(head+' ')&&body.slice(head.length+1).split(' ').every(w=>terms.has(w)))return true;
+ }
+ return false;
+}
+const normQuery=q=>String(q||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
+// Opt-in only. An objective is credited with a search it did not run itself only
+// by an executed search with the same normalized query and language, no explicit
+// constraints, that is neither translated, relaxed (adaptive gap) nor failed.
+function objectiveCredit(state,o){
+ if(!optedIn(state))return null;
+ const want=normQuery(joinBounded(state.query,o.objective.slice(0,300)));
+ return (state.searched||[]).find(x=>x&&x.method!=='adaptive_gap'&&!isTranslated(x)&&x.language===state.language&&!failedSearch(x)&&!x.constraints&&!(x.method==='caller_objective'&&x.objective===o.objective)&&normQuery(x.query)===want)||null;
+}
 // Numbers, dates and identifiers do not translate; they stay blocking.
 const languageNeutral=t=>/^[\p{N}._-]+$/u.test(t)||/\p{N}/u.test(t)&&/^[\p{L}\p{N}]+$/u.test(t)&&/\p{L}/u.test(t);
 // Identifier components of the RAW caller text stay blocking even when the
@@ -124,10 +176,15 @@ function identifierTokens(raw){
 // blocking, exactly as before cross-language relaxation existed.
 const optedIn=state=>state.schema===2&&state.options?.stop_when_sufficient===true;
 export function evidenceGaps(state){
- const covered=new Set(),terms=queryTerms(state.query),aliases=new Set(),langs=queryLanguages(state),angleTerms=new Set();let semantic_passages=0,cross_language_sources=0;
+ const covered=new Set(),terms=queryTerms(state.query),aliases=new Set(),langs=queryLanguages(state),roles=queryRoles(state),angleTerms=new Set();let semantic_passages=0,cross_language_sources=0,basis_sources=0;
  for(const source of state.sources.filter(usable)){
   const vq=source.verification_query||state.query,vl=vq===state.query?state.language:langs.get(vq);
-  if(vl&&vl!==state.language){cross_language_sources++;for(const t of evidenceTokens(vq,{cjk_unigrams:false}))angleTerms.add(t);}
+  if(vl&&vl!==state.language){
+   cross_language_sources++;
+   // Only a caller-declared angle that is not translation output may relax matching.
+   const role=roles.get(vq);
+   if(role?.angle&&!role.translated){basis_sources++;for(const t of evidenceTokens(vq,{cjk_unigrams:false}))angleTerms.add(t);}
+  }
   for(const p of source.verification.passages||[]){if(!p.quarantined&&p.untrusted_excerpt){for(const t of evidenceTokens(p.untrusted_excerpt)){covered.add(t);for(const alias of coverageAliases(t))aliases.add(alias);}if(Number.isFinite(p.semantic_relevance))semantic_passages++;}}
  }
  const has=t=>covered.has(t)||[...coverageAliases(t)].some(a=>aliases.has(a));
@@ -139,17 +196,17 @@ export function evidenceGaps(state){
  // searched; the original-language attempt to close the gap already ran; the
  // term is not kept verbatim in that angle's text (untranslated names must still
  // be found); and it is not a number/identifier. Gaps are always reported.
- const conditions={opt_in:optedIn(state),cross_language_source:cross_language_sources>0,
-  caller_angles_searched:!(state.planned_queries||[]).some(x=>x.method==='caller_supplied_angle'&&!searchedQueries.has(x.query)),
-  original_language_gap_search:(state.searched||[]).some(x=>x.method==='adaptive_gap'&&x.reason==='uncovered_query_terms'&&x.language===state.language)};
+ const conditions={opt_in:optedIn(state),cross_language_source:basis_sources>0,
+  caller_angles_searched:!(state.planned_queries||[]).some(x=>isCallerAngle(x)&&!searchedQueries.has(x.query)),
+  original_language_gap_search:(state.searched||[]).some(x=>x.method==='adaptive_gap'&&x.reason==='uncovered_query_terms'&&x.language===state.language&&!failedSearch(x)&&cleanGapQuery(state,x.query))};
  const eligible=conditions.opt_in&&conditions.cross_language_source&&conditions.caller_angles_searched;
  const relaxable=(t,attempted,identifiers)=>eligible&&attempted&&!languageNeutral(t)&&!identifiers.has(t)&&!angleTerms.has(t);
  const queryIdentifiers=identifierTokens(state.query);
  const blocking=missing.filter(t=>!relaxable(t,conditions.original_language_gap_search,queryIdentifiers));
  const relaxed=new Set(missing.filter(t=>!blocking.includes(t)));
- const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const searched=searchedObjectives.has(o.objective),identifiers=identifierTokens(o.objective);
+ const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
   const blockers=miss.filter(t=>!relaxable(t,searched,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
-  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{})};});
+  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,...(credit?{search_credit:{query:credit.query,method:credit.method}}:{}),blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{})};});
  return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,blocking_missing_terms:blocking,advisory_missing_terms:missing.filter(t=>!blocking.includes(t)),lexical_gate:!missing.length?'none':blocking.length?'blocking':'advisory_cross_language',cross_language_sources,relaxed_terms:[...relaxed],relaxation_conditions:conditions,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,...(objectives.length?{objectives}:{}),lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
 const followupSuffix={en:['primary evidence data','independent evidence findings','original study methods','contradictory results limitations'],ar:['أدلة أولية وبيانات','أدلة مستقلة ونتائج','منهجية الدراسة الأصلية','نتائج متعارضة وقيود'],fr:['preuves primaires données','résultats sources indépendantes','méthodes étude originale','résultats contradictoires limites']};
@@ -161,14 +218,14 @@ function adaptiveSearch(state,gaps,{early=false}={}){
 // Optional substitutions never take a round reserved for a pending caller
  // objective or the opt-in counter-evidence search (see planState budgeting).
  const searchedObjectives=new Set(state.searched.filter(x=>x.method==='caller_objective').map(x=>x.objective));
- const reserved=(state.objectives?.length||early)&&((early&&pendingCounter(state))||(gaps.objectives||[]).some(o=>o.blocking&&!searchedObjectives.has(o.objective)));
- const planned=state.planned_queries.find(x=>!already.has(x.query)&&(x.method==='caller_supplied_angle'||x.method==='curated_term_substitution'&&!reserved));
+ const reserved=(state.objectives?.length||early)&&((early&&pendingCounter(state))||(gaps.objectives||[]).some(o=>o.blocking&&!o.searched&&!searchedObjectives.has(o.objective)));
+ const planned=state.planned_queries.find(x=>!already.has(x.query)&&(isCallerAngle(x)||x.method==='curated_term_substitution'&&!reserved));
  if(planned)return {type:'search',...planned,reason:'caller_or_localized_angle'};
  if(early){const counter=pendingCounter(state);if(counter)return {type:'search',...counter,reason:'counter_evidence_required_before_early_stop'};}
  // Each caller objective earns at most one dedicated search, built only from
  // the caller's own query and objective text.
  for(const o of gaps.objectives||[]){
-  if(!o.blocking||searchedObjectives.has(o.objective))continue;
+  if(!o.blocking||o.searched||searchedObjectives.has(o.objective))continue;
   const query=joinBounded(state.query,o.objective.slice(0,300));
   if(!already.has(query))return {type:'search',query,language:state.language,method:'caller_objective',objective:o.objective,reason:'uncovered_objective'};
  }
@@ -184,7 +241,11 @@ function adaptiveSearch(state,gaps,{early=false}={}){
 const pendingCounter=state=>state.planned_queries.find(x=>x.method==='counter_evidence'&&!state.searched.some(y=>y.query===x.query));
 // A duplicate URL keeps its first provenance and records later finders in also_found_by.
 // A partial or errored verification cannot count as a counter-evidence read.
-const cleanRead=x=>!x.error&&!x.verification?.partial&&!x.verification?.errors?.length;
+// A read whose extraction or passages were cut cannot show what the full source says.
+const cutRead=v=>!!(v?.source_truncated||v?.truncated||v?.content_truncated||v?.truncation?.source_truncated||v?.passages?.some(p=>p?.truncated||p?.excerpt_truncated));
+const cleanRead=x=>!x.error&&!x.verification?.partial&&!x.verification?.errors?.length&&!cutRead(x.verification);
+// Provider-reported truncation of a whole result set (output cap or result limit).
+const resultSetTruncated=r=>!!(r&&(r.truncated===true||r.limit_hit===true||r.limit_reached===true||r.results_truncated===true||r.coverage?.truncated===true));
 const counterMember=x=>x.found_by==='counter_evidence'||!!x.also_found_by?.includes('counter_evidence');
 // Opt-in early stop gates. No gate is vacuous: an unplanned, failed, empty or
 // unusable counter-evidence search leaves its gate unmet.
@@ -193,9 +254,9 @@ function earlyStopGates(state){
  const run=counter&&state.searched.find(x=>x.query===counter.query);
  const members=state.sources.filter(counterMember);
  const usableRead=members.some(x=>x.checked&&cleanRead(x)&&usable(x));
- const readable=members.some(x=>!x.checked&&!x.title_flags?.length);
- // A partial search or provider error cannot qualify, nor can reads that depend on it.
- const searchOk=!!run&&!run.error&&!run.partial&&!run.errors?.length;
+ const readable=members.some(x=>!x.checked&&!x.title_flags?.length&&!x.result_truncated);
+ // A partial or truncated search or a provider error cannot qualify, nor can reads that depend on it.
+ const searchOk=!!run&&!run.error&&!run.partial&&!run.errors?.length&&!run.truncated;
  return {counter_evidence_planned:!!counter,counter_evidence_searched:!!run,counter_evidence_search_ok:searchOk,counter_evidence_results:searchOk&&run.results>0,counter_evidence_read:searchOk&&usableRead,counter_evidence_usable:searchOk&&(usableRead||readable)};
 }
 // Single source of truth for sufficiency; nextAction and stopCriteria both use it.
@@ -204,7 +265,7 @@ function sufficiency(state,gaps=evidenceGaps(state)){
  if(hosts<state.min_domains)unmet.push('minimum_distinct_hosts');
  if(gaps.blocking_missing_terms.length)unmet.push('blocking_query_terms');
  if(gaps.objectives?.some(o=>o.blocking))unmet.push('caller_objectives');
- if(state.planned_queries.some(x=>x.method==='caller_supplied_angle'&&!state.searched.some(y=>y.query===x.query)))unmet.push('caller_angles_pending');
+ if(state.planned_queries.some(x=>isCallerAngle(x)&&!state.searched.some(y=>y.query===x.query)))unmet.push('caller_angles_pending');
  let gates;
  if(optedIn(state)){gates=earlyStopGates(state);for(const [k,v] of Object.entries(gates))if(!v)unmet.push(k);}
  return {unmet,gates,goal:!unmet.some(k=>k!=='caller_angles_pending')};
@@ -215,6 +276,7 @@ export function stopCriteria(state){
  const rounds=state.searched.length,checked=state.sources.filter(x=>x.checked).length,roundsOut=rounds>=state.max_rounds,sourcesOut=checked>=state.max_sources,sufficient=!unmet.length;
  const advisories=['Lexical coverage only: query-term overlap is not entailment or truth verification.','Host count is not independence proof.'];
  if(early)advisories.push('The counter-evidence gate proves a counter-evidence search and a usable source read happened, not that contradictions were assessed.');
+ if(early&&state.searched.some(x=>x.method==='counter_evidence'&&x.truncated))advisories.push('The counter-evidence search result set was truncated; it cannot satisfy the counter-evidence gates.');
  if(state.searched.some(x=>x.rerank?.reason==='JINA_KEY_NOT_CONFIGURED'))advisories.push('Semantic result reranking was skipped because JINA_API_KEY is not configured; provider result order was used.');
  if(gaps.relaxed_terms.length)advisories.push('Cross-language relaxation applied to terms: '+gaps.relaxed_terms.join(', ')+'.');
  return {mode:early?'stop_when_sufficient':'default',sufficient,unmet,...(gates?{early_stop_gates:gates}:{}),limits:{max_rounds:state.max_rounds,rounds_used:rounds,max_sources:state.max_sources,sources_checked:checked,round_budget_exhausted:roundsOut,source_budget_exhausted:sourcesOut},advisories,completion_confidence:sufficient?'gated':roundsOut||sourcesOut?'budget_exhausted':'not_sufficient',sufficiency_is_not_truth_verification:true};
@@ -253,7 +315,7 @@ export function nextAction(state){
  const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
  const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
- const explicitAngle=state.planned_queries.find(x=>x.method==='caller_supplied_angle'&&!state.searched.some(y=>y.query===x.query));
+ const explicitAngle=state.planned_queries.find(x=>isCallerAngle(x)&&!state.searched.some(y=>y.query===x.query));
  const required=explicitAngle||(early&&pendingCounter(state));
  if(goal&&!explicitAngle)return null;
  if(canSearch&&(required||!candidates.length||checked.length-readsAtLastSearch>=2)){
@@ -277,7 +339,7 @@ export function addSources(state,results,step){
    }
    const title=String(r.title||'').slice(0,240);
    const flags=[...new Set([...injectionIndicators(title),...(Array.isArray(r.source_flags)?r.source_flags:[])])];
-   const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:['caller_supplied_angle','curated_term_substitution','caller_objective'].includes(step.method)?step.query:state.query,...(state.schema===2&&step.method?{found_by:step.method}:{}),checked:false};
+   const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:isCallerAngle(step)||['curated_term_substitution','caller_objective'].includes(step.method)?step.query:state.query,...(state.schema===2&&step.method?{found_by:step.method}:{}),...(optedIn(state)&&(r.content_truncated||r.truncated)?{result_truncated:true}:{}),checked:false};
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;
     // Keep checked evidence and active leases intact. Refresh the bounded
@@ -375,7 +437,7 @@ export class ResearchSessions{
     return {...view(id,current,args),retryable:true,step_error:error};
    }
    if(step.type==='search'){
-    const entry={query:step.query,language:step.language,method:step.method,...(step.reason?{reason:step.reason}:{}),...(step.objective?{objective:step.objective}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code})),...(step.type==='search'&&!rerank?{rerank:{requested:false,reason:'JINA_KEY_NOT_CONFIGURED'}}:{})};
+    const entry={query:step.query,language:step.language,method:step.method,...(step.merged_methods?{merged_methods:step.merged_methods}:{}),...(step.reason?{reason:step.reason}:{}),...(step.objective?{objective:step.objective}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(optedIn(current)&&resultSetTruncated(result)?{truncated:true}:{}),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code})),...(step.type==='search'&&!rerank?{rerank:{requested:false,reason:'JINA_KEY_NOT_CONFIGURED'}}:{})};
     current.searched.push(entry);
     const added=addSources(current,result?.results,step);
     if(current.schema===2)entry.new_sources=added;

@@ -7,7 +7,8 @@ import {mkdtempSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {initialState,nextAction,evidenceGaps,addSources,stopCriteria,initializeResearch,ResearchSessions} from '../src/research/session.js';
+import {initialState,nextAction,evidenceGaps,addSources,stopCriteria,initializeResearch,ResearchSessions,dedupePlanRows} from '../src/research/session.js';
+import {queryTerms} from '../src/research/passages.js';
 
 const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const sha=v=>createHash('sha256').update(JSON.stringify(stable(v))).digest('hex');
@@ -73,7 +74,9 @@ function optInCross(extra={},angles=frAngle,vq=angles[0].query){
  s.sources=[...frSources(vq),verified('critic.example','la latence de stockage limites',{found_by:'counter_evidence',verification_query:vq})];
  return s;
 }
-const gapSearch=(s,reason='uncovered_query_terms')=>s.searched.push({query:'storage latency storage latency primary evidence data',language:'en',method:'adaptive_gap',reason,checked_sources_at_search:3,results:3});
+// The gap search the planner sends: the session's own query, its own terms and the fixed suffix.
+const gapQuery=s=>s.query+' '+queryTerms(s.query).join(' ')+' primary evidence data';
+const gapSearch=(s,reason='uncovered_query_terms')=>s.searched.push({query:gapQuery(s),language:'en',method:'adaptive_gap',reason,checked_sources_at_search:3,results:3});
 
 test('default mode keeps base semantics: cross-language evidence never relaxes a missing original term',()=>{
  const s=initialState({query:'storage latency',min_domains:2,max_rounds:6,angles:frAngle},0);
@@ -373,13 +376,21 @@ test('opt-in end-to-end: all-duplicate counter results, unplanned counter, and n
 });
 
 // --- Compatibility with the pre-PR40 planner (d14c1f1) ---
-const BASE='d14c1f1';
+const BASE=process.env.RESEARCH_PLANNER_BASE_REF||'d14c1f1';
+// CI must never turn a missing historical ref into a silent skip: a shallow
+// checkout would otherwise hide the whole rollback/compatibility contract.
+const inCi=env=>!!env.CI&&!/^(?:false|0)$/i.test(env.CI);
+function baseUnavailable(t,{ci,ref,reason}){
+ const message='Historical base commit '+ref+' is not available ('+reason+'). Run the compatibility and rollback tests against full git history (for GitHub Actions: actions/checkout with fetch-depth: 0).';
+ if(ci)assert.fail('CI requires the historical rollback tests to run, not skip. '+message);
+ t.skip(message);
+}
 let oldModule;
 async function loadBase(t){
  if(oldModule===undefined){
-  let source=null;
-  try{source=execFileSync('git',['show',BASE+':src/research/session.js'],{encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{/* shallow checkout */}
-  if(source===null)oldModule=null;
+  let source=null,reason='git show failed';
+  try{source=execFileSync('git',['show',BASE+':src/research/session.js'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});}catch(e){reason=String(e?.stderr||e?.message||reason).trim().split('\n')[0].slice(0,200);}
+  if(source===null)oldModule={unavailable:reason};
   else{
    // Re-point the base module's relative imports at this checkout's helpers.
    const dir=mkdtempSync(join(tmpdir(),'research-base-')),file=join(dir,'session.mjs');
@@ -387,9 +398,18 @@ async function loadBase(t){
    oldModule=await import(pathToFileURL(file).href);
   }
  }
- if(!oldModule)t.skip('base commit '+BASE+' is not available in this checkout');
+ if(oldModule.unavailable){baseUnavailable(t,{ci:inCi(process.env),ref:BASE,reason:oldModule.unavailable});return null;}
  return oldModule;
 }
+test('historical base unavailable: CI fails loudly, local runs skip with an explicit reason',()=>{
+ const reason='fatal: invalid object name';
+ for(const [env,ci] of [[{CI:'true'},true],[{CI:'1'},true],[{CI:'false'},false],[{CI:'0'},false],[{},false]])assert.equal(inCi(env),ci,JSON.stringify(env));
+ const skipped=[],t={skip:message=>skipped.push(message)};
+ assert.throws(()=>baseUnavailable(t,{ci:true,ref:'abc1234',reason}),e=>e.name==='AssertionError'&&/CI requires the historical rollback tests to run, not skip/.test(e.message)&&/abc1234/.test(e.message)&&/fetch-depth: 0/.test(e.message)&&e.message.includes(reason));
+ assert.deepEqual(skipped,[],'never skipped under CI');
+ baseUnavailable(t,{ci:false,ref:'abc1234',reason});
+ assert.equal(skipped.length,1);assert.match(skipped[0],/abc1234 is not available/);assert.match(skipped[0],new RegExp(reason));
+});
 const baseProvider=excerpt=>async(tool,args,log)=>{
  log.push(tool==='web_search'?'search:'+args.query+'|'+args.language:'read:'+args.url+'|'+args.verification_query);
  const n=log.filter(x=>x.startsWith('search:')).length;
