@@ -179,3 +179,80 @@ test('gdelt-ngrams style save/restore of run.onDeadline still composes with regi
   });
   assert.deepEqual(restored,{layer:'registered'});
 });
+// ---- PR52 P1: a child created under an already-aborted parent never starts ----
+const timeouts=()=>process.getActiveResourcesInfo().filter(x=>x==='Timeout').length;
+// Runs `child(parentRun)` after the parent run has been aborted by its own deadline.
+async function underAbortedParent(child){
+  let outcome;
+  const inner=new Promise(resolve=>{
+    api.withDeadline(20,async()=>{
+      const run=api.currentRun();
+      await new Promise(r=>run.signal.addEventListener('abort',r,{once:true}));
+      resolve(await child(run).then(value=>({value}),error=>({error})));
+    }).catch(()=>{});
+  });
+  outcome=await inner;return outcome;
+}
+test('aborted parent: forceNew child never invokes the task and rejects with the parent reason',async()=>{
+  let called=0,parentSignal;const created=[],Original=globalThis.AbortController;
+  globalThis.AbortController=class extends Original{constructor(){super();created.push(this);}};
+  let outcome;
+  try{outcome=await underAbortedParent(run=>{parentSignal=run.signal;return api.withDeadline(5000,()=>{called++;return 'ran';},Infinity,{forceNew:true});});}
+  finally{globalThis.AbortController=Original;}
+  assert.equal(called,0);
+  assert.ok(outcome.error,'child must reject');assert.equal(outcome.error,parentSignal.reason);assert.equal(outcome.error.code,'DEADLINE_EXCEEDED');
+  const child=created.find(c=>c.signal!==parentSignal);
+  assert.ok(child,'a child controller was created');assert.equal(child.signal.aborted,true);assert.equal(child.signal.reason,parentSignal.reason);
+});
+test('aborted parent: nested child sharing the parent run also never invokes the task',async()=>{
+  let called=0,parentSignal;
+  const outcome=await underAbortedParent(run=>{parentSignal=run.signal;return api.withDeadline(5000,()=>{called++;});});
+  assert.equal(called,0);assert.equal(outcome.error,parentSignal.reason);
+});
+test('aborted parent: a child never leaves timers or listeners behind',async()=>{
+  const before=timeouts();let calls={add:0,remove:0};
+  const outcome=await underAbortedParent(run=>{
+    const add=run.signal.addEventListener.bind(run.signal),remove=run.signal.removeEventListener.bind(run.signal);
+    run.signal.addEventListener=(...a)=>{calls.add++;return add(...a);};run.signal.removeEventListener=(...a)=>{calls.remove++;return remove(...a);};
+    return api.withDeadline(60000,()=>1,Infinity,{forceNew:true});
+  });
+  assert.ok(outcome.error);assert.equal(calls.add,0,'no listener registered on an aborted parent');
+  await new Promise(r=>setTimeout(r,10));assert.ok(timeouts()<=before,'no dangling timer');
+});
+test('parent whose deadline has passed but whose timer has not fired yet does not start the child task',async()=>{
+  let called=0;
+  const outcome=await new Promise(resolve=>api.withDeadline(5,()=>{
+    const end=Date.now()+30;while(Date.now()<end);// timers cannot fire during this synchronous wait
+    return api.withDeadline(5000,()=>{called++;},Infinity,{forceNew:true}).then(value=>resolve({value}),error=>resolve({error}));
+  }).catch(()=>{}));
+  assert.equal(called,0);assert.equal(outcome.error.code,'DEADLINE_EXCEEDED');
+});
+test('live parent: child with a shorter timeout expires alone and the parent stays unaborted',async()=>{
+  let parentSignal;const started=Date.now();
+  const r=await api.withDeadline(2000,async()=>{
+    parentSignal=api.currentRun().signal;let childSignal;
+    const err=await api.withDeadline(30,()=>{childSignal=api.currentRun().signal;return new Promise(()=>{});},Infinity,{forceNew:true}).catch(e=>e);
+    assert.equal(err.code,'DEADLINE_EXCEEDED');assert.equal(childSignal.aborted,true);
+    return 'parent-continued';
+  });
+  assert.equal(r,'parent-continued');assert.equal(parentSignal.aborted,false);assert.ok(Date.now()-started<1000);
+});
+test('live parent: composed children remove their parent listener and timer on every exit path',async()=>{
+  const before=timeouts();
+  await api.withDeadline(5000,async()=>{
+    const signal=api.currentRun().signal,add=signal.addEventListener.bind(signal),remove=signal.removeEventListener.bind(signal),listeners=new Set();
+    signal.addEventListener=(t,fn,o)=>{listeners.add(fn);return add(t,fn,o);};signal.removeEventListener=(t,fn,o)=>{listeners.delete(fn);return remove(t,fn,o);};
+    const opts={forceNew:true};
+    assert.equal(await api.withDeadline(60000,()=>'ok',Infinity,opts),'ok');
+    await assert.rejects(api.withDeadline(60000,()=>{throw Error('boom');},Infinity,opts),/boom/);
+    await assert.rejects(api.withDeadline(20,()=>new Promise(()=>{}),Infinity,opts),e=>e.code==='DEADLINE_EXCEEDED');
+    assert.equal(listeners.size,0,'every parent abort listener was removed');
+  });
+  await new Promise(r=>setTimeout(r,10));assert.ok(timeouts()<=before,'no dangling timers');
+});
+test('live parent aborting mid-flight aborts the child once and cleans up',async()=>{
+  const before=timeouts();let childSignal,calls=0;
+  await assert.rejects(api.withDeadline(40,()=>api.withDeadline(60000,()=>{calls++;childSignal=api.currentRun().signal;return new Promise(()=>{});},Infinity,{forceNew:true})),e=>e.code==='DEADLINE_EXCEEDED');
+  assert.equal(calls,1);assert.equal(childSignal.aborted,true);assert.equal(childSignal.reason.code,'DEADLINE_EXCEEDED');
+  await new Promise(r=>setTimeout(r,10));assert.ok(timeouts()<=before,'no dangling timers');
+});

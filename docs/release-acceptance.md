@@ -32,6 +32,23 @@ A dataset follows the committed schema: name, k, explicit limitations, judgment_
 
 The six-query fixture cannot establish a production relevance improvement, factual accuracy, translation quality or live retrieval recall. A production comparison needs a larger frozen query set, independently annotated pooled candidate results, consistent source snapshots and filters, and a held-out evaluation set. Review disagreements and unjudged coverage before using metric differences to make routing decisions. Passive search_quality_report telemetry remains distinct from relevance evaluation.
 
+## Guarded cloud release (`scripts/cloud-release.mjs`)
+
+The guarded release uploads code only: runtime settings and bindings are inherited from the active production version (`bindings_inherit=strict`). Everything below fails closed, before any upload or activation, with the message ending in "No production changes made." Unknown is never treated as a match.
+
+**Declared configuration must match production.** The local `wrangler.jsonc` is compared with the live version's bindings:
+
+- Non-managed `vars`: value and type (`plain_text`, `json` or `secret_text`). Values are never printed, except for `AUTH_EPOCH` and `GLOBAL_KILL_SWITCH`.
+- Durable Object bindings: binding name, `class_name`, and `script_name` (a `script_name` equal to the worker's own name is the same-script default).
+- Service bindings: binding name, target `service`, `environment` (undeclared means `production`) and `entrypoint`.
+- A declared binding with no remote counterpart, a remote binding the config does not declare (secrets excepted), and remote state that is missing, unparseable or lacks the compared field (type, value, `class_name`, `service`, the binding list, runtime settings) all abort the release.
+- Exempt by design: the nine production-managed vars (`ALLOW_PAID_WEBSEARCH`, `BRAVE_FREE_ACCOUNT_CONFIRMED`, `ENABLE_BING_RSS`, `JINA_RERANK_MODEL`, `SERPAPI_ENABLED`, `TAVILY_ENABLED`, `TAVILY_FREE_ACCOUNT_CONFIRMED`, `TAVILY_VERIFIED_ADDON_CREDITS`, `WEBSEARCH_GATEWAY_ID`), which keep their placeholder/intent policy, and the environment-managed bindings (`OWNER_ID`, `PUBLIC_ORIGIN`, `OAUTH_KV`, `RELEASE_COMMIT`, `RELEASE_READINESS_SHA256`), which are checked for type only.
+- The local configuration is required; a call without it aborts.
+
+**Production migration tag gate.** Before upload the live Durable Object migration tag is read from the Cloudflare API (the account script list) and must exactly equal the last local `migrations[].tag` (currently `owner-security-v1`). A missing local or live tag, an API error or any difference (including case or whitespace) aborts. Previously an unreadable tag was only reported as `migration_state_unverified`; that event no longer exists and a successful check reports `migration_tag_verified`. Preflight-only runs perform the same check.
+
+**Rollback probe failures never bypass fencing.** If `rollbackProbe` throws or rejects after a rollback, its last error is kept, and the final observe and the fence (re-activating the previous version if the candidate went live late) still run. The release then fails with a non-zero exit. A failure of the final observe/fence is combined with the probe error rather than replacing it; both are visible in the printed `Release failed:` line.
+
 ## Live release verification
 
 After deployment, verify the exact deployed version, catalog/schema parity, authenticated owner access, provider-specific read-only smoke cases and partial-error behavior. Record pass, fail, unavailable and deliberately skipped side effects separately. Never call a skipped mutation “passed live”. Research launches need saved IDs and reconciliation; feedback should remain fixture-only unless the owner explicitly authorizes actual feedback.

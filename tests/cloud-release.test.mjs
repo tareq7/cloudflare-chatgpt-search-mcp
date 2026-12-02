@@ -4,10 +4,12 @@ import {runRelease,DO_UPDATE_DELAY_SECONDS,RELEASE_PROBE_INTERVAL_MS,RELEASE_PRO
 import {VERSION,TOOL_NAMES} from '../src/catalog.js';
 import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
 const commit='a'.repeat(40);
+// The declared configuration the fixture's production matches (no vars: nothing non-managed to compare).
+const fixtureConfig=()=>({compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'SearchCoordinator'}]},migrations:[{tag:'owner-security-v1'}]});
 function fixture({drift=false,unhealthy=false,concurrent=false,priorRollback=false,unknownInactive=false,failedCommit=commit,failedMessage='Guarded Search MCP cloud release',rollbackHistory=null}={}){
  let active='old',latest=priorRollback||unknownInactive?'failed':'old',activations=[];
  const deployed=(id,message)=>({versions:[{version_id:id,percentage:100}],annotations:{'workers/message':message}});
- const resource={bindings:[{name:'OWNER_SESSION_KEY',type:'secret_text'},{name:'SEARCH_COORDINATOR',type:'durable_object_namespace',namespace_id:'fixture'},{name:'RELEASE_COMMIT',type:'plain_text',text:'oldcommit'}],script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],usage_model:'standard'}};
+ const resource={bindings:[{name:'OWNER_SESSION_KEY',type:'secret_text'},{name:'SEARCH_COORDINATOR',type:'durable_object_namespace',namespace_id:'fixture',class_name:'SearchCoordinator'},{name:'RELEASE_COMMIT',type:'plain_text',text:'oldcommit'}],script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],usage_model:'standard'}};
  const old={id:'old',resources:resource};
  const api=async(method,path,body)=>{
   if(method==='GET'&&path==='/deployments')return {deployments:priorRollback&&active==='old'?(rollbackHistory||[deployed('old','Rollback failed Search MCP release'),deployed('failed','Activate verified Search MCP release'),deployed('old','Activate verified Search MCP release')]):[deployed(active,'Activate verified Search MCP release')]};
@@ -25,7 +27,7 @@ function fixture({drift=false,unhealthy=false,concurrent=false,priorRollback=fal
   throw Error('Unexpected '+method+' '+path);
  };
  const probe=async()=>unhealthy?{version:'old'}:{version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true};
- return {args:{api,probe,commit,exclusiveWriter:true,bytes:new Uint8Array([1,2]),wait:async()=>{}},activations,active:()=>active};
+ return {args:{api,probe,commit,exclusiveWriter:true,bytes:new Uint8Array([1,2]),wait:async()=>{},localConfig:fixtureConfig(),readMigrationTag:async()=>'owner-security-v1'},activations,active:()=>active,setActive:v=>{active=v;}};
 }
 test('guarded cloud release checks binding parity and owner health',async()=>{const f=fixture();const r=await runRelease(f.args);assert.equal(r.health_verified,true);assert.deepEqual(f.activations,['new']);assert.equal(f.active(),'new');});
 test('health failure rolls back to original version',async()=>{const f=fixture({unhealthy:true});await assert.rejects(runRelease(f.args),/rolled back/);assert.deepEqual(f.activations,['new','old']);assert.equal(f.active(),'old');});
@@ -36,13 +38,13 @@ test('release refuses activation without exclusive deployment writer',async()=>{
 test('verified previous rollback permits a new guarded upload but unknown inactive version does not',async()=>{
  const f=fixture({priorRollback:true}),events=[];
  const r=await runRelease({...f.args,report:e=>events.push(e)});
- assert.equal(r.health_verified,true);assert.equal(events[0].event,'verified_previous_rollback');assert.deepEqual(f.activations,['new']);
+ assert.equal(r.health_verified,true);assert.equal(events[0].event,'verified_previous_rollback');assert.ok(events.some(e=>e.event==='migration_tag_verified'));assert.deepEqual(f.activations,['new']);
  const unknown=fixture({unknownInactive:true});await assert.rejects(runRelease(unknown.args),/Unactivated or concurrent/);assert.deepEqual(unknown.activations,[]);
 });
 test('transient readiness propagation is retried without weakening readiness or authorization',async()=>{
  const f=fixture(),events=[];let attempts=0;
  const r=await runRelease({...f.args,report:e=>events.push(e),probe:async()=>{attempts++;return {version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:attempts>=12,anonymous_blocked:true,statuses:{readiness:attempts>=12?200:503}};}});
- assert.equal(r.health_verified,true);assert.equal(attempts,12);assert.equal(events[0].checks.readiness,false);assert.equal(events.at(-1).checks.readiness,true);
+ assert.equal(r.health_verified,true);assert.equal(attempts,12);const probes=events.filter(e=>e.event==='release_probe');assert.equal(probes[0].checks.readiness,false);assert.equal(probes.at(-1).checks.readiness,true);
 });
 
 test('rollback annotations require an exact forty-character lowercase commit SHA',async()=>{
@@ -69,7 +71,7 @@ test('persistent readiness or authorization failure cannot activate a release su
  for(const missing of ['release_ready','anonymous_blocked']){
   const f=fixture(),events=[];
   await assert.rejects(runRelease({...f.args,report:e=>events.push(e),probe:async()=>({version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true,[missing]:false,statuses:{readiness:missing==='release_ready'?503:200,anonymous_mcp:missing==='anonymous_blocked'?200:401}})}),/rolled back/);
-  assert.deepEqual(f.activations,['new','old']);const probes=events.filter(e=>e.event==='release_probe');assert.equal(probes.length,RELEASE_PROBE_ATTEMPTS);assert.deepEqual(events.filter(e=>e.event!=='release_probe').map(e=>e.event),['rollback_posted']);
+  assert.deepEqual(f.activations,['new','old']);const probes=events.filter(e=>e.event==='release_probe');assert.equal(probes.length,RELEASE_PROBE_ATTEMPTS);assert.deepEqual(events.filter(e=>e.event!=='release_probe').map(e=>e.event),['migration_tag_verified','rollback_posted']);
   for(const event of probes){assert.ok(Object.values(event.checks).every(v=>typeof v==='boolean'));assert.ok(Object.values(event.statuses).every(Number.isInteger));}
  }
 });
@@ -325,9 +327,9 @@ test('M5: unknown binding-bearing and unrecognised sections fail closed',()=>{
  assert.deepEqual(configDrift({...cfg,queues:{producers:[]}},prod()),[]);
 });
 test('M5: known binding sections are name- and type-aware',()=>{
- const cfg={...checkedIn(),ai:{binding:'AI'},browser:{binding:'BROWSER'},analytics_engine_datasets:[{binding:'AE'}],vectorize:[{binding:'VEC'}],hyperdrive:[{binding:'HD'}],mtls_certificates:[{binding:'MTLS'}],dispatch_namespaces:[{binding:'DISPATCH'}],send_email:[{name:'MAIL'}],workflows:[{binding:'WF'}],version_metadata:{binding:'VM'},images:{binding:'IMG'},secrets_store_secrets:[{binding:'SS'}],pipelines:[{binding:'PIPE'}],r2_buckets:[{binding:'R2'}],d1_databases:[{binding:'DB'}],services:[{binding:'SVC'}],queues:{producers:[{binding:'Q'}]}};
+ const cfg={...checkedIn(),ai:{binding:'AI'},browser:{binding:'BROWSER'},analytics_engine_datasets:[{binding:'AE'}],vectorize:[{binding:'VEC'}],hyperdrive:[{binding:'HD'}],mtls_certificates:[{binding:'MTLS'}],dispatch_namespaces:[{binding:'DISPATCH'}],send_email:[{name:'MAIL'}],workflows:[{binding:'WF'}],version_metadata:{binding:'VM'},images:{binding:'IMG'},secrets_store_secrets:[{binding:'SS'}],pipelines:[{binding:'PIPE'}],r2_buckets:[{binding:'R2'}],d1_databases:[{binding:'DB'}],services:[{binding:'SVC',service:'target'}],queues:{producers:[{binding:'Q'}]}};
  const expected={AI:'ai',BROWSER:'browser',AE:'analytics_engine',VEC:'vectorize',HD:'hyperdrive',MTLS:'mtls_certificate',DISPATCH:'dispatch_namespace',MAIL:'send_email',WF:'workflow',VM:'version_metadata',IMG:'images',SS:'secrets_store_secret',PIPE:'pipelines',R2:'r2_bucket',DB:'d1',SVC:'service',Q:'queue'};
- const extra=Object.entries(expected).map(([name,type])=>({name,type}));
+ const extra=Object.entries(expected).map(([name,type])=>({name,type,...(name==='SVC'?{service:'target'}:{})}));
  assert.deepEqual(localBindings(cfg).unsupported,[]);
  assert.deepEqual(configDrift(cfg,prod([...prodBindings(),...extra])),[]);
  assert.match(configDrift(cfg,prod(prodBindings())).join(),/bindings missing in production: AE,AI,BROWSER,DB,DISPATCH,HD,IMG,MAIL,MTLS,PIPE,Q,R2,SS,SVC,VEC,VM,WF/);
@@ -383,7 +385,7 @@ test('production-managed: actual redacted production shape has no drift and valu
   throw Error('Unexpected '+m+' '+p);
  };
  const probe=async()=>({version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true});
- const r=await runRelease({api,probe,commit,exclusiveWriter:true,bytes:new Uint8Array([1]),wait:async()=>{},localConfig:cfg,productionMigrationTag:'owner-security-v1'});
+ const r=await runRelease({api,probe,commit,exclusiveWriter:true,bytes:new Uint8Array([1]),wait:async()=>{},localConfig:cfg,readMigrationTag:async()=>'owner-security-v1'});
  assert.equal(r.health_verified,true);assert.equal(r.bindings_preserved,actualProduction().length);
  for(const x of meta.bindings)assert.deepEqual(x,x.name==='RELEASE_COMMIT'?{name:x.name,type:'plain_text',text:commit}:{name:x.name,type:'inherit'});
  assert.equal(meta.compatibility_date,'2026-10-07');assert.equal(meta.usage_model,'standard');
@@ -419,11 +421,6 @@ test('M5: drift blocks the release before any upload or activation',async()=>{
  await assert.rejects(runRelease({...f.args,localConfig:{compatibility_date:'2027-01-01'}}),/wrangler\.jsonc differs from production.*No production changes made/);
  assert.equal(uploads,0);assert.deepEqual(f.activations,[]);
 });
-test('M5: unverifiable migration state is reported but does not block',async()=>{
- const f=fixture(),events=[];
- const r=await runRelease({...f.args,report:e=>events.push(e),localConfig:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'SearchCoordinator'}]},migrations:[{tag:'owner-security-v1'}]}});
- assert.equal(r.health_verified,true);assert.ok(events.some(e=>e.event==='migration_state_unverified'));
-});
 test('M5: stripJsonc keeps comment-like text inside strings',()=>{
  assert.deepEqual(JSON.parse(stripJsonc('{"a":"http://x/*y*/", // c\n /* b */ "b":[1,2,],}')),{a:'http://x/*y*/',b:[1,2]});
 });
@@ -438,4 +435,204 @@ test('M5: stripJsonc removes trailing commas only outside strings',()=>{
  assert.deepEqual(parse('{"a":{"b":[{"c":1,},{"d":[2,3,],},],},"e":",",}'),{a:{b:[{c:1},{d:[2,3]}]},e:','});
  assert.deepEqual(parse('[1,\n2,\n]'),[1,2]);
  assert.deepEqual(parse('{"a":"1,"\n,"b":2}'),{a:'1,',b:2},'a comma before another key is kept');
+});
+// ---- PR52 P1: declared config, production migration tag gate, rollbackProbe fencing ----
+import {verifyMigrationTag,migrationTagReader,formatError} from '../scripts/cloud-release.mjs';
+import {spawnSync} from 'node:child_process';
+const NINE_MANAGED=['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID'];
+const withVar=(name,value)=>({...checkedIn(),vars:{...checkedIn().vars,[name]:value}});
+const withBindings=(extra,names=[])=>[...prodBindings().filter(b=>!names.includes(b.name)),...extra];
+// Counts uploads (POST /versions) and activations so a gate can be proven to run first.
+function counted(f){const calls={uploads:0,posts:0};const inner=f.args.api;f.args.api=async(m,p,b)=>{if(m==='POST'&&p.startsWith('/versions?'))calls.uploads++;if(m==='POST')calls.posts++;return inner(m,p,b);};return calls;}
+test('PR52-1: the nine production-managed vars from PR55 are unchanged',()=>{
+ assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,9);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),NINE_MANAGED);
+ assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.TAVILY_ENABLED,{placeholder:'0',values:['0','1']});
+ for(const n of NINE_MANAGED.filter(n=>n!=='TAVILY_ENABLED'))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
+});
+test('PR52-1: managed vars stay exempt from the declared-vs-remote comparison',()=>{
+ // TAVILY_ENABLED differs from production by value (placeholder '0' vs live '1'): still no drift.
+ assert.deepEqual(configDrift(checkedIn(),prod(withBindings([],[]).map(b=>b.name==='TAVILY_ENABLED'?{...b,text:'1'}:b))),[]);
+ // Every managed name declared with its production value is accepted; none is value-compared.
+ const bindings=[...prodBindings().filter(b=>!NINE_MANAGED.includes(b.name)),...NINE_MANAGED.map(name=>({name,type:'plain_text',text:name==='TAVILY_ENABLED'?'1':'live-'+name}))];
+ const vars={...checkedIn().vars};for(const n of NINE_MANAGED)vars[n]=n==='TAVILY_ENABLED'?'1':'live-'+n;
+ assert.deepEqual(configDrift({...checkedIn(),vars},prod(bindings)),[]);
+ // They keep their PR55 meaning: a non-placeholder local value that production does not hold is still unapplied intent.
+ assert.match(configDrift(withVar('SERPAPI_ENABLED','1'),prod(withBindings([{name:'SERPAPI_ENABLED',type:'plain_text',text:'0'}]))).join(),/production-managed var SERPAPI_ENABLED declares a non-placeholder local value/);
+});
+test('PR52-1: a non-managed var value mismatch is drift (value never printed)',()=>{
+ const d=configDrift(withVar('CUSTOM_FLAG','local-secretish'),prod(withBindings([{name:'CUSTOM_FLAG',type:'plain_text',text:'remote-value'}]))).join();
+ assert.match(d,/var CUSTOM_FLAG value differs from production/);assert.doesNotMatch(d,/local-secretish|remote-value/);
+ assert.deepEqual(configDrift(withVar('CUSTOM_FLAG','same'),prod(withBindings([{name:'CUSTOM_FLAG',type:'plain_text',text:'same'}]))),[]);
+ assert.match(configDrift(withVar('CUSTOM_JSON',{a:1}),prod(withBindings([{name:'CUSTOM_JSON',type:'json',json:{a:2}}]))).join(),/var CUSTOM_JSON value differs/);
+ assert.deepEqual(configDrift(withVar('CUSTOM_JSON',{a:1,b:[1]}),prod(withBindings([{name:'CUSTOM_JSON',type:'json',json:{b:[1],a:1}}]))),[]);
+ assert.match(configDrift(withVar('AUTH_EPOCH','9'),prod()).join(),/security var AUTH_EPOCH local="9" production="2"/);
+});
+test('PR52-1: a non-managed var type mismatch is drift (plain_text vs json vs secret_text)',()=>{
+ assert.match(configDrift(withVar('CUSTOM_FLAG','1'),prod(withBindings([{name:'CUSTOM_FLAG',type:'json',json:'1'}]))).join(),/var CUSTOM_FLAG type local=plain_text production=json/);
+ assert.match(configDrift(withVar('CUSTOM_FLAG',1),prod(withBindings([{name:'CUSTOM_FLAG',type:'plain_text',text:'1'}]))).join(),/var CUSTOM_FLAG type local=json production=plain_text/);
+ assert.match(configDrift(withVar('CUSTOM_FLAG','x'),prod(withBindings([{name:'CUSTOM_FLAG',type:'secret_text'}]))).join(),/var CUSTOM_FLAG type local=plain_text production=secret_text/);
+ assert.match(configDrift(withVar('CUSTOM_FLAG','x'),prod(withBindings([]))).join(),/bindings missing in production: CUSTOM_FLAG/);
+});
+test('PR52-1: Durable Object class_name and script_name mismatches, missing and extra remote bindings are drift',()=>{
+ const cfg=checkedIn();
+ assert.match(configDrift(cfg,prod(withBinding('SEARCH_COORDINATOR',{class_name:'OtherClass'}))).join(),/durable object binding SEARCH_COORDINATOR class_name local=SearchCoordinator production=OtherClass/);
+ assert.match(configDrift(cfg,prod(withBinding('SEARCH_COORDINATOR',{script_name:'other-worker'}))).join(),/durable object binding SEARCH_COORDINATOR script_name local=\(none\) production=other-worker/);
+ const scripted={...cfg,durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'SearchCoordinator',script_name:'owner-worker'}]}};
+ assert.deepEqual(configDrift(scripted,prod(withBinding('SEARCH_COORDINATOR',{script_name:'owner-worker'}))),[]);
+ assert.match(configDrift(scripted,prod(withBinding('SEARCH_COORDINATOR',{script_name:'wrong'}))).join(),/script_name local=owner-worker production=wrong/);
+ assert.match(configDrift(scripted,prod()).join(),/script_name local=owner-worker production=\(none\)/);
+ assert.match(configDrift(cfg,prod(without('SEARCH_COORDINATOR'))).join(),/bindings missing in production: SEARCH_COORDINATOR/);
+ assert.match(configDrift(cfg,prod(withBindings([{name:'EXTRA_DO',type:'durable_object_namespace',class_name:'X'}]))).join(),/bindings removed locally: EXTRA_DO/);
+ assert.match(configDrift({...cfg,durable_objects:{bindings:[{name:'SEARCH_COORDINATOR'}]}},prod()).join(),/durable object binding SEARCH_COORDINATOR declares no class_name/);
+});
+test('PR52-1: service binding target service, environment and entrypoint mismatches are drift',()=>{
+ const cfg={...checkedIn(),services:[{binding:'AUTH_SVC',service:'auth-worker',environment:'staging'}]};
+ const remote=(patch={})=>prod(withBindings([{name:'AUTH_SVC',type:'service',service:'auth-worker',environment:'staging',...patch}]));
+ assert.deepEqual(configDrift(cfg,remote()),[]);
+ assert.match(configDrift(cfg,remote({service:'evil-worker'})).join(),/service binding AUTH_SVC service local=auth-worker production=evil-worker/);
+ assert.match(configDrift(cfg,remote({environment:'production'})).join(),/service binding AUTH_SVC environment local=staging production=production/);
+ assert.match(configDrift(cfg,remote({entrypoint:'Admin'})).join(),/service binding AUTH_SVC entrypoint local=\(default\) production=Admin/);
+ assert.match(configDrift(cfg,prod()).join(),/bindings missing in production: AUTH_SVC/);
+ assert.match(configDrift(checkedIn(),remote()).join(),/bindings removed locally: AUTH_SVC/);
+ // An undeclared environment means Cloudflare's default 'production'.
+ assert.deepEqual(configDrift({...cfg,services:[{binding:'AUTH_SVC',service:'auth-worker'}]},remote({environment:'production'})),[]);
+ assert.deepEqual(configDrift({...cfg,services:[{binding:'AUTH_SVC',service:'auth-worker'}]},remote({environment:undefined})),[]);
+});
+test('PR52-1: remote state that cannot be determined is never a match',()=>{
+ const cfg=checkedIn(),svc={...cfg,services:[{binding:'AUTH_SVC',service:'auth-worker'}]};
+ assert.match(configDrift(withVar('CUSTOM_FLAG','x'),prod(withBindings([{name:'CUSTOM_FLAG',type:'plain_text'}]))).join(),/var CUSTOM_FLAG: production state cannot be determined/);
+ assert.match(configDrift(withVar('CUSTOM_FLAG','x'),prod(withBindings([{name:'CUSTOM_FLAG'}]))).join(),/CUSTOM_FLAG production type cannot be determined/);
+ assert.match(configDrift(withVar('CUSTOM_JSON',{a:1}),prod(withBindings([{name:'CUSTOM_JSON',type:'json'}]))).join(),/var CUSTOM_JSON: production state cannot be determined/);
+ assert.match(configDrift(cfg,prod(withBinding('SEARCH_COORDINATOR',{class_name:undefined}))).join(),/durable object binding SEARCH_COORDINATOR: production state cannot be determined/);
+ assert.match(configDrift(svc,prod(withBindings([{name:'AUTH_SVC',type:'service'}]))).join(),/service binding AUTH_SVC: production state cannot be determined/);
+ assert.throws(()=>configDrift(cfg,{resources:{script_runtime:{}}}),/Remote binding state cannot be determined/);
+ assert.throws(()=>configDrift(cfg,{resources:{bindings:'oops',script_runtime:{}}}),/Remote binding state cannot be determined/);
+ assert.throws(()=>configDrift(cfg,undefined),/Remote binding state cannot be determined/);
+ assert.match(configDrift(cfg,{resources:{bindings:prodBindings()}}).join(),/production runtime settings cannot be determined/);
+});
+test('PR52-1: every declared-config mismatch aborts runRelease before upload',async()=>{
+ const base=fixtureConfig();
+ const cases=[
+  ['vars value',{...base,vars:{CUSTOM_FLAG:'local'}},[{name:'CUSTOM_FLAG',type:'plain_text',text:'remote'}],/var CUSTOM_FLAG value differs/],
+  ['vars type',{...base,vars:{CUSTOM_FLAG:'1'}},[{name:'CUSTOM_FLAG',type:'secret_text'}],/var CUSTOM_FLAG type local=plain_text production=secret_text/],
+  ['DO class',{...base,durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'Different'}]}},[],/class_name local=Different production=SearchCoordinator/],
+  ['service target',{...base,services:[{binding:'SVC',service:'a'}]},[{name:'SVC',type:'service',service:'b'}],/service binding SVC service local=a production=b/],
+  ['missing remote',{...base,vars:{CUSTOM_FLAG:'x'}},[],/bindings missing in production: CUSTOM_FLAG/],
+  ['extra remote',base,[{name:'EXTRA_SVC',type:'service',service:'x'}],/bindings removed locally: EXTRA_SVC/],
+  ['undeterminable',{...base,vars:{CUSTOM_FLAG:'x'}},[{name:'CUSTOM_FLAG',type:'plain_text'}],/var CUSTOM_FLAG: production state cannot be determined/]
+ ];
+ for(const [label,localConfig,extra,pattern] of cases){
+  const f=fixture(),orig=f.args.api;
+  f.args.api=async(m,p,b)=>{const r=await orig(m,p,b);return m==='GET'&&p==='/versions/old'?{...r,resources:{...r.resources,bindings:[...r.resources.bindings,...extra]}}:r;};
+  const calls=counted(f);
+  await assert.rejects(runRelease({...f.args,localConfig}),e=>pattern.test(e.message)&&/No production changes made/.test(e.message),label);
+  assert.equal(calls.uploads,0,label);assert.equal(calls.posts,0,label);assert.deepEqual(f.activations,[],label);
+ }
+});
+test('PR52-1: unparseable remote bindings and a missing local config abort before upload',async()=>{
+ const f=fixture(),orig=f.args.api;f.args.api=async(m,p,b)=>{const r=await orig(m,p,b);return m==='GET'&&p==='/versions/old'?{...r,resources:{...r.resources,bindings:null}}:r;};
+ const calls=counted(f);
+ await assert.rejects(runRelease(f.args),/Remote binding state cannot be determined/);assert.equal(calls.uploads,0);
+ const g=fixture(),gc=counted(g);
+ await assert.rejects(runRelease({...g.args,localConfig:undefined}),/Local wrangler\.jsonc configuration required/);assert.equal(gc.uploads,0);
+});
+test('PR52-1: a matching declared configuration with managed vars still releases',async()=>{
+ const f=fixture(),orig=f.args.api;
+ f.args.api=async(m,p,b)=>{const r=await orig(m,p,b);return m==='GET'&&(p==='/versions/old'||p==='/versions/new')?{...r,resources:{...r.resources,bindings:[...r.resources.bindings,{name:'CUSTOM_FLAG',type:'plain_text',text:'x'},{name:'TAVILY_ENABLED',type:'plain_text',text:'1'},{name:'AUTH_SVC',type:'service',service:'auth-worker',environment:'production'}]}}:r;};
+ const r=await runRelease({...f.args,localConfig:{...fixtureConfig(),vars:{CUSTOM_FLAG:'x',TAVILY_ENABLED:'0'},services:[{binding:'AUTH_SVC',service:'auth-worker'}]}});
+ assert.equal(r.health_verified,true);assert.deepEqual(f.activations,['new']);
+});
+test('PR52-2: a matching live migration tag lets the release proceed',async()=>{
+ const f=fixture(),events=[];let reads=0;
+ const r=await runRelease({...f.args,readMigrationTag:async()=>{reads++;return 'owner-security-v1';},report:e=>events.push(e)});
+ assert.equal(r.health_verified,true);assert.equal(reads,1);assert.deepEqual(f.activations,['new']);
+ assert.deepEqual(events.find(e=>e.event==='migration_tag_verified'),{event:'migration_tag_verified',tag:'owner-security-v1'});
+ // The last migration decides, not the first.
+ assert.equal(await verifyMigrationTag({localConfig:{migrations:[{tag:'v0'},{tag:'owner-security-v1'}]},readMigrationTag:async()=>'owner-security-v1'}),'owner-security-v1');
+});
+test('PR52-2: migration tag mismatch, missing tag and API error each abort before upload',async()=>{
+ const cases=[
+  ['mismatch',async()=>'owner-security-v2',/migration tag differs from wrangler\.jsonc \(local=owner-security-v1 live=owner-security-v2\)/],
+  ['case difference',async()=>'Owner-Security-V1',/differs from wrangler\.jsonc/],
+  ['padded',async()=>'owner-security-v1 ',/differs from wrangler\.jsonc/],
+  ['missing',async()=>undefined,/Live Durable Object migration tag is missing/],
+  ['null',async()=>null,/Live Durable Object migration tag is missing/],
+  ['empty',async()=>'',/Live Durable Object migration tag is missing/],
+  ['not a string',async()=>7,/Live Durable Object migration tag is missing/],
+  ['API error',async()=>{throw Error('HTTP 500');},/Cannot read the live Durable Object migration tag \(HTTP 500\)/],
+  ['no reader',undefined,/tag reader required/]
+ ];
+ for(const [label,readMigrationTag,pattern] of cases){
+  const f=fixture(),calls=counted(f);
+  await assert.rejects(runRelease({...f.args,readMigrationTag}),e=>pattern.test(e.message)&&/No production changes made/.test(e.message),label);
+  assert.equal(calls.uploads,0,label);assert.equal(calls.posts,0,label);assert.deepEqual(f.activations,[],label);
+ }
+ const f=fixture(),calls=counted(f);
+ await assert.rejects(runRelease({...f.args,localConfig:{...fixtureConfig(),migrations:[]}}),/declares no Durable Object migration tag/);
+ assert.equal(calls.uploads,0);
+});
+test('PR52-2: the live migration tag is read from the Cloudflare API and fails closed',async()=>{
+ const reply=(rows,{ok=true,success=true}={})=>async url=>{assert.match(url,/\/accounts\/acct\/workers\/scripts$/);return {ok,status:ok?200:500,json:async()=>({success,result:rows})};};
+ const read=fetchImpl=>migrationTagReader({account:'acct',token:'t',worker:'w',fetchImpl})();
+ assert.equal(await read(reply([{id:'other',migration_tag:'x'},{id:'w',migration_tag:'owner-security-v1'}])),'owner-security-v1');
+ assert.equal(await read(reply([{id:'w'}])),undefined);
+ assert.equal(await read(reply([{id:'other',migration_tag:'x'}])),undefined);
+ await assert.rejects(read(reply([],{ok:false})),/HTTP 500/);
+ await assert.rejects(read(reply([],{success:false})),/script list failed/);
+ await assert.rejects(read(reply(null)),/script list failed/);
+ await assert.rejects(read(async()=>{throw Error('network down');}),/network down/);
+});
+test('PR52-3: a rejecting rollbackProbe still runs the final observe and the fence, fails, and keeps its error',async()=>{
+ const f=fixture({unhealthy:true}),events=[],log=[];let probes=0;
+ const orig=f.args.api;f.args.api=async(m,p,b)=>{log.push(m+' '+p+(b?.versions?' '+b.versions[0].version_id:''));return orig(m,p,b);};
+ const rollbackProbe=async()=>{probes++;log.push('rollbackProbe');f.setActive('new');throw Error('probe boom');};// the candidate re-activates late
+ await assert.rejects(runRelease({...f.args,rollbackProbe,report:e=>events.push(e)}),e=>{
+  assert.match(e.message,/Release health, schema, authorization or readiness verification failed/);
+  assert.match(e.message,/rolled back to old but prior readiness is unverified/);
+  assert.match(e.message,/last rollbackProbe error: probe boom/);
+  assert.match(e.message,/live version=old/);
+  assert.equal(e.errors.length,2);assert.match(e.errors[1].cause.message,/probe boom/);
+  return true;
+ });
+ assert.equal(probes,RELEASE_PROBE_ATTEMPTS);
+ // Final observe (GET /deployments) and the fence (POST old) both ran after the last probe.
+ const tail=log.slice(log.lastIndexOf('rollbackProbe')+1);
+ assert.ok(tail.includes('GET /deployments'),'final observe ran');assert.ok(tail.includes('POST /deployments old'),'fence ran');
+ assert.ok(events.some(e=>e.event==='fence_attempt'&&e.phase==='final confirmation'&&e.outcome==='confirmed'));
+ assert.equal(f.active(),'old');assert.deepEqual(f.activations.slice(0,2),['new','old']);assert.equal(f.activations.at(-1),'old');
+});
+test('PR52-3: a synchronously throwing rollbackProbe is treated the same way',async()=>{
+ const f=fixture({unhealthy:true}),events=[];
+ await assert.rejects(runRelease({...f.args,rollbackProbe:()=>{f.setActive('new');throw Error('sync boom');},report:e=>events.push(e)}),/sync boom/);
+ assert.ok(events.some(e=>e.event==='fence_attempt'));assert.equal(f.active(),'old');
+});
+test('PR52-3: probe error and final observe/fence error are combined, neither replaces the other',async()=>{
+ const f=fixture({unhealthy:true});let broken=false;const orig=f.args.api;
+ f.args.api=async(m,p,b)=>{if(broken&&p==='/deployments')throw Error('deployments API down');return orig(m,p,b);};
+ let err;
+ await runRelease({...f.args,rollbackProbe:async()=>{broken=true;throw Error('probe boom');}}).catch(e=>{err=e;});
+ assert.ok(err,'overall result is a failure');
+ assert.match(err.message,/Release health, schema/);assert.match(err.message,/probe boom/);assert.match(err.message,/final observe\/fence also failed/);assert.match(err.message,/rollback to old could not be confirmed.*deployments API down/);
+ assert.equal(err.errors.length,3);
+ assert.match(formatError(err),/probe boom/);assert.match(formatError(err),/deployments API down/);
+});
+test('PR52-3: an unexpected failure inside the probe loop does not skip the final observe/fence',async()=>{
+ const f=fixture({unhealthy:true}),events=[];let armed=false;
+ const wait=async()=>{if(armed)throw Error('wait exploded');};
+ await assert.rejects(runRelease({...f.args,wait,rollbackProbe:async()=>{armed=true;f.setActive('new');throw Error('probe boom');},report:e=>events.push(e)}),/rollbackProbe aborted unexpectedly \(wait exploded\)/);
+ assert.ok(events.some(e=>e.event==='fence_attempt'));assert.equal(f.active(),'old');
+});
+test('PR52-3: a healthy rollbackProbe and an unhealthy (non-throwing) one keep their behavior',async()=>{
+ const ok=fixture({unhealthy:true});
+ await assert.rejects(runRelease({...ok.args,rollbackProbe:async()=>({source_commit:'oldcommit',release_ready:true,anonymous_blocked:true})}),e=>/rolled back to old$/.test(e.message)&&!/unverified/.test(e.message));
+ const bad=fixture({unhealthy:true}),events=[];
+ await assert.rejects(runRelease({...bad.args,report:e=>events.push(e),rollbackProbe:async()=>{bad.setActive('new');return {source_commit:'wrong'};}}),/prior readiness is unverified/);
+ assert.ok(events.some(e=>e.event==='fence_attempt'),'fence also runs when the probe merely reports unhealthy');
+});
+test('PR52-3: the CLI exits non-zero and prints the failure',()=>{
+ const env={PATH:process.env.PATH,HOME:process.env.HOME};
+ const r=spawnSync(process.execPath,['scripts/cloud-release.mjs'],{cwd:new URL('..',import.meta.url),env,encoding:'utf8'});
+ assert.equal(r.status,1);assert.match(r.stderr,/Release failed: Exclusive writer policy not confirmed/);
 });
