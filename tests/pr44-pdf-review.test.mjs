@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
-import {extractPdfBytes,assertBoundedDecoding} from '../src/research/pdf-pages.js';
+import {extractPdfBytes} from '../src/research/pdf-pages.js';
 import {verifyPassages} from '../src/research/passages.js';
 import {makePdf,makeFlatePdf} from './fixtures/make-pdf.mjs';
 // PR41/PR44 review findings 9 and 11. Every PDF here is parsed by the real unpdf/pdf.js (no parser stubs); verifyPassages
@@ -49,34 +49,32 @@ test('9. quarantined and clipped passages report excerpt completeness; layout-un
  const html=await verifyPassages({}, {url:'https://example.com/page',query:'storage latency'}, {direct:async()=>({content:'Storage latency was measured. '.repeat(30),content_type:'text/html',truncated:true})});
  assert.ok(html.passages.every(p=>p.excerpt_complete===false&&p.excerpt_incomplete_reasons.includes('source_truncated')));
 });
-test('11. a Flate bomb is rejected with PDF_DECODED_LIMIT before parsing; the same PDF is otherwise valid',async()=>{
+// PR50 retired the heuristic decoded-size bound (assertBoundedDecoding / PDF_DECODED_LIMIT). Nothing is inflated any more:
+// every Flate PDF is outside the safe subset, so the typed PDF_UNSUPPORTED_ENCODING drives the Reader fallback.
+test('11. a Flate bomb is rejected with PDF_UNSUPPORTED_ENCODING without inflating; the Reader fallback has no page mapping',async()=>{
  const bomb=deflateSync(Buffer.concat([Buffer.from(content),Buffer.alloc(40*1024*1024,0x20)]));
  assert.ok(bomb.length<100_000,'compressed bomb is '+bomb.length+' bytes');
  const pdf=makeFlatePdf(bomb);assert.ok(pdf.length<2_000_000);
  const started=Date.now(),failed=await extractPdfBytes(pdf.slice()).catch(e=>e);
- assert.equal(failed.code,'PDF_DECODED_LIMIT');assert.ok(Date.now()-started<5000,'rejected quickly');
- // The limit, not a malformed file, is what rejects it: with the bound raised the real parser extracts its text.
- const lifted=await extractPdfBytes(pdf.slice(),{maxDecodedBytes:64*1024*1024,maxTotalDecodedBytes:64*1024*1024});
- assert.match(lifted.content,/Storage latency was 23 milliseconds\./);
- // The typed code drives the existing fallback to Reader with no invented page mapping.
+ assert.equal(failed.code,'PDF_UNSUPPORTED_ENCODING');assert.ok(Date.now()-started<1000,'rejected quickly');
  const r=await verifyPassages({}, {url:'https://example.com/b.pdf',query:'storage latency',quote:'storage latency'}, {pdf:async()=>extractPdfBytes(pdf.slice()),reader:async()=>({url:'https://example.com/b.pdf',content:'Storage latency is measured here.',truncated:false})});
- assert.equal(r.extraction,'jina_reader');assert.equal(r.fallback_reason,'PDF_DECODED_LIMIT');assert.equal(r.source_page_mapping,'unavailable');
+ assert.equal(r.extraction,'jina_reader');assert.equal(r.fallback_reason,'PDF_UNSUPPORTED_ENCODING');assert.equal(r.source_page_mapping,'unavailable');
+ assert.ok(r.passages.every(p=>p.page_start===undefined&&p.page_end===undefined));
 });
-test('11. many individually small streams are bounded by the total decoded budget',async()=>{
+test('11. many individually small Flate streams are PDF_UNSUPPORTED_ENCODING, not measured or inflated',async()=>{
  const piece=deflateSync(Buffer.alloc(3*1024*1024,0x20));
  const pdf=makeFlatePdf(deflateSync(Buffer.from(content)),{extra:Array.from({length:12},()=>piece)});
- await assert.rejects(extractPdfBytes(pdf.slice()),{code:'PDF_DECODED_LIMIT'});
- await assert.rejects(assertBoundedDecoding(pdf,{maxStream:4*1024*1024,maxTotal:16*1024*1024}),{code:'PDF_DECODED_LIMIT'});
- await assertBoundedDecoding(pdf,{maxStream:4*1024*1024,maxTotal:64*1024*1024});
+ await assert.rejects(extractPdfBytes(pdf.slice()),{code:'PDF_UNSUPPORTED_ENCODING'});
+ const r=await verifyPassages({}, {url:'https://example.com/m.pdf',query:'storage latency'}, {pdf:async()=>extractPdfBytes(pdf.slice()),reader:async()=>({url:'https://example.com/m.pdf',content:'Storage latency is measured here.',truncated:false})});
+ assert.equal(r.fallback_reason,'PDF_UNSUPPORTED_ENCODING');assert.equal(r.source_page_mapping,'unavailable');
 });
-test('11. ordinary Flate-compressed PDFs, corrupt Flate data and abort are unaffected by the decoded limit',async()=>{
- const good=await extractPdfBytes(makeFlatePdf(deflateSync(Buffer.from(content))));
- assert.match(good.content,/Storage latency was 23 milliseconds\./);assert.equal(good.source_truncated,false);
- // Corrupt Flate data is the parser's failure, not a limit failure.
- const bad=await extractPdfBytes(makeFlatePdf(Buffer.from('this is not zlib data at all'))).catch(e=>e);
- assert.notEqual(bad.code,'PDF_DECODED_LIMIT');assert.match(bad.code,/^PDF_(PARSE_FAILED|NO_TEXT_LAYER)$/);
+test('11. ordinary Flate PDFs are outside the safe subset (Reader-only); uncompressed PDFs and abort are unaffected',async()=>{
+ const flate=await extractPdfBytes(makeFlatePdf(deflateSync(Buffer.from(content)))).catch(e=>e);
+ assert.equal(flate.code,'PDF_UNSUPPORTED_ENCODING');
+ const good=await extractPdfBytes(makePdf(['Storage latency was 23 milliseconds.']));
+ assert.match(good.content,/Storage latency was 23 milliseconds\./);assert.equal(good.source_truncated,false);assert.equal(good.source_page_mapping,'physical_page_index');
  const reason=new Error('stop'),controller=new AbortController();controller.abort(reason);
- await assert.rejects(extractPdfBytes(makeFlatePdf(deflateSync(Buffer.from(content))),{signal:controller.signal}),e=>e===reason);
+ await assert.rejects(extractPdfBytes(makePdf(['x']),{signal:controller.signal}),e=>e===reason);
 });
 test('11. the declared page count is bounded with PDF_PAGE_LIMIT; maxPages truncation still applies below it',async()=>{
  const pages=Array.from({length:12},(_,i)=>'page '+(i+1));

@@ -48,3 +48,21 @@ export function makeFlatePdf(compressedContent,{extra=[]}={}){
  const out=new Uint8Array(size);let at=0;for(const part of parts){out.set(part,at);at+=part.length;}
  return out;
 }
+// Raw PDF builder for gate tests. `objects` are complete object bodies (strings whose chars are bytes, latin1), object n is
+// objects[n-1]. A classic xref table with exact offsets is appended, then `mutate` may damage it. Options:
+// header, trailer (dictionary entries), startxref (override value), tamper(entries) to alter [offset,gen,kind] triples.
+export function makeRawPdf(objects,{header='%PDF-1.4\n',trailer='/Root 1 0 R',startxref,tamper,tail=''}={}){
+ let pdf=header;const entries=[];
+ objects.forEach((body,i)=>{entries.push([pdf.length,0,'n']);pdf+=(i+1)+' 0 obj\n'+body+'\nendobj\n';});
+ tamper?.(entries);
+ const start=pdf.length;
+ pdf+='xref\n0 '+(entries.length+1)+'\n0000000000 65535 f \n'+entries.map(([o,g,k])=>String(o).padStart(10,'0')+' '+String(g).padStart(5,'0')+' '+k+' \n').join('')+'trailer\n<< /Size '+(entries.length+1)+' '+trailer+' >>\nstartxref\n'+(startxref??start)+'\n%%EOF\n'+tail;
+ const out=new Uint8Array(pdf.length);for(let i=0;i<pdf.length;i++)out[i]=pdf.charCodeAt(i)&255;
+ return out;
+}
+// A stream object body: dictionary entries, data and a /Length (default: the exact data length).
+export const rawStream=(entries,data,length=data.length)=>'<< '+entries+' /Length '+length+' >>\nstream\n'+data+'\nendstream';
+// Four-object one-page document skeleton (catalog, pages, page, font) around a caller-supplied content stream object.
+export function minimalObjects(contentBody=rawStream('','BT /F1 12 Tf 72 700 Td (Storage latency was 23 milliseconds.) Tj ET'),{page='',font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',extra=[]}={}){
+ return ['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R '+page+'>>',contentBody,font,...extra];
+}
