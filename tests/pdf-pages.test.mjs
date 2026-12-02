@@ -39,3 +39,21 @@ test('non-PDF, blank and malformed PDFs fall back without invented page mapping'
  const r=await verifyPassages({}, {url,query:'storage latency',quote:'storage latency'}, {pdf:async()=>extractPdfBytes(makePdf([''])),reader:async()=>({url,content:'Storage latency is measured here.',truncated:true})});
  assert.equal(r.extraction,'jina_reader');assert.equal(r.source_page_mapping,'unavailable');assert.equal(r.fallback_reason,'PDF_NO_TEXT_LAYER');assert.equal(r.passages[0].page_start,undefined);
 });
+
+test('dense page extraction respects the text budget and flags truncation',async()=>{
+ const r=await extractPdfBytes(makePdf(['word '.repeat(20)]),{maxChars:30});
+ assert.ok(r.content.length<=30);assert.equal(r.source_truncated,true);
+});
+test('extensionless PDF response routes to native mapping',async()=>{
+ const url='https://example.com/download';
+ const r=await verifyPassages({}, {url,query:'storage latency'}, {direct:async()=>({content_type:'application/pdf',content:''}),pdf:async()=>({...await extractPdfBytes(makePdf(['Storage latency was measured.'])),url}),reader:async()=>assert.fail('Reader not needed')});
+ assert.equal(r.source_page_mapping,'physical_page_index');
+});
+test('blank page metadata cannot produce invented quotes or bridge missing pages',async()=>{
+ const url='https://example.com/sample.pdf',pdf=makePdf(['Storage latency','','was measured.']);
+ const read=async()=>({...await extractPdfBytes(pdf.slice()),url});
+ for(const quote of ['PDF page has no extractable text','Storage latency was measured.']){
+  const r=await verifyPassages({}, {url,query:'storage latency',quote}, {pdf:read,reader:async()=>assert.fail('Reader not needed')});
+  assert.equal(r.quote_status,'not_found_in_truncated_extraction');assert.ok(r.passages.every(p=>!p.quote_match));
+ }
+});

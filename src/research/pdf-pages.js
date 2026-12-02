@@ -3,7 +3,6 @@ import {httpText,publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 const MAX_BYTES=2_000_000,MAX_PAGES=32,MAX_CHARS=50000;
 const SEP='\n\n\f\n\n';
-const OMITTED='[PDF page has no extractable text]';
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 // Only the parser's physical page sequence supplies page numbers. A PDF's
 // own form feeds or printed page labels cannot create synthetic page breaks.
@@ -13,7 +12,7 @@ export function joinPages(pages,{maxChars=MAX_CHARS}={}){
   if(content.length+(i?SEP.length:0)>=maxChars){truncated=true;break;}
   if(i)content+=SEP;
   const clean=String(pages[i]||'').replace(/\f/g,' ').trim();
-  const text=clean||OMITTED,start=content.length;
+  const text=clean,start=content.length;
   if(!clean)unreadable.push(i+1);
   const clipped=text.slice(0,maxChars-start);content+=clipped;
   if(clean&&clipped.length)map.push({page:i+1,start,end:content.length});
@@ -43,18 +42,24 @@ export async function extractPdfBytes(bytes,{maxPages=MAX_PAGES,maxChars=MAX_CHA
    signal?.throwIfAborted();
    const page=await pdf.getPage(i);
    try{
-    const text=await page.getTextContent({includeMarkedContent:false});
+    const reader=page.streamTextContent({includeMarkedContent:false}).getReader();
     let parts=[],remaining=maxChars-accumulated;
-    for(const item of text.items){
-     if(typeof item.str!=='string')continue;
-     const part=item.str+(item.hasEOL?'\n':' ');
-     parts.push(part.slice(0,Math.max(0,remaining+1)));remaining-=part.length;
-     if(remaining<0){pageTextClipped=true;break;}
-    }
+    try{
+     while(!pageTextClipped){
+      signal?.throwIfAborted();
+      const {done,value}=await reader.read();if(done)break;
+      for(const item of value.items||[]){
+       if(typeof item.str!=='string')continue;
+       const part=item.str+(item.hasEOL?'\n':' ');
+       parts.push(part.slice(0,Math.max(0,remaining+1)));remaining-=part.length;
+       if(remaining<0){pageTextClipped=true;break;}
+      }
+     }
+    }finally{try{await reader.cancel(new Error('PDF text extraction finished'));}finally{reader.releaseLock();}}
     const joined=parts.join('').trim();texts.push(joined);
     accumulated+=joined.length+SEP.length;
    }finally{page.cleanup();}
-   if(accumulated>=maxChars)break;
+   if(pageTextClipped||accumulated>=maxChars)break;
   }
   const joined=joinPages(texts,{maxChars});
   if(!joined.map.length)throw failure('PDF_NO_TEXT_LAYER','No extractable PDF text layer; use a page-aware OCR tool.');

@@ -100,6 +100,20 @@ export function selectPassages(text,query,{quote,max_passages=3}={}){
  const quote_excerpt_status=!quote?'not_requested':!present?'not_found_in_extracted_text':chosen.some(p=>p.quote_match&&!p.quarantined)?'complete_in_returned_passage':span&&span.end-span.start>MAX_QUOTE_EXCERPT?'exceeds_excerpt_limit':mapped.limited?'normalization_map_limit':chosen.some(p=>p.quote_match&&p.quarantined)?'quarantined':'not_returned';
  return {passages:chosen,quote_status,quote_excerpt_status,source_flags:[...allFlags],query_term_count:q.length,minimum_matching_terms,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true};
 }
+function selectPdfPassages(page,query,options){
+ const runs=[];
+ for(const p of page.page_map){
+  const last=runs.at(-1);
+  if(last&&last.page+1===p.page){last.end=p.end;last.page=p.page;}
+  else runs.push({...p});
+ }
+ const results=runs.map(r=>{const result=selectPassages(page.content.slice(r.start,r.end),query,options);return {...result,passages:result.passages.map(p=>({...p,start:p.start+r.start,end:p.end+r.start}))};});
+ const first=results[0];
+ const present=results.filter(r=>r.quote_status==='present_in_extracted_text');
+ const flags=[...new Set(results.flatMap(r=>r.source_flags))];
+ const passages=results.flatMap(r=>r.passages).sort((a,b)=>Number(b.quote_match)-Number(a.quote_match)||b.matched_terms-a.matched_terms||a.start-b.start).slice(0,options.max_passages);
+ return {...first,source_flags:flags,passages:flags.length?passages.map(({untrusted_excerpt,...p})=>({...p,quarantined:true,flags:[...new Set([...p.flags,...flags])]})):passages,quote_status:options.quote?(present.length?'present_in_extracted_text':'not_found_in_extracted_text'):'not_requested',quote_excerpt_status:!options.quote?'not_requested':present.length?(flags.length?'quarantined':passages.some(p=>p.quote_match)?'complete_in_returned_passage':present[0].quote_excerpt_status):'not_found_in_extracted_text'};
+}
 function relevantStructuredRows(page,query){
  const q=queryTerms(query);
  const rows=(page.table_rows||[]).map(r=>({...r,method:'html_table'}));
@@ -132,7 +146,7 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  let page,method='direct',fallback_reason;
  const pdfReader=deps.pdf||readPdfText;
  const pdf=/\.pdf(?:$|[?#])/i.test(url);
- if(!pdf){try{page=await read(url);if(!page?.content||/application\/pdf/i.test(page.content_type||'')||!page.content.trim()||blockedEvidence(page)){fallback_reason='insufficient_direct_text';page=null;}}catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code))throw e;}}
+ if(!pdf){try{page=await read(url);if(/application\/pdf/i.test(page?.content_type||'')){fallback_reason='PDF_CONTENT';page=null;}else if(!page?.content||!page.content.trim()||blockedEvidence(page)){fallback_reason='insufficient_direct_text';page=null;}}catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code))throw e;}}
  if(!page&&(pdf||fallback_reason==='PDF_CONTENT')){
   try{currentRun()?.signal.throwIfAborted();page=await pdfReader(url);method='pdf_text_layer';}
   catch(e){fallback_reason=e?.code||'PDF_PARSE_FAILED';if(['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code)||currentRun()?.signal.aborted)throw e;page=null;}
@@ -141,7 +155,8 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  if(typeof page?.content!=='string'||!page.content.trim())throw failure('NO_SOURCE_TEXT','No readable original source text was returned.');
  const resolved=publicUrl(page.url||url);
  if(blockedEvidence(page)||/^(?:access denied|just a moment|verify (?:you are|that you are) human|captcha required)\b/i.test(page.content.trim()))throw failure('SOURCE_BLOCKED','Source extraction returned an access challenge.');
- const selected=selectPassages(page.content,query,{quote,max_passages:semantic_rerank?16:max_passages});
+ const options={quote,max_passages:semantic_rerank?16:max_passages};
+ const selected=method==='pdf_text_layer'?selectPdfPassages(page,query,options):selectPassages(page.content,query,options);
  const titleFlags=injectionIndicators(String(page.title||'')+'\n'+page.content);selected.source_flags=[...new Set([...selected.source_flags,...titleFlags])];
  if(titleFlags.length)selected.passages=selected.passages.map(({untrusted_excerpt,...p})=>({...p,flags:[...new Set([...p.flags,...titleFlags])],quarantined:true}));
  // Never dispatch suspicious source content for semantic ranking. Preserve an

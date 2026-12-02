@@ -198,8 +198,7 @@ export function assertionFeatures(quote,value,time){
  if(hedgeCue.test(clause))flags.add('hedging_or_forecast_cue');
  const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle);
  if(token){
-  const escaped=escapeRegex(needle);
-  const matches=[...clause.matchAll(new RegExp('(?<![\\p{L}\\p{N}.,])'+escaped+'(?![\\p{L}\\p{N}.,%])','gu'))];
+  const matches=[...clause.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?(?![\p{L}\p{N}])/gu)].filter(m=>m[0]===needle);
   if(matches.length!==1)flags.add('ambiguous_value_scope');
   if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))))flags.add('comparison_or_approximation_cue');
  }

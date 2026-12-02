@@ -37,3 +37,9 @@ test('a high relevance score never changes evidence assertion polarity',()=>{
  const b={url:'https://two.example/',content:'The reported manufacturing capacity is not 100 units daily.',relevance_score:0.99};
  assert.equal(verifyClaims([a,b]).conflicts[0].status,'polarity_conflict_candidate');
 });
+
+test('terminal punctuation is not a numeric continuation',()=>{
+ assert.ok(assertionFeatures('In 2025, Acme revenue was 100.','100','2025').plain_assertion);
+ assert.ok(assertionFeatures('In 2025, Acme revenue was 100, reported today.','100','2025').plain_assertion);
+ for(const text of ['In 2025, Acme revenue was 100.5.','In 2025, Acme revenue was 100,000.'])assert.equal(assertionFeatures(text,'100','2025').plain_assertion,false);
+});
