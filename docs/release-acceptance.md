@@ -1,6 +1,6 @@
 # Release acceptance and relevance benchmarks
 
-The release contract suite has one fixture for each of the 32 public tools. It validates input schemas, successful MCP envelopes, owner-coordinator dispatch, typed upstream failures, Retry-After propagation, response size bounds and the global kill switch. It compares fixture names with the actual catalog so additions/removals require an explicit fixture change.
+The release contract suite has one fixture for each of the 38 public tools. It validates input schemas, successful MCP envelopes, owner-coordinator dispatch, typed upstream failures, Retry-After propagation, response size bounds and the global kill switch. It compares fixture names with the actual catalog so additions/removals require an explicit fixture change.
 
 `tavily_feedback` is exercised only against an in-memory coordinator fixture. No provider feedback is submitted. All tests fail if a handler tries to make a real fetch. These checks verify the MCP boundary; they do not claim upstream availability. Existing provider tests and Miniflare coordinator/auth runtime tests remain required.
 
