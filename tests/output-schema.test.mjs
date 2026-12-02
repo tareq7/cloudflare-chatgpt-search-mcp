@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Client,InMemoryTransport} from '@modelcontextprotocol/client';
+import {createServer} from '../src/server.js';
+import {TOOL_NAMES} from '../src/catalog.js';
+import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
+import {TOOL_SCHEMA,SCHEMA_VERSION} from '../src/generated/tool-schema.js';
+
+const inputs=JSON.parse(readFileSync(new URL('./fixtures/tool-acceptance.json',import.meta.url),'utf8'));
+const url='https://example.com/', title='Example', content='Untrusted source text', retrieved_at='2026-01-01T00:00:00Z';
+const page={url,title,content,truncated:false};
+const row={url,title,content};
+const official={provider:'fixture',source_url:url,retrieved_at,results:[]};
+const aggregate={queries:['fixture'],retrieved_at,results:[row],providers:[{provider:'fixture',query:'fixture'}],errors:[],partial:false,reranked:false};
+const id='11111111-1111-4111-8111-111111111111';
+const success={
+ fetch_page:{...page,renderer:'direct-fetch'},
+ github_search:{query:'fixture',kind:'repositories',total_count:1,incomplete_results:false,results:[{name:'example/repo',url,description:'Example',stars:1}]},
+ jina_read:{...page,provider:'jina-reader'},jina_search:{provider:'jina-search',query:'fixture',results:[page]},
+ jina_rerank:{provider:'jina-rerank',model:'jina-reranker-v3.5',results:[{index:0,relevance_score:0.8}]},
+ web_search:aggregate,deep_search:aggregate,batch_read:{provider:'direct',results:[page],errors:[],partial:false},
+ you_free_search:{provider:'you_free',retrieved_at,results:[row]},
+ archive_search:{target:url,results:[{provider:'wayback',url,capture_at:'20260101000000',archive_url:url}],errors:[],coverage:{wayback:{complete:true}},partial:false,retrieved_at,note:'fixture'},
+ gdelt_news:{provider:'gdelt',results:[row],coverage:{mode:'doc',complete:true},retrieved_at},
+ crossref_verify:{provider:'crossref',results:[{doi:'10.1234/example',title,url,updates:[],updates_to:[],retraction_indicated:false}],retrieved_at,note:'fixture'},
+ validate_citation:{url,quote_found:true,matched_in:'body',retrieved_at,scope:'title and body',semantic_support:'not_assessed',note:'fixture'},
+ provider_health:{schema:3,version:'fixture',tools:TOOL_NAMES,observed_at:1000,providers:{jina:{configured:true}},limits:{daily_tool_limit:null},kill_switch:false,upstream_probes_performed:false},
+ evidence_ledger:{records:[{url}]},
+ brave_search:{...official,results:[row]},
+ world_bank_indicator:{...official,results:[{url,year:'2024',value:null}]},
+ un_comtrade_preview:{...official,preview:true,results:[{url,year:2024,primary_value_usd:42}]},
+ federal_register_search:{...official,page:1,results:[{url,title,abstract:content,agencies:['Example']}]},
+ eurostat_data:{...official,dataset:'fixture',dimension_labels:[],total_cells:2,returned_cells:1,partial:false,results:[{url,dimensions:{geo:'EU'},value:42,status:null}]},
+ search_quality_report:{mode:'passive_only',rows:[],additional_provider_requests:0,additional_ai_requests:0},
+ research_session:{job_id:id,status:'running',revision:1,next_action:{type:'search'},evidence:[],evidence_next_offset:null},
+ verify_passages:{url,requested_url:url,title,retrieved_at,extraction:'direct',extracted_characters:42,source_truncated:false,extraction_sha256:'a'.repeat(64),passages:[{start:0,end:10,matched_terms:1,quote_match:true,flags:[],quarantined:false,untrusted_excerpt:content}],quote_status:'present_in_extracted_text',quote_excerpt_status:'complete_in_returned_passage',source_flags:[],query_term_count:1,minimum_matching_terms:1,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true,semantic_rerank:{requested:false,applied:false},structured_rows:[],warning:'Untrusted source data'},
+ tavily_search:{query:'fixture',results:[row],answer:null,usage:{credits:1}},
+ tavily_extract:{results:[{url,raw_content:content}],failed_results:[]},
+ tavily_map:{base_url:url,results:[url]},tavily_crawl:{base_url:url,results:[row]},
+ tavily_research:{request_id:id,status:'pending'},tavily_research_status:{request_id:id,status:'completed',content:'Report',citations:[{url}]},
+ tavily_usage:{account:{plan:'fixture'},key:{usage:0}},tavily_logs:{logs:[{request_id:id}],total_count:1},
+ tavily_feedback:{request_id:id,status:'success',success:true}
+};
+const wrongFields={fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success'};
+test('every advertised tool has a nonempty output schema and exactly one typed positive/negative fixture',()=>{
+ assert.equal(SCHEMA_VERSION,4);
+ for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...TOOL_NAMES].sort());
+ for(const tool of TOOL_SCHEMA){
+  assert.equal(tool.outputSchema.type,'object',tool.name);
+  assert.ok(Object.keys(tool.outputSchema.properties).length>0,tool.name);
+  assert.ok(tool.outputSchema.properties[wrongFields[tool.name]],tool.name);
+ }
+});
+test('all 32 MCP protocol calls validate success, preserve extensions, and reject wrong field types',async()=>{
+ let mode='success';
+ const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',LOCAL_COORDINATOR:{execute:async(name)=>{
+  if(mode==='error')return {ok:false,code:'FIXTURE_FAILURE',error:'Fixture error'};
+  const value=structuredClone(success[name]);value.fixture_extension={preserved:true};
+  if(mode==='invalid')value[wrongFields[name]]={invalid:['wrong type']};
+  // Objects are a valid account shape, but an array is not.
+  if(mode==='invalid'&&['tavily_usage','gdelt_news'].includes(name))value[wrongFields[name]]=['wrong type'];
+  return {ok:true,value};
+ }}});
+ const [a,b]=InMemoryTransport.createLinkedPair();
+ const client=new Client({name:'output-contract-test',version:'1'});
+ try{
+  await server.connect(a);await client.connect(b);
+  const tools=await client.listTools();assert.equal(tools.tools.length,32);
+  for(const name of TOOL_NAMES){
+   mode='success';
+   const result=await client.callTool({name,arguments:inputs[name]});
+   assert.notEqual(result.isError,true,name+': '+JSON.stringify(result.content));
+   assert.deepEqual(result.structuredContent,{...success[name],fixture_extension:{preserved:true}},name);
+   assert.deepEqual(JSON.parse(result.content[0].text),result.structuredContent,name);
+   mode='invalid';
+   const invalid=await client.callTool({name,arguments:inputs[name]});
+   assert.equal(invalid.isError,true,name+' invalid payload accepted');
+   mode='error';
+   const failure=await client.callTool({name,arguments:inputs[name]});
+   assert.equal(failure.isError,true,name);
+  }
+ }finally{await client.close();await server.close();}
+});
+test('valid alternate, compact and local diagnostic payloads are not rejected',()=>{
+ for(const name of ['web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_map','tavily_crawl','tavily_research','tavily_research_status','tavily_usage','tavily_logs','tavily_feedback']){
+  assert.equal(TOOL_OUTPUT_SCHEMAS[name].safeParse({truncated:true,_note:'Size limit reached'}).success,true,name);
+ }
+ assert.equal(TOOL_OUTPUT_SCHEMAS.research_session.safeParse({job_id:id,status:'deleted'}).success,true);
+ assert.equal(TOOL_OUTPUT_SCHEMAS.provider_health.safeParse({configured_only:true,production_coordinator_required:true}).success,true);
+ assert.equal(TOOL_OUTPUT_SCHEMAS.evidence_ledger.safeParse({records:[],production_coordinator_required:true}).success,true);
+});
