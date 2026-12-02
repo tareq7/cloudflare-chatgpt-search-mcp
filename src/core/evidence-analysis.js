@@ -5,7 +5,7 @@ function normalizeKeepCase(text) {
     .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
     .replace(/[آأإ]/g, 'ا')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - (c.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)))
-    .replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/٪/g, '%')
+    .replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/٪/g, '%').replace(/\u2212/g, '-')
     .replace(/\s+/gu, ' ').trim();
 }
 export function normalizeContent(text) { return normalizeKeepCase(text).toLowerCase(); }
@@ -30,7 +30,7 @@ function shingleSet(tokens) {
 }
 function sensitiveTokens(text) {
   // Even one changed quantity or negation can reverse the claim.
-  return (normalizeContent(text).match(/[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).join('|');
+  return (normalizeContent(text).match(/[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?<![\p{L}\p{N}])\p{L}*n['\u2019]t(?![\p{L}\p{N}])|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).join('|');
 }
 function describeContent(r) {
   if (r.content_truncated || r.truncated) return null;
@@ -179,7 +179,22 @@ function mentions(text, phrase) {
 // These are conservative lexical cues, not a natural-language inference model.
 // Keep qualified evidence for inspection, but do not count it as an assertion.
 const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas(?!\s+(?:seulement(?![\p{L}\p{N}])|(?:moins|plus)\s+de(?![\p{L}\p{N}])|(?:moins|plus)\s+d['\u2019]))|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
-const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|projected|(?<!(?:the|this|that|these|those|a|an|our|its|their|my|your|each|every|all|many|several|some|new|same|\p{Nd}+)\s)projects?|estimated|might|could|would|(?<!(?:the|this|that|these|those|a|an|our|its|their|my|your|his|her|free|good|ill|last|own|living)\s)(?:will|shall)(?!\s+(?:of|and\s+testament)(?![\p{L}\p{N}]))|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
+// A determiner must start a word: the "a" ending "Tesla" or the "ill" ending "Bill" is not a determiner.
+// "this/that will" is the pronoun plus modal; "will of"/"will and testament" remains the noun.
+// "projects" after a bare name can be a verb or a noun; both are left uncertain rather than asserted.
+const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|projected|(?<!(?<![\p{L}\p{N}])(?:the|this|that|these|those|a|an|our|its|their|my|your|each|every|all|many|several|some|new|same|\p{Nd}+)\s)projects?|estimated|might|could|would|(?<!(?<![\p{L}\p{N}])(?:the|a|an|our|its|their|my|your|his|her|free|good|ill|last|own|living)\s)(?:will|shall)(?!\s+(?:of|and\s+testament)(?![\p{L}\p{N}]))|likely|probably|perhaps|rumou?r(?:s|ed)?|allegedly|alleged|unconfirmed|purported(?:ly)?|supposedly|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|rumeurs?|pr\u00e9tendument|pr\u00e9sum\u00e9|non confirm\u00e9|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627|\u0634\u0627\u0626\u0639\u0629|\u0634\u0627\u0626\u0639\u0627\u062a|\u064a\u0634\u0627\u0639|\u0645\u0632\u0639\u0648\u0645\u0629?|\u063a\u064a\u0631 \u0645\u0624\u0643\u062f\u0629?)(?![\p{L}\p{N}])/u;
+// A denial, refusal to comment or declared falsehood somewhere in the value's sentence is not a negation of the
+// value. Its target is unknowable lexically, so the evidence is qualified (never plain, never a negation candidate).
+const denialCue=/(?<![\p{L}\p{N}])(?:den(?:y|ies|ied|ying)|disput(?:e|es|ed|ing)|refut(?:e|es|ed|ing)|debunk(?:s|ed|ing)?|retract(?:s|ed|ing)?|(?:declin|refus)(?:e|es|ed|ing)\s+to\s+(?:comment|respond|reply|confirm|disclose|elaborate|answer|say|provide|release|share|discuss|give|specify|name|identify|verify)|(?:did|does|do|would|will|could|can)\s*not\s+(?:comment|respond|reply|confirm|disclose|elaborate|answer)|(?:didn|doesn|don|wouldn|won|couldn|can)['\u2019]?t\s+(?:comment|respond|reply|confirm|disclose|elaborate|answer)|no\s+comment|false(?:ly)?(?=\s+(?:that|claims?|reports?|statements?|rumou?rs?|assertions?))|(?:is|was|are|were)\s+(?:false|untrue|incorrect|inaccurate)|it['\u2019]s\s+(?:false|untrue)|untrue|hoax|fake\s+news|d\u00e9ment\p{L}*|d\u00e9menti\p{L}*|ni\u00e9|nie|refus\u00e9\p{L}*|(?:n['\u2019]a\s+)?pas\s+(?:comment\u00e9|r\u00e9pondu)|\u0646\u0641\u0649|\u0646\u0641\u062a|\u064a\u0646\u0641\u064a|\u062a\u0646\u0641\u064a|\u064a\u0646\u0641\u0648\u0646|\u0631\u0641\u0636\p{L}*|\u064a\u0631\u0641\u0636|\u0627\u0645\u062a\u0646\u0639\p{L}*|\u0644\u0645 (?:\u062a|\u064a)?\u0639\u0644\u0642|\u062f\u0648\u0646 \u062a\u0639\u0644\u064a\u0642)(?![\p{L}\p{N}])/u;
+// "missed target of 100": the number is a reference value, not a reported actual.
+const missedTargetCue=/(?<![\p{L}\p{N}])(?:(?:miss|beat|exceed)(?:s|ed|ing)?|(?:fell|falls|fall|falling)\s+short\s+of)\s+(?:(?:the|its|their|a|an|our|his|her)\s+)?(?:[\p{L}\p{N}.,%$-]+\s+){0,2}?(?:targets?|estimates?|forecasts?|expectations?|guidance|consensus|projections?|goals?|quotas?)(?![\p{L}\p{N}])|manqu\u00e9\p{L}*\s+(?:l['\u2019]|la\s+|le\s+)?(?:objectif|cible)|(?:\u0627\u062e\u0641\u0642|\u0641\u0634\u0644)\p{L}*\s+(?:\u0641\u064a\s+)?(?:\u062a\u062d\u0642\u064a\u0642\s+)?(?:\u0627\u0644\u0647\u062f\u0641|\u0627\u0644\u062a\u0648\u0642\u0639\u0627\u062a)/u;
+const upCue=/(?<![\p{L}\p{N}])(?:increas\p{L}*|rose|ris(?:e|es|en|ing)|grew|grow(?:s|n|th|ing)?|gain(?:s|ed|ing)?|jump(?:s|ed|ing)?|surg(?:e|es|ed|ing)|climb(?:s|ed|ing)?|improv(?:e|es|ed|ing)|up(?!\s+to(?![\p{L}\p{N}]))|higher|hausse|augment\p{L}*|progress\p{L}*|\u0627\u0631\u062a\u0641\u0639\p{L}*|\u0632\u0627\u062f\p{L}*|\u0632\u064a\u0627\u062f\p{L}*|\u0646\u0645\u0648|\u0646\u0645\u062a|\u0635\u0639\u062f\p{L}*)(?![\p{L}\p{N}])/gu;
+const downCue=/(?<![\p{L}\p{N}])(?:decreas\p{L}*|fell|fall(?:s|en|ing)?|drop(?:s|ped|ping)?|declin(?:e|es|ed|ing)|down|lower|dip(?:s|ped|ping)?|slump(?:s|ed|ing)?|shr(?:ank|unk|ink|inks|inking)|plung(?:e|es|ed|ing)|tumbl(?:e|es|ed|ing)|contract(?:s|ed|ing)?|baisse|diminu\p{L}*|chute|recul\p{L}*|\u0627\u0646\u062e\u0641\u0636\p{L}*|\u062a\u0631\u0627\u062c\u0639\p{L}*|\u0647\u0628\u0637\p{L}*|\u0646\u0632\u0644\p{L}*|\u0627\u0646\u062d\u062f\u0631\p{L}*)(?![\p{L}\p{N}])/gu;
+// 'up' | 'down' | 'both' | null for the movement words of a clause.
+function directionOf(text){
+ const up=new RegExp(upCue.source,'gu').test(text),down=new RegExp(downCue.source,'gu').test(text);
+ return up&&down?'both':up?'up':down?'down':null;
+}
 // Capitalized "May" after in/of/since... or before a comma/number is the month.
 // Lowercase "may" remains a modal hedge. Needs case-preserved text.
 function modalMay(clause){
@@ -191,37 +206,91 @@ function modalMay(clause){
  }
  return false;
 }
-// Parentheses are not clause boundaries: a parenthesized qualifier belongs to the clause it sits in (see splitQualifiers).
-const clauseBreak=/[;\u061b]|\s+(?:but|mais|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644|\u0648?\u0644\u0643\u0646)\s+|(?<=[.!?\u061f])\s+/iu;
-const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
-const numberToken='[-+]?\\p{Nd}+(?:[.,]\\p{Nd}+)*%?';
-const rangeBefore=new RegExp('(?:(?<![\\p{L}\\p{N}])'+numberToken+'\\s*[-\u2013\u2014]|(?<![\\p{L}\\p{N}])'+numberToken+'\\s+(?:to|\u00e0)|(?:between|entre)\\s+'+numberToken+'\\s+(?:and|et))\\s*$','u');
-const rangeAfter=/^\s*(?:[-\u2013\u2014]|to\s|\u00e0\s)\s*[-+]?\p{Nd}/u;
-// Either endpoint of a numeric range is not an exact value. ISO dates are not ranges.
+// Brackets and quotation marks delimit a qualifier: a break inside them does not end the clause (see delimitedGroups).
+const clauseBreak=/[;\u061b]|\s+(?:but|mais|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644|\u0648?\u0644\u0643\u0646)\s+|(?<=[.!?\u061f])\s+/giu;
+const sentenceBreak=/(?<=[.!?\u061f])\s+/gu;
+const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|plus d['\u2019]|moins d['\u2019]|pas plus d['\u2019]|pas moins d['\u2019]|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+// One numeric endpoint: optional currency symbol and sign (either order), digits, optional unit (%, degrees or a short word).
+const unit='(?:%|\\s?\u00b0\\s?[cf](?![\\p{L}\\p{N}])|\\s?\\p{L}{1,8})';
+const endpoint='\\p{Sc}?[-+]?\\p{Sc}?\\p{Nd}+(?:[.,]\\p{Nd}+)*'+unit+'?';
+const rangeBefore=new RegExp('(?:(?<![\\p{L}\\p{N}])'+endpoint+'\\s*[-\u2013\u2014]|(?<![\\p{L}\\p{N}])'+endpoint+'\\s+(?:to|\u00e0)|(?:between|entre)\\s+'+endpoint+'\\s+(?:and|et))\\s*\\p{Sc}?\\s*[-+]?\\s*$','u');
+const rangeAfter=new RegExp('^'+unit+'?\\s*(?:[-\u2013\u2014]|to\\s|\u00e0\\s)\\s*\\p{Sc}?\\s*[-+]?\\s*\\p{Sc}?\\p{Nd}','u');
+// Either endpoint of a numeric range, signed or carrying a unit, is not an exact value. ISO dates are not ranges.
 function rangeEndpoint(clause,m){
  for(const d of clause.matchAll(/(?<!\p{Nd})\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}(?!\p{Nd})/gu))if(m.index>=d.index&&m.index<d.index+d[0].length)return false;
- const unsigned=!/^[-+]/.test(m[0]);
- return rangeAfter.test(clause.slice(m.index+m[0].length))||(unsigned&&rangeBefore.test(clause.slice(0,m.index)));
+ return rangeAfter.test(clause.slice(m.index+m[0].length))||rangeBefore.test(clause.slice(0,m.index));
 }
+// A value with an optional currency symbol, sign and unit: "12%", "-2 \u00b0c", "$-1bn", "100 usd".
+const quantityNeedle=/^\p{Sc}?[-+]?\p{Sc}?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%|\s?\u00b0\s?[cf]|\s?\p{L}{1,8})?$/u;
+const CONTRACTION_STEMS={wo:'will',ca:'can',sha:'shall',ai:'is'};
 function polarityTemplate(template){
  // Group simple adjacent polarity variants for review. Do not remove negation
  // from arbitrary clauses or change the original quotation.
- return template.replace(/(?<![\p{L}\p{N}])(?:not|pas|(?:[\u0648\u0641])?\u0644\u0627)\s+(?=\{value\})/gu,'');
+ return template
+  .replace(/(?<![\p{L}\p{N}])(\p{L}*)n['\u2019]t(\s+be)?\s+(?=\{value\})/gu,(m,stem,be)=>stem?(CONTRACTION_STEMS[stem]||stem)+(be||'')+' ':be?be.trim()+' ':'')
+  .replace(/(?<![\p{L}\p{N}])cannot(\s+be)?\s+(?=\{value\})/gu,(m,be)=>'can'+(be||'')+' ')
+  .replace(/(?<![\p{L}\p{N}])(?:not|pas|(?:[\u0648\u0641])?\u0644\u0627)\s+(?=\{value\})/gu,'');
 }
-// A parenthesized group that does not contain the value is a qualifier of the clause it sits in.
-// Returns the clause text with those groups blanked out, plus the qualifier texts.
+const closers={'(':')','[':']','{':'}','\u201c':'\u201d','\u00ab':'\u00bb','\u201e':'\u201c'};
+// Matched bracket and quotation pairs as {start,end,inner} (end is the closing mark's index). Unmatched marks are
+// ignored; a stray opener must not swallow the rest of the text.
+function delimitedGroups(text){
+ const stack=[],pairs=[],closing=new Set(Object.values(closers));
+ for(let i=0;i<text.length;i++){
+  const ch=text[i];
+  if(ch==='"'){
+   const open=stack.findLastIndex(s=>s.close==='"');
+   if(open>=0){pairs.push({start:stack[open].at,end:i});stack.length=open;}else stack.push({at:i,close:'"'});
+  }else if(closers[ch])stack.push({at:i,close:closers[ch]});
+  else if(closing.has(ch)){
+   const open=stack.findLastIndex(s=>s.close===ch);
+   if(open>=0){pairs.push({start:stack[open].at,end:i});stack.length=open;}
+  }
+ }
+ return pairs.map(p=>({...p,inner:text.slice(p.start+1,p.end)}));
+}
+const outermost=groups=>groups.filter(g=>!groups.some(o=>o!==g&&o.start<=g.start&&o.end>=g.end&&(o.start<g.start||o.end>g.end)));
+// Split at a break pattern only where it is not inside a bracket or quotation pair.
+function splitOutsideGroups(text,pattern){
+ const groups=delimitedGroups(text),parts=[];let last=0;
+ for(const m of text.matchAll(new RegExp(pattern.source,'giu'))){
+  if(!m[0].length||groups.some(g=>m.index>g.start&&m.index<g.end))continue;
+  parts.push(text.slice(last,m.index));last=m.index+m[0].length;
+ }
+ parts.push(text.slice(last));return parts;
+}
+// A spaced dash (or an unspaced em-dash) sets off an aside, unless it joins two numbers ("80\u2014100").
+const dashAside=/\s*\u2014\s*|\s+\u2013\s+|\s+--\s+/gu;
+function splitAsides(text){
+ const parts=[];let last=0;
+ for(const m of text.matchAll(dashAside)){
+  if(/\p{Nd}[%\p{L}\u00b0]{0,8}\s*$/u.test(text.slice(0,m.index))&&/^\s*[-+]?\p{Sc}?\p{Nd}/u.test(text.slice(m.index+m[0].length)))continue;
+  parts.push(text.slice(last,m.index));last=m.index+m[0].length;
+ }
+ parts.push(text.slice(last));return parts;
+}
+// Bracketed, quoted and dash-set-off groups that do not contain the value are qualifiers of the clause they sit in
+// (nesting included). Returns the clause text without them, the full value text (for time context) and the qualifier texts.
 function splitQualifiers(clause,needle){
- const qualifiers=[];
- const main=clause.replace(/\([^()]*\)|\[[^\[\]]*\]/g,group=>{
-  const inner=group.slice(1,-1);
-  if(mentions(inner,needle))return ' '+inner+' ';
-  qualifiers.push(inner);return ' ';
- }).replace(/[()\[\]]/g,' ');
- return {main,qualifiers};
+ const qualifiers=[],flat=text=>text.replace(/[()\[\]{}"\u201c\u201d\u201e\u00ab\u00bb]/g,' ');
+ const strip=text=>{
+  const groups=outermost(delimitedGroups(text));let out='',at=0;
+  for(const g of groups){
+   out+=text.slice(at,g.start)+' ';at=g.end+1;
+   if(mentions(g.inner,needle))out+=strip(g.inner)+' ';else qualifiers.push(flat(g.inner));
+  }
+  return flat(out+text.slice(at));
+ };
+ const stripped=strip(clause),segments=splitAsides(stripped),carrying=segments.filter(s=>mentions(s,needle));
+ if(segments.length<2||!carrying.length)return {main:stripped,qualifiers};
+ for(const s of segments)if(!carrying.includes(s))qualifiers.push(s);
+ return {main:carrying.join(' \u2014 '),time:segments.join(' '),qualifiers};
 }
-// Words that end a negation's scope before the value: a comma or coordinating or subordinating word
+// Words that end a negation's scope before the value: a delimiter or coordinating or subordinating word
 // starts a new predicate, so a denial before it does not deny the value ("did not comment, and revenue rose 12%").
-const scopeBoundary=/[,،]|(?<![\p{L}\p{N}])(?:and|or|that|because|which|who|whether|et|ou|que|qui|parce|و|أن|ان|الذي|التي)(?![\p{L}\p{N}])/u;
+// Arabic coordinators (و, أو, لكن, بل) are written attached to the next word and are not always conjunctions,
+// so a word-initial و also ends the scope: the result is then uncertain rather than a wrongly scoped negation.
+const scopeBoundary=/[,\u060c;\u061b:\u061f?!()\[\]{}"\u201c\u201d\u201e\u00ab\u00bb\u2014]|\s[\u2013-]\s|--|(?<![\p{L}\p{N}])(?:and|or|that|because|which|who|whether|but|et|ou|mais|que|qui|parce|\u0648|\u0623\u0646|\u0627\u0646|\u0627\u0648|\u0644\u0643\u0646|\u0648\u0644\u0643\u0646|\u0628\u0644|\u0627\u0644\u0630\u064a|\u0627\u0644\u062a\u064a)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])\u0648\p{L}{2,}/u;
 const MAX_SCOPE_WORDS=5;
 // A negation cue is directly scoped to the value when it precedes the value, no boundary
 // intervenes and only a few words separate them. Anything else is unclear scope.
@@ -237,14 +306,14 @@ function valueSpans(clause,needle,token){
  if(token)return [...clause.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?(?![\p{L}\p{N}])/gu)].filter(m=>m[0]===needle);
  return [...clause.matchAll(new RegExp('(?<![\\p{L}\\p{N}])'+escapeRegex(needle)+'(?![\\p{L}\\p{N}])','gu'))];
 }
-export function assertionFeatures(quote,value,time){
+function analyzeAssertion(quote,value,time){
  const normalized=normalizeKeepCase(quote),needle=normalizeContent(value);
- const casedClauses=normalized.split(clauseBreak).filter(c=>mentions(c,needle));
+ const casedClauses=splitOutsideGroups(normalized,clauseBreak).filter(c=>mentions(c,needle));
  const flags=new Set();
  if(casedClauses.length!==1)flags.add('ambiguous_value_scope');
- const {main:casedMain,qualifiers}=splitQualifiers(casedClauses[0]??normalized,needle);
- const clause=casedMain.toLowerCase();
- const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle);
+ const {main:casedMain,time:casedTime,qualifiers}=splitQualifiers(casedClauses[0]??normalized,needle);
+ const clause=casedMain.toLowerCase(),timeText=(casedTime??casedMain).toLowerCase();
+ const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle),quantity=quantityNeedle.test(needle);
  const spans=valueSpans(clause,needle,token);
  const negative=[...clause.matchAll(negationCue)];
  if(negative.length)flags.add('negation_cue');
@@ -252,21 +321,28 @@ export function assertionFeatures(quote,value,time){
  if(hedgeCue.test(clause)||modalMay(casedMain))flags.add('hedging_or_forecast_cue');
  for(const q of qualifiers){
   // Qualifier text cannot be tied to the value syntactically: a denial inside it is review-only, never a confirmed negation.
-  if([...q.toLowerCase().matchAll(negationCue)].length){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
+  if([...q.toLowerCase().matchAll(negationCue)].length||denialCue.test(q.toLowerCase())){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
   if(hedgeCue.test(q.toLowerCase())||modalMay(q))flags.add('hedging_or_forecast_cue');
  }
- if(token){
+ // Denials of reporting, refusals to comment and declared falsehoods in the value's sentence cannot be assigned to the value.
+ const sentences=splitOutsideGroups(normalized,sentenceBreak).filter(c=>mentions(c,needle));
+ if((sentences.length?sentences:[normalized]).some(s=>denialCue.test(s.toLowerCase()))){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
+ if(missedTargetCue.test(clause))flags.add('comparison_or_approximation_cue');
+ const direction=directionOf(clause);
+ if(direction==='both')flags.add('direction_ambiguous');
+ if(token||quantity){
   const matches=spans;
   if(matches.length!==1)flags.add('ambiguous_value_scope');
   if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))||rangeEndpoint(clause,m)))flags.add('comparison_or_approximation_cue');
  }
  if(time&&String(time)!=='unspecified'){
-  const years=new Set(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
-  if(!mentions(clause,time)||years.size>1)flags.add('time_context_uncertain');
+  const years=new Set(timeText.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
+  if(!mentions(timeText,time)||years.size>1)flags.add('time_context_uncertain');
  }
  const all=[...flags];
- return {plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,method:'lexical_scope_review'};
+ return {assertion:{plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,method:'lexical_scope_review'},direction};
 }
+export function assertionFeatures(quote,value,time){return analyzeAssertion(quote,value,time).assertion;}
 function autoClaims(results) {
   const claims = [];
   for (const r of results.slice(0, 20)) {
@@ -322,7 +398,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
   }
   const automaticInput = claims.length===0;
   const input = automaticInput ? autoClaims(results) : claims.slice(0,20);
-  const groups = new Map(), rejected = [];
+  const groups = new Map(), rejected = [], directions = new WeakMap();
   for (const claim of input) {
     const subject = String(claim?.subject || '').trim(), metric=String(claim?.metric || '').trim();
     const value = String(claim?.value ?? '').trim(), url=sourceUrl(claim?.source_url);
@@ -347,9 +423,18 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     const group=groups.get(key),normalizedValue=normalizeContent(value);
     if (!group.values.has(normalizedValue)) group.values.set(normalizedValue,{value,evidence:[]});
     const evidence=group.values.get(normalizedValue).evidence;
-    const assertion=assertionFeatures(quote,value,claim.time);
-    if (!evidence.some(e=>e.source_url===url&&e.quote===quote.slice(0,500)&&JSON.stringify(e.assertion)===JSON.stringify(assertion))) evidence.push({source_url:url,quote:quote.slice(0,500),assertion,
-      hostname:hostname(url),evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])});
+    const {assertion,direction}=analyzeAssertion(quote,value,claim.time);
+    if (!evidence.some(e=>e.source_url===url&&e.quote===quote.slice(0,500)&&JSON.stringify(e.assertion)===JSON.stringify(assertion))) {
+      const entry={source_url:url,quote:quote.slice(0,500),assertion,
+        hostname:hostname(url),evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])};
+      evidence.push(entry);directions.set(entry,direction);
+    }
+  }
+  // Quotations of the same claimed value that move in opposite directions may describe different metric framings.
+  // Neither support nor contradiction is inferred: such evidence is qualified for review.
+  for(const g of groups.values())for(const v of g.values.values()){
+    if(new Set(v.evidence.map(e=>directions.get(e)).filter(d=>d==='up'||d==='down')).size<2)continue;
+    for(const e of v.evidence)e.assertion={...e.assertion,flags:[...e.assertion.flags,'direction_mismatch'],plain_assertion:false,negation_candidate:false};
   }
   const out=[...groups.values()].slice(0,20).map(g=>{
     const values=[...g.values.values()].map(v=>{
