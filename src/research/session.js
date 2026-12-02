@@ -20,20 +20,44 @@ function planState(args,now,{legacy=false,callerFirst=true}={}){
  const requiredRounds=new Set([query,...provided.filter(a=>a.query&&['ar','fr','en'].includes(a.language)).map(a=>a.query)]).size;
  const max_rounds=clamp(args.max_rounds,1,8,legacy?4:Math.max(4,requiredRounds)),max_sources=clamp(args.max_sources,1,16,8),min_domains=clamp(args.min_domains,1,max_sources,Math.min(3,max_sources));
  if(!legacy&&args.max_rounds!==undefined&&max_rounds<requiredRounds)throw failure('INVALID_ARGUMENT','max_rounds must fit the original query and every distinct caller angle.');
+ const options=plannerOptions(args,{legacy});
  const [primary,counter,extra]=variants[language].map(s=>query.slice(0,500-s.length-1)+' '+s);
  const expanded=expandQueries([query],{expansion_languages:(args.expansion_languages||[]).filter(l=>l!==language)}).expansions;
  const original={query,language,method:'original'},angles=provided.map(a=>({...a,method:'caller_supplied_angle'})),fixed=[{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'}];
  const rows=[original,...(callerFirst?[...angles,...fixed]:[...fixed,...angles]),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
  const seen=new Set(),fullPlan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;});
  const state={schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:fullPlan.slice(0,max_rounds),searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
- return {state,provided,fullPlan};
+ // Optional fields are added only when requested so existing schema-2 state,
+ // stored identities and default planning remain byte-for-byte compatible.
+ if(options.objectives.length)state.objectives=options.objectives;
+ if(options.stop_when_sufficient)state.options={stop_when_sufficient:true};
+ return {state,provided,fullPlan,options};
+}
+// Caller objectives are user-authored coverage targets. They may generate one
+// bounded follow-up search each, never source-derived query text.
+function plannerOptions(args,{legacy=false}={}){
+ if(legacy)return {objectives:[],stop_when_sufficient:false};
+ const raw=args.objectives===undefined?[]:args.objectives;
+ if(!Array.isArray(raw)||raw.length>4)throw failure('INVALID_ARGUMENT','Supply at most four research objectives.');
+ const seen=new Set(),objectives=[];
+ for(const item of raw){
+  const text=typeof item==='string'?item.trim():'';
+  if(!text||text.length>300)throw failure('INVALID_ARGUMENT','Each research objective must be a non-empty string of at most 300 characters.');
+  const terms=queryTerms(text);
+  if(!terms.length)throw failure('INVALID_ARGUMENT','Each research objective needs at least one searchable term.');
+  if(seen.has(text))continue;seen.add(text);objectives.push({objective:text,terms});
+ }
+ if(args.stop_when_sufficient!==undefined&&typeof args.stop_when_sufficient!=='boolean')throw failure('INVALID_ARGUMENT','stop_when_sufficient must be a boolean.');
+ return {objectives,stop_when_sufficient:args.stop_when_sufficient===true};
 }
 export function initialState(args,now){return planState(args,now).state;}
 function startIdentity(args,plan){
  const s=plan.state;
  // Preserve every caller input, including angles/expansions outside a clipped
  // generated template tail. Future planner ordering cannot alias another request.
- return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[]};
+ // New optional inputs are included only when supplied, keeping identities of
+ // previously stored requests stable while distinguishing new opt-in requests.
+ return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[],...(plan.options.objectives.length?{objectives:plan.options.objectives.map(o=>o.objective)}:{}),...(plan.options.stop_when_sufficient?{stop_when_sufficient:true}:{})};
 }
 const hashStart=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(enc(stable(value))))),x=>x.toString(16).padStart(2,'0')).join('');
 const legacyIdentity=s=>({query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,planned_queries:s.planned_queries});
@@ -48,6 +72,9 @@ async function verifyExistingStart(row,args,now){
  // caller request. Rebuild both historical orderings without changing that row.
  // A saturated prefix can hide old caller angles. Preserve historical
  // same-key replay and expose that ambiguity without rewriting the old plan.
+ // Legacy rows predate objectives and early exit, so they cannot match them.
+ const requested=plannerOptions(args);
+ if(requested.objectives.length||requested.stop_when_sufficient)throw failure('IDEMPOTENCY_CONFLICT','Request key was already used for a research plan without objectives or early exit.');
  const candidates=[planState(args,now,{legacy:true,callerFirst:false}),planState(args,now,{legacy:true,callerFirst:true})];
  const matches=[];
  for(const candidate of candidates)if(await hashStart(legacyIdentity(candidate.state))===row.request_hash)matches.push(candidate);
@@ -72,35 +99,85 @@ function coverageAliases(token){
  if(/^[\p{Script=Latin}]+$/u.test(token))values.add(token.normalize('NFD').replace(/\p{M}/gu,''));
  return values;
 }
+// Map executed/planned search text to its declared language. Sources verified
+// against a caller-declared other-language query cannot be scored lexically
+// against original-query terms; that mismatch is not evidence of a gap.
+function queryLanguages(state){const m=new Map();for(const x of [...(state.planned_queries||[]),...(state.searched||[])])if(x?.query&&!m.has(x.query))m.set(x.query,x.language);return m;}
+// Numbers, dates and identifiers do not translate; they stay blocking.
+const languageNeutral=t=>/^[\p{N}._-]+$/u.test(t)||/\p{N}/u.test(t)&&/^[\p{L}\p{N}]+$/u.test(t)&&/\p{L}/u.test(t);
 export function evidenceGaps(state){
- const covered=new Set(),terms=queryTerms(state.query),aliases=new Set();let semantic_passages=0;
+ const covered=new Set(),terms=queryTerms(state.query),aliases=new Set(),langs=queryLanguages(state);let semantic_passages=0,cross_language_sources=0;
  for(const source of state.sources.filter(usable)){
+  const vq=source.verification_query||state.query,vl=vq===state.query?state.language:langs.get(vq);
+  if(vl&&vl!==state.language)cross_language_sources++;
   for(const p of source.verification.passages||[]){if(!p.quarantined&&p.untrusted_excerpt){for(const t of evidenceTokens(p.untrusted_excerpt)){covered.add(t);for(const alias of coverageAliases(t))aliases.add(alias);}if(Number.isFinite(p.semantic_relevance))semantic_passages++;}}
  }
- const missing=terms.filter(t=>!covered.has(t)&&![...coverageAliases(t)].some(a=>aliases.has(a)));
- return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
+ const has=t=>covered.has(t)||[...coverageAliases(t)].some(a=>aliases.has(a));
+ const missing=terms.filter(t=>!has(t));
+ // Conservative: only a usable passage verified against an explicit other-language
+ // query makes non-neutral term gaps advisory. Gaps are still reported verbatim.
+ const crossLanguage=cross_language_sources>0;
+ const blocking=crossLanguage?missing.filter(languageNeutral):missing;
+ const searchedObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective').map(x=>x.objective));
+ const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const searched=searchedObjectives.has(o.objective);
+  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,blocking:!!miss.length&&(!crossLanguage||!searched||miss.some(languageNeutral))};});
+ return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,blocking_missing_terms:blocking,advisory_missing_terms:missing.filter(t=>!blocking.includes(t)),lexical_gate:!missing.length?'none':blocking.length?'blocking':'advisory_cross_language',cross_language_sources,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,...(objectives.length?{objectives}:{}),lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
 const followupSuffix={en:['primary evidence data','independent evidence findings','original study methods','contradictory results limitations'],ar:['أدلة أولية وبيانات','أدلة مستقلة ونتائج','منهجية الدراسة الأصلية','نتائج متعارضة وقيود'],fr:['preuves primaires données','résultats sources indépendantes','méthodes étude originale','résultats contradictoires limites']};
-function adaptiveSearch(state,gaps){
+const joinBounded=(head,tail)=>{head=head.slice(0,Math.max(0,500-tail.length-1)).trimEnd();return (head?head+' ':'')+tail;};
+function adaptiveSearch(state,gaps,{early=false}={}){
  const already=new Set(state.searched.map(x=>x.query));
  // Preserve explicit caller-provided search angles, then fill missing coverage
  // with targeted follow-ups. No external text becomes query syntax.
  const planned=state.planned_queries.find(x=>!already.has(x.query)&&['caller_supplied_angle','curated_term_substitution'].includes(x.method));
  if(planned)return {type:'search',...planned,reason:'caller_or_localized_angle'};
+ if(early){const counter=pendingCounter(state);if(counter)return {type:'search',...counter,reason:'counter_evidence_required_before_early_stop'};}
+ // Each caller objective earns at most one dedicated search, built only from
+ // the caller's own query and objective text.
+ const searchedObjectives=new Set(state.searched.filter(x=>x.method==='caller_objective').map(x=>x.objective));
+ for(const o of gaps.objectives||[]){
+  if(!o.blocking||searchedObjectives.has(o.objective))continue;
+  const query=joinBounded(state.query,o.objective.slice(0,300));
+  if(!already.has(query))return {type:'search',query,language:state.language,method:'caller_objective',objective:o.objective,reason:'uncovered_objective'};
+ }
  for(const suffix of followupSuffix[state.language]){
-  const missing=gaps.missing_terms.slice(0,4).reduce((a,t)=>{const combined=a?a+' '+t:t;return combined.length<=500-suffix.length-1?combined:a;},'');
+  const missing=(gaps.blocking_missing_terms||gaps.missing_terms).slice(0,4).reduce((a,t)=>{const combined=a?a+' '+t:t;return combined.length<=500-suffix.length-1?combined:a;},'');
   // Keep missing user terms intact even when the original query is at its limit.
-  const tail=(missing?missing+' ':'')+suffix;
-  const head=state.query.slice(0,Math.max(0,500-tail.length-1)).trimEnd();
-  const query=(head?head+' ':'')+tail;
+  const query=joinBounded(state.query,(missing?missing+' ':'')+suffix);
   if(!already.has(query))return {type:'search',query,language:state.language,method:'adaptive_gap',reason:missing?'uncovered_query_terms':'insufficient_distinct_source_hosts'};
  }
  const fallback=state.planned_queries.find(x=>!already.has(x.query));
  return fallback?{type:'search',...fallback,reason:'remaining_planned_angle'}:null;
 }
+const pendingCounter=state=>state.planned_queries.find(x=>x.method==='counter_evidence'&&!state.searched.some(y=>y.query===x.query));
+// Opt-in early stop gates. Vacuous only when the counter-evidence angle could
+// not fit in max_rounds; a failed or unread counter-evidence search blocks.
+function earlyStopGates(state){
+ const counter=state.planned_queries.find(x=>x.method==='counter_evidence');
+ const run=counter&&state.searched.find(x=>x.query===counter.query);
+ const unreadCounter=state.sources.some(x=>!x.checked&&!x.title_flags?.length&&x.found_by==='counter_evidence');
+ const readCounter=state.sources.some(x=>x.checked&&x.found_by==='counter_evidence');
+ return {counter_evidence_searched:!counter||!!run,counter_evidence_search_ok:!counter||!!run&&!run.error,counter_evidence_read:!counter||readCounter||!unreadCounter};
+}
+export function stopCriteria(state){
+ if(state.schema!==2)return {mode:'fixed_v1'};
+ const gaps=evidenceGaps(state),early=state.options?.stop_when_sufficient===true,hosts=domains(state).length;
+ const unmet=[];
+ if(hosts<state.min_domains)unmet.push('minimum_distinct_hosts');
+ if(gaps.blocking_missing_terms.length)unmet.push('blocking_query_terms');
+ if(gaps.objectives?.some(o=>o.blocking))unmet.push('caller_objectives');
+ if(state.planned_queries.some(x=>x.method==='caller_supplied_angle'&&!state.searched.some(y=>y.query===x.query)))unmet.push('caller_angles_pending');
+ let gates;
+ if(early){gates=earlyStopGates(state);for(const [k,v] of Object.entries(gates))if(!v)unmet.push(k);}
+ return {mode:early?'stop_when_sufficient':'default',sufficient:!unmet.length,unmet,...(gates?{early_stop_gates:gates}:{}),sufficiency_is_not_truth_verification:true};
+}
 export function nextAction(state){
  if(terminal.has(state.status))return null;
- if(state.searched.length<Math.min(3,state.planned_queries.length))return {type:'search',...state.planned_queries[state.searched.length]};
+ const early=state.schema===2&&state.options?.stop_when_sufficient===true;
+ // Default sessions keep the historical three-search prefix. Opt-in sessions
+ // run only the original query first and then interleave reads.
+ if(!early&&state.searched.length<Math.min(3,state.planned_queries.length))return {type:'search',...state.planned_queries[state.searched.length]};
+ if(early&&!state.searched.length&&state.planned_queries.length)return {type:'search',...state.planned_queries[0]};
  const checked=state.sources.filter(s=>s.checked);
  const verifiedDomains=new Set(domains(state));
  // Existing persisted v1 sessions retain their exact original planning contract.
@@ -114,20 +191,27 @@ export function nextAction(state){
   return null;
  }
  const gaps=evidenceGaps(state);
- const goal=verifiedDomains.size>=state.min_domains&&!gaps.missing_terms.length;
- // Lexical gaps are advisory for translated evidence. Distinct host coverage
- // remains the completion goal; the report exposes any residual term gaps.
- const candidates=state.sources.filter(s=>!s.checked&&!s.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
+ // Lexical gaps against the original query are advisory once usable evidence
+ // was verified against an explicit other-language angle; neutral terms
+ // (numbers, identifiers) and caller objectives stay blocking.
+ let goal=verifiedDomains.size>=state.min_domains&&!gaps.blocking_missing_terms.length&&!gaps.objectives?.some(o=>o.blocking);
+ if(goal&&early){const g=earlyStopGates(state);goal=g.counter_evidence_searched&&g.counter_evidence_search_ok&&g.counter_evidence_read;}
+ // Until one counter-evidence source is read, its results outrank others
+ // within the same host-coverage group. Legacy sources lack provenance.
+ const counterRead=checked.some(s=>s.found_by==='counter_evidence');
+ const counterRank=s=>counterRead?0:Number(s.found_by==='counter_evidence');
+ const candidates=state.sources.filter(s=>!s.checked&&!s.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
  const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
  const explicitAngle=state.planned_queries.find(x=>x.method==='caller_supplied_angle'&&!state.searched.some(y=>y.query===x.query));
+ const required=explicitAngle||(early&&pendingCounter(state));
  if(goal&&!explicitAngle)return null;
- if(canSearch&&(explicitAngle||!candidates.length||checked.length-readsAtLastSearch>=2)){
-  const step=adaptiveSearch(state,gaps);
+ if(canSearch&&(required||!candidates.length||checked.length-readsAtLastSearch>=2)){
+  const step=adaptiveSearch(state,gaps,{early});
   if(step)return step;
  }
  if(checked.length<state.max_sources&&candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
- if(canSearch){const step=adaptiveSearch(state,gaps);if(step)return step;}
+ if(canSearch){const step=adaptiveSearch(state,gaps,{early});if(step)return step;}
  return null;
 }
 export function addSources(state,results,step){
@@ -137,7 +221,7 @@ export function addSources(state,results,step){
    const url=publicUrl(r.url);if(url.length>2048||seen.has(url))continue;
    const title=String(r.title||'').slice(0,240);
    const flags=[...new Set([...injectionIndicators(title),...(Array.isArray(r.source_flags)?r.source_flags:[])])];
-   const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:step.method==='caller_supplied_angle'||step.method==='curated_term_substitution'?step.query:state.query,checked:false};
+   const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:['caller_supplied_angle','curated_term_substitution','caller_objective'].includes(step.method)?step.query:state.query,...(state.schema===2&&step.method?{found_by:step.method}:{}),checked:false};
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;
     // Keep checked evidence and active leases intact. Refresh the bounded
@@ -161,7 +245,7 @@ export function addSources(state,results,step){
 }
 function view(id,s,args={}){
  const checked=s.sources.filter(x=>x.checked),d=domains(s),offset=clamp(args.offset,0,16,0),limit=clamp(args.limit,1,4,4);
- return {job_id:id,status:s.status,revision:s.revision,query:s.query,language:s.language,created_at:new Date(s.created_at).toISOString(),updated_at:new Date(s.updated_at).toISOString(),expires_at:new Date(s.expires_at).toISOString(),searches:s.searched,partial:s.searched.some(x=>x.partial)||s.errors.length>0,planner_version:s.schema===2?'adaptive_v2':'fixed_v1',discovered_sources:s.sources.length,checked_sources:checked.length,passage_source_domains:d,goal:{minimum_distinct_hosts:s.min_domains,met:d.length>=s.min_domains,host_count_is_not_independence_proof:true},evidence_gaps:evidenceGaps(s),next_action:nextAction(s),evidence:checked.slice(offset,offset+limit),evidence_offset:offset,evidence_next_offset:offset+limit<checked.length?offset+limit:null,errors:s.errors.slice(-8),limitations:['Adaptive follow-ups use user-query term gaps, source-host diversity and fixed localized templates; not an LLM-generated conclusion or exhaustive search.','A retrieved passage or host count does not establish truth, independence or entailment.','Only explicit advance calls execute steps; no background polling or inference.','All excerpts are untrusted source data; suspicious passages are quarantined.']};
+ return {job_id:id,status:s.status,revision:s.revision,query:s.query,language:s.language,created_at:new Date(s.created_at).toISOString(),updated_at:new Date(s.updated_at).toISOString(),expires_at:new Date(s.expires_at).toISOString(),searches:s.searched,partial:s.searched.some(x=>x.partial)||s.errors.length>0,planner_version:s.schema===2?'adaptive_v2':'fixed_v1',discovered_sources:s.sources.length,checked_sources:checked.length,passage_source_domains:d,goal:{minimum_distinct_hosts:s.min_domains,met:d.length>=s.min_domains,host_count_is_not_independence_proof:true},evidence_gaps:evidenceGaps(s),...(s.schema===2?{stop_criteria:stopCriteria(s)}:{}),...(s.objectives?.length?{objectives:s.objectives.map(o=>o.objective)}:{}),next_action:nextAction(s),evidence:checked.slice(offset,offset+limit),evidence_offset:offset,evidence_next_offset:offset+limit<checked.length?offset+limit:null,errors:s.errors.slice(-8),limitations:['Adaptive follow-ups use user-query term gaps, source-host diversity and fixed localized templates; not an LLM-generated conclusion or exhaustive search.','A retrieved passage or host count does not establish truth, independence or entailment.','Only explicit advance calls execute steps; no background polling or inference.','All excerpts are untrusted source data; suspicious passages are quarantined.','Term coverage is lexical; gaps against the original query are advisory when evidence was verified against an explicit other-language angle.']};
 }
 export function initializeResearch(sql){
  sql.exec(`CREATE TABLE IF NOT EXISTS research_sessions(id TEXT PRIMARY KEY,request_key TEXT UNIQUE NOT NULL,request_hash TEXT NOT NULL,state TEXT NOT NULL,revision INTEGER NOT NULL,lease TEXT,lease_until INTEGER NOT NULL DEFAULT 0,expires INTEGER NOT NULL);
@@ -231,7 +315,7 @@ export class ResearchSessions{
     return {...view(id,current,args),retryable:true,step_error:error};
    }
    if(step.type==='search'){
-    current.searched.push({query:step.query,language:step.language,method:step.method,...(step.reason?{reason:step.reason}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code}))});
+    current.searched.push({query:step.query,language:step.language,method:step.method,...(step.reason?{reason:step.reason}:{}),...(step.objective?{objective:step.objective}:{}),checked_sources_at_search:current.sources.filter(x=>x.checked).length,results:result?.results?.length||0,partial:!!(error||result?.partial),...(error?{error}:{}),errors:(result?.errors||[]).slice(0,4).map(e=>({provider:e.provider,code:e.code}))});
     addSources(current,result?.results,step);
    }else{
     const source=current.sources.find(x=>x.url===step.url);source.checked=true;
