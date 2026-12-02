@@ -6,6 +6,7 @@ import {jinaRead,jinaRerank} from '../providers/jina.js';
 import {readPdfText,pagesForSpan} from './pdf-pages.js';
 
 import {injectionIndicators,blockedEvidence} from '../core/untrusted-evidence.js';
+import {assertNotChallenge,challengeReason} from '../providers/challenge-pages.js';
 export {injectionIndicators};
 const norm=s=>String(s).normalize('NFKC').replace(/\s+/gu,' ').trim();
 const cjk='\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\u30fc',cjkRun=new RegExp('['+cjk+']+|[^'+cjk+']+','gu'),isCjk=new RegExp('['+cjk+']','u');
@@ -171,10 +172,12 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  const attempts=[],terminal=['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'];
  // A per-request timeout (e.g. 12s direct or PDF fetch) can fall back to Reader
  // while the outer tool run (45s) still has budget; an aborted tool run is terminal.
- const isTerminalBeforeReader=e=>(terminal.includes(e?.code)&&!(e?.code==='DEADLINE_EXCEEDED'&&!currentRun()?.signal.aborted))||e?.code==='SOURCE_ACCESS_RESTRICTED'||Boolean(currentRun()?.signal.aborted);
+ const isTerminalBeforeReader=e=>(terminal.includes(e?.code)&&!(e?.code==='DEADLINE_EXCEEDED'&&!currentRun()?.signal.aborted))||e?.code==='SOURCE_ACCESS_RESTRICTED'||e?.code==='SOURCE_BLOCKED'||Boolean(currentRun()?.signal.aborted);
  const pdfReader=deps.pdf||readPdfText;
  const pdf=/\.pdf(?:$|[?#])/i.test(url);
- if(!pdf){try{page=await read(url);assertNotRestricted(page);if(/application\/pdf/i.test(page?.content_type||'')){fallback_reason='PDF_CONTENT';page=null;attempts.push({method:'direct',outcome:'pdf_content'});}
+ if(!pdf){try{page=await read(url);assertNotRestricted(page);
+  // A challenge page is the origin refusing an automated reader; it is not an extraction defect to be repaired through Reader.
+  assertNotChallenge(page);if(/application\/pdf/i.test(page?.content_type||'')){fallback_reason='PDF_CONTENT';page=null;attempts.push({method:'direct',outcome:'pdf_content'});}
   else if(!page?.content||!page.content.trim()||blockedEvidence(page)){fallback_reason='insufficient_direct_text';attempts.push({method:'direct',outcome:page?.content&&blockedEvidence(page)?'access_challenge':'empty_text'});page=null;}
   else{directQuality=extractionQuality(page,query);attempts.push({method:'direct',outcome:directQuality.sufficient?'selected':'low_quality',quality:directQuality});
    if(!directQuality.sufficient){fallback_reason='LOW_EXTRACTION_QUALITY';degraded=page;page=null;}}}
@@ -197,7 +200,7 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
   try{const r=await reader(url);
    const q=typeof r?.content==='string'&&r.content.trim()?extractionQuality(r,query):null;
    // A sufficient rendering beats insufficient origin text; otherwise the lexical comparison decides.
-   const readerWins=!!q&&!blockedEvidence(r)&&(!degraded||(q.sufficient!==directQuality.sufficient?q.sufficient:better(q,directQuality)>0));
+   const readerWins=!!q&&!challengeReason(r)&&(!degraded||(q.sufficient!==directQuality.sufficient?q.sufficient:better(q,directQuality)>0));
    if(degraded&&!readerWins){attempts.push({method:'jina_reader',outcome:'not_better',...(q?{quality:q}:{})});page=degraded;selection='direct_text_after_reader_not_better';}
    else{page=r;method='jina_reader';selection=degraded?'reader_after_low_quality_direct':'reader_after_direct_unavailable';attempts.push({method:'jina_reader',outcome:'selected',...(q?{quality:q}:{})});}}
   catch(e){if(!degraded||terminal.includes(e?.code)||currentRun()?.signal.aborted)throw e;
@@ -205,7 +208,7 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  }
  if(typeof page?.content!=='string'||!page.content.trim())throw failure('NO_SOURCE_TEXT','No readable original source text was returned.');
  const resolved=publicUrl(page.url||url);
- if(blockedEvidence(page)||/^(?:access denied|just a moment|verify (?:you are|that you are) human|captcha required)\b/i.test(page.content.trim()))throw failure('SOURCE_BLOCKED','Source extraction returned an access challenge.');
+ if(blockedEvidence(page)||challengeReason(page)||/^(?:access denied|just a moment|verify (?:you are|that you are) human|captcha required)\b/i.test(page.content.trim()))throw failure('SOURCE_BLOCKED','Source extraction returned an access challenge.');
  const options={quote,max_passages:semantic_rerank?16:max_passages};
  const selected=method==='pdf_text_layer'?selectPdfPassages(page,query,options):selectPassages(page.content,query,options);
  const titleFlags=injectionIndicators(String(page.title||'')+'\n'+page.content);selected.source_flags=[...new Set([...selected.source_flags,...titleFlags])];

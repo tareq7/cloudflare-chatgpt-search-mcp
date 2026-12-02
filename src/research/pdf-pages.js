@@ -1,6 +1,7 @@
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {assertSafePdfSubset} from './pdf-safe-subset.js';
+import {challengeFromBytes} from '../providers/challenge-pages.js';
 export {assertSafePdfSubset};
 let pdfjsModule;
 const loadPdfjs=()=>pdfjsModule??=import('unpdf/pdfjs');
@@ -137,6 +138,8 @@ export async function extractPdfBytes(bytes,{maxPages=MAX_PAGES,maxChars=MAX_CHA
 export async function readPdfText(url){
  const signal=currentRun()?.signal;
  const res=await httpText(publicUrl(url),{binary:true,maxBytes:MAX_BYTES,timeoutMs:12000,allowPartial:false,headers:{Accept:'application/pdf,application/octet-stream;q=0.5'},signal});
+ // A bot wall served for a PDF URL (any status) is an origin refusal: reject it here rather than let PDF_INVALID send the URL to a reader.
+ if(challengeFromBytes(res.body,res.headers))throw Object.assign(failure('SOURCE_BLOCKED','Source returned an access challenge; no alternate fetch is attempted.'),{status:res.status});
  if(!res.ok)throw Object.assign(failure('UPSTREAM_HTTP','PDF request failed.'),{status:res.status});
  const page=await extractPdfBytes(res.body,{signal});
  return {...page,url:publicUrl(res.url)};

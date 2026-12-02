@@ -7,6 +7,7 @@ import {gdeltNews,crossrefVerify} from './specialized.js';
 import {federalRegister} from './official.js';
 import {youSearch} from './specialized.js';
 import {jinaSearch,jinaRead,jinaRerank} from './jina.js';
+import {assertNotChallenge,challengeReason} from './challenge-pages.js';
 import {tavilySearch,truncateOutput} from '../tavily/client.js';
 import {fetchPage,githubSearch} from '../search.js';
 import {publicUrl,failure} from '../core/http.js';
@@ -269,15 +270,18 @@ async function autoReadPage(env,{url,max_chars}){
  let degraded=null;
  try{
   const page=await fetchPage(env,{url,max_chars});
-  if(!blockedEvidence(page)&&extractionQuality(page,'').sufficient)return page;
-  if(!blockedEvidence(page)&&page.content?.trim())degraded=page;
+  // A challenge is the origin refusing an automated reader: reject it, never route it to Reader.
+  assertNotChallenge(page);
+  if(extractionQuality(page,'').sufficient)return page;
+  if(page.content?.trim())degraded=page;
  }catch(e){
   if(LEGAL_RESTRICTION_STATUSES.includes(e?.status))throw Object.assign(failure('SOURCE_ACCESS_RESTRICTED','Origin refused access (HTTP '+e.status+'); no reader fallback is attempted for authentication, payment, authorization or legal restrictions.'),{status:e.status});
-  if(['URL_BLOCKED','SERVICE_DISABLED','BUDGET_EXHAUSTED','CANCELLED'].includes(e?.code)||currentRun()?.signal.aborted)throw e;
+  if(['URL_BLOCKED','SERVICE_DISABLED','BUDGET_EXHAUSTED','CANCELLED','SOURCE_BLOCKED','SOURCE_ACCESS_RESTRICTED'].includes(e?.code)||currentRun()?.signal.aborted)throw e;
  }
  try{
   const rendered=await jinaRead(env,{url,max_chars});
-  if(degraded&&blockedEvidence(rendered))return degraded;
+  if(degraded&&challengeReason(rendered))return degraded;
+  assertNotChallenge(rendered);
   return {...rendered,fallback_from:degraded?'low_quality_direct':'direct_unavailable'};
  }catch(e){
   if(degraded&&!currentRun()?.signal.aborted)return degraded;
@@ -286,6 +290,6 @@ async function autoReadPage(env,{url,max_chars}){
 }
 export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
  const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>truncateOutput({provider,results:[...completed],errors:[...errors,{code:"DEADLINE_EXCEEDED"}],partial:true},40000);
- const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}):provider==='auto'?autoReadPage(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
+ const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}).then(r=>assertNotChallenge(r)):provider==='auto'?autoReadPage(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
  return truncateOutput({provider,results:reads.filter(Boolean),errors,partial:errors.length>0},40000);
 }

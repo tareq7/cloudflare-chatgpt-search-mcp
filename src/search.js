@@ -1,6 +1,7 @@
 import { load } from "cheerio";
 import { httpText, publicUrl, failure } from "./core/http.js";
 import { utcDay } from "./core/search-quality.js";
+import { assertNotChallenge, challengeFromMarkup } from "./providers/challenge-pages.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0";
 const PDF_DISPOSITION = /\bfilename\*?=(?:UTF-8''|")?[^;"\r\n]*\.pdf(?:["';\s]|$)/i;
@@ -108,7 +109,11 @@ export async function fetchPage(env, {
   const cap = Math.max(1000, Math.min(Number(max_chars) || 30000, 50000));
 
   const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw failure(isPdfResponse(r.headers)?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
-  if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
+  if (!res.ok) {
+    // A challenge served with a non-2xx status (Cloudflare uses 403 and 503) is an origin refusal, not a transient upstream error.
+    if (challengeFromMarkup(res.text, res.headers)) throw Object.assign(failure("SOURCE_BLOCKED","Source returned an access challenge; no alternate fetch is attempted."),{status:res.status});
+    throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
+  }
   const type = (res.headers.get("content-type") || "").toLowerCase();
   if (!/(text|html|json|xml|javascript)/.test(type)) throw failure(isPdfResponse(res.headers)?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + type);
   let text=res.text.trim(),title,extraction='text',tableRows=[],metadata=null;
@@ -130,6 +135,8 @@ export async function fetchPage(env, {
     root.find('h1,h2,h3,h4,p,li,tr,pre,blockquote,section,div').each((_,element)=>{$(element).append('\n');});
     text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  // Reject bot walls before they can become evidence (HTML and plain text; JSON/XML payloads are data, not interstitials).
+  if(/html|text\/plain/.test(type)||res.headers.get("cf-mitigated"))assertNotChallenge({title:title??'',content:text},{headers:res.headers,status:res.status});
   if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
   return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(metadata?.published_date?{published_date:metadata.published_date}:{}),...(metadata?{metadata}:{}),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
 }
