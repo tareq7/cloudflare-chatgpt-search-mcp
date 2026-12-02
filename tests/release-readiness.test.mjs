@@ -25,3 +25,17 @@ test('rejects unintended origin before transmitting credential',async()=>{
 test('fails closed on privilege leakage or version/schema drift',async()=>{
  for(const flags of [{allowed:true},{badSchema:true},{badReady:true}])await assert.rejects(checkReadiness({origin,token,request:fixture(flags)}));
 });
+test('deliberate maintenance is reported as intentional and is never a readiness pass',async()=>{
+ const maintenance=async(url,opts)=>{
+  const path=new URL(url).pathname;
+  if(path==='/health')return Response.json({...base,tools:TOOL_NAMES});
+  if(path==='/release/readiness'&&opts.headers?.Authorization)return Response.json({ok:false,status:'maintenance',code:'SERVICE_DISABLED',intentional:true,release_ready:false},{status:503});
+  return new Response(null,{status:401});
+ };
+ const err=await checkReadiness({origin,token,request:maintenance}).then(()=>assert.fail('must not pass'),e=>e);
+ assert.equal(err.code,'RELEASE_MAINTENANCE_MODE');assert.equal(err.exitCode,3);assert.match(err.message,/not a readiness pass/);
+ // An unlabelled 503 stays an ordinary failure.
+ const plain=async(url,opts)=>new URL(url).pathname==='/release/readiness'&&opts.headers?.Authorization?new Response(null,{status:503}):fixture()(url,opts);
+ const outage=await checkReadiness({origin,token,request:plain}).then(()=>assert.fail('must not pass'),e=>e);
+ assert.notEqual(outage.code,'RELEASE_MAINTENANCE_MODE');assert.match(outage.message,/Readiness check failed/);
+});

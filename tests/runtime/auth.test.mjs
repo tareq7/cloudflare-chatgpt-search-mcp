@@ -22,7 +22,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     let externalCalls = 0;
     const options = { modules: true, script: await readFile(join(root, 'worker.mjs'), 'utf8'), compatibilityDate: '2026-10-07', compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
       kvNamespaces: ['OAUTH_KV'], durableObjects: { SEARCH_COORDINATOR: { className: 'SearchCoordinator', useSQLite: true } },
-      bindings: { PUBLIC_ORIGIN: origin, OWNER_ID: 'owner-1', AUTH_EPOCH: '2', OWNER_CREDENTIAL_SHA256: digest, RELEASE_READINESS_SHA256:releaseDigest, RELEASE_COMMIT:'fixture-release', OWNER_SESSION_KEY: 'b'.repeat(64), JINA_API_KEY: 'fixture-jina-key', TAVILY_API_KEY:'fixture-tavily-key' },
+      bindings: { PUBLIC_ORIGIN: origin, OWNER_ID: 'owner-1', AUTH_EPOCH: '2', OWNER_CREDENTIAL_SHA256: digest, RELEASE_READINESS_SHA256:releaseDigest, RELEASE_COMMIT:'fixture-release', GLOBAL_KILL_SWITCH:'0', OWNER_SESSION_KEY: 'b'.repeat(64), JINA_API_KEY: 'fixture-jina-key', TAVILY_API_KEY:'fixture-tavily-key' },
       outboundService: async request => {
         externalCalls++;
         if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
