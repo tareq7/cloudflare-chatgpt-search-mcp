@@ -45,6 +45,20 @@ The guarded release uploads code only: runtime settings and bindings are inherit
 - Exempt by design: the nine production-managed vars (`ALLOW_PAID_WEBSEARCH`, `BRAVE_FREE_ACCOUNT_CONFIRMED`, `ENABLE_BING_RSS`, `JINA_RERANK_MODEL`, `SERPAPI_ENABLED`, `TAVILY_ENABLED`, `TAVILY_FREE_ACCOUNT_CONFIRMED`, `TAVILY_VERIFIED_ADDON_CREDITS`, `WEBSEARCH_GATEWAY_ID`), which keep their placeholder/intent policy, and the environment-managed bindings (`OWNER_ID`, `PUBLIC_ORIGIN`, `OAUTH_KV`, `RELEASE_COMMIT`, `RELEASE_READINESS_SHA256`), which are checked for type only.
 - The local configuration is required; a call without it aborts.
 
+**Kill switch (`GLOBAL_KILL_SWITCH`) readiness.** The Worker disables tools only when the binding is exactly `"1"`; any other value, or no binding, runs the service. The release therefore classifies the production binding before drift or upload and never reads "not 1" as "off":
+
+| Production binding | Classification | Release result |
+| --- | --- | --- |
+| `plain_text` `"0"` | off: explicitly enabled | proceeds through every other gate |
+| `plain_text` `"1"` | deliberate maintenance (explicitly declared) | **not performed, and never a readiness pass**: `MaintenanceModeError`, code `RELEASE_MAINTENANCE_MODE`, process exit status **3**; a preflight prints `{"maintenance":true,"intentional":true,"release_ready":false}` before exiting 3 |
+| missing, unreadable, any other string (`"true"`, `""`, `" 1"`), `json` or `secret_text` | readiness defect: malformed or unverifiable | fails closed, exit status 1, "No production changes made." |
+
+A locally declared `GLOBAL_KILL_SWITCH` must also be exactly `"0"` or `"1"`. The classification runs before the drift check, so maintenance is not hidden behind a generic drift message, and drift (including a local `"1"` against a production `"0"`) is still fatal; a code-only release cannot change the value. There is no override flag or environment variable. To release while maintenance is engaged, disengage it first through a reviewed production change.
+
+The Worker side matches: `/release/readiness` returns 200 only for an explicit `"0"` that the Durable Object snapshot confirms. A deliberate `"1"` returns 503 with `{ok:false,status:"maintenance",code:"SERVICE_DISABLED",intentional:true}`; any other or contradictory state returns 503 with `code:"KILL_SWITCH_STATE_UNVERIFIABLE"`. `scripts/check-release-readiness.mjs` reports the maintenance body as intentional with exit status 3 instead of a generic failure. A kill switch that engages after activation is a readiness defect and rolls the release back, as before. Residual risk: the runtime still enables the service for a malformed value, so only the guarded release (and these checks) refuse one; an out-of-band `wrangler deploy` is outside this gate.
+
+The release commit must be a full lowercase 40-character SHA, equal to `GITHUB_SHA` when set, and the uploaded version must carry exactly that commit in `RELEASE_COMMIT`.
+
 **Production migration tag gate.** Before upload the live Durable Object migration tag is read from the Cloudflare API (the account script list) and must exactly equal the last local `migrations[].tag` (currently `owner-security-v1`). A missing local or live tag, an API error or any difference (including case or whitespace) aborts. Previously an unreadable tag was only reported as `migration_state_unverified`; that event no longer exists and a successful check reports `migration_tag_verified`. Preflight-only runs perform the same check.
 
 **Rollback probe failures never bypass fencing.** If `rollbackProbe` throws or rejects after a rollback, its last error is kept, and the final observe and the fence (re-activating the previous version if the candidate went live late) still run. The release then fails with a non-zero exit. A failure of the final observe/fence is combined with the probe error rather than replacing it; both are visible in the printed `Release failed:` line.

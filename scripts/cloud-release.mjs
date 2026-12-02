@@ -4,6 +4,11 @@ import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {VERSION,TOOL_NAMES} from '../src/catalog.js';
 import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
+import {KILL_SWITCH_VAR,MaintenanceModeError,assertKillSwitchReleasable,exitCodeFor} from './lib/kill-switch.mjs';
+export {KILL_SWITCH_VAR,MaintenanceModeError,assertKillSwitchReleasable,exitCodeFor};
+import {EXIT_MAINTENANCE} from './lib/kill-switch.mjs';
+export {killSwitchState,localKillSwitchState,EXIT_MAINTENANCE,MAINTENANCE_CODE} from './lib/kill-switch.mjs';
+const FULL_SHA=/^[a-f0-9]{40}$/;
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
 const same=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
@@ -263,6 +268,7 @@ export async function verifyMigrationTag({localConfig,readMigrationTag}){
 export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,now=Date.now,report=()=>{},rollbackProbe,localConfig,readMigrationTag,activationSettleMs=60000}){
  if(!exclusiveWriter)throw Error('Exclusive deployment writer required: Cloudflare activation has no compare-and-swap API');
  if(!isObject(localConfig))throw Error('Local wrangler.jsonc configuration required to verify declared configuration against production. No production changes made.');
+ if(typeof commit!=='string'||!FULL_SHA.test(commit))throw Error('Release commit must be a full lowercase 40-character SHA. No production changes made.');
  const get=async(path)=>api('GET',path);
  const deployment=async()=>{const r=await get('/deployments');if(!r.deployments?.[0])throw Error('No active deployment');return r.deployments[0];};
  const history=(await get('/deployments')).deployments||[];
@@ -283,6 +289,9 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
  const before=await get('/versions/'+old);
  const all=bindings(before);
  if(!all.some(b=>b.name==='RELEASE_COMMIT'))throw Error('Expected RELEASE_COMMIT binding missing');
+ // Kill switch first: deliberate maintenance and an unverifiable state are
+ // classified before drift so neither is hidden behind a generic drift message.
+ assertKillSwitchReleasable(all.find(b=>b.name===KILL_SWITCH_VAR),localConfig);
  const drift=configDrift(localConfig,before);
  if(drift.length)throw Error('wrangler.jsonc differs from production and cannot be applied by a guarded release ('+drift.join('; ')+'); apply the configuration change through a reviewed wrangler deploy first. No production changes made.');
  // No upload may happen ahead of this gate.
@@ -313,7 +322,7 @@ export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,w
    try{
     const r=await probe();
     const checks={version:r?.version===VERSION,commit:r?.source_commit===commit,schema:r?.schema_sha256===SCHEMA_HASH,tools:Array.isArray(r?.tools)&&same([...r.tools].sort(),[...TOOL_NAMES].sort()),readiness:r?.release_ready===true,authorization:r?.anonymous_blocked===true};
-    report({event:'release_probe',attempt:i+1,checks,statuses:r?.statuses});
+    report({event:'release_probe',attempt:i+1,checks,statuses:r?.statuses,...(r?.maintenance===true?{maintenance:true}:{})});
     if(Object.values(checks).every(Boolean)&&active(await deployment())===next)return {version:VERSION,source_commit:commit,version_id:next,previous_version_id:old,bindings_preserved:all.length,health_verified:true};
    }catch(error){report({event:'release_probe_error',attempt:i+1,kind:error?.name||'Error'});}
    if(i<RELEASE_PROBE_ATTEMPTS-1&&now()<probeDeadline)await wait(Math.min(RELEASE_PROBE_INTERVAL_MS,probeDeadline-now()));
@@ -453,8 +462,10 @@ export async function main(){
   const opts={redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)};
   const [h,anon,ready,denied,scoped]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/release/readiness',{...opts,headers:{Authorization:'Bearer '+readiness}}),fetch(origin+'/release/readiness',opts),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+readiness}})]);
   const statuses={health:h.status,readiness:ready.status,anonymous_mcp:anon.status,anonymous_release:denied.status,scoped_schema:scoped.status};
-  const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok?await ready.json().catch(()=>({})): {};
-  return {...a,statuses,release_ready:b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
+  const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok||ready.status===503?await ready.json().catch(()=>({})): {};
+  // A disabled service is reported with its own body so maintenance is not mistaken for a plain outage. It is never ready.
+  const maintenance=!ready.ok&&b.status==='maintenance'&&b.code==='SERVICE_DISABLED';
+  return {...a,statuses,maintenance,release_ready:ready.ok&&b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
  // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');
@@ -462,14 +473,23 @@ export async function main(){
  if(bindings(previous).find(b=>b.name==='PUBLIC_ORIGIN')?.text!==origin)throw Error('Configured origin differs from production binding; no readiness credential sent');
  const localConfig=JSON.parse(stripJsonc(await readFile('wrangler.jsonc','utf8')));
  const readMigrationTag=migrationTagReader({account,token,worker});
+ try{assertKillSwitchReleasable(bindings(previous).find(b=>b.name===KILL_SWITCH_VAR),localConfig);}
+ catch(e){
+  if(env.RELEASE_PREFLIGHT_ONLY==='1'&&e instanceof MaintenanceModeError)console.log(JSON.stringify({preflight:true,kill_switch:'engaged',maintenance:true,intentional:true,release_ready:false,no_production_changes:true}));
+  throw e;
+ }
  const drift=configDrift(localConfig,previous);
  if(drift.length)throw Error('wrangler.jsonc differs from production and cannot be applied by a guarded release ('+drift.join('; ')+'); apply the configuration change through a reviewed wrangler deploy first. No production changes made.');
  const migrationTag=await verifyMigrationTag({localConfig,readMigrationTag});
  // Validate the existing scoped endpoint before making a new version.
  const pre=await fetch(origin+'/release/readiness',{headers:{Authorization:'Bearer '+readiness},redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!pre.ok)throw Error('Release readiness credential invalid or unavailable; no production changes made');
+ if(!pre.ok){
+  const body=pre.status===503?await pre.json().catch(()=>({})):{};
+  if(body.status==='maintenance'&&body.code==='SERVICE_DISABLED')throw Error('Kill switch state is contradictory: the production binding reports '+KILL_SWITCH_VAR+'="0" but the readiness endpoint reports maintenance. No production changes made.');
+  throw Error('Release readiness credential invalid or unavailable; no production changes made');
+ }
  if(env.RELEASE_PREFLIGHT_ONLY==='1'){console.log(JSON.stringify({preflight:true,active_version:active(current.deployments[0]),credential_scope:'release_readiness',config_drift:drift,migration_tag_verified:migrationTag,no_production_changes:true}));return;}
  const result=await runRelease({api,probe,rollbackProbe:probe,bytes,commit,localConfig,readMigrationTag,exclusiveWriter:env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER==='1',report:event=>console.log(JSON.stringify(event))});
  console.log(JSON.stringify(result,null,2));
 }
-if(import.meta.url===pathToFileURL(process.argv[1]||'').href){try{await main();}catch(e){console.error('Release failed: '+formatError(e));process.exitCode=1;}}
+if(import.meta.url===pathToFileURL(process.argv[1]||'').href){try{await main();}catch(e){const code=exitCodeFor(e);console.error((code===EXIT_MAINTENANCE?'Release NOT performed (deliberate maintenance mode, not a readiness pass): ':'Release failed: ')+formatError(e));process.exitCode=code;}}
