@@ -50,12 +50,15 @@ export async function withDeadline(milliseconds, task, maxAttempts = Infinity, o
   if (parent && !options.forceNew) return task();
   let timer, unlink = () => {};
   // A forced nested run never outlives, or ignores cancellation of, its parent.
-  const budget = parent ? Math.min(milliseconds, remainingMs(parent)) : milliseconds;
+  const parentRemaining = parent ? remainingMs(parent) : Infinity;
+  const budget = parent ? Math.min(milliseconds, parentRemaining) : milliseconds;
   const run = { signal: controller.signal, deadlineAt: Date.now()+budget, maxAttempts, attempts:0, beforeFetch:options.beforeFetch, observeQuality:options.observeQuality,routingObservations:options.routingObservations, deadlineCallbacks:[] };
   const expired = new Promise((resolve,reject)=>{
     let fired = false;
     const fire = reason => { if (fired) return; fired = true; const error = reason?.code ? reason : Object.assign(new Error('Tool deadline exceeded.'),{code:'DEADLINE_EXCEEDED'}); if(!controller.signal.aborted)controller.abort(error); const partial = deadlineSnapshot(run); if (partial !== undefined) resolve(partial); else reject(error); };
-    timer = setTimeout(() => fire(), budget);
+    // Only arm a child timer when strictly shorter than the parent's remaining budget;
+    // otherwise parent.signal abort drives expiry without racing ahead of outer callbacks.
+    if (!parent || milliseconds < parentRemaining) timer = setTimeout(() => fire(), budget);
     if (parent) { const onAbort = () => { clearTimeout(timer); fire(parent.signal.reason); }; parent.signal.addEventListener('abort', onAbort, { once: true }); unlink = () => parent.signal.removeEventListener('abort', onAbort); }
   });
   return storage.run(run,async()=>{try{return await Promise.race([Promise.resolve().then(task),expired]);}finally{clearTimeout(timer);unlink();}});

@@ -428,6 +428,11 @@ export function formatError(e,depth=0){
  else if(e.cause!==undefined)parts.push('caused by: '+formatError(e.cause,depth+1));
  return parts.join('; ');
 }
+export function buildChildEnv(env=process.env){
+ const out={};
+ for(const k of ['PATH','HOME','TMPDIR','TEMP','TMP','SystemRoot','USERPROFILE','LANG','LC_ALL'])if(typeof env[k]==='string')out[k]=env[k];
+ return out;
+}
 export async function main(){
  const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN;
  if(env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER!=='1')throw Error('Exclusive writer policy not confirmed; no production changes made.');
@@ -437,7 +442,7 @@ export async function main(){
  if(env.GITHUB_SHA&&env.GITHUB_SHA!==commit)throw Error('Checkout commit mismatch');
  await mkdir('.release',{recursive:true});
  await writeFile('.release/wrangler.production.jsonc',JSON.stringify({vars:{RELEASE_COMMIT:commit}}));
- execFileSync(process.execPath,['scripts/build-release.mjs'],{stdio:'inherit'});
+ execFileSync(process.execPath,['scripts/build-release.mjs'],{stdio:'inherit',env:buildChildEnv(env)});
  const bytes=await readFile('.release/worker.mjs'),manifest=JSON.parse(await readFile('.release/manifest.local.json','utf8'));
  if(manifest.source_commit!==commit||manifest.bundle_sha256!==hash(bytes))throw Error('Bundle manifest mismatch');
  const api=async(method,path,body)=>{

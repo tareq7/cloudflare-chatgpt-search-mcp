@@ -49,21 +49,26 @@ async function sessionKey(env) {
   const bytes = Uint8Array.from(env.OWNER_SESSION_KEY.match(/../g), x => parseInt(x, 16));
   return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
-async function makeSession(env) {
-  const data = btoa(JSON.stringify({ role: 'owner', ownerId: env.OWNER_ID, authEpoch: Number(env.AUTH_EPOCH), exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS }));
+async function makeSession(env, clientId) {
+  const data = btoa(JSON.stringify({ role: 'owner', ownerId: env.OWNER_ID, authEpoch: Number(env.AUTH_EPOCH), clientId, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS }));
   const signature = hex(await crypto.subtle.sign('HMAC', await sessionKey(env), encoder.encode(data)));
   return `${COOKIE}=${data}.${signature}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}`;
 }
-async function hasOwnerSession(request, env) {
+async function ownerSessionClientId(request, env) {
   try {
     const value = (request.headers.get('cookie') || '').split(';').map(s => s.trim()).find(s => s.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
-    if (!value || value.length > 1500) return false;
+    if (!value || value.length > 1500) return null;
     const [data, signature, extra] = value.split('.');
-    if (extra || !/^[a-f0-9]{64}$/.test(signature || '')) return false;
-    if (!await crypto.subtle.verify('HMAC', await sessionKey(env), Uint8Array.from(signature.match(/../g), x => parseInt(x, 16)), encoder.encode(data))) return false;
+    if (extra || !/^[a-f0-9]{64}$/.test(signature || '')) return null;
+    if (!await crypto.subtle.verify('HMAC', await sessionKey(env), Uint8Array.from(signature.match(/../g), x => parseInt(x, 16)), encoder.encode(data))) return null;
     const payload = JSON.parse(atob(data)); const now = Math.floor(Date.now() / 1000);
-    return isOwnerContext(payload, env) && Number.isInteger(payload.exp) && payload.exp > now && payload.exp <= now + SESSION_SECONDS;
-  } catch { return false; }
+    if (!isOwnerContext(payload, env) || !Number.isInteger(payload.exp) || payload.exp <= now || payload.exp > now + SESSION_SECONDS) return null;
+    return typeof payload.clientId === 'string' && isChatGPTClient(payload.clientId) ? payload.clientId : null;
+  } catch { return null; }
+}
+async function hasOwnerSession(request, env, clientId) {
+  const bound = await ownerSessionClientId(request, env);
+  return Boolean(bound && clientId && bound === clientId);
 }
 async function boundedForm(request) {
   if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(request.headers.get('content-type') || '')) throw new Error('Invalid form');
@@ -99,7 +104,7 @@ export async function authorizeOwner(request, env) {
       await storeCall('issueConsent', await hash(transaction.handle));
       const headers = new Headers(HEADERS);
       for (const [key, value] of transaction.headers) headers.append(key, value);
-      return new Response(consentPage(details, transaction.handle, await hasOwnerSession(request, env)), { headers });
+      return new Response(consentPage(details, transaction.handle, await hasOwnerSession(request, env, parsed.clientId)), { headers });
     }
     if (request.method !== 'POST') return reply('Method not allowed', 405, { Allow: 'GET, POST' });
     if (request.headers.get('origin') !== env.PUBLIC_ORIGIN) return reply('Invalid consent origin.', 403);
@@ -107,18 +112,21 @@ export async function authorizeOwner(request, env) {
     const bucket = await hash(env.OWNER_SESSION_KEY + ':' + (request.headers.get('cf-connecting-ip') || 'unknown'));
     if (!await storeCall('allowAuthAttempt', bucket, 'verify')) return reply('Too many owner login attempts. Try again later.', 429, { 'Retry-After': '600' });
     const form = await boundedForm(request);
-    if (!await hasOwnerSession(request, env) && !await credentialMatches(form.get('credential'), env.OWNER_CREDENTIAL_SHA256)) return reply('Owner authentication failed. Start the connection again.', 403);
+    const credentialVerified = await credentialMatches(form.get('credential'), env.OWNER_CREDENTIAL_SHA256);
+    const sessionClientId = credentialVerified ? null : await ownerSessionClientId(request, env);
+    if (!credentialVerified && !sessionClientId) return reply('Owner authentication failed. Start the connection again.', 403);
     const handle = form.get('handle');
     if (!handle || handle.length > 1024) return reply('Invalid consent.', 400);
     if (!await storeCall('consumeConsent', await hash(handle))) return reply('Consent expired or already used.', 400);
     const approved = await oauth.approveConsent(request, handle);
     if (!allowedRequest(approved.request)) return reply('Client or scope is not allowed.', 403);
+    if (!credentialVerified && approved.request.clientId !== sessionClientId) return reply('Owner authentication failed. Start the connection again.', 403);
     const completed = await oauth.completeAuthorization({ request: approved.request, userId: env.OWNER_ID,
       metadata: { clientId: approved.request.clientId }, scope: approved.request.scope,
       props: { role: 'owner', ownerId: env.OWNER_ID, authEpoch: Number(env.AUTH_EPOCH) } });
     const headers = new Headers(HEADERS);
     for (const [key, value] of approved.headers) headers.append(key, value);
-    headers.set('Location', completed.redirectTo); headers.append('Set-Cookie', await makeSession(env));
+    headers.set('Location', completed.redirectTo); headers.append('Set-Cookie', await makeSession(env, approved.request.clientId));
     return new Response(null, { status: 302, headers });
   } catch (error) {
     if (error.code === 'AUTH_STORE') return reply('Owner authentication is temporarily unavailable.', 503);

@@ -1,2 +1,4 @@
-# The benchmark validates this file's exact SHA-256. Keep its Git bytes on Windows, too.
+# Benchmarks and telemetry replay validate exact SHA-256 bytes. Keep LF on Windows, too.
 /tests/fixtures/relevance-judgments.json text eol=lf
+/tests/fixtures/telemetry-replay.json text eol=lf
+/tests/fixtures/telemetry-replay.expected.json text eol=lf

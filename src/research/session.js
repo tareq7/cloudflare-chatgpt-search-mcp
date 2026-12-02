@@ -343,13 +343,16 @@ export function addSources(state,results,step){
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;
     // Keep checked evidence and active leases intact. Refresh the bounded
-    // candidate pool on follow-up searches, prioritizing missing domains.
+    // candidate pool on follow-up searches, prioritizing missing domains and
+    // preserving counter-evidence candidates for opt-in sessions.
     const verified=new Set(domains(state));
-    const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked)
+    const protectCounter=optedIn(state)&&!state.sources.some(x=>x.checked&&counterMember(x)&&cleanRead(x)&&usable(x));
+    const incomingCounter=protectCounter&&counterMember(source);
+    const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked&&!(protectCounter&&counterMember(x)))
       .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(b.x.domain))-Number(verified.has(a.x.domain))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
     const victim=replaceable[0];
     if(!victim)continue;
-    if(!victim.x.title_flags?.length){
+    if(!victim.x.title_flags?.length&&!incomingCounter){
      const victimCovered=verified.has(victim.x.domain),sourceCovered=verified.has(source.domain);
      if(!victimCovered&&sourceCovered)continue;
      if(victimCovered===sourceCovered&&source.search_rank_score<=(victim.x.search_rank_score||0))continue;
@@ -423,7 +426,7 @@ export class ResearchSessions{
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
    if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
-   else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2});
+   else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
   return this.storage.transactionSync(()=>{

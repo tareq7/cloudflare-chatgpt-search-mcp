@@ -169,19 +169,22 @@ export async function verifyPassages(env,{url,query,quote,max_passages=3,semanti
  const qn=quote?quoteNorm(quote):'',exactQuote=text=>!!qn&&quoteNorm(String(text||'')).includes(qn);
  let page,method='direct',fallback_reason,directQuality=null,degraded=null,selection='direct_text';
  const attempts=[],terminal=['URL_BLOCKED','SERVICE_DISABLED','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','CANCELLED'];
+ // A per-request timeout (e.g. 12s direct or PDF fetch) can fall back to Reader
+ // while the outer tool run (45s) still has budget; an aborted tool run is terminal.
+ const isTerminalBeforeReader=e=>(terminal.includes(e?.code)&&!(e?.code==='DEADLINE_EXCEEDED'&&!currentRun()?.signal.aborted))||e?.code==='SOURCE_ACCESS_RESTRICTED'||Boolean(currentRun()?.signal.aborted);
  const pdfReader=deps.pdf||readPdfText;
  const pdf=/\.pdf(?:$|[?#])/i.test(url);
  if(!pdf){try{page=await read(url);assertNotRestricted(page);if(/application\/pdf/i.test(page?.content_type||'')){fallback_reason='PDF_CONTENT';page=null;attempts.push({method:'direct',outcome:'pdf_content'});}
   else if(!page?.content||!page.content.trim()||blockedEvidence(page)){fallback_reason='insufficient_direct_text';attempts.push({method:'direct',outcome:page?.content&&blockedEvidence(page)?'access_challenge':'empty_text'});page=null;}
   else{directQuality=extractionQuality(page,query);attempts.push({method:'direct',outcome:directQuality.sufficient?'selected':'low_quality',quality:directQuality});
    if(!directQuality.sufficient){fallback_reason='LOW_EXTRACTION_QUALITY';degraded=page;page=null;}}}
-  catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(terminal.includes(e?.code)||e?.code==='SOURCE_ACCESS_RESTRICTED')throw e;
+  catch(e){fallback_reason=e?.code||'DIRECT_READ_FAILED';if(isTerminalBeforeReader(e))throw e;
    const status=httpStatus(e);attempts.push({method:'direct',outcome:'failed',reason:String(fallback_reason).slice(0,80),...(status?{status}:{})});
    // Refuse third-party retrieval of content the origin restricted.
    assertNotRestricted(e);}}
  if(!page&&(pdf||fallback_reason==='PDF_CONTENT')){
   try{currentRun()?.signal.throwIfAborted();page=await pdfReader(url);assertNotRestricted(page);method='pdf_text_layer';attempts.push({method:'pdf_text_layer',outcome:'selected'});}
-  catch(e){fallback_reason=e?.code||'PDF_PARSE_FAILED';if(terminal.includes(e?.code)||e?.code==='SOURCE_ACCESS_RESTRICTED'||currentRun()?.signal.aborted)throw e;
+  catch(e){fallback_reason=e?.code||'PDF_PARSE_FAILED';if(isTerminalBeforeReader(e))throw e;
    // A restricted PDF is refused here; the reader must not fetch what the origin withheld.
    assertNotRestricted(e);
    attempts.push({method:'pdf_text_layer',outcome:'failed',reason:String(fallback_reason).slice(0,80)});page=null;}

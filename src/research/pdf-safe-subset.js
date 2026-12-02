@@ -37,7 +37,7 @@ function assertNoInlineImage(bytes,start,end,signal){
   const c=bytes[i];
   if(c===40){const next=skipLiteral(bytes,i,end);if(next<0)throw ambiguous('unterminated string in content stream');i=next;}
   else if(c===37){while(i<end&&!isEol(bytes[i]))i++;}
-  else if(c===60&&bytes[i+1]!==60){while(i<end&&bytes[i]!==62)i++;i++;}
+  else if(c===60&&bytes[i+1]!==60){i++;while(i<end&&bytes[i]!==62)i++;if(i>=end)throw ambiguous('unterminated hex string in content stream');i++;}
   else if(c===47){i++;while(i<end&&!CLASS[bytes[i]])i++;}
   else if(CLASS[c])i++;
   else{

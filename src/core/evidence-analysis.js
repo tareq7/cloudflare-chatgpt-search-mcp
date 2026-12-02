@@ -264,11 +264,11 @@ function delimitedGroups(text){
   if(ch==='"'){
    const open=stack.findLastIndex(s=>s.close==='"');
    if(open>=0){pairs.push({start:stack[open].at,end:i});stack.length=open;}else stack.push({at:i,close:'"'});
-  }else if(closers[ch])stack.push({at:i,close:closers[ch]});
-  else if(closing.has(ch)){
+  }else if(closing.has(ch)&&stack.some(s=>s.close===ch)){
+   // Close an open delimiter before treating characters like “ (which closes „) as a new opener.
    const open=stack.findLastIndex(s=>s.close===ch);
-   if(open>=0){pairs.push({start:stack[open].at,end:i});stack.length=open;}
-  }
+   pairs.push({start:stack[open].at,end:i});stack.length=open;
+  }else if(closers[ch])stack.push({at:i,close:closers[ch]});
  }
  return pairs.map(p=>({...p,inner:text.slice(p.start+1,p.end)}));
 }
@@ -309,6 +309,8 @@ function splitQualifiers(clause,needle){
  for(const s of segments)if(!carrying.includes(s))qualifiers.push(s);
  return {main:carrying.join(' \u2014 '),time:segments.join(' '),qualifiers};
 }
+const qualifierBoundCue=/(?<![\p{L}\p{N}])(?:approximately|approx\.?|about|around|roughly|at least|at most|more than|less than|no less than|no more than|up to|over|under|environ|au moins|au plus|plus de|moins de|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u062a\u0642\u0631\u064a\u0628\u0627|\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646)(?![\p{L}\p{N}])|[<>~\u2248\u2264\u2265]/u;
+const contractedForecastCue=/(?<![\p{L}\p{N}])(?:won|shan)['\u2019]t(?![\p{L}\p{N}])/u;
 // Words that end a negation's scope before the value: a delimiter or coordinating or subordinating word
 // starts a new predicate, so a denial before it does not deny the value ("did not comment, and revenue rose 12%").
 // Arabic coordinators (و, أو, لكن, بل) are written attached to the next word and are not always conjunctions,
@@ -334,18 +336,21 @@ function analyzeAssertion(quote,value,time,{published_date}={}){
  const casedClauses=splitOutsideGroups(normalized,clauseBreak).filter(c=>mentions(c,needle));
  const flags=new Set();
  if(casedClauses.length!==1)flags.add('ambiguous_value_scope');
- const {main:casedMain,time:casedTime,qualifiers}=splitQualifiers(casedClauses[0]??normalized,needle);
- const clause=casedMain.toLowerCase(),timeText=(casedTime??casedMain).toLowerCase();
+ const selectedClause=casedClauses[0]??normalized;
+ const {main:casedMain,qualifiers}=splitQualifiers(selectedClause,needle);
+ const clause=casedMain.toLowerCase(),timeText=selectedClause.toLowerCase();
  const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle),quantity=quantityNeedle.test(needle);
  const spans=valueSpans(clause,needle,token);
  const negative=[...clause.matchAll(negationCue)];
  if(negative.length)flags.add('negation_cue');
  if(negative.length>1||negative.some(cue=>!negationScopesValue(clause,cue,spans)))flags.add('ambiguous_negation_scope');
- if(hedgeCue.test(clause)||modalMay(casedMain))flags.add('hedging_or_forecast_cue');
+ if(hedgeCue.test(clause)||contractedForecastCue.test(clause)||modalMay(casedMain))flags.add('hedging_or_forecast_cue');
  for(const q of qualifiers){
+  const ql=q.toLowerCase();
   // Qualifier text cannot be tied to the value syntactically: a denial inside it is review-only, never a confirmed negation.
-  if([...q.toLowerCase().matchAll(negationCue)].length||denialCue.test(q.toLowerCase())){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
-  if(hedgeCue.test(q.toLowerCase())||modalMay(q))flags.add('hedging_or_forecast_cue');
+  if([...ql.matchAll(negationCue)].length||denialCue.test(ql)){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
+  if(hedgeCue.test(ql)||contractedForecastCue.test(ql)||modalMay(q))flags.add('hedging_or_forecast_cue');
+  if(qualifierBoundCue.test(ql))flags.add('comparison_or_approximation_cue');
  }
  // Denials of reporting, refusals to comment and declared falsehoods in the value's sentence cannot be assigned to the value.
  const sentences=splitOutsideGroups(normalized,sentenceBreak).filter(c=>mentions(c,needle));
@@ -362,7 +367,7 @@ function analyzeAssertion(quote,value,time,{published_date}={}){
  const years=new Set(timeText.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
  if(years.size>1||time&&String(time)!=='unspecified'&&!mentions(timeText,time))flags.add('time_context_uncertain');
  // Temporal cues come from the whole clause, qualifiers included; temporalContext does its own lowercase normalization.
- const temporal=temporalContext(casedClauses[0]??normalized,{time,published_date});
+ const temporal=temporalContext(selectedClause,{time,published_date});
  for(const f of temporal.flags)flags.add(f);
  const all=[...flags];
  return {assertion:{plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,temporal,method:'lexical_scope_review'},direction};

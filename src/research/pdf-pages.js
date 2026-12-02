@@ -1,8 +1,9 @@
-import {getDocument} from 'unpdf/pdfjs';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {assertSafePdfSubset} from './pdf-safe-subset.js';
 export {assertSafePdfSubset};
+let pdfjsModule;
+const loadPdfjs=()=>pdfjsModule??=import('unpdf/pdfjs');
 const MAX_BYTES=2_000_000,MAX_PAGES=32,MAX_CHARS=50000;
 // Native parsing is gated by assertSafePdfSubset (uncompressed, unencrypted, classic-xref PDFs only), so no stream is ever
 // decoded here and a decompression bomb cannot reach the parser. PDF_DECODED_LIMIT is retired: nothing produces it any more.
@@ -76,6 +77,8 @@ export async function extractPdfBytes(bytes,{maxPages=MAX_PAGES,maxChars=MAX_CHA
  assertSafePdfSubset(bytes,{signal:runSignal});
  const document_sha256=hex(await crypto.subtle.digest('SHA-256',bytes));
  runSignal?.throwIfAborted();
+ const {getDocument}=await loadPdfjs();
+ runSignal?.throwIfAborted();
  // Strict wall clock for native extraction. A timeout is a typed PDF_TIME_LIMIT; an abort of the outer run keeps its own reason.
  const limit=new AbortController(),signal=limit.signal,deadline=performance.now()+timeLimitMs;let timedOut=false;
  const timeout=()=>{timedOut=true;return failure('PDF_TIME_LIMIT','Native PDF extraction exceeded its time limit.');};
@@ -124,9 +127,10 @@ export async function extractPdfBytes(bytes,{maxPages=MAX_PAGES,maxChars=MAX_CHA
   return {content:joined.content,title:'',source_page_mapping:'physical_page_index',page_map:joined.map,document_pages:pdf.numPages,mapped_pages:joined.map.length,unreadable_pages:joined.unreadable_pages,document_sha256,truncated:source_truncated,source_truncated,layout_flags:[...new Set(layout.flatMap(l=>l.flags))].sort(),layout_uncertain_pages:layout.map(l=>l.page),content_type:'application/pdf'};
  }catch(e){
   // Parser exceptions (InvalidPDFException etc.) carry no typed string code (PasswordException has a numeric one);
-  // abort and typed failures pass through.
-  if(timedOut&&!runSignal?.aborted)throw failure('PDF_TIME_LIMIT','Native PDF extraction exceeded its time limit.');
-  if(typeof e?.code==='string'||runSignal?.aborted||e?.name==='AbortError')throw e;
+  // outer run aborts preserve the caller's typed reason instead of leaking PDF.js's AbortException.
+  if(runSignal?.aborted)throw runSignal.reason??e;
+  if(timedOut)throw failure('PDF_TIME_LIMIT','Native PDF extraction exceeded its time limit.');
+  if(typeof e?.code==='string'||e?.name==='AbortError')throw e;
   throw Object.assign(failure('PDF_PARSE_FAILED','PDF could not be parsed.'),{cause:e});
  }finally{clearTimeout(timer);runSignal?.removeEventListener('abort',relay);signal.removeEventListener('abort',abort);try{await task.destroy();}catch{/* Preserve original extraction outcome. */}}
 }
