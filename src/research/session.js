@@ -193,6 +193,9 @@ export function evidenceGaps(state){
  const missing=terms.filter(t=>!has(t));
  const searchedQueries=new Set((state.searched||[]).map(x=>x.query));
  const searchedObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective').map(x=>x.objective));
+ // Relaxation of an objective rests only on a successful dedicated search; a failed
+ // attempt is still reported as searched but cannot relax anything.
+ const succeededObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective'&&!failedSearch(x)).map(x=>x.objective));
  // A term is advisory only when every condition holds: opted in; usable evidence
  // verified against a caller-declared other-language angle; every caller angle
  // searched; the original-language attempt to close the gap already ran; the
@@ -206,9 +209,21 @@ export function evidenceGaps(state){
  const queryIdentifiers=identifierTokens(state.query);
  const blocking=missing.filter(t=>!relaxable(t,conditions.original_language_gap_search,queryIdentifiers));
  const relaxed=new Set(missing.filter(t=>!blocking.includes(t)));
- const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
-  const blockers=miss.filter(t=>!relaxable(t,searched,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
-  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,...(credit?{search_credit:{query:credit.query,method:credit.method}}:{}),blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{})};});
+ // Relaxation of an objective is always recorded: the terms, the basis and, in an
+ // opt-in session, the reason a blocking term was not relaxed. Nothing is dropped.
+ const failedObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective'&&failedSearch(x)).map(x=>x.objective));
+ const withheldReason=(o,blockers,attempted,identifiers)=>{
+  if(failedObjectives.has(o.objective)&&!succeededObjectives.has(o.objective))return 'objective_search_failed';
+  if(!attempted)return 'objective_not_yet_searched';
+  if(!eligible)return 'cross_language_conditions_unmet';
+  return blockers.every(t=>languageNeutral(t)||identifiers.has(t))?'identifier_or_numeric_terms':'terms_present_in_caller_angle';
+ };
+ const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,attempted=succeededObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
+  const blockers=miss.filter(t=>!relaxable(t,attempted,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
+  const relaxedHere=miss.filter(t=>!blockers.includes(t));
+  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,...(credit?{search_credit:{query:credit.query,method:credit.method}}:{}),blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{}),
+   ...(relaxedHere.length?{relaxation:{terms:relaxedHere,basis:credit?'equivalent_search_credit':'objective_search_succeeded',requires:'cross_language_angle_evidence_and_original_language_gap_search'}}:{}),
+   ...(conditions.opt_in&&blockers.length?{relaxation_withheld:{terms:blockers,reason:withheldReason(o,blockers,attempted,identifiers)}}:{})};});
  return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,blocking_missing_terms:blocking,advisory_missing_terms:missing.filter(t=>!blocking.includes(t)),lexical_gate:!missing.length?'none':blocking.length?'blocking':'advisory_cross_language',cross_language_sources,relaxed_terms:[...relaxed],relaxation_conditions:conditions,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,...(objectives.length?{objectives}:{}),lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
 const followupSuffix={en:['primary evidence data','independent evidence findings','original study methods','contradictory results limitations'],ar:['أدلة أولية وبيانات','أدلة مستقلة ونتائج','منهجية الدراسة الأصلية','نتائج متعارضة وقيود'],fr:['preuves primaires données','résultats sources indépendantes','méthodes étude originale','résultats contradictoires limites']};
@@ -281,6 +296,7 @@ export function stopCriteria(state){
  if(early&&state.searched.some(x=>x.method==='counter_evidence'&&x.truncated))advisories.push('The counter-evidence search result set was truncated; it cannot satisfy the counter-evidence gates.');
  if(state.searched.some(x=>x.rerank?.reason==='JINA_KEY_NOT_CONFIGURED'))advisories.push('Semantic result reranking was skipped because JINA_API_KEY is not configured; provider result order was used.');
  if(gaps.relaxed_terms.length)advisories.push('Cross-language relaxation applied to terms: '+gaps.relaxed_terms.join(', ')+'.');
+ for(const o of gaps.objectives||[])if(o.relaxation)advisories.push('Objective "'+o.objective+'" relaxed for terms '+o.relaxation.terms.join(', ')+' ('+o.relaxation.basis+').');
  return {mode:early?'stop_when_sufficient':'default',sufficient,unmet,...(gates?{early_stop_gates:gates}:{}),limits:{max_rounds:state.max_rounds,rounds_used:rounds,max_sources:state.max_sources,sources_checked:checked,round_budget_exhausted:roundsOut,source_budget_exhausted:sourcesOut},advisories,completion_confidence:sufficient?'gated':roundsOut||sourcesOut?'budget_exhausted':'not_sufficient',sufficiency_is_not_truth_verification:true};
 }
 // Opt-in sessions complete only when every gate passed; otherwise they ended on budget.
@@ -420,16 +436,37 @@ export class ResearchSessions{
   if(action==='cancel')return this.storage.transactionSync(()=>{const row=this.read(id,now),s=JSON.parse(row.state);if(terminal.has(s.status))return view(id,s,args);s.status='cancelled';s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=? WHERE id=?',enc(s),s.revision,id);return {...view(id,s,args),in_flight:!!row.lease&&row.lease_until>now};});
   if(action!=='advance')throw failure('INVALID_ARGUMENT','Unknown research action.');
   if(!Number.isInteger(args.expected_revision))throw failure('INVALID_ARGUMENT','expected_revision from the latest status is required.');
+  // Adapted from PR69 (f2fe8c5). Optional max_steps (1 to 3, default 1) runs several
+  // sequential steps per call to cut round trips. At most one search runs per call,
+  // each step commits and fences on its own, and a step is never started past a
+  // terminal, stale, retryable, in-flight or changed-revision response. The default
+  // is the historical single step with unchanged output.
+  const maxSteps=Math.max(1,Math.min(3,Number.isInteger(args.max_steps)?args.max_steps:1)),started=this.clock();
+  let expected=args.expected_revision,response,steps=0,searches=0;
+  for(;;){
+   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0});
+   response=r.response;
+   if(!r.step)break;
+   steps++;if(r.step==='search')searches++;
+   if(steps>=maxSteps||terminal.has(response.status)||response.stale_step_discarded||response.retryable||response.in_flight||response.revision_changed||this.clock()-started>30000)break;
+   expected=response.revision;
+  }
+  return maxSteps>1?{...response,steps_run:steps}:response;
+ }
+ // One research step: claim it under a lease, run it, commit it.
+ async advanceOnce(id,args,{allowSearch=true}={}){
+  const now=this.clock();
   const claimed=this.storage.transactionSync(()=>{
    const row=this.read(id,now),s=JSON.parse(row.state);
    if(s.revision!==args.expected_revision||terminal.has(s.status))return {response:{...view(id,s,args),revision_changed:s.revision!==args.expected_revision}};
    if(row.lease&&row.lease_until>now)return {response:{...view(id,s,args),in_flight:true}};
    const step=nextAction(s);
+   if(step&&step.type==='search'&&!allowSearch)return {response:view(id,s,args)};
    if(!step){s.status=settledStatus(s);s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=?',enc(s),s.revision,id);return {response:view(id,s,args)};}
    const lease=crypto.randomUUID();this.sql.exec('UPDATE research_sessions SET lease=?,lease_until=? WHERE id=?',lease,now+LEASE,id);
    return {step,s,lease};
   });
-  if(claimed.response)return claimed.response;
+  if(claimed.response)return {response:claimed.response,step:null};
   const {step,s,lease}=claimed;let result,error,batchOutcomes;
   // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
@@ -443,7 +480,7 @@ export class ResearchSessions{
    }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
-  return this.storage.transactionSync(()=>{
+  const response=this.storage.transactionSync(()=>{
    const end=this.clock(),row=this.read(id,end),current=JSON.parse(row.state);
    if(row.lease!==lease||current.revision!==s.revision||terminal.has(current.status)){
     if(row.lease===lease)this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
@@ -481,5 +518,6 @@ export class ResearchSessions{
    this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=? AND lease=?',enc(current),current.revision,id,lease);
    return view(id,current,args);
   });
+  return {response,step:response.stale_step_discarded||response.retryable?null:step.type};
  }
 }
