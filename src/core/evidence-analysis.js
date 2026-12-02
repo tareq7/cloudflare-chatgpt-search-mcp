@@ -178,8 +178,8 @@ function mentions(text, phrase) {
 }
 // These are conservative lexical cues, not a natural-language inference model.
 // Keep qualified evidence for inspection, but do not count it as an assertion.
-const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
-const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|projected|(?<!(?:the|this|that|these|those|a|an|our|its|their|my|your|each|every|all|many|several|some|new|same|\p{Nd}+)\s)projects?|estimated|might|could|would|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
+const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas(?!\s+(?:seulement(?![\p{L}\p{N}])|(?:moins|plus)\s+de(?![\p{L}\p{N}])|(?:moins|plus)\s+d['\u2019]))|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
+const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|projected|(?<!(?:the|this|that|these|those|a|an|our|its|their|my|your|each|every|all|many|several|some|new|same|\p{Nd}+)\s)projects?|estimated|might|could|would|(?<!(?:the|this|that|these|those|a|an|our|its|their|my|your|his|her|free|good|ill|last|own|living)\s)(?:will|shall)(?!\s+(?:of|and\s+testament)(?![\p{L}\p{N}]))|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
 // Capitalized "May" after in/of/since... or before a comma/number is the month.
 // Lowercase "may" remains a modal hedge. Needs case-preserved text.
 function modalMay(clause){
@@ -191,7 +191,8 @@ function modalMay(clause){
  }
  return false;
 }
-const clauseBreak=/[;()\[\]\u061b]|\s+(?:but|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644)\s+|(?<=[.!?\u061f])\s+/iu;
+// Parentheses are not clause boundaries: a parenthesized qualifier belongs to the clause it sits in (see splitQualifiers).
+const clauseBreak=/[;\u061b]|\s+(?:but|mais|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644|\u0648?\u0644\u0643\u0646)\s+|(?<=[.!?\u061f])\s+/iu;
 const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
 const numberToken='[-+]?\\p{Nd}+(?:[.,]\\p{Nd}+)*%?';
 const rangeBefore=new RegExp('(?:(?<![\\p{L}\\p{N}])'+numberToken+'\\s*[-\u2013\u2014]|(?<![\\p{L}\\p{N}])'+numberToken+'\\s+(?:to|\u00e0)|(?:between|entre)\\s+'+numberToken+'\\s+(?:and|et))\\s*$','u');
@@ -207,20 +208,55 @@ function polarityTemplate(template){
  // from arbitrary clauses or change the original quotation.
  return template.replace(/(?<![\p{L}\p{N}])(?:not|pas|(?:[\u0648\u0641])?\u0644\u0627)\s+(?=\{value\})/gu,'');
 }
+// A parenthesized group that does not contain the value is a qualifier of the clause it sits in.
+// Returns the clause text with those groups blanked out, plus the qualifier texts.
+function splitQualifiers(clause,needle){
+ const qualifiers=[];
+ const main=clause.replace(/\([^()]*\)|\[[^\[\]]*\]/g,group=>{
+  const inner=group.slice(1,-1);
+  if(mentions(inner,needle))return ' '+inner+' ';
+  qualifiers.push(inner);return ' ';
+ }).replace(/[()\[\]]/g,' ');
+ return {main,qualifiers};
+}
+// Words that end a negation's scope before the value: a comma or coordinating or subordinating word
+// starts a new predicate, so a denial before it does not deny the value ("did not comment, and revenue rose 12%").
+const scopeBoundary=/[,،]|(?<![\p{L}\p{N}])(?:and|or|that|because|which|who|whether|et|ou|que|qui|parce|و|أن|ان|الذي|التي)(?![\p{L}\p{N}])/u;
+const MAX_SCOPE_WORDS=5;
+// A negation cue is directly scoped to the value when it precedes the value, no boundary
+// intervenes and only a few words separate them. Anything else is unclear scope.
+function negationScopesValue(clause,cue,spans){
+ const end=cue.index+cue[0].length;
+ return spans.some(span=>{
+  if(span.index<end)return false;
+  const between=clause.slice(end,span.index);
+  return !scopeBoundary.test(between)&&(between.match(/[\p{L}\p{N}]+/gu)||[]).length<=MAX_SCOPE_WORDS;
+ });
+}
+function valueSpans(clause,needle,token){
+ if(token)return [...clause.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?(?![\p{L}\p{N}])/gu)].filter(m=>m[0]===needle);
+ return [...clause.matchAll(new RegExp('(?<![\\p{L}\\p{N}])'+escapeRegex(needle)+'(?![\\p{L}\\p{N}])','gu'))];
+}
 export function assertionFeatures(quote,value,time){
  const normalized=normalizeKeepCase(quote),needle=normalizeContent(value);
  const casedClauses=normalized.split(clauseBreak).filter(c=>mentions(c,needle));
- const clauses=casedClauses.map(c=>c.toLowerCase());
  const flags=new Set();
- if(clauses.length!==1)flags.add('ambiguous_value_scope');
- const clause=clauses[0]||normalized.toLowerCase();
+ if(casedClauses.length!==1)flags.add('ambiguous_value_scope');
+ const {main:casedMain,qualifiers}=splitQualifiers(casedClauses[0]??normalized,needle);
+ const clause=casedMain.toLowerCase();
+ const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle);
+ const spans=valueSpans(clause,needle,token);
  const negative=[...clause.matchAll(negationCue)];
  if(negative.length)flags.add('negation_cue');
- if(negative.length>1)flags.add('ambiguous_negation_scope');
- if(hedgeCue.test(clause)||modalMay(casedClauses[0]||normalized))flags.add('hedging_or_forecast_cue');
- const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle);
+ if(negative.length>1||negative.some(cue=>!negationScopesValue(clause,cue,spans)))flags.add('ambiguous_negation_scope');
+ if(hedgeCue.test(clause)||modalMay(casedMain))flags.add('hedging_or_forecast_cue');
+ for(const q of qualifiers){
+  // Qualifier text cannot be tied to the value syntactically: a denial inside it is review-only, never a confirmed negation.
+  if([...q.toLowerCase().matchAll(negationCue)].length){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
+  if(hedgeCue.test(q.toLowerCase())||modalMay(q))flags.add('hedging_or_forecast_cue');
+ }
  if(token){
-  const matches=[...clause.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?(?![\p{L}\p{N}])/gu)].filter(m=>m[0]===needle);
+  const matches=spans;
   if(matches.length!==1)flags.add('ambiguous_value_scope');
   if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))||rangeEndpoint(clause,m)))flags.add('comparison_or_approximation_cue');
  }

@@ -81,3 +81,55 @@ test('month May and the noun project are not forecast cues; modal and verb forms
  for(const q of ['Acme may report revenue of 100 USD in 2025.','Acme projects revenue of 100 USD in 2025.','Acme revenue is projected to be 100 USD in 2025.','Acme revenue was projected at 100 USD in 2025.','Acme revenue in May may reach 100 USD in 2025.','Acme will project 100 USD in revenue in 2025.'])
   assert.equal(flagsOf(q).flags.includes('hedging_or_forecast_cue'),true,q);
 });
+
+// --- PR41 review-fix regression tests ---
+test('an unrelated denial that does not scope the value is not a negation candidate or polarity conflict',()=>{
+ for(const [q,value] of [['Revenue rose 12% in 2024, and the company did not comment.','12%'],['No analysts were surprised that revenue rose 12% in 2024.','12%'],
+  ['Le revenu a augmenté de 12% en 2024, et la société n’a pas commenté.','12%'],['ارتفعت الإيرادات 12% في 2024، ولم تعلق الشركة.','12%']]){
+  const f=flagsOf(q,value,'2024');
+  assert.equal(f.negation_candidate,false,q);assert.equal(f.plain_assertion,false,q);assert.ok(f.flags.includes('ambiguous_negation_scope'),q);
+ }
+ const r=pair('Acme revenue rose 12% USD in 2024.','Acme revenue rose 12% USD in 2024, and the company did not comment.','12%','12%','2024');
+ assert.notEqual(r.claims[0].status,'polarity_conflict_candidate');assert.equal(r.conflicts.length,0);
+ // Scoped denials remain negation candidates.
+ for(const q of ['Revenue did not rise 12% in 2024.','Revenue was not 12% in 2024.','Le revenu n’a pas atteint 12% en 2024.','لم تبلغ الإيرادات 12% في 2024.'])assert.equal(flagsOf(q,'12%','2024').negation_candidate,true,q);
+ assert.equal(pair('Acme revenue was 12% USD in 2024.','Acme revenue was not 12% USD in 2024.','12%','12%','2024').conflicts[0].status,'polarity_conflict_candidate');
+});
+test('parenthesized qualifiers keep contributing hedge and negation flags to the value clause',()=>{
+ const hedged=['Revenue of 12% (estimated) in 2024.','Revenue of 12% in 2024 [forecast].','Le revenu de 12% (prévu) en 2024.','الإيرادات 12% (متوقع) في 2024.'];
+ for(const q of hedged)assert.ok(flagsOf(q,'12%','2024').flags.includes('hedging_or_forecast_cue'),q);
+ for(const q of ['Revenue of 12% (not audited) in 2024.','Le revenu de 12% (pas audité) en 2024.','الإيرادات 12% (لم تدقق) في 2024.']){
+  const f=flagsOf(q,'12%','2024');
+  assert.ok(f.flags.includes('negation_cue'),q);assert.equal(f.plain_assertion,false,q);assert.equal(f.negation_candidate,false,q);
+ }
+ for(const q of ['Revenue was 12% in 2024 (see note 3).','Revenue (12%) rose in 2024.'])assert.equal(flagsOf(q,'12%','2024').plain_assertion,true,q);
+ assert.equal(pair('Acme revenue was 12% USD in 2024.','Acme revenue of 12% USD (estimated) in 2024.','12%','12%','2024').claims[0].values[0].plain_assertion_count,1);
+});
+test('English will and shall are forecast cues; noun will and goodwill are not',()=>{
+ for(const q of ['Revenue will reach 12% in 2024.','Revenue shall reach 12% in 2024.','Analysts say growth will be 12% in 2024.'])assert.ok(flagsOf(q,'12%','2024').flags.includes('hedging_or_forecast_cue'),q);
+ for(const q of ['The will of 12% of owners was recorded in 2024.','Goodwill was 12% of assets in 2024.','Her free will and 12% of votes in 2024.','Her last will left 12% in 2024.'])assert.equal(flagsOf(q,'12%','2024').flags.includes('hedging_or_forecast_cue'),false,q);
+});
+test('French pas seulement is not negation and pas moins/plus de is a bound; plain pas stays negation',()=>{
+ const seulement=flagsOf('Le revenu n’est pas seulement 12% en 2024.','12%','2024');
+ assert.equal(seulement.flags.includes('negation_cue'),false);assert.equal(seulement.plain_assertion,true);
+ for(const bound of ['pas moins de','pas plus de']){
+  const f=flagsOf('Le revenu n’est '+bound+' 12% en 2024.','12%','2024');
+  assert.equal(f.flags.includes('negation_cue'),false,bound);assert.ok(f.flags.includes('comparison_or_approximation_cue'),bound);assert.equal(f.plain_assertion,false,bound);
+ }
+ assert.equal(flagsOf('Le revenu n’est pas 12% en 2024.','12%','2024').negation_candidate,true);
+ assert.equal(flagsOf('Le revenu ne fut pas 12% en 2024.','12%','2024').negation_candidate,true);
+ // English counterparts.
+ assert.equal(flagsOf('Revenue was not only 12% in 2024.','12%','2024').flags.includes('negation_cue'),false);
+ assert.ok(flagsOf('Revenue was no more than 12% in 2024.','12%','2024').flags.includes('comparison_or_approximation_cue'));
+});
+test('French mais and Arabic لكن/ولكن end the clause so negation and hedges do not leak',()=>{
+ for(const q of ['Le revenu était de 12% en 2024, mais la marge n’est pas publiée.','La marge n’est pas publiée, mais le revenu était de 12% en 2024.',
+  'Le revenu était de 12% en 2024 mais la direction prévoit une baisse.','Le revenu était de 12% en 2024 mais la marge pourrait baisser.',
+  'كانت الإيرادات 12% في 2024 لكن الأرباح لم تنشر.','الأرباح لم تنشر، ولكن الإيرادات كانت 12% في 2024.','الأرباح لم تنشر لكنّ الإيرادات كانت 12% في 2024.','الأرباح لم تنشر لكن الإيرادات كانت 12% في 2024.','كانت الإيرادات 12% في 2024 ولكن الأرباح متوقع أن تنخفض.'])
+  assert.equal(flagsOf(q,'12%','2024').plain_assertion,true,q);
+ // The cue is still found when it modifies the value's own clause.
+ assert.equal(flagsOf('Le revenu n’est pas 12% en 2024, mais la marge est publiée.','12%','2024').negation_candidate,true);
+ assert.equal(flagsOf('الإيرادات لم تكن 12% في 2024 لكن الأرباح نشرت.','12%','2024').negation_candidate,true);
+ // Arabic words that merely contain the letters are not boundaries (no \b / substring split).
+ assert.equal(flagsOf('الإيرادات لكنيسة 12% في 2024.','12%','2024').flags.includes('ambiguous_value_scope'),false);
+});

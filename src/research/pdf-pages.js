@@ -88,8 +88,9 @@ export async function extractPdfBytes(bytes,{maxPages=MAX_PAGES,maxChars=MAX_CHA
   const source_truncated=pageTextClipped||joined.truncated||texts.length<pdf.numPages||joined.unreadable_pages.length>0;
   return {content:joined.content,title:'',source_page_mapping:'physical_page_index',page_map:joined.map,document_pages:pdf.numPages,mapped_pages:joined.map.length,unreadable_pages:joined.unreadable_pages,document_sha256,truncated:source_truncated,source_truncated,content_type:'application/pdf'};
  }catch(e){
-  // Parser exceptions (InvalidPDFException etc.) carry no typed code; abort and typed failures pass through.
-  if(e?.code||signal?.aborted||e?.name==='AbortError')throw e;
+  // Parser exceptions (InvalidPDFException etc.) carry no typed string code (PasswordException has a numeric one);
+  // abort and typed failures pass through.
+  if(typeof e?.code==='string'||signal?.aborted||e?.name==='AbortError')throw e;
   throw Object.assign(failure('PDF_PARSE_FAILED','PDF could not be parsed.'),{cause:e});
  }finally{signal?.removeEventListener('abort',abort);try{await task.destroy();}catch{/* Preserve original extraction outcome. */}}
 }
