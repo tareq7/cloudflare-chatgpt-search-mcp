@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeExternalEvidence,ingestExternalEvidence,EXTERNAL_EVIDENCE_CONTRACT} from '../src/research/external-evidence.js';
+import {normalizeExternalEvidence,ingestExternalEvidence,EXTERNAL_EVIDENCE_CONTRACT,EXTERNAL_EVIDENCE_MAX_CANDIDATES} from '../src/research/external-evidence.js';
 
 const sha=c=>c.repeat(64);
 const good=(url,hash,over={})=>({url,extraction_sha256:hash,minimum_matching_terms:1,source_flags:[],passages:[{start:0,end:5,matched_terms:2,quarantined:false,flags:[]}],extraction_provenance:{selected_method:'direct',content_origin:'origin_response',attributed_source_url:url},...over});
@@ -81,4 +81,22 @@ test('invalid invocation fails before any verification',async()=>{
  await assert.rejects(ingestExternalEvidence({query:' ',urls:[]},{verify:async()=>{}}),{code:'INVALID_ARGUMENT'});
  await assert.rejects(ingestExternalEvidence({query:'q',urls:[]},{}),{code:'INVALID_ARGUMENT'});
  assert.deepEqual(await ingestExternalEvidence({query:'q',urls:'https://example.com'},{verify:async()=>assert.fail()}),{schema:1,records:[],rejected:[{url:'',reason:'urls_must_be_an_array'}],counted_domains:[]});
+});
+test('candidates beyond the explicit candidate limit are reported as omitted, not silently dropped',()=>{
+ assert.equal(EXTERNAL_EVIDENCE_MAX_CANDIDATES,32);
+ const bad=Array.from({length:EXTERNAL_EVIDENCE_MAX_CANDIDATES},()=>'');
+ const r=normalizeExternalEvidence([...bad,'https://example.com/late','https://example.com/later']);
+ assert.deepEqual(r.accepted,[],'candidates past the limit are not examined');
+ assert.equal(r.candidates_omitted,2);
+ assert.deepEqual(r.rejected.at(-1),{url:'',reason:'candidate_limit_exceeded',omitted_count:2});
+ assert.ok(r.rejected.length<=32,'notice takes the last slot of a full rejected list');
+ const within=normalizeExternalEvidence(['https://example.com/a']);
+ assert.equal(within.candidates_omitted,0);assert.equal(within.rejected.some(x=>x.reason==='candidate_limit_exceeded'),false);
+ const exact=normalizeExternalEvidence(Array.from({length:EXTERNAL_EVIDENCE_MAX_CANDIDATES},(_,i)=>'https://example.com/p'+i));
+ assert.equal(exact.candidates_omitted,0);assert.equal(exact.accepted.length,8);
+});
+test('ingestion surfaces the candidate-limit notice in the existing rejected list',async()=>{
+ const urls=[...Array.from({length:EXTERNAL_EVIDENCE_MAX_CANDIDATES},(_,i)=>'https://example.com/p'+i),'https://example.com/omitted'];
+ const out=await ingestExternalEvidence({query:'q',urls},{verify:async url=>good(url,sha('a'))});
+ assert.deepEqual(out.rejected.find(x=>x.reason==='candidate_limit_exceeded'),{url:'',reason:'candidate_limit_exceeded',omitted_count:1});
 });

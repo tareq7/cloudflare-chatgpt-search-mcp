@@ -2,10 +2,13 @@
 // and the input is never mutated. Not wired into the coordinator or any tool: its only intended consumer is
 // external-evidence ingestion, whose unmet preconditions are listed in src/research/external-evidence.js.
 export const LINEAGE_LIMITS=Object.freeze({max_records:256,max_sources_per_record:40,max_url_length:2048});
+// Cost bound for URL parsing only; the stored/compared URL is limited by max_url_length after normalization.
+const RAW_PARSE_CAP=LINEAGE_LIMITS.max_url_length*8;
 // Same normalization as the ledger writer: http(s) only, no credentials, query and fragment dropped.
+// The length bound applies to the normalized URL; a long query or fragment that normalization drops does not reject it.
 export function normalizeSourceUrl(raw){
- if(typeof raw!=='string'||raw.length>LINEAGE_LIMITS.max_url_length)return null;
- try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return null;u.search='';u.hash='';return u.href;}catch{return null;}
+ if(typeof raw!=='string'||raw.length>RAW_PARSE_CAP)return null;
+ try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return null;u.search='';u.hash='';return u.href.length>LINEAGE_LIMITS.max_url_length?null:u.href;}catch{return null;}
 }
 export function buildLineage(records,{source_url,evidence_id}={}){
  const limits=LINEAGE_LIMITS,wantUrl=source_url==null?null:normalizeSourceUrl(source_url);
