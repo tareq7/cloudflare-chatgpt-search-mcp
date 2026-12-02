@@ -43,17 +43,17 @@ def download(root,name):
         if digest(temp)!=HASHES[name]: raise ValueError(f"Digest mismatch: {name}")
         temp.replace(p)
     if digest(p)!=HASHES[name]: raise ValueError(f"Digest mismatch: {name}")
-def sample(root,lang):
+def sample(root,lang,offset=0):
     queries=pq.read_table(root/f"{lang}-queries.parquet").to_pylist()
     ranked={r["query-id"]:r["corpus-ids"] for r in pq.read_table(root/f"{lang}-top_ranked.parquet").to_pylist()}
     labels=collections.defaultdict(dict)
     for r in pq.read_table(root/f"{lang}-qrels.parquet").to_pylist():
         labels[r["query-id"]][r["corpus-id"]]=int(r["score"])
     official_topics=collections.defaultdict(list)
-    for line in (root/f"{lang}-topics.tsv").read_text().splitlines():
+    for line in (root/f"{lang}-topics.tsv").read_text(encoding="utf-8").splitlines():
         key,query=line.split("\t",1);official_topics[query.strip()].append(key)
     positive_counts=collections.Counter()
-    for line in (root/f"{lang}-qrels.tsv").read_text().splitlines():
+    for line in (root/f"{lang}-qrels.tsv").read_text(encoding="utf-8").splitlines():
         qid,_,_,score=line.split()
         if int(score)>0:positive_counts[qid]+=1
     eligible=[]
@@ -67,7 +67,7 @@ def sample(root,lang):
         if any(d not in grades for d in ids):continue
         eligible.append((qid,text,ids,grades))
     eligible.sort(key=lambda row:hashlib.sha256(("search-mcp-miracl-v1:"+lang+":"+row[0]).encode()).digest())
-    chosen=eligible[:70]
+    chosen=eligible[offset:offset+70]
     if len(chosen)!=70:raise ValueError(f"Insufficient eligible queries: {lang} {len(eligible)}")
     needed={d for _,_,ids,_ in chosen for d in ids}; passages={}
     for batch in pq.ParquetFile(root/f"{lang}-corpus.parquet").iter_batches(batch_size=4096):
@@ -76,13 +76,13 @@ def sample(root,lang):
     assert len(passages)==len(needed)
     return [{"id":lang+":"+qid,"language":lang,"query":text,"documents":[{"id":d,"text":passages[d][:1500],"grade":grades[d]} for d in ids]} for qid,text,ids,grades in chosen],len(eligible)
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument("--cache",required=True);ap.add_argument("--output",required=True);args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument("--cache",required=True);ap.add_argument("--output",required=True);ap.add_argument("--holdout",action="store_true");args=ap.parse_args()
     root=pathlib.Path(args.cache);root.mkdir(parents=True,exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(lambda n:download(root,n),HASHES))
     rows=[];coverage={}
     for lang in ("ar","en","fr"):
-        q,n=sample(root,lang);rows+=q;coverage[lang]=n
-    out={"dataset":"mteb/MIRACLReranking","dataset_revision":REV,"original_revision":ORIG,"license":"CC-BY-SA-4.0 (MTEB dataset)","sample_method":"70 per language, deterministic SHA-256 order among dev queries with a positive in first 16 candidates and original topic/positive-count check","limitations":["Reranking of fixed candidates, not live web-search recall.","Published MTEB zero labels can include unjudged candidates.","Remapped IDs prevent exact document-by-document original qrel verification.","Passages clipped to current MCP reranking input size."],"eligible":coverage,"queries":rows}
-    pathlib.Path(args.output).write_text(json.dumps(out,ensure_ascii=False,separators=(",",":")))
+        q,n=sample(root,lang,70 if args.holdout else 0);rows+=q;coverage[lang]=n
+    out={"dataset":"mteb/MIRACLReranking","dataset_revision":REV,"original_revision":ORIG,"license":"CC-BY-SA-4.0 (MTEB dataset)","sample_method":"70 per language, deterministic SHA-256 order among dev queries with a positive in first 16 candidates and original topic/positive-count check"+("; offset 70 for disjoint holdout" if args.holdout else ""),"limitations":["Reranking of fixed candidates, not live web-search recall.","Published MTEB zero labels can include unjudged candidates.","Remapped IDs prevent exact document-by-document original qrel verification.","Passages clipped to current MCP reranking input size."],"eligible":coverage,"queries":rows}
+    pathlib.Path(args.output).write_text(json.dumps(out,ensure_ascii=False,separators=(",",":")),encoding="utf-8",newline="\n")
     print(json.dumps({"queries":len(rows),"eligible":coverage,"sample_sha256":digest(pathlib.Path(args.output))}))
 if __name__=="__main__":main()

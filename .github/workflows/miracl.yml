@@ -20,3 +20,5 @@ jobs:
       - run: python3 -m venv /tmp/miracl && /tmp/miracl/bin/pip install --disable-pip-version-check pyarrow==23.0.1
       - run: /tmp/miracl/bin/python scripts/benchmarks/miracl.py --cache /tmp/miracl-data --output /tmp/miracl-sample.json
       - run: node scripts/benchmarks/miracl-ranking.mjs /tmp/miracl-sample.json /tmp/miracl-report.json scripts/benchmarks/miracl-baseline.json
+      - run: /tmp/miracl/bin/python scripts/benchmarks/miracl.py --holdout --cache /tmp/miracl-data --output /tmp/miracl-holdout.json
+      - run: node scripts/benchmarks/miracl-ranking.mjs /tmp/miracl-holdout.json /tmp/miracl-holdout-report.json scripts/benchmarks/miracl-holdout-baseline.json

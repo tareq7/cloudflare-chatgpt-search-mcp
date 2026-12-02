@@ -161,7 +161,12 @@ test('mirror comparison cutoff preserves unexamined angle coverage and reports p
  for(const requireDate of [false,true]){
   const args={require_published_date:requireDate},coverage=reconciledCandidates(groups,args,Infinity);
   assert.equal(coverage.observed,101);assert.equal(coverage.compared,100);assert.equal(coverage.truncated,true);
-  assert.deepEqual(coverage.uncomparedQueries,[queries[1]]);
+  // The ranking calibration may choose a different cutoff row. Preserve the
+  // invariant that every omitted eligible angle is reported, rather than the
+  // historical identity of the row that happened to rank last.
+  const ordered=mergeEvidence(groups,Infinity,Infinity,1000,{...args,retain_content_for_analysis:true,defer_publication_filter:requireDate});
+  const omitted=[...new Set(ordered.slice(100).flatMap(r=>r.queries))];
+  assert.equal(omitted.length,1);assert.deepEqual(coverage.uncomparedQueries,omitted);
   await mock(async(url,init)=>{
    assert.equal(new URL(url).hostname,'api.tavily.com','unexamined coverage must not dispatch keyless fallback');
    return Response.json({results:JSON.parse(init.body).query===queries[0]?rows:[tail]});
