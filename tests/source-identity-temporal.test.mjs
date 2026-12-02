@@ -85,7 +85,10 @@ test('quotation absence in a truncated excerpt is not reported as conclusive',()
  assert.equal(r.rejected[0].reason,'quotation_or_value_not_in_source');
  assert.equal(r.rejected[0].absence_not_established,true);
  const full={url:'https://one.example/b',content:'In 2025, Acme revenue was 100 USD.'};
- assert.equal(verifyClaims([full],[{...claim(full,'100'),quote:'Missing quotation 100.'}]).rejected[0].absence_not_established,undefined);
+ const missing=verifyClaims([full],[{...claim(full,'100'),quote:'Missing quotation 100.'}]).rejected[0];
+ assert.equal(missing.absence_not_established,true,'completeness is not asserted by an untruncated excerpt alone');assert.equal(missing.source_excerpt_truncated,undefined);
+ const verified={...full,truncation:{quote_absence_conclusive:true}};
+ assert.equal(verifyClaims([verified],[{...claim(verified,'100'),quote:'Missing quotation 100.'}]).rejected[0].absence_not_established,undefined);
 });
 
 const article='Storage latency is measured in milliseconds across the cluster. '.repeat(8);
@@ -118,7 +121,7 @@ test('low-quality direct text is kept when Reader fails or is not better',async(
  await assert.rejects(verifyPassages({}, {url:'https://example.com/s',query:'storage latency'},{direct,reader:async()=>{throw Object.assign(Error('x'),{code:'DEADLINE_EXCEEDED'});}}),{code:'DEADLINE_EXCEEDED'});
 });
 test('origin authentication, payment and legal refusals never trigger Reader fallback',async()=>{
- assert.deepEqual([...LEGAL_RESTRICTION_STATUSES],[401,402,407,451]);
+ assert.deepEqual([...LEGAL_RESTRICTION_STATUSES],[401,402,403,407,451]);
  for(const status of LEGAL_RESTRICTION_STATUSES){
   await assert.rejects(verifyPassages({}, {url:'https://example.com/paywalled',query:'storage latency'},{
    direct:async()=>{throw Object.assign(Error('HTTP '+status),{code:'UPSTREAM_HTTP',status});},reader:async()=>assert.fail('must not bypass origin restriction')}),

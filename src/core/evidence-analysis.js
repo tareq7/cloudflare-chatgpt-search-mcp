@@ -187,7 +187,8 @@ const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no 
 const shiftCue=/(?<![\p{L}\p{N}])(?:(?:last|next|previous|prior|coming|past) (?:year|quarter|month|week|fiscal year)|year[- ]to[- ]date|ytd|so far|to date|as of|since last|l'année (?:dernière|prochaine|passée)|l'an (?:dernier|prochain|passé)|jusqu'à présent|(?:العام|السنة|الشهر) (?:الماضي|الماضية|المقبل|القادم)|حتى الان)(?![\p{L}\p{N}])/gu;
 const presentCue=/(?<![\p{L}\p{N}])(?:currently|presently|now|today|this (?:year|quarter|month|week)|recently|latest|actuellement|aujourd'hui|cette année|récemment|حاليا|اليوم|الان|هذا العام|مؤخرا)(?![\p{L}\p{N}])/gu;
 export function temporalContext(text,{time,published_date}={}){
- const clause=normalizeContent(text).replace(/[أإآ]/g,'ا');
+ // Typographic apostrophes are folded for cue matching only; quotes are never rewritten.
+ const clause=normalizeContent(text).replace(/[أإآ]/g,'ا').replace(/[\u2018\u2019\u201b\u02bc\u2032]/g,"'");
  const explicit_years=unique(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
  const shift=unique([...clause.matchAll(shiftCue)].map(m=>m[0])),present=unique([...clause.matchAll(presentCue)].map(m=>m[0]));
  const claimTime=time&&String(time)!=='unspecified'?String(time):null;
@@ -199,7 +200,8 @@ export function temporalContext(text,{time,published_date}={}){
  else if(present.length&&!anchored&&explicit_years.length!==1)flags.push('relative_time_cue');
  const date=typeof published_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(published_date)?published_date.slice(0,10):null;
  return {explicit_years:explicit_years.slice(0,6),relative_cues:[...shift,...present].slice(0,6),claim_time:claimTime,
-  resolution:anchored?'explicit_claim_time':explicit_years.length?'explicit_year_unmatched':shift.length||present.length?'relative_unresolved':'none',
+  // A period-shifting cue outranks an explicit year: the year may describe the shifted period.
+  resolution:shift.length?(explicit_years.length?'relative_shift_with_explicit_year':'relative_unresolved'):anchored?'explicit_claim_time':explicit_years.length?'explicit_year_unmatched':present.length?'relative_unresolved':'none',
   reference_date_candidate:(shift.length||present.length)&&date?{date,basis:'provider_reported_publication_date',applied:false}:null,flags};
 }
 function polarityTemplate(template){
@@ -300,8 +302,11 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     const original = results.find(r => sourceUrl(r.url) === url && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
     if (!original || !mentions(quote,value)) {
       // A truncated excerpt cannot establish absence from the full source.
-      const truncated=results.some(r=>sourceUrl(r.url)===url&&(r.content_truncated||r.truncated||r.source_truncated));
-      rejected.push({source_url:url, reason:'quotation_or_value_not_in_source',...(truncated?{source_excerpt_truncated:true,absence_not_established:true}:{})}); continue;
+      // Absence is only established when the matching result explicitly reports verified completeness.
+      const matching=results.filter(r=>sourceUrl(r.url)===url);
+      const truncated=matching.some(r=>r.content_truncated||r.truncated||r.source_truncated);
+      const verifiedComplete=!truncated&&matching.length>0&&matching.every(r=>r.absence_conclusive===true||r.truncation?.quote_absence_conclusive===true);
+      rejected.push({source_url:url, reason:'quotation_or_value_not_in_source',...(truncated?{source_excerpt_truncated:true}:{}),...(!verifiedComplete?{absence_not_established:true}:{})}); continue;
     }
     const automatic = automaticInput;
     if (!automatic && (!mentions(quote,subject) || !mentions(quote,metric) ||
@@ -320,7 +325,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     if (!evidence.some(e=>e.source_url===url&&e.quote===quote.slice(0,500)&&JSON.stringify(e.assertion)===JSON.stringify(assertion))) evidence.push({source_url:url,quote:quote.slice(0,500),assertion,
       hostname:hostname(url),registrable_domain:identity?.registrable_domain??null,independence_unit:identity?.independence_unit||hostname(url),
       ...(identity?.origin_candidates?{origin_candidates:identity.origin_candidates}:{}),
-      ...(original.content_truncated||original.truncated?{excerpt_truncated:true}:{}),
+      ...(original.content_truncated||original.truncated||original.source_truncated?{excerpt_truncated:true}:{}),
       evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])});
   }
   const out=[...groups.values()].slice(0,20).map(g=>{
@@ -330,7 +335,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
       // Subdomains of one registrable domain and intermediary copies of one
       // origin count once; the minimum across family, host and site is kept.
       const independent=Math.min(new Set(asserted.map(e=>e.evidence_family)).size,new Set(asserted.map(e=>e.hostname)).size,new Set(asserted.map(e=>e.independence_unit)).size);
-      return {...v,distinct_content_families:fs.size,distinct_hostnames:hosts.size,distinct_registrable_domains:new Set(v.evidence.map(e=>e.independence_unit)).size,
+      return {...v,distinct_content_families:fs.size,distinct_hostnames:hosts.size,distinct_registrable_domains:new Set(v.evidence.map(e=>e.registrable_domain||e.hostname)).size,distinct_independence_units:new Set(v.evidence.map(e=>e.independence_unit)).size,
         corroboration_candidate:independent>=2,independent_source_count_heuristic:independent,plain_assertion_count:asserted.length,negation_candidate_count:v.evidence.filter(e=>e.assertion.negation_candidate).length};
     });
     const assertedValues=values.filter(v=>v.plain_assertion_count>0);

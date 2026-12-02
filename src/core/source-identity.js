@@ -102,47 +102,65 @@ function decodeTranslateHost(label) {
   // Google Translate proxy: dots become '-', literal '-' becomes '--'.
   return label.replace(/--/g, '\u0000').replace(/-/g, '.').replace(/\u0000/g, '-');
 }
-function safeUrl(raw) {
+function safeUrl(raw, {keepHash = false} = {}) {
   try {
     const u = new URL(raw);
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) return null;
-    u.hash = '';
+    if (!keepHash) u.hash = '';
     return u;
   } catch { return null; }
 }
-export function originCandidates(raw) {
-  const u = safeUrl(raw);
-  if (!u) return [];
-  const host = normalizeHost(u.hostname), out = [];
-  const add = (candidate, via) => {
-    const parsed = safeUrl(candidate);
-    if (parsed && normalizeHost(parsed.hostname) !== host && !out.some(c => c.url === parsed.href)) out.push({url:parsed.href, via, method:'url_pattern_candidate'});
-  };
-  const path = u.pathname + u.search;
-  if (host === 'web.archive.org' || host === 'wayback.archive.org') {
-    const m = path.match(/^\/web\/[0-9a-z_*]+\/(.+)$/i);
-    if (m) add(/^https?:\/\//i.test(m[1]) ? m[1] : 'http://' + m[1], 'internet_archive');
-  } else if (['archive.ph','archive.today','archive.is','archive.li','archive.md','archive.vn','archive.fo'].includes(host)) {
-    const m = path.match(/^\/(?:newest|oldest|\d{14})\/(.+)$/);
-    if (m) add(m[1], 'archive_today');
-  } else if (host === 'r.jina.ai') {
-    add(decodeURIComponent(path.slice(1)), 'jina_reader');
-  } else if (host === 'webcache.googleusercontent.com') {
-    const m = u.searchParams.get('q')?.match(/^cache:(?:[^:]+:)?(.+)$/);
-    if (m) add(/^https?:\/\//i.test(m[1]) ? m[1] : 'https://' + m[1], 'google_cache');
-  } else if (host.endsWith('.cdn.ampproject.org')) {
-    const m = u.pathname.match(/^\/[a-z]\/(s\/)?(.+)$/);
-    if (m) add((m[1] ? 'https://' : 'http://') + m[2] + u.search, 'amp_cache');
-  } else if (host.endsWith('.translate.goog')) {
-    const label = host.slice(0, -'.translate.goog'.length);
-    if (label && !label.includes('.')) {
-      const params = new URLSearchParams(u.search);
-      for (const k of [...params.keys()]) if (k.startsWith('_x_tr_')) params.delete(k);
-      const q = params.toString();
-      add('https://' + decodeTranslateHost(label) + u.pathname + (q ? '?' + q : ''), 'google_translate_proxy');
-    }
+// Wrapped origins are kept verbatim, so encoded query and fragment delimiters
+// (%26, %3D, %23) stay encoded. Only a wrapper whose entire embedded URL is
+// itself encoded (http%3A...) is percent-decoded, and a malformed sequence
+// yields no candidate instead of throwing.
+function embeddedOrigin(rest, defaultScheme) {
+  let value = String(rest || '');
+  if (/^https?%3a/i.test(value)) {
+    try { value = decodeURIComponent(value); } catch { return null; }
   }
-  return out;
+  if (/^https?:\/\//i.test(value)) return value;
+  // Some proxies collapse the scheme separator to a single slash.
+  if (/^https?:\/[^/]/i.test(value)) return value.replace(/^(https?:)\//i, '$1//');
+  return defaultScheme ? defaultScheme + value : null;
+}
+export function originCandidates(raw) {
+  try {
+    // The fragment of the wrapper can belong to the embedded origin URL, so it
+    // is kept for candidate construction; the outer identity URL drops it.
+    const u = safeUrl(raw, {keepHash:true});
+    if (!u) return [];
+    const host = normalizeHost(u.hostname), out = [];
+    const add = (candidate, via) => {
+      const parsed = candidate ? safeUrl(candidate, {keepHash:true}) : null;
+      if (parsed && normalizeHost(parsed.hostname) !== host && !out.some(c => c.url === parsed.href)) out.push({url:parsed.href, via, method:'url_pattern_candidate'});
+    };
+    const tail = u.search + u.hash;
+    if (host === 'web.archive.org' || host === 'wayback.archive.org') {
+      const m = (u.pathname + tail).match(/^\/web\/[0-9a-z_*]+\/(.+)$/i);
+      if (m) add(embeddedOrigin(m[1], 'http://'), 'internet_archive');
+    } else if (['archive.ph','archive.today','archive.is','archive.li','archive.md','archive.vn','archive.fo'].includes(host)) {
+      const m = (u.pathname + tail).match(/^\/(?:newest|oldest|\d{14})\/(.+)$/);
+      if (m) add(embeddedOrigin(m[1], null), 'archive_today');
+    } else if (host === 'r.jina.ai') {
+      add(embeddedOrigin(u.pathname.slice(1) + tail, null), 'jina_reader');
+    } else if (host === 'webcache.googleusercontent.com') {
+      const m = u.searchParams.get('q')?.match(/^cache:(?:(?!https?:)[^:\s]+:)?(.+)$/);
+      if (m) add(embeddedOrigin(m[1], 'https://'), 'google_cache');
+    } else if (host.endsWith('.cdn.ampproject.org')) {
+      const m = u.pathname.match(/^\/[a-z]\/(s\/)?(.+)$/);
+      if (m) add((m[1] ? 'https://' : 'http://') + m[2] + tail, 'amp_cache');
+    } else if (host.endsWith('.translate.goog')) {
+      const label = host.slice(0, -'.translate.goog'.length);
+      if (label && !label.includes('.')) {
+        const params = new URLSearchParams(u.search);
+        for (const k of [...params.keys()]) if (k.startsWith('_x_tr_')) params.delete(k);
+        const q = params.toString();
+        add('https://' + decodeTranslateHost(label) + u.pathname + (q ? '?' + q : '') + u.hash, 'google_translate_proxy');
+      }
+    }
+    return out;
+  } catch { return []; }
 }
 
 // Identity for independence heuristics: the unwrapped origin's registrable
@@ -150,7 +168,7 @@ export function originCandidates(raw) {
 export function sourceIdentity(raw) {
   const u = safeUrl(raw);
   if (!u) return null;
-  const own = registrableDomain(u.hostname), origins = originCandidates(u.href);
+  const own = registrableDomain(u.hostname), origins = originCandidates(raw);
   const origin = origins.length ? registrableDomain(new URL(origins[0].url).hostname) : null;
   const unit = origin?.registrable_domain || origin?.hostname || own.registrable_domain || own.hostname;
   return {
