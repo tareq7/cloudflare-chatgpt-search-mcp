@@ -1,3 +1,4 @@
+import {TOOL_OUTPUT_SCHEMAS} from '../output-schema.js';
 import {MAX_RESEARCH_FILE_COUNT,MAX_RESEARCH_BASE64_CHARS,RESEARCH_ATTACHMENT_DESCRIPTION} from "./attachments.js";
 /**
  * Tavily MCP tool registration — owner-authenticated only.
@@ -152,6 +153,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_search",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_search,
       title: "Tavily Search",
       description:
         "Live web search with general/news/finance topics, depth, country, dates, domains, language, optional answer, raw text and images. Use freely as needed; select advanced search when research warrants it. Fresh=true bypasses cache.",
@@ -214,6 +216,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_extract",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_extract,
       title: "Tavily Extract",
       description:
         "Extract readable content from 1-20 public HTTPS URLs with optional query relevance, depth and markdown/text format. Preserves partial results and failed URLs. Use for comprehensive source retrieval; fresh=true bypasses cache.",
@@ -251,6 +254,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_map",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_map,
       title: "Tavily Map",
       description:
         "Discover public website URLs via structured traversal with depth, breadth, path/domain filters and optional instructions. Use to locate documentation, category pages or related sources. Provider timeout can be specified.",
@@ -291,6 +295,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_crawl",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_crawl,
       title: "Tavily Crawl",
       description:
         "Discover and extract public website content in one operation with depth, page limits, domain/path filters, instructions and extraction format. Use for comprehensive site research; provider timeout can be specified.",
@@ -336,6 +341,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_research",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_research,
       title: "Tavily Research (async launch)",
       description:
         "Start asynchronous Tavily Research using mini, pro or auto models. Supports domain filters, citation formats, structured output and optional .txt/.md/.json attachments (20,000 Base64 characters combined; total request 32 KiB). Save request_id and use tavily_research_status; do not blindly retry ambiguous launches.",
@@ -372,6 +378,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_research_status",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_research_status,
       title: "Tavily Research Status",
       description:
         "Retrieve the current status and results of a Tavily Research task by request_id. Poll appropriately until completed or failed; preserves request ID, citations and status. Use for finishing previously launched research.",
@@ -401,6 +408,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_usage",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_usage,
       title: "Tavily Usage",
       description:
         "Inspect provider-reported account/key usage and plan metadata on demand. Informational only, never a prerequisite to use other tools. No local credit or cumulative usage ceiling; fresh=true bypasses cache.",
@@ -430,6 +438,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_logs",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_logs,
       title: "Tavily Logs",
       description:
         "Retrieve provider request metadata filtered by dates, endpoint, project or key, up to 100 entries. Useful for diagnostics and verifying execution; no raw request/response bodies or full API keys.",
@@ -463,6 +472,7 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   server.registerTool(
     "tavily_feedback",
     {
+      outputSchema:TOOL_OUTPUT_SCHEMAS.tavily_feedback,
       title: "Tavily Feedback",
       description:
         "Submit explicit user-authorized relevance feedback for a Tavily search or research request/session. This changes the provider feedback store; do not send speculative or duplicate feedback.",
