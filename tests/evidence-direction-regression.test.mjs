@@ -72,3 +72,41 @@ test('noun "contracts" stays non-directional and does not block corroboration', 
   assert.equal(claim.status, 'corroboration_candidate');
   assert.equal(entry.plain_assertion_count, 2);
 });
+
+test('"fall in <noun>" and "fall of N%" stay movement even after a season-like modifier', () => {
+  for (const sentence of [
+    'Acme sales rose 12% in 2024 despite an early fall in demand.',
+    'Acme sales rose 12% in 2024 despite a late fall in demand.',
+    'Acme sales rose 12% in 2024 despite this fall in demand.',
+    'Acme sales rose 12% in 2024 despite the early fall in demand.',
+    'Acme sales rose 12% in 2024 despite last fall in demand of 4%.',
+    'Acme sales rose 12% in 2024 despite a fall in demand of 4%.',
+    'Acme sales rose 12% in 2024 despite a drop in sales.',
+    'Acme sales rose 12% in 2024 despite a fall of 5%.',
+    'Acme sales rose 12% in 2024 despite an early fall of 5%.',
+    'Acme sales rose 12% in 2024 despite the fall in demand.'
+  ]) {
+    assert.ok(flagsOf(sentence).includes('direction_ambiguous'), sentence);
+  }
+});
+
+test('an early-fall-in-demand source does not corroborate a rising source', () => {
+  const { flags, claim } = verifyPair('Acme', 'demand', '4%', '2024',
+    'Acme demand rose 4% in 2024.', 'Acme demand, an early fall in demand of 4% in 2024.');
+  assert.ok(flags.every((f) => f.includes('direction_mismatch')), JSON.stringify(flags));
+  assert.notEqual(claim.status, 'corroboration_candidate');
+});
+
+test('seasonal "fall" with a year or season context is not misread as movement', () => {
+  for (const sentence of [
+    'Acme sales rose 12% in the fall of 2024.',
+    'Acme sales rose 12% in fall 2024.',
+    'Acme sales rose 12% in early fall 2024.',
+    'Acme sales rose 12% in the early fall of 2024.',
+    'Acme sales rose 12% in 2024, up from last fall.',
+    'Acme sales rose 12% this fall in 2024.',
+    'Acme sales rose 12% in the fall of last year (2024).'
+  ]) {
+    assert.ok(!flagsOf(sentence).includes('direction_ambiguous'), sentence);
+  }
+});
