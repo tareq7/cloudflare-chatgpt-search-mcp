@@ -37,6 +37,23 @@ function allowedRequest(parsed) {
   return isChatGPTClient(parsed.clientId) && Array.isArray(parsed.scope) && parsed.scope.includes('search:read') &&
     parsed.scope.every(s => ['search:read', 'offline_access'].includes(s));
 }
+// Session payloads are UTF-8 then base64. ASCII payloads encode exactly as the
+// previous btoa(JSON) form, so existing owner sessions remain valid.
+const toBase64 = text => btoa(Array.from(encoder.encode(text), b => String.fromCharCode(b)).join(''));
+// LEGACY COMPATIBILITY TRADEOFF (explicit, security-reviewed): sessions minted
+// before UTF-8 encoding used btoa(JSON), i.e. Latin-1 bytes. A signed payload
+// that is not valid UTF-8 is decoded as Latin-1 so those owners are not forced
+// to reauthenticate. This is only ever called AFTER the HMAC check has passed,
+// so unauthenticated bytes are never decoded or parsed. Legacy payloads are
+// accepted only if they are client-bound (clientId is a ChatGPT client id);
+// legacy UNBOUND sessions fail that check in ownerSessionClientId and require
+// reauthentication. No cross-client path is restored: every session is still
+// compared with the approved request's clientId before it is honoured.
+const fromBase64 = data => {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return String.fromCharCode(...bytes); }
+};
+const FORM_TIMEOUT_MS = 5000;
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 async function credentialMatches(value, digest) {
   if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) return false;
@@ -50,7 +67,7 @@ async function sessionKey(env) {
   return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 async function makeSession(env, clientId) {
-  const data = btoa(JSON.stringify({ role: 'owner', ownerId: env.OWNER_ID, authEpoch: Number(env.AUTH_EPOCH), clientId, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS }));
+  const data = toBase64(JSON.stringify({ role: 'owner', ownerId: env.OWNER_ID, authEpoch: Number(env.AUTH_EPOCH), clientId, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS }));
   const signature = hex(await crypto.subtle.sign('HMAC', await sessionKey(env), encoder.encode(data)));
   return `${COOKIE}=${data}.${signature}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}`;
 }
@@ -61,7 +78,7 @@ async function ownerSessionClientId(request, env) {
     const [data, signature, extra] = value.split('.');
     if (extra || !/^[a-f0-9]{64}$/.test(signature || '')) return null;
     if (!await crypto.subtle.verify('HMAC', await sessionKey(env), Uint8Array.from(signature.match(/../g), x => parseInt(x, 16)), encoder.encode(data))) return null;
-    const payload = JSON.parse(atob(data)); const now = Math.floor(Date.now() / 1000);
+    const payload = JSON.parse(fromBase64(data)); const now = Math.floor(Date.now() / 1000);
     if (!isOwnerContext(payload, env) || !Number.isInteger(payload.exp) || payload.exp <= now || payload.exp > now + SESSION_SECONDS) return null;
     return typeof payload.clientId === 'string' && isChatGPTClient(payload.clientId) ? payload.clientId : null;
   } catch { return null; }
@@ -74,10 +91,13 @@ async function boundedForm(request) {
   if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(request.headers.get('content-type') || '')) throw new Error('Invalid form');
   const reader = request.body?.getReader();
   if (!reader) throw new Error('Missing form');
-  const chunks = []; let size = 0;
+  const chunks = []; let size = 0, timer;
+  // A stalled consent body must not hold the request open indefinitely.
+  const expired = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Form timeout')), FORM_TIMEOUT_MS); });
+  expired.catch(() => {});
   try {
-    while (true) { const { value, done } = await reader.read(); if (done) break; size += value.byteLength; if (size > 8192) throw new Error('Form too large'); chunks.push(value); }
-  } finally { await reader.cancel().catch(() => {}); }
+    while (true) { const { value, done } = await Promise.race([reader.read(), expired]); if (done) break; size += value.byteLength; if (size > 8192) throw new Error('Form too large'); chunks.push(value); }
+  } finally { clearTimeout(timer); reader.cancel().catch(() => {}); }
   const all = new Uint8Array(size); let offset = 0;
   for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.byteLength; }
   return new URLSearchParams(new TextDecoder().decode(all));
@@ -121,12 +141,15 @@ export async function authorizeOwner(request, env) {
     const approved = await oauth.approveConsent(request, handle);
     if (!allowedRequest(approved.request)) return reply('Client or scope is not allowed.', 403);
     if (!credentialVerified && approved.request.clientId !== sessionClientId) return reply('Owner authentication failed. Start the connection again.', 403);
+    // Build the owner session before the grant is stored, so a session failure
+    // can never leave a completed grant behind an error page.
+    const sessionCookie = await makeSession(env, approved.request.clientId);
     const completed = await oauth.completeAuthorization({ request: approved.request, userId: env.OWNER_ID,
       metadata: { clientId: approved.request.clientId }, scope: approved.request.scope,
       props: { role: 'owner', ownerId: env.OWNER_ID, authEpoch: Number(env.AUTH_EPOCH) } });
     const headers = new Headers(HEADERS);
     for (const [key, value] of approved.headers) headers.append(key, value);
-    headers.set('Location', completed.redirectTo); headers.append('Set-Cookie', await makeSession(env, approved.request.clientId));
+    headers.set('Location', completed.redirectTo); headers.append('Set-Cookie', sessionCookie);
     return new Response(null, { status: 302, headers });
   } catch (error) {
     if (error.code === 'AUTH_STORE') return reply('Owner authentication is temporarily unavailable.', 503);
