@@ -14,6 +14,7 @@ import {publicUrl,failure} from '../core/http.js';
 import {currentRun} from '../core/deadline.js';
 import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
+import {VERSION} from '../catalog.js';
 import {independenceUnit} from '../core/source-identity.js';
 import {LEGAL_RESTRICTION_STATUSES,extractionQuality} from '../research/passages.js';
 
@@ -92,7 +93,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    if(excDomains.length&&hostMatchesDomain(parsed.hostname,excDomains))continue;
    if(filters.filetype&&!filetypeMatches(parsed,filters.filetype))continue;
    const rawContent=String(r.content||r.snippet||'');
-   const content=rawContent.slice(0,filters.retain_content_for_analysis?20000:maxChars),content_truncated=!!r.truncated||rawContent.length>content.length;
+   const content=rawContent.slice(0,filters.retain_content_for_analysis?20000:maxChars),content_truncated=!!(r.truncated||r.content_truncated||r.source_truncated)||rawContent.length>content.length;
    const title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
    // A non-root single trailing slash may be a routing alias. Require corroborating
    // title metadata and retain each original source URL; do not rewrite citation URLs.
@@ -162,6 +163,42 @@ function deadlineResults(groups,args){
  const {results}=reconciledCandidates(groups,args,Math.min(80,Math.max((args.limit||10)*4,32)));
  return selectResults(results,args).map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)}));
 }
+// Provider-level cache (adapted from PR69 f2fe8c5). The cache itself is supplied by the
+// coordinator as run.providerCache ({get(key),set(key,value,ttlMs)}); without it nothing
+// is cached. Clipping is explicit: every clipped row and every dropped row is marked, so a
+// cache hit never presents clipped evidence as complete.
+const CACHE_MAX_ROWS=25,CACHE_TEXT_CHARS=3000;
+const BROAD=new Set(['tavily','jina','you_free']);
+const providerTtl=(provider,args)=>provider==='gdelt'||args.topic==='news'||args.time_range==='day'?120000:BROAD.has(provider)?300000:1800000;
+async function providerCacheKey(env,provider,providerQuery,language,args,incDomains,excDomains){
+ const material=JSON.stringify(['provider-cache-v1',VERSION,env?.RELEASE_COMMIT||'',provider,providerQuery.normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase(),language||'',args.topic||'',args.time_range||'',args.start_date||'',args.end_date||'',!!args.require_published_date,args.jina_country||'',args.limit||10,args.content_dedup!==false,!!args.verify_claims,args.max_chars_per_result||1000,!!args.providers,incDomains,excDomains]);
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(material));
+ return 'pv1:'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+// Rows that are challenge pages are never cached. Existing truncation flags are kept as they
+// are; clipping adds `truncated`/`content_truncated` (and snippet_truncated), dropping
+// raw_content adds raw_content_omitted, and the envelope reports `truncated` for any loss.
+export function clipForCache(results){
+ const rows=Array.isArray(results)?results:[];
+ let truncated=rows.length>CACHE_MAX_ROWS;
+ const out=[];
+ for(const r of rows.slice(0,CACHE_MAX_ROWS)){
+  if(!r||typeof r!=='object')continue;
+  if(blockedEvidence(r)||challengeReason(r))continue;
+  const row={...r};
+  if(typeof row.content==='string'&&row.content.length>CACHE_TEXT_CHARS){row.content=row.content.slice(0,CACHE_TEXT_CHARS);row.content_truncated=true;row.truncated=true;truncated=true;}
+  if(typeof row.snippet==='string'&&row.snippet.length>CACHE_TEXT_CHARS){row.snippet=row.snippet.slice(0,CACHE_TEXT_CHARS);row.snippet_truncated=true;row.truncated=true;truncated=true;}
+  if(typeof row.raw_content==='string'){delete row.raw_content;row.raw_content_omitted=true;row.truncated=true;truncated=true;}
+  out.push(row);
+ }
+ return {results:out,truncated,omitted_results:Math.max(0,rows.length-out.length)};
+}
+// Cached rows are re-checked on the way out: an entry written by an older build must not revive a challenge page.
+function readProviderCache(cache,key){
+ let hit;try{hit=cache.get(key);}catch{return null;}
+ if(!hit||!Array.isArray(hit.results))return null;
+ return {results:hit.results.filter(r=>r&&typeof r==='object'&&!blockedEvidence(r)&&!challengeReason(r)),coverage:hit.coverage,truncated:hit.truncated===true};
+}
 async function runSearch(env,queries,args){
  const expansion=expandQueries(queries,args);queries=expansion.queries;
  const routing=routeProviders(env,queries,args,currentRun()?.routingObservations||{});
@@ -172,13 +209,16 @@ async function runSearch(env,queries,args){
  const errors=[],groups=[];const pending=new Map();
  const specialistCoverage=[];
  const run=currentRun();let reported=false,settled=false;
- const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups,[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
+ const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups.filter(g=>!g.cached),[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
  const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(async provider=>{
   const queryLanguage=expansion.expansions.find(x=>x.query===query)?.language||args.language;
   const providerQuery=queryWithSearchFilters(query,provider,args);
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
   try{
+   const cacheKey=run?.providerCache&&!args.fresh?await providerCacheKey(env,provider,providerQuery,queryLanguage,args,incDomains,excDomains):null;
+   const cached=cacheKey?readProviderCache(run.providerCache,cacheKey):null;
+   if(cached){if(settled)return;if(cached.coverage)specialistCoverage.push({provider,query,coverage:cached.coverage,partial:cached.truncated});groups.push({provider,query,results:cached.results,elapsed_ms:0,partial:cached.truncated,cached:true,...(cached.truncated?{cache_truncated:true}:{})});return;}
    const specialist=async()=>{
     if(provider==='you_free')return youSearch(env,{query:providerQuery,limit:args.limit});
     if(provider==='github'){const r=await githubSearch(env,{query,kind:/\b(?:issue|bug|pull request)\b/i.test(query)?'issues':'repositories',limit:args.limit});return {...r,partial:r.incomplete_results,results:r.results.map(x=>({...x,title:x.name,content:x.description}))};}
@@ -189,6 +229,7 @@ async function runSearch(env,queries,args){
    };
    const result=!['jina','tavily'].includes(provider)?await specialist():provider==='jina'?await jinaSearch(env,{query:providerQuery,limit:5,max_chars_per_result:args.content_dedup!==false||args.verify_claims?3000:Math.max(500,args.max_chars_per_result||1000),country:args.jina_country,language:queryLanguage,time_range:args.time_range}):await tavilySearch(env,{query:providerQuery,topic:args.topic||'general',search_depth:'basic',max_results:Math.min(Math.max((args.limit||10)*2,8),20),include_answer:false,auto_parameters:false,include_usage:true,include_published_date:args.topic==='news'||!!args.require_published_date||!!args.start_date||!!args.end_date,language:queryLanguage,time_range:args.time_range,start_date:args.start_date,end_date:args.end_date,...(incDomains.length?{include_domains:incDomains}:{}),...(excDomains.length?{exclude_domains:excDomains}:{})});
    if(settled)return;
+   if(cacheKey&&run?.providerCache&&!result.partial&&!(result.errors||[]).length){try{const clipped=clipForCache(result.results);run.providerCache.set(cacheKey,{...clipped,...(result.coverage?{coverage:result.coverage}:{})},providerTtl(provider,args));}catch{/* A cache failure never affects a search. */}}
    if(result.coverage)specialistCoverage.push({provider,query,coverage:result.coverage,partial:!!result.partial});
    for(const e of result.errors||[])errors.push({provider,query,upstream_provider:e.provider||provider,...safeError(e),...(e.endpoint?{endpoint:String(e.endpoint).slice(0,100)}:{}),...(e.collection?{collection:String(e.collection).slice(0,100)}:{})});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial||!!result.errors?.length,...(result.usage?{usage:result.usage}:{})});
