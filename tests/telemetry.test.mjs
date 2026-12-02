@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
+import {TelemetryWriteBudget,TELEMETRY_DAILY_WRITE_CAPS,baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
 
 test('deployment class: production only on a public origin, explicit binding limited to known classes',()=>{
  assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://x.example.com'}),'production');
@@ -51,6 +51,16 @@ test('outcomes are classified from typed codes; uncoded failures are not guessed
  assert.equal(classifyError(new Error('plain')),'unclassified_error');
  for(const v of Object.values(cases))assert.ok(OUTCOME_CLASSES.includes(v));
 });
+test('Tavily plan and pay-as-you-go limits (432/433) are quota, not upstream outages',()=>{
+ assert.equal(classifyError({code:'TAVILY_HTTP_432',status:432}),'auth_or_quota');
+ assert.equal(classifyError({code:'TAVILY_HTTP_433',status:433}),'auth_or_quota');
+ assert.equal(classifyOutcome(null,{code:'TAVILY_HTTP_432',status:432}),'auth_or_quota');
+ assert.equal(classifyError({code:'TAVILY_HTTP_432',http_status:432}),'auth_or_quota');
+ assert.equal(classifyError({code:'UPSTREAM_HTTP',status:432}),'upstream_error','432 is Tavily-specific; other providers are unchanged');
+ assert.equal(classifyError({code:'UPSTREAM_HTTP',status:433}),'upstream_error');
+ assert.equal(classifyError({code:'TAVILY_HTTP_500',status:500}),'upstream_error');
+ assert.equal(classifyError({code:'TAVILY_HTTP_429',status:429}),'rate_limited','rate limit still wins');
+});
 test('extraction outcomes count attempted pages only and never record URLs or content',()=>{
  const one=(tool,value,error)=>extractionOutcomes(tool,value,error);
  assert.deepEqual(one('fetch_page',{url:'https://secret.example.org/p',content:'private text',extraction:'main',truncated:true}),[{tool:'fetch_page',outcome:'main_content',pages:1,truncated:1}]);
@@ -68,7 +78,7 @@ test('extraction outcomes count attempted pages only and never record URLs or co
  assert.deepEqual(one('fetch_page',null,{code:'BUSY'}),[]);
  assert.deepEqual(one('fetch_page',{content:'x',extraction:'main',cache:{status:'hit'}}),[],'cache hits do not re-measure extraction');
  assert.deepEqual(one('web_search',{results:[]}),[]);
- const batch=one('batch_read',{results:[{content:'a',extraction:'main'},{content:'b',extraction:'main',truncated:true},{content:'c',extraction:'body'}],errors:[{url:'https://x.example.org',code:'PAGE_EMPTY'},{code:'UPSTREAM_HTTP'}]});
+ const batch=one('batch_read',{results:[{content:'a',extraction:'main'},{content:'b',extraction:'main',truncated:true},{content:'c',extraction:'body'}],errors:[{url:'https://x.example.org',code:'PAGE_EMPTY'},{url:'https://y.example.org',code:'UPSTREAM_HTTP'}]});
  assert.deepEqual(batch.find(r=>r.outcome==='main_content'),{tool:'batch_read',outcome:'main_content',pages:2,truncated:1});
  assert.equal(batch.find(r=>r.outcome==='no_readable_text').pages,1);assert.equal(batch.find(r=>r.outcome==='http_error').pages,1);
  assert.deepEqual(one('batch_read',null,{code:'DEADLINE_EXCEEDED'}),[],'a whole-batch failure is not attributed to pages');
@@ -78,6 +88,16 @@ test('extraction outcomes count attempted pages only and never record URLs or co
  for(const r of all)assert.ok(EXTRACTION_OUTCOMES.includes(r.outcome));
  assert.equal(JSON.stringify(all).includes('secret'),false);assert.equal(JSON.stringify(all).includes('private'),false);
  assert.ok(one('batch_read',{results:Array.from({length:500},()=>({content:'a',extraction:'main'}))})[0].pages<=100,'bounded per call');
+});
+test('batch_read deadline sentinel is a batch-level marker, not an attempted page',()=>{
+ const page={url:'https://a.example/',content:'x',extraction:'main'};
+ const rows=extractionOutcomes('batch_read',{provider:'direct',results:[page],errors:[{code:'DEADLINE_EXCEEDED'}],partial:true});
+ assert.deepEqual(rows,[{tool:'batch_read',outcome:'main_content',pages:1,truncated:0}],'url-less deadline marker must not count as a timeout page');
+ assert.deepEqual(extractionOutcomes('batch_read',{provider:'direct',results:[],errors:[{code:'DEADLINE_EXCEEDED'}],partial:true}),[],'marker alone attributes no pages');
+ const withPageTimeout=extractionOutcomes('batch_read',{results:[page],errors:[{url:'https://b.example/',code:'DEADLINE_EXCEEDED'},{code:'DEADLINE_EXCEEDED'}],partial:true});
+ assert.equal(withPageTimeout.find(r=>r.outcome==='timeout')?.pages,1,'a per-page timeout that identifies its url is still counted once');
+ for(const url of ['',null,undefined,42])assert.equal(extractionOutcomes('batch_read',{results:[],errors:[{url,code:'UPSTREAM_HTTP'}]}).length,0,'errors without a usable url are not attributed to pages');
+ assert.equal(extractionOutcomes('fetch_page',null,{code:'DEADLINE_EXCEEDED'})[0].outcome,'timeout','single-page tools are unchanged');
 });
 test('admission rejections never lower quality or extraction metrics; genuine failures still do',async()=>{
  const {directQuality,blankQuality,qualityRates,QUALITY_FIELDS}=await import('../src/core/search-quality.js');
@@ -115,4 +135,68 @@ test('admission rejections never lower quality or extraction metrics; genuine fa
  assert.equal(genuine.q.errors,1);assert.ok(genuine.rates.success_rate_pct<base.rates.success_rate_pct);
  assert.equal(genuine.extraction.get('timeout'),1);
  assert.equal(genuine.outcomes.get('timeout'),1);
+});
+test('Tavily 432/433 from the real client are quota end to end, with fetch stubbed (no network)',async()=>{
+ const tv=await import('../src/tavily/client.js'),env={TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-tavily'},orig=globalThis.fetch;
+ try{
+  for(const status of [432,433]){
+   globalThis.fetch=async()=>Response.json({detail:'plan'},{status});
+   const error=await tv.tavilySearch(env,{query:'x'}).then(()=>null,e=>e);
+   assert.equal(error.code,'TAVILY_HTTP_'+status);
+   assert.equal(classifyError(error),'auth_or_quota',String(status));assert.equal(classifyOutcome(null,error),'auth_or_quota');
+  }
+  globalThis.fetch=async()=>Response.json({},{status:434});
+  assert.equal(classifyError(await tv.tavilySearch(env,{query:'x'}).then(()=>null,e=>e)),'upstream_error','other Tavily statuses are unchanged');
+ }finally{globalThis.fetch=orig;}
+});
+test('origin refusals and PDF outcomes keep their bundle classification',()=>{
+ for(const code of ['SOURCE_ACCESS_RESTRICTED','SOURCE_BLOCKED'])for(const status of [undefined,401,403]){
+  assert.equal(classifyError({code,status}),'upstream_error',code+' '+status+': the origin refused, not our credentials');
+  assert.equal(extractionOutcomes('fetch_page',null,{code,status})[0].outcome,'blocked_or_redirect',code);
+ }
+ const expected={PDF_NO_TEXT_LAYER:'no_readable_text',PDF_CONTENT:'unsupported_content',PDF_INVALID:'unsupported_content',PDF_PARSE_FAILED:'unsupported_content',PDF_UNSUPPORTED_ENCODING:'unsupported_content',PDF_AMBIGUOUS_STRUCTURE:'unsupported_content',PDF_TIME_LIMIT:'timeout',PDF_BYTE_LIMIT:'too_large',PDF_PAGE_LIMIT:'too_large'};
+ for(const [code,outcome] of Object.entries(expected)){
+  assert.equal(extractionOutcomes('fetch_page',null,{code})[0].outcome,outcome,code);
+  assert.equal(extractionOutcomes('batch_read',{results:[],errors:[{url:'https://p.example/a.pdf',code}]})[0].outcome,outcome,'batch '+code);
+ }
+ assert.equal(OUTCOME_CLASSES.includes('origin_refused'),false,'outcome classes and stored columns are unchanged');
+});
+test('page failure codes are own-property lookups: prototype keys never select a mapping',()=>{
+ for(const code of ['constructor','__proto__','toString','hasOwnProperty','valueOf']){
+  assert.equal(extractionOutcomes('fetch_page',null,{code})[0].outcome,'fetch_failed',code);
+  assert.deepEqual(extractionOutcomes('batch_read',{results:[],errors:[{url:'https://p.example/',code}]}),[{tool:'batch_read',outcome:'fetch_failed',pages:1,truncated:0}],code);
+ }
+});
+test('the url-less batch deadline marker never reaches per-page rows, even beside real page errors and results',()=>{
+ const marker={code:'DEADLINE_EXCEEDED'},page={url:'https://a.example/',content:'x',extraction:'main'};
+ const value={provider:'direct',results:[page],errors:[{url:'https://b.example/',code:'PAGE_EMPTY'},marker,{...marker,url:''}],partial:true};
+ const rows=extractionOutcomes('batch_read',value);
+ assert.equal(rows.reduce((n,r)=>n+r.pages,0),2,'one success + one real page error; both url-less markers excluded');
+ assert.equal(rows.some(r=>r.outcome==='timeout'),false);
+ assert.equal(classifyOutcome(value,null),'partial','the marker still marks the whole call partial');
+ assert.equal(JSON.stringify(rows).includes('example'),false,'no URLs in rows');
+});
+test('the checked-in placeholder origin is test traffic, never production',()=>{
+ for(const origin of ['https://your-worker.your-subdomain.workers.dev','https://Your-Worker.Your-Subdomain.workers.dev/','  https://your-worker.your-subdomain.workers.dev  '])assert.equal(baseTraffic({PUBLIC_ORIGIN:origin}),'test',origin);
+ for(const origin of ['https://search.example.com','https://your-worker.your-subdomain.workers.dev.evil.example','https://my-worker.my-subdomain.workers.dev'])assert.equal(baseTraffic({PUBLIC_ORIGIN:origin}),'production',origin);
+ assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://your-worker.your-subdomain.workers.dev',TELEMETRY_TRAFFIC_CLASS:'synthetic'}),'synthetic','an explicit class still wins');
+ assert.equal(requestTraffic(baseTraffic({PUBLIC_ORIGIN:'https://your-worker.your-subdomain.workers.dev'}),'production'),'test','a header still cannot promote');
+});
+test('telemetry write budget: per-class daily caps, drops counted, bounded state, persisted in batches',()=>{
+ assert.deepEqual(Object.keys(TELEMETRY_DAILY_WRITE_CAPS).sort(),['production','synthetic','test']);
+ assert.ok(Object.isFrozen(TELEMETRY_DAILY_WRITE_CAPS));
+ assert.ok(Object.values(TELEMETRY_DAILY_WRITE_CAPS).reduce((a,b)=>a+b,0)<=25000,'a quarter of the 100,000 daily rows at most');
+ const saved=[],store=new Map(),b=new TelemetryWriteBudget({caps:{production:10,synthetic:3,test:3},flushEvery:4,load:(t,d)=>store.get(t+d)||0,save:(t,d,n)=>{store.set(t+d,n);saved.push([t,d,n]);}});
+ assert.equal(b.take('production',1,6),true);assert.equal(b.take('production',1,5),false,'would exceed the cap');assert.equal(b.take('production',1,4),true);assert.equal(b.take('production',1),false);
+ assert.deepEqual(b.snapshot('production',1),{traffic:'production',day:1,cap:10,used:10,dropped_since_restart:6});
+ assert.equal(b.take('synthetic',1,3),true,'synthetic usage cannot consume production budget, nor vice versa');assert.equal(b.take('synthetic',1),false);
+ assert.deepEqual(saved,[['production',1,6],['production',1,10],['synthetic',1,3]],'persisted once per 4 rows or at the cap, not per call');
+ for(const bad of ['legacy_unclassified','__proto__','constructor','toString','bogus'])assert.equal(b.take(bad,1),false,bad+' has no budget');
+ for(const rows of [0,-1,1.5,NaN,'2'])assert.equal(b.take('test',1,rows),false);
+ assert.equal(b.take('production',2),true,'a new day resets usage');assert.equal(b.snapshot('production',2).used,1);assert.equal(b.snapshot('production',2).dropped_since_restart,0);
+ assert.equal(b.state.size,1,'only the current day is held in memory');
+ const restarted=new TelemetryWriteBudget({caps:{production:10,synthetic:3,test:3},flushEvery:4,load:(t,d)=>store.get(t+d)||0,save:()=>{}});
+ assert.equal(restarted.take('synthetic',1),false,'persisted usage survives a restart');
+ const broken=new TelemetryWriteBudget({caps:{production:2,synthetic:1,test:1},load:()=>{throw new Error('sql');},save:()=>{throw new Error('sql');}});
+ assert.equal(broken.take('production',1,2),true,'storage failures never block or throw');assert.equal(broken.take('production',1),false);
 });

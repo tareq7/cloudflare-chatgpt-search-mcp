@@ -20,7 +20,8 @@ import {countsAsToolHealthFailure,errorMetadata} from './core/error-catalog.js';
 import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-after.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {registrableDomain} from './core/source-identity.js';
-import {TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
+import {canonicalCacheArgs} from './core/cache-keys.js';
+import {TelemetryWriteBudget,TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
 
 // Traffic class of the outermost owner request. Nested research steps inherit it.
 const trafficContext=new AsyncLocalStorage();
@@ -32,7 +33,7 @@ const MAX_PAGE_HOST_GATES=64;
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(8,32);this.providerNetworks=new Map();this.pageHostNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
+    this.inFlight=new Map();this.telemetryBudget=new TelemetryWriteBudget({load:(traffic,day)=>this.ctx.storage.sql.exec('SELECT used FROM counters WHERE id=?','telemetry_writes:'+traffic+':'+day).toArray()[0]?.used||0,save:(traffic,day,used)=>this.ctx.storage.sql.exec('INSERT INTO counters VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET used=excluded.used','telemetry_writes:'+traffic+':'+day,used,(day+2)*86400000)});this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(8,32);this.providerNetworks=new Map();this.pageHostNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
     this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args),Date.now,{rerankAvailable:()=>!!this.env.JINA_API_KEY});
     ctx.blockConcurrencyWhile(async () => {
       initializeResearch(ctx.storage.sql);
@@ -171,10 +172,16 @@ export class SearchCoordinator extends DurableObject {
     catch(error){failed=countsAsToolHealthFailure(error)?1:0;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(errorMetadata(error?.code)?.retryable===false?{retryable:false}:{}),...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{})};}
     finally{if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&TOOL_NAMES.includes(tool)){
       const measured=Math.max(0,Date.now()-started),elapsed=Math.min(60000,measured),cacheHit=['hit','hit_partial','coalesced'].includes(value?.cache?.status)?1:0;
-      try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics_v2 VALUES(?,?,1,?,?,?,?) ON CONFLICT(traffic,tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',traffic,tool,failed,cacheHit,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
-      try{this.recordOutcome(tool,traffic,classifyOutcome(value,qualityError),measured,extractionOutcomes(tool,value,qualityError));}catch{/* Telemetry is best-effort. */}
+      let extraction=[];try{extraction=extractionOutcomes(tool,value,qualityError);}catch{/* Telemetry is best-effort. */}
+      // One admission covers this call's tool_metrics_v2 and tool_latency rows plus its extraction rows (Workers Free write budget).
+      if(this.admitTelemetry(traffic,2+extraction.length)){
+        try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics_v2 VALUES(?,?,1,?,?,?,?) ON CONFLICT(traffic,tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',traffic,tool,failed,cacheHit,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
+        try{this.recordOutcome(tool,traffic,classifyOutcome(value,qualityError),measured,extraction);}catch{/* Telemetry is best-effort. */}
+      }
     }}
   }
+  // Daily per-class cap on telemetry rows so passive metrics stay far inside the Workers Free write allowance.
+  admitTelemetry(traffic,rows,now=Date.now()){try{return this.telemetryBudget.take(traffic,qualityDay(now),rows);}catch{return false;}}
   recordOutcome(tool,traffic,outcome,elapsed,extraction=[],now=Date.now()) {
     if(!TOOL_NAMES.includes(tool)||!TRAFFIC_CLASSES.includes(traffic)||!OUTCOME_CLASSES.includes(outcome))return;
     const day=qualityDay(now),sql=this.ctx.storage.sql;
@@ -215,8 +222,8 @@ export class SearchCoordinator extends DurableObject {
     const partialCache=tool==='gdelt_news'||tool==='archive_search';
     const {fresh,...cacheArgs}=args;
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
-    const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',tool,canonical(cacheArgs)])));
+    // Search text is normalized for the key only (spacing); the request keeps the caller's text.
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',tool,canonicalCacheArgs(cacheArgs)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=!fresh&&this.readCache(key);if(hit)return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -302,6 +309,7 @@ export class SearchCoordinator extends DurableObject {
   recordQuality(rows,now=Date.now()) {
     if(!rows.length)return;
     const traffic=this.currentTraffic();if(!TRAFFIC_CLASSES.includes(traffic))return;
+    if(!this.admitTelemetry(traffic,rows.length,now))return;
     const day=qualityDay(now),sql=this.ctx.storage.sql;
     if(this.qualityPrunedDay!==day){sql.exec('DELETE FROM search_quality_v2 WHERE day<?',day-89);this.qualityPrunedDay=day;}
     const fields=QUALITY_FIELDS.join(','), placeholders=QUALITY_FIELDS.map(()=>'?').join(','), updates=QUALITY_FIELDS.map(k=>k+'='+k+'+excluded.'+k).join(',');
@@ -341,7 +349,7 @@ export class SearchCoordinator extends DurableObject {
     }
     const rows=[...tools.values()].map(t=>({traffic:t.traffic,tool:t.tool,calls:t.calls,outcomes:t.outcomes,latency_histogram:Object.fromEntries(bucketLabels().map((l,i)=>[l,t.buckets[i]])),latency:histogramSummary(t.buckets),mean_latency_ms:t.calls?Math.round(t.total_ms/t.calls):null,low_sample_warning:t.calls<10}));
     const extraction=sql.exec('SELECT traffic,tool,outcome,SUM(pages) pages,SUM(truncated) truncated FROM extraction_outcomes'+where+' GROUP BY traffic,tool,outcome ORDER BY traffic,tool,outcome LIMIT 1000',...bindings).toArray();
-    return {schema:1,mode:'passive_only',days,retention_days:TELEMETRY_RETENTION_DAYS,traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,latency_bounds_ms:[...LATENCY_BOUNDS_MS],outcome_classes:[...OUTCOME_CLASSES],extraction_outcome_classes:[...EXTRACTION_OUTCOMES],rows,extraction,notes:['Latency is wall time measured inside the owner coordinator, including queueing; quantiles are histogram upper bounds (value is at or below the bound), null when in the overflow bucket.','Outcome classes come from typed error codes; uncoded failures are reported as unclassified_error rather than guessed.','Extraction outcomes count attempted pages only; cache hits, skipped and invalid requests are excluded. They describe extraction mechanics, not content accuracy or relevance.','No queries, URLs, hosts, titles or content are retained. The default view is this deployment\'s own traffic class only.']};
+    return {schema:1,mode:'passive_only',days,retention_days:TELEMETRY_RETENTION_DAYS,traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,latency_bounds_ms:[...LATENCY_BOUNDS_MS],outcome_classes:[...OUTCOME_CLASSES],extraction_outcome_classes:[...EXTRACTION_OUTCOMES],rows,extraction,write_budget:TRAFFIC_CLASSES.map(t=>this.telemetryBudget.snapshot(t,day)),notes:['Latency is wall time measured inside the owner coordinator, including queueing; quantiles are histogram upper bounds (value is at or below the bound), null when in the overflow bucket.','Outcome classes come from typed error codes; uncoded failures are reported as unclassified_error rather than guessed.','Extraction outcomes count attempted pages only; cache hits, skipped and invalid requests are excluded. They describe extraction mechanics, not content accuracy or relevance.','No queries, URLs, hosts, titles or content are retained. The default view is this deployment\'s own traffic class only.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
