@@ -120,3 +120,5 @@ test('real provider adapters return valid wire output for non-HTML reads and agg
   }
  }finally{globalThis.fetch=original;await client.close();await server.close();}
 });
+
+test('direct and Jina page title requirements differ intentionally',()=>{const value={url,content,truncated:false};assert.equal(TOOL_OUTPUT_SCHEMAS.fetch_page.safeParse(value).success,true);assert.equal(TOOL_OUTPUT_SCHEMAS.jina_read.safeParse(value).success,false);assert.equal(TOOL_OUTPUT_SCHEMAS.jina_search.safeParse({provider:'jina-search',query:'fixture',results:[value]}).success,false);});

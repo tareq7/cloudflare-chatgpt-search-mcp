@@ -9,7 +9,9 @@ const obj=shape=>z.looseObject(shape);
 const list=x=>z.array(x), strings=list(text);
 const metadata=z.record(z.string(),z.unknown());
 const row=obj({url:opt(text),title:opt(text),content:opt(text),published_date:nullable(text),score:opt(n)});
-const page=obj({url:text,title:opt(text),content:text,truncated:bool,source_truncated:opt(bool),renderer:opt(text),provider:opt(text),content_type:opt(text),extraction:opt(text)});
+// Direct text/JSON/XML may have no title; Jina always supplies a string.
+const pageFields={url:text,content:text,truncated:bool,source_truncated:opt(bool),renderer:opt(text),provider:opt(text),content_type:opt(text),extraction:opt(text)};
+const page=obj({...pageFields,title:opt(text)}), jinaPage=obj({...pageFields,title:text});
 const error=obj({code:opt(text),message:opt(text),provider:opt(text),url:opt(text),query:opt(text),status:opt(int)});
 const cache=obj({status:text,age_ms:opt(n)});
 const compact={truncated:opt(bool),_note:opt(text),_output_summary:opt(metadata),cache:opt(cache)};
@@ -22,7 +24,7 @@ const compactObject=(shape,required=[],oneOf=[],always=[])=>obj({...compact,...s
   if(oneOf.length&&!oneOf.some(k=>value[k]!=null))missing.push(oneOf.join(' or '));
  }
  if(missing.length)ctx.addIssue({code:'custom',message:'Missing successful response field(s): '+missing.join(', ')});
-});
+}).describe('Ordinary success requires '+(required.join(', ')||'the provider acknowledgement')+(oneOf.length?'; at least one of '+oneOf.join(', '):'')+(always.length?'; always requires '+always.join(', '):'')+'. Fields may be omitted only for an explicitly truncated response with a nonempty _note; always-required fields remain mandatory.');
 // Compaction can omit even normally present fields when the output budget is
 // exceeded. These contracts describe available fields without inventing them.
 const aggregate=compactObject({queries:opt(strings),retrieved_at:opt(text),results:opt(list(row)),providers:opt(list(obj({provider:text,query:text,usage:opt(metadata)}))),errors:opt(list(error)),partial:opt(bool),reranked:opt(bool),expansion:opt(metadata),routing:opt(metadata),verification:opt(metadata),specialist_coverage:opt(list(obj({provider:text,query:text,coverage:metadata,partial:bool}))),content_duplicates_removed:opt(int),blocked_results_removed:opt(int)},['queries','retrieved_at','results','providers','errors','partial','reranked']);
@@ -35,8 +37,8 @@ const passage=obj({start:int,end:int,matched_terms:int,quote_match:bool,flags:st
 export const TOOL_OUTPUT_SCHEMAS=Object.freeze({
  fetch_page:page,
  github_search:obj({query:text,kind:text,total_count:opt(int),incomplete_results:bool,results:list(obj({name:text,url:text,description:text,repository:opt(text),stars:opt(n),language:nullable(text),updated_at:opt(text)})),cache:opt(cache)}),
- jina_read:page.extend({title:text}),
- jina_search:obj({provider:text,query:text,results:list(page.extend({title:text})),cache:opt(cache)}),
+ jina_read:jinaPage,
+ jina_search:obj({provider:text,query:text,results:list(jinaPage),cache:opt(cache)}),
  jina_rerank:obj({provider:text,model:text,results:list(obj({index:int.nonnegative(),relevance_score:n})),cache:opt(cache)}),
  web_search:aggregate,deep_search:aggregate,
  batch_read:compactObject({provider:opt(text),results:opt(list(row)),errors:opt(list(error)),partial:opt(bool)},['provider','results','errors','partial']),
