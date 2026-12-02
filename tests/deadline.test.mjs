@@ -78,3 +78,104 @@ test('composed snapshots remain isolated between concurrent runs',async()=>{
   ]);
   assert.equal(a,'A');assert.equal(b,'B');
 });
+// ---- follow-up: receiver, snapshot ordering and idempotence ----
+test('legacy run.onDeadline keeps its run receiver and registered callbacks get the run too',async()=>{
+  let legacyThis,registeredThis,run;
+  const r=await api.withDeadline(20,()=>{
+    run=api.currentRun();
+    run.marker='run-marker';
+    run.onDeadline=function(){legacyThis=this;return {from:this.marker};};
+    api.onDeadline(function(){registeredThis=this;});
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(r,{from:'run-marker'});assert.equal(legacyThis,run);assert.equal(registeredThis,run);
+});
+test('callbacks run in a deterministic order: legacy first, then registration order',async()=>{
+  const calls=[];
+  const r=await api.withDeadline(20,()=>{
+    api.onDeadline(()=>{calls.push('a');return 'a';});
+    api.currentRun().onDeadline=()=>{calls.push('legacy');};
+    api.onDeadline(()=>{calls.push('b');return 'b';});
+    api.onDeadline(()=>{calls.push('c');return 'c';});
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(calls,['legacy','a','b','c']);assert.equal(r,'a','earliest defined value wins even when the legacy callback returns undefined');
+});
+test('registering during the snapshot neither skips nor duplicates entries',async()=>{
+  const calls=[];
+  const r=await api.withDeadline(20,()=>{
+    api.onDeadline(()=>{calls.push('a');api.onDeadline(()=>{calls.push('late');return 'late';});});
+    api.onDeadline(()=>{calls.push('b');return 'b';});
+    api.onDeadline(()=>{calls.push('c');});
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(calls,['a','b','c']);assert.equal(r,'b');
+});
+test('unregistering during the snapshot skips only the removed entry',async()=>{
+  const calls=[];let offB,offA;
+  const r=await api.withDeadline(20,()=>{
+    offA=api.onDeadline(()=>{calls.push('a');offB();offA();});
+    offB=api.onDeadline(()=>{calls.push('b');return 'b';});
+    api.onDeadline(()=>{calls.push('c');return 'c';});
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(calls,['a','c']);assert.equal(r,'c');
+});
+test('a throwing callback is isolated and later callbacks still run',async()=>{
+  const calls=[];
+  const r=await api.withDeadline(20,()=>{
+    api.currentRun().onDeadline=()=>{calls.push('legacy');throw Error('legacy broke');};
+    api.onDeadline(()=>{calls.push('a');throw Error('broke');});
+    api.onDeadline(()=>{calls.push('b');return {ok:true};});
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(calls,['legacy','a','b']);assert.deepEqual(r,{ok:true});
+});
+test('undefined partials never win and a falsy defined partial does',async()=>{
+  assert.equal(await api.withDeadline(20,()=>{api.onDeadline(()=>undefined);api.onDeadline(()=>0);api.onDeadline(()=>'later');return new Promise(()=>{});}),0);
+});
+test('each callback runs at most once per expiry, including repeated snapshots and parent-abort propagation',async()=>{
+  const counts={outer:0,inner:0};let run;
+  const r=await api.withDeadline(30,()=>{
+    api.onDeadline(()=>{counts.outer++;return 'outer';});
+    return api.withDeadline(10000,()=>{
+      run=api.currentRun();api.onDeadline(()=>{counts.inner++;return 'inner';});
+      assert.equal(api.deadlineSnapshot(run),'inner');assert.equal(api.deadlineSnapshot(run),'inner');
+      return new Promise(()=>{});
+    },Infinity,{forceNew:true});
+  });
+  // The explicit snapshots above ran the inner callback once; expiry must not run it again.
+  assert.deepEqual(counts.inner,1);assert.equal(counts.outer,1);assert.equal(r,'outer');
+  await new Promise(r=>setTimeout(r,80));assert.deepEqual(counts,{outer:1,inner:1});
+});
+test('forced child run fires once when both its own timer and the parent abort apply',async()=>{
+  let n=0;
+  await assert.rejects(api.withDeadline(30,()=>api.withDeadline(30,()=>{api.onDeadline(()=>{n++;});return new Promise(()=>{});},Infinity,{forceNew:true})),e=>e.code==='DEADLINE_EXCEEDED');
+  await new Promise(r=>setTimeout(r,60));assert.equal(n,1);
+});
+test('gdelt-ngrams style save/restore of run.onDeadline still composes with registered callbacks',async()=>{
+  // Mirrors src/providers/gdelt-ngrams.js: own handler only when none is set, restored in finally.
+  const r=await api.withDeadline(40,async()=>{
+    const run=api.currentRun(),previous=run.onDeadline,own=()=>({layer:'own'});
+    api.onDeadline(()=>({layer:'registered'}));
+    if(!previous)run.onDeadline=own;
+    try{await Promise.race([new Promise(()=>{}),new Promise((_,rej)=>setTimeout(rej,1000))]);}finally{if(run.onDeadline===own)run.onDeadline=previous;}
+  });
+  assert.deepEqual(r,{layer:'own'});
+  // Finished inner call restores the property, so an outer (aggregate-style) handler stays first.
+  const outer=await api.withDeadline(40,async()=>{
+    const run=api.currentRun();run.onDeadline=()=>({layer:'aggregate'});
+    const previous=run.onDeadline,own=()=>({layer:'own'});
+    if(!previous)run.onDeadline=own;
+    try{}finally{if(run.onDeadline===own)run.onDeadline=previous;}
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(outer,{layer:'aggregate'});
+  const restored=await api.withDeadline(40,async()=>{
+    const run=api.currentRun(),own=()=>({layer:'own'});run.onDeadline=own;
+    try{}finally{if(run.onDeadline===own)run.onDeadline=undefined;}
+    api.onDeadline(()=>({layer:'registered'}));
+    return new Promise(()=>{});
+  });
+  assert.deepEqual(restored,{layer:'registered'});
+});

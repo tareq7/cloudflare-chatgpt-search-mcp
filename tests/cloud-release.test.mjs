@@ -152,23 +152,190 @@ test('H2: successful release is unchanged by the fencing logic',async()=>{
  const f=fixture();const r=await runRelease({...f.args,probe:healthyProbe});assert.equal(r.health_verified,true);assert.deepEqual(f.activations,['new']);
 });
 
+// ---- H2 (follow-up): bounded re-fence, uncertain observations need a human ----
+// Activation POST times out and applies later; the Nth deployment read after that reveals it.
+function lateActivation(f,{atObservation=9,beforeLate}={}){
+ const original=f.args.api,state={pendingLate:false,observations:0,oldPosts:0,applied:false};
+ f.args.api=async(method,path,body)=>{
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='new'&&!state.applied){state.pendingLate=true;throw Error('The operation was aborted due to timeout');}
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='old'){state.oldPosts++;if(state.fenceFailure?.(state.oldPosts))throw Error('Cloudflare POST failed: HTTP 500');}
+  if(method==='GET'&&path==='/deployments'&&state.pendingLate){
+   state.observations++;
+   if(state.observations===atObservation){state.pendingLate=false;state.applied=true;await original('POST','/deployments',{code_update_strategy:{mode:'deferred',max_delay:DO_UPDATE_DELAY_SECONDS},versions:[{version_id:'new',percentage:100}]});}
+   if(state.observations>=atObservation&&state.readFailure?.(state.observations))throw Error('Cloudflare GET failed: HTTP 503');
+   if(state.observations===atObservation&&beforeLate)return beforeLate();
+  }
+  return original(method,path,body);
+ };
+ return state;
+}
+test('H2b: late activation re-fence retries after a failed POST and then succeeds',async()=>{
+ const f=fixture(),events=[],state=lateActivation(f);state.fenceFailure=n=>n===2;
+ const err=await runRelease({...f.args,report:e=>events.push(e)}).catch(e=>e);
+ assert.match(err.message,/^Activation POST failed.*activation outcome not confirmed/);assert.match(err.message,/; rolled back to old$/);
+ assert.equal(f.active(),'old');assert.equal(state.oldPosts,3);
+ const attempts=events.filter(e=>e.event==='fence_attempt');
+ assert.deepEqual(attempts.map(e=>[e.attempt,e.outcome]),[[1,'post_failed'],[2,'confirmed']]);
+});
+test('H2b: re-fence that never succeeds ends in manual intervention with the live version',async()=>{
+ const f=fixture(),events=[],state=lateActivation(f);state.fenceFailure=n=>n>=2;
+ const err=await runRelease({...f.args,report:e=>events.push(e)}).catch(e=>e);
+ assert.match(err.message,/^Activation POST failed/);assert.match(err.message,/could not be fenced after 3 attempts/);assert.match(err.message,/HTTP 500/);
+ assert.match(err.message,/manual intervention required/);assert.match(err.message,/live version=new/);assert.doesNotMatch(err.message,/; rolled back to old$/);
+ assert.match(err.cause.message,/^Activation POST failed/);assert.equal(f.active(),'new');
+ assert.equal(events.filter(e=>e.event==='fence_attempt').length,3);assert.equal(state.oldPosts,4);
+});
+test('H2b: unreadable state throughout the settle window is never reported as rolled back',async()=>{
+ const f=fixture(),state=lateActivation(f,{atObservation:1e9});state.readFailure=()=>false;
+ const original=f.args.api;let restoredSeen=false;
+ f.args.api=async(method,path,body)=>{
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='old')restoredSeen='posted';
+  if(method==='GET'&&path==='/deployments'&&restoredSeen==='after'){throw Error('Cloudflare GET failed: HTTP 503');}
+  const r=await original(method,path,body);
+  if(method==='GET'&&path==='/deployments'&&restoredSeen==='posted')restoredSeen='after';
+  return r;
+ };
+ const err=await runRelease(f.args).catch(e=>e);
+ assert.match(err.message,/^Activation POST failed/);assert.match(err.message,/manual intervention required/);assert.match(err.message,/live version=unknown/);assert.match(err.message,/HTTP 503/);
+ assert.doesNotMatch(err.message,/; rolled back to old$/);assert.match(err.cause.message,/^Activation POST failed/);
+});
+test('H2b: uncertain final observation after a confirmed activation needs manual intervention',async()=>{
+ const f=fixture({unhealthy:true});const original=f.args.api;let rollbackPosted=false,readsAfter=0;
+ f.args.api=async(method,path,body)=>{
+  if(method==='GET'&&path==='/deployments'&&rollbackPosted&&++readsAfter>1)throw Error('Cloudflare GET failed: HTTP 503');
+  const r=await original(method,path,body);
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='old')rollbackPosted=true;
+  return r;
+ };
+ const err=await runRelease(f.args).catch(e=>e);
+ assert.match(err.message,/^Release health, schema, authorization or readiness verification failed/);
+ assert.match(err.message,/rollback to old could not be confirmed/);assert.match(err.message,/HTTP 503/);assert.match(err.message,/manual intervention required/);assert.match(err.message,/live version=unknown/);
+ assert.doesNotMatch(err.message,/; rolled back to old$/);assert.equal(f.active(),'old');
+});
+test('H2b: a third-party version appearing in the settle window is never overwritten',async()=>{
+ const f=fixture();const original=f.args.api;let pending=false,observations=0,oldPosts=0;
+ f.args.api=async(method,path,body)=>{
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='new'){pending=true;throw Error('timeout');}
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='old')oldPosts++;
+  if(method==='GET'&&path==='/deployments'&&pending&&++observations>=8)return {deployments:[{versions:[{version_id:'other',percentage:100}]}]};
+  return original(method,path,body);
+ };
+ const err=await runRelease(f.args).catch(e=>e);
+ assert.match(err.message,/concurrent activation detected after rollback; live version=other/);
+ assert.equal(oldPosts,1);assert.deepEqual(f.activations,['old']);
+});
+test('H2b: a third-party version appearing between fence attempts aborts without another POST',async()=>{
+ const f=fixture(),state=lateActivation(f);state.fenceFailure=n=>n===2;
+ const original=f.args.api;let hijack=false;
+ f.args.api=async(method,path,body)=>{
+  if(method==='POST'&&path==='/deployments'&&body.versions[0].version_id==='old'&&state.oldPosts===1)hijack=true;
+  if(method==='GET'&&path==='/deployments'&&hijack&&state.oldPosts>=2)return {deployments:[{versions:[{version_id:'other',percentage:100}]}]};
+  return original(method,path,body);
+ };
+ const err=await runRelease(f.args).catch(e=>e);
+ assert.match(err.message,/concurrent activation detected during settle window; no further fence attempted; live version=other/);
+ assert.equal(state.oldPosts,2);
+});
+
 // ---- M5: configuration drift fails closed ----
-import {configDrift,stripJsonc,localBindingNames} from '../scripts/cloud-release.mjs';
+import {configDrift,stripJsonc,localBindingNames,localBindings,ENVIRONMENT_MANAGED_BINDINGS,VALUE_VERIFIED_VARS} from '../scripts/cloud-release.mjs';
 import {readFileSync} from 'node:fs';
-const prodVersion={resources:{bindings:[{name:'OAUTH_KV'},{name:'SEARCH_COORDINATOR'},{name:'TAVILY_ENABLED'},{name:'GLOBAL_KILL_SWITCH'},{name:'PUBLIC_ORIGIN'},{name:'OWNER_ID'},{name:'AUTH_EPOCH'},{name:'RELEASE_COMMIT'}],script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['global_fetch_strictly_public','nodejs_compat'],usage_model:'standard'}}};
-test('M5: committed wrangler.jsonc parses and matches a production with the same settings',()=>{
- const cfg=JSON.parse(stripJsonc(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')));
- assert.deepEqual(configDrift(cfg,prodVersion,{productionMigrationTag:'owner-security-v1'}),[]);
- assert.ok(localBindingNames(cfg).includes('SEARCH_COORDINATOR'));
+const checkedIn=()=>JSON.parse(stripJsonc(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')));
+// Realistic production: real values differ from the checked-in placeholders.
+const prodBindings=()=>[
+ {name:'OAUTH_KV',type:'kv_namespace',namespace_id:'4f1c2a9e8b7d4c3fa0e1d2c3b4a59687'},
+ {name:'SEARCH_COORDINATOR',type:'durable_object_namespace',class_name:'SearchCoordinator'},
+ {name:'TAVILY_ENABLED',type:'plain_text',text:'0'},
+ {name:'GLOBAL_KILL_SWITCH',type:'plain_text',text:'0'},
+ {name:'PUBLIC_ORIGIN',type:'plain_text',text:'https://search.example.org'},
+ {name:'OWNER_ID',type:'plain_text',text:'owner-7f3a'},
+ {name:'AUTH_EPOCH',type:'plain_text',text:'2'},
+ {name:'RELEASE_COMMIT',type:'plain_text',text:'abc'},
+ {name:'RELEASE_READINESS_SHA256',type:'secret_text'},
+ {name:'OWNER_SESSION_KEY',type:'secret_text'}
+];
+const prod=(bindings=prodBindings(),runtime={})=>({resources:{bindings,script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['global_fetch_strictly_public','nodejs_compat'],usage_model:'standard',...runtime}}});
+const withBinding=(name,patch)=>prodBindings().map(b=>b.name===name?{...b,...patch}:b);
+const without=name=>prodBindings().filter(b=>b.name!==name);
+test('M5: committed wrangler.jsonc parses and matches a realistic production with placeholder differences',()=>{
+ const cfg=checkedIn();
+ assert.equal(cfg.vars.OWNER_ID,'primary-owner');assert.equal(cfg.vars.AUTH_EPOCH,'2');
+ assert.deepEqual(configDrift(cfg,prod(),{productionMigrationTag:'owner-security-v1'}),[]);
+ assert.ok(localBindingNames(cfg).includes('SEARCH_COORDINATOR'));assert.deepEqual(localBindings(cfg).unsupported,[]);
+});
+test('M5: environment-managed set is explicit and placeholder values never cause drift',()=>{
+ assert.deepEqual(Object.keys(ENVIRONMENT_MANAGED_BINDINGS).sort(),['OAUTH_KV','OWNER_ID','PUBLIC_ORIGIN','RELEASE_COMMIT','RELEASE_READINESS_SHA256']);
+ assert.deepEqual([...VALUE_VERIFIED_VARS],['AUTH_EPOCH','GLOBAL_KILL_SWITCH','TAVILY_ENABLED']);
+ const cfg=checkedIn();
+ for(const [name,patch] of [['OWNER_ID',{text:'someone-else'}],['PUBLIC_ORIGIN',{text:'https://other.example.net'}],['OAUTH_KV',{namespace_id:'ffffffffffffffffffffffffffffffff'}]])
+  assert.deepEqual(configDrift(cfg,prod(withBinding(name,patch))),[],name);
+ // Presence and compatible type are still required for locally declared managed bindings.
+ assert.match(configDrift(cfg,prod(without('OWNER_ID'))).join(),/bindings missing in production: OWNER_ID/);
+ assert.match(configDrift(cfg,prod(withBinding('OAUTH_KV',{type:'plain_text',text:'x'}))).join(),/binding type mismatch: OAUTH_KV/);
+ assert.match(configDrift(cfg,prod(withBinding('PUBLIC_ORIGIN',{type:'secret_text'}))).join(),/binding type mismatch: PUBLIC_ORIGIN/);
+ assert.deepEqual(configDrift(cfg,prod(withBinding('OWNER_ID',{type:'secret_text',text:undefined}))),[],'OWNER_ID may be a secret in production');
+});
+test('M5: security vars are verified by value against production plain_text bindings',()=>{
+ const cfg=checkedIn();
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,AUTH_EPOCH:'2'}},prod(withBinding('AUTH_EPOCH',{text:'1'}))).join(),/security var AUTH_EPOCH local="2" production="1"/);
+ assert.match(configDrift(cfg,prod(withBinding('GLOBAL_KILL_SWITCH',{text:'1'}))).join(),/security var GLOBAL_KILL_SWITCH local="0" production="1"/);
+ assert.match(configDrift(cfg,prod(withBinding('TAVILY_ENABLED',{text:'1'}))).join(),/security var TAVILY_ENABLED/);
+ assert.match(configDrift(cfg,prod(withBinding('AUTH_EPOCH',{type:'secret_text',text:undefined}))).join(),/binding type mismatch: AUTH_EPOCH/);
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,GLOBAL_KILL_SWITCH:true}},prod(withBinding('GLOBAL_KILL_SWITCH',{type:'json',json:false}))).join(),/security var GLOBAL_KILL_SWITCH local=true production=false/);
 });
 test('M5: compat date, flags, new bindings and migrations are reported as drift',()=>{
- const base={compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat','global_fetch_strictly_public'],vars:{OWNER_ID:'x'},migrations:[{tag:'owner-security-v1'}]};
- assert.match(configDrift({...base,compatibility_date:'2026-12-01'},prodVersion).join(),/compatibility_date local=2026-12-01 production=2026-10-07/);
- assert.match(configDrift({...base,compatibility_flags:['nodejs_compat']},prodVersion).join(),/compatibility_flags/);
- assert.match(configDrift({...base,vars:{...base.vars,NEW_FLAG:'1'}},prodVersion).join(),/bindings missing in production: NEW_FLAG/);
- assert.match(configDrift({...base,migrations:[...base.migrations,{tag:'v2'}]},prodVersion,{productionMigrationTag:'owner-security-v1'}).join(),/durable_object_migration local=v2 production=owner-security-v1/);
- assert.deepEqual(configDrift({...base,migrations:[...base.migrations,{tag:'v2'}]},prodVersion),[],'unknown production tag is reported separately, not as drift');
- assert.deepEqual(configDrift(undefined,prodVersion),[],'callers that pass no config keep previous behaviour');
+ const cfg=checkedIn(),tag='owner-security-v1';
+ assert.match(configDrift({...cfg,compatibility_date:'2026-12-01'},prod()).join(),/compatibility_date local=2026-12-01 production=2026-10-07/);
+ assert.match(configDrift({...cfg,compatibility_flags:['nodejs_compat']},prod()).join(),/compatibility_flags/);
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,NEW_FLAG:'1'}},prod()).join(),/bindings missing in production: NEW_FLAG/);
+ assert.match(configDrift({...cfg,migrations:[...cfg.migrations,{tag:'v2'}]},prod(),{productionMigrationTag:tag}).join(),/durable_object_migration local=v2 production=owner-security-v1/);
+ assert.deepEqual(configDrift({...cfg,migrations:[...cfg.migrations,{tag:'v2'}]},prod()),[],'unknown production tag is reported separately, not as drift');
+ assert.deepEqual(configDrift(undefined,prod()),[],'callers that pass no config keep previous behaviour');
+ assert.match(configDrift({...cfg,usage_model:'bundled'},prod()).join(),/usage_model local=bundled production=standard/);
+});
+test('M5: omitted runtime fields use explicit semantics',()=>{
+ const {compatibility_date,compatibility_flags,usage_model,...rest}=checkedIn();
+ // compatibility_date omitted while production has one -> drift
+ assert.match(configDrift({...rest,compatibility_flags},prod()).join(),/compatibility_date local=\(omitted\) production=2026-10-07/);
+ // flags omitted -> compared as [] -> drift when production has flags, none when it has none
+ assert.match(configDrift({...rest,compatibility_date},prod()).join(),/compatibility_flags local=\(omitted: none\) production=global_fetch_strictly_public,nodejs_compat/);
+ assert.deepEqual(configDrift({...rest,compatibility_date},prod(prodBindings(),{compatibility_flags:undefined})),[]);
+ assert.deepEqual(configDrift({...rest,compatibility_date},prod(prodBindings(),{compatibility_flags:[]})),[]);
+ // flags declared but production omits them -> drift
+ assert.match(configDrift({...rest,compatibility_date,compatibility_flags},prod(prodBindings(),{compatibility_flags:undefined})).join(),/compatibility_flags/);
+ // usage_model omitted -> not compared (no invented default)
+ assert.deepEqual(configDrift({...rest,compatibility_date,compatibility_flags},prod(prodBindings(),{usage_model:'unbound'})),[]);
+});
+test('M5: unknown binding-bearing and unrecognised sections fail closed',()=>{
+ const cfg=checkedIn();
+ for(const key of ['analytics_engine_datasets_x','unsafe','wasm_modules','text_blobs','data_blobs','tail_consumers','env','assets','limits','placement','triggers','vpc_services','ratelimits']){
+  assert.match(configDrift({...cfg,[key]:{}},prod()).join(),new RegExp('unsupported config section: '+key+'(;|$)'),key);
+ }
+ assert.match(configDrift({...cfg,durable_objects:{...cfg.durable_objects,extra:1}},prod()).join(),/unsupported config section: durable_objects\.extra/);
+ assert.match(configDrift({...cfg,queues:{producers:[],extra:1}},prod()).join(),/unsupported config section: queues\.extra/);
+ assert.match(configDrift({...cfg,kv_namespaces:{}},prod()).join(),/unsupported config section: kv_namespaces/);
+ // Known non-binding settings are allowed.
+ assert.deepEqual(configDrift({...cfg,routes:[{pattern:'x.example.org/*'}],observability:{enabled:true},minify:true,build:{command:'x'},rules:[],queues:{consumers:[{queue:'q'}]}},prod()),[]);
+});
+test('M5: known binding sections are name- and type-aware',()=>{
+ const cfg={...checkedIn(),ai:{binding:'AI'},browser:{binding:'BROWSER'},analytics_engine_datasets:[{binding:'AE'}],vectorize:[{binding:'VEC'}],hyperdrive:[{binding:'HD'}],mtls_certificates:[{binding:'MTLS'}],dispatch_namespaces:[{binding:'DISPATCH'}],send_email:[{name:'MAIL'}],workflows:[{binding:'WF'}],version_metadata:{binding:'VM'},images:{binding:'IMG'},secrets_store_secrets:[{binding:'SS'}],pipelines:[{binding:'PIPE'}],r2_buckets:[{binding:'R2'}],d1_databases:[{binding:'DB'}],services:[{binding:'SVC'}],queues:{producers:[{binding:'Q'}]}};
+ const expected={AI:'ai',BROWSER:'browser',AE:'analytics_engine',VEC:'vectorize',HD:'hyperdrive',MTLS:'mtls_certificate',DISPATCH:'dispatch_namespace',MAIL:'send_email',WF:'workflow',VM:'version_metadata',IMG:'images',SS:'secrets_store_secret',PIPE:'pipelines',R2:'r2_bucket',DB:'d1',SVC:'service',Q:'queue'};
+ const extra=Object.entries(expected).map(([name,type])=>({name,type}));
+ assert.deepEqual(localBindings(cfg).unsupported,[]);
+ assert.deepEqual(configDrift(cfg,prod([...prodBindings(),...extra])),[]);
+ assert.match(configDrift(cfg,prod(prodBindings())).join(),/bindings missing in production: AE,AI,BROWSER,DB,DISPATCH,HD,IMG,MAIL,MTLS,PIPE,Q,R2,SS,SVC,VEC,VM,WF/);
+ assert.match(configDrift(cfg,prod([...prodBindings(),...extra.map(b=>b.name==='AI'?{name:'AI',type:'plain_text',text:'x'}:b)])).join(),/binding type mismatch: AI local=ai production=plain_text/);
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,NEW_VAR:'x'}},prod([...prodBindings(),...extra,{name:'NEW_VAR',type:'secret_text'}])).join(),/binding type mismatch: NEW_VAR local=plain_text production=secret_text/);
+});
+test('M5: bindings removed locally are detected, except managed and secret ones',()=>{
+ const cfg=checkedIn();
+ const extra=[{name:'OLD_SERVICE',type:'service'},{name:'LEGACY_FLAG',type:'plain_text',text:'1'},{name:'API_KEY',type:'secret_text'},{name:'SIGNING',type:'secret_key'}];
+ const drift=configDrift(cfg,prod([...prodBindings(),...extra]));
+ assert.deepEqual(drift,['bindings removed locally: LEGACY_FLAG,OLD_SERVICE']);
+ const {durable_objects,...noDo}=cfg;
+ assert.match(configDrift(noDo,prod()).join(),/bindings removed locally: SEARCH_COORDINATOR/);
+ const {OWNER_ID,PUBLIC_ORIGIN,...vars}=cfg.vars;
+ assert.deepEqual(configDrift({...cfg,vars,kv_namespaces:[]},prod()),[],'managed bindings may be absent locally');
 });
 test('M5: drift blocks the release before any upload or activation',async()=>{
  const f=fixture();let uploads=0;const original=f.args.api;f.args.api=async(m,p,b)=>{if(m==='POST')uploads++;return original(m,p,b);};
@@ -177,9 +344,21 @@ test('M5: drift blocks the release before any upload or activation',async()=>{
 });
 test('M5: unverifiable migration state is reported but does not block',async()=>{
  const f=fixture(),events=[];
- const r=await runRelease({...f.args,report:e=>events.push(e),localConfig:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],migrations:[{tag:'owner-security-v1'}]}});
+ const r=await runRelease({...f.args,report:e=>events.push(e),localConfig:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'SearchCoordinator'}]},migrations:[{tag:'owner-security-v1'}]}});
  assert.equal(r.health_verified,true);assert.ok(events.some(e=>e.event==='migration_state_unverified'));
 });
 test('M5: stripJsonc keeps comment-like text inside strings',()=>{
  assert.deepEqual(JSON.parse(stripJsonc('{"a":"http://x/*y*/", // c\n /* b */ "b":[1,2,],}')),{a:'http://x/*y*/',b:[1,2]});
+});
+test('M5: stripJsonc removes trailing commas only outside strings',()=>{
+ const parse=t=>JSON.parse(stripJsonc(t));
+ assert.deepEqual(parse('{"a":",}","b":", ]","c":"x,\\n}",}'),{a:',}',b:', ]',c:'x,\n}'});
+ assert.deepEqual(parse('{"a":"//","b":"/*","c":"*/","d":"say \\"hi,}\\" // no", }'),{a:'//',b:'/*',c:'*/',d:'say "hi,}" // no'});
+ assert.deepEqual(parse('{"a":"\\\\",}'),{a:'\\'},'escaped backslash before the closing quote');
+ assert.deepEqual(parse('{"a":1, // trailing\n}'),{a:1});
+ assert.deepEqual(parse('{"a":1, /* c */ }'),{a:1});
+ assert.deepEqual(parse('{"a":[1,2, // x\n /* y */ ], /* z */ // w\n}'),{a:[1,2]});
+ assert.deepEqual(parse('{"a":{"b":[{"c":1,},{"d":[2,3,],},],},"e":",",}'),{a:{b:[{c:1},{d:[2,3]}]},e:','});
+ assert.deepEqual(parse('[1,\n2,\n]'),[1,2]);
+ assert.deepEqual(parse('{"a":"1,"\n,"b":2}'),{a:'1,',b:2},'a comma before another key is kept');
 });

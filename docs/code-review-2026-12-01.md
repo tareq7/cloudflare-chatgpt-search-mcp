@@ -383,14 +383,44 @@ plausible trigger; **Low** = edge case or hardening; **Info** = docs/maintainabi
 - **H2** addressed in `scripts/cloud-release.mjs`: deployment reads in the failure path never throw before a
   rollback decision. A rollback is posted whenever the candidate is observed live, the state is unreadable, or
   the activation POST outcome was unconfirmed. That last case fences a late-applied activation, then watches
-  a 60 s settle window and re-fences if needed. Errors keep the original failure first and state the live
-  version, the last API error and `manual intervention required`; `cause` is the original error.
-  Third-party activations are never overwritten. Tests cover each path.
-- **M5** addressed by failing closed: before upload (and in preflight) the committed `wrangler.jsonc`
-  compatibility date/flags, usage model, declared binding names and latest Durable Object migration tag
-  are compared with production. Any difference aborts with no production changes; config changes go through
-  a reviewed `wrangler deploy`. An unverifiable migration tag is reported (`migration_state_unverified`).
+  a 60 s settle window and re-fences (up to 3 attempts with backoff, one `fence_attempt` event each) if the
+  candidate appears or the re-fence POST/observation fails. `rolled back to <old>` is only reported when the
+  final observation confirmed the old version; an unreadable state or an unfenceable late activation ends in
+  `manual intervention required`, live version `unknown` (or the observed one) and the last API error.
+  Errors keep the original failure first and `cause` is the original error. Observed third-party activations
+  are never overwritten.
+  **Fencing is best-effort, not a lock.** Cloudflare has no compare-and-swap. `CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER=1`
+  is an operator attestation that no other writer exists; it is not enforced. A rollback POST can itself race
+  with an out-of-band writer and overwrite it between our observation and our write, and the settle window cannot
+  rule out an activation applied after it ends. Treat any rollback failure as requiring inspection.
+- **M5** addressed by failing closed: before upload (and in preflight, same `configDrift`) the committed
+  `wrangler.jsonc` is compared with production. Differences abort with no production changes; config changes go
+  through a reviewed `wrangler deploy`. Rules:
+  - `compatibility_date` omitted locally while production has one is drift; `compatibility_flags` omitted is
+    compared as `[]` (wrangler's default); `usage_model` omitted is not compared (deprecated field, no default
+    is invented) and is compared only when declared.
+  - Only an allowlist of non-binding keys (`name`, `main`, `routes`, `observability`, `build`, ...) is accepted.
+    Any other top-level key (`unsafe`, `assets`, `env`, `wasm_modules`, `limits`, ...) or unknown
+    `durable_objects.*`/`queues.*` sub-key is drift `unsupported config section: <key>`. Known binding sections
+    (kv, DO, r2, d1, services, queue producers, vars, ai, browser, analytics_engine, vectorize, hyperdrive,
+    mtls, dispatch namespaces, send_email, workflows, version_metadata, images, secrets store, pipelines) are
+    compared by name and, when production reports it, binding `type`. Routes, observability and queue
+    consumers are allowed but not compared with production.
+  - `ENVIRONMENT_MANAGED_BINDINGS` (`OWNER_ID`, `PUBLIC_ORIGIN`, `OAUTH_KV`, `RELEASE_COMMIT`,
+    `RELEASE_READINESS_SHA256`) are production-owned: the checked-in placeholders are never compared by value,
+    only presence and a compatible type when declared locally. They may be absent locally.
+  - `VALUE_VERIFIED_VARS` (`AUTH_EPOCH`, `GLOBAL_KILL_SWITCH`, `TAVILY_ENABLED`) are compared by value with
+    production `plain_text` bindings, because a code-only release cannot change them. An operator who toggles one
+    in production must update `wrangler.jsonc` first or releases stop.
+  - Production bindings missing from `wrangler.jsonc` are reported as `bindings removed locally`, except the
+    managed set and secret types (`secret_text`, `secret_key`).
+  - `stripJsonc` removes trailing commas in the same string-aware scan (outside strings, across whitespace and
+    comments). An unverifiable migration tag is reported (`migration_state_unverified`).
 - **Deadline composition** (`src/core/deadline.js`): `onDeadline(cb)` registers composable partial-result
-  callbacks (all run, earliest defined value wins, failures isolated, unregister function returned); the
-  legacy `run.onDeadline` property still works and ranks first. `forceNew` child runs are clamped to, and
-  aborted with, their parent. `remainingMs()` helper added. Provider call sites are unchanged.
+  callbacks. Order is deterministic (legacy `run.onDeadline` first, called with `this === run`, then
+  registrations in order, `this === run`); the list is snapshotted, so callbacks registered during the snapshot
+  wait for the next expiry and an entry unregistered before its turn is skipped; each runs at most once; failures
+  are isolated; the earliest defined value wins. `forceNew` child runs are clamped to, and aborted with, their
+  parent without double firing. `remainingMs()` helper added. Provider call sites are unchanged
+  (`gdelt-ngrams` save/restore and `aggregate` assignments of `run.onDeadline` remain compatible; moving them to
+  `onDeadline()` registration is a possible later change in the provider workstream).

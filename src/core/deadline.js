@@ -7,22 +7,32 @@ export const remainingMs = (run = currentRun()) => run ? Math.max(0, run.deadlin
 // providers it calls) can each register a snapshot without overwriting one
 // another. On expiry every callback runs (side effects such as telemetry are
 // preserved, and one throwing callback cannot suppress the others); the
-// earliest-registered defined value wins, so the outermost tool's snapshot is
-// returned. The legacy `run.onDeadline` property is still honoured and ranks
-// ahead of registered callbacks, matching its previous outer-wins behaviour.
+// earliest-defined value wins, so the outermost tool's snapshot is returned.
+// Order is deterministic: the legacy `run.onDeadline` property first (it keeps
+// `this === run`, as when it was invoked as `run.onDeadline()`), then
+// registered callbacks in registration order, each called with `run` as `this`.
+// The list is snapshotted before iterating: callbacks registered during the
+// snapshot are not run for this expiry, and an entry unregistered before its
+// turn is skipped. Each entry runs at most once, and repeating the snapshot
+// for the same run returns the first result without re-running anything.
+const snapshots = new WeakMap();
 export function onDeadline(callback, run = currentRun()) {
   if (typeof callback !== 'function') throw new TypeError('Deadline callback must be a function.');
   if (!run) return () => {};
-  const entry = { callback };
+  const entry = { callback, removed: false };
   run.deadlineCallbacks.push(entry);
-  return () => { const i = run.deadlineCallbacks.indexOf(entry); if (i >= 0) run.deadlineCallbacks.splice(i, 1); };
+  return () => { entry.removed = true; const i = run.deadlineCallbacks.indexOf(entry); if (i >= 0) run.deadlineCallbacks.splice(i, 1); };
 }
 export function deadlineSnapshot(run) {
+  if (snapshots.has(run)) return snapshots.get(run);
+  const entries = [{ callback: run.onDeadline, removed: false }, ...run.deadlineCallbacks];
   let value;
-  for (const callback of [run.onDeadline, ...run.deadlineCallbacks.map(e => e.callback)]) {
-    if (typeof callback !== 'function') continue;
-    try { const partial = callback(); if (value === undefined && partial !== undefined) value = partial; } catch { /* One failed snapshot must not hide the others. */ }
+  snapshots.set(run, value);
+  for (const entry of entries) {
+    if (entry.removed || typeof entry.callback !== 'function') continue;
+    try { const partial = Reflect.apply(entry.callback, run, []); if (value === undefined && partial !== undefined) value = partial; } catch { /* One failed snapshot must not hide the others. */ }
   }
+  snapshots.set(run, value);
   return value;
 }
 export async function withDeadline(milliseconds, task, maxAttempts = Infinity, options = {}) {
