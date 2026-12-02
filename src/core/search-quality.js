@@ -7,7 +7,8 @@ export const QUALITY_FIELDS=Object.freeze(['samples','successes','errors','skipp
 const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_search:'you_free',brave_search:'brave',gdelt_news:'gdelt',federal_register_search:'federal_register',github_search:'github',crossref_verify:'crossref'});
 const PROVIDERS=new Set(Object.values(DIRECT));
 // JINA_KEY_REQUIRED is the Jina-specific form of an unconfigured provider.
-const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
+// ADMISSION_* are capacity rejections: counted as skipped so they never lower success rate.
+const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
 const DAY=86400000;
 export const qualityDay=now=>Math.floor(now/DAY);
 export const blankQuality=()=>Object.fromEntries(QUALITY_FIELDS.map(k=>[k,0]));
