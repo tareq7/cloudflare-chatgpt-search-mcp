@@ -1,6 +1,14 @@
-import test from 'node:test';
+import test,{mock} from 'node:test';
 import assert from 'node:assert/strict';
 const api=await import('../src/core/deadline.js').catch(()=>({}));
+// Deterministic clock for tests whose nested runs must start inside the parent's budget: a real 30-40 ms budget can
+// elapse between two synchronous statements on a starved runner, so the parent expires before the child is created.
+// Date and setTimeout are mocked together; time moves only through advance(), after the promise chain has settled.
+const settle=()=>new Promise(r=>setImmediate(r));
+async function withFakeClock(body){
+  mock.timers.enable({apis:['setTimeout','Date']});
+  try{await body({settle,advance:async ms=>{await settle();mock.timers.tick(ms);await settle();}});}finally{mock.timers.reset();}
+}
 test('tool deadline aborts stalled work and returns a typed error',async()=>{
   assert.equal(typeof api.withDeadline,'function');let signal;
   await assert.rejects(api.withDeadline(25,()=>{signal=api.currentRun().signal;return new Promise(()=>{});}),e=>e.code==='DEADLINE_EXCEEDED');assert.equal(signal.aborted,true);
@@ -57,16 +65,19 @@ test('onDeadline outside a run is a safe no-op and validates input',()=>{
   assert.throws(()=>api.onDeadline('x'),TypeError);
   assert.equal(api.remainingMs(),Infinity);
 });
-test('nested calls without forceNew share the parent run and its callbacks',async()=>{
-  const r=await api.withDeadline(30,()=>api.withDeadline(10000,()=>{api.onDeadline(()=>({from:'nested'}));return new Promise(()=>{});}));
-  assert.deepEqual(r,{from:'nested'});
-});
-test('forceNew nested run is clamped to the parent deadline and parent abort propagates',async()=>{
+test('nested calls without forceNew share the parent run and its callbacks',()=>withFakeClock(async({advance})=>{
+  const pending=api.withDeadline(30,()=>api.withDeadline(10000,()=>{api.onDeadline(()=>({from:'nested'}));return new Promise(()=>{});}));
+  await advance(30);
+  assert.deepEqual(await pending,{from:'nested'});
+}));
+test('forceNew nested run is clamped to the parent deadline and parent abort propagates',()=>withFakeClock(async({advance})=>{
   let innerSignal,innerBudget;const started=Date.now();
-  await assert.rejects(api.withDeadline(40,()=>api.withDeadline(10000,()=>{innerSignal=api.currentRun().signal;innerBudget=api.currentRun().deadlineAt-Date.now();return new Promise(()=>{});},Infinity,{forceNew:true})),e=>e.code==='DEADLINE_EXCEEDED');
-  assert.ok(innerBudget<=40);assert.ok(Date.now()-started<1000);
+  const pending=api.withDeadline(40,()=>api.withDeadline(10000,()=>{innerSignal=api.currentRun().signal;innerBudget=api.currentRun().deadlineAt-Date.now();return new Promise(()=>{});},Infinity,{forceNew:true}));
+  const rejected=assert.rejects(pending,e=>e.code==='DEADLINE_EXCEEDED');
+  await advance(40);await rejected;
+  assert.equal(innerBudget,40,'child budget is the parent remainder, not its own 10000 ms');assert.equal(Date.now()-started,40);
   assert.equal(innerSignal.aborted,true);assert.equal(innerSignal.reason.code,'DEADLINE_EXCEEDED');
-});
+}));
 test('forceNew with no parent keeps its own full budget (backward compatible)',async()=>{
   let budget;await api.withDeadline(5000,()=>{budget=api.currentRun().deadlineAt-Date.now();},Infinity,{forceNew:true});
   assert.ok(budget>4900);
@@ -134,9 +145,9 @@ test('a throwing callback is isolated and later callbacks still run',async()=>{
 test('undefined partials never win and a falsy defined partial does',async()=>{
   assert.equal(await api.withDeadline(20,()=>{api.onDeadline(()=>undefined);api.onDeadline(()=>0);api.onDeadline(()=>'later');return new Promise(()=>{});}),0);
 });
-test('each callback runs at most once per expiry, including repeated snapshots and parent-abort propagation',async()=>{
+test('each callback runs at most once per expiry, including repeated snapshots and parent-abort propagation',()=>withFakeClock(async({advance})=>{
   const counts={outer:0,inner:0};let run;
-  const r=await api.withDeadline(30,()=>{
+  const pending=api.withDeadline(30,()=>{
     api.onDeadline(()=>{counts.outer++;return 'outer';});
     return api.withDeadline(10000,()=>{
       run=api.currentRun();api.onDeadline(()=>{counts.inner++;return 'inner';});
@@ -144,15 +155,17 @@ test('each callback runs at most once per expiry, including repeated snapshots a
       return new Promise(()=>{});
     },Infinity,{forceNew:true});
   });
+  await advance(30);const r=await pending;
   // The explicit snapshots above ran the inner callback once; expiry must not run it again.
   assert.deepEqual(counts.inner,1);assert.equal(counts.outer,1);assert.equal(r,'outer');
-  await new Promise(r=>setTimeout(r,80));assert.deepEqual(counts,{outer:1,inner:1});
-});
-test('forced child run fires once when both its own timer and the parent abort apply',async()=>{
+  await advance(80);assert.deepEqual(counts,{outer:1,inner:1});
+}));
+test('forced child run fires once when both its own timer and the parent abort apply',()=>withFakeClock(async({advance})=>{
   let n=0;
-  await assert.rejects(api.withDeadline(30,()=>api.withDeadline(30,()=>{api.onDeadline(()=>{n++;});return new Promise(()=>{});},Infinity,{forceNew:true})),e=>e.code==='DEADLINE_EXCEEDED');
-  await new Promise(r=>setTimeout(r,60));assert.equal(n,1);
-});
+  const rejected=assert.rejects(api.withDeadline(30,()=>api.withDeadline(30,()=>{api.onDeadline(()=>{n++;});return new Promise(()=>{});},Infinity,{forceNew:true})),e=>e.code==='DEADLINE_EXCEEDED');
+  await advance(30);await rejected;
+  await advance(60);assert.equal(n,1);
+}));
 test('gdelt-ngrams style save/restore of run.onDeadline still composes with registered callbacks',async()=>{
   // Mirrors src/providers/gdelt-ngrams.js: own handler only when none is set, restored in finally.
   const r=await api.withDeadline(40,async()=>{
