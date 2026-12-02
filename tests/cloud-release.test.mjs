@@ -238,7 +238,7 @@ test('H2b: a third-party version appearing between fence attempts aborts without
 });
 
 // ---- M5: configuration drift fails closed ----
-import {configDrift,stripJsonc,localBindingNames,localBindings,ENVIRONMENT_MANAGED_BINDINGS,VALUE_VERIFIED_VARS} from '../scripts/cloud-release.mjs';
+import {configDrift,stripJsonc,localBindingNames,localBindings,ENVIRONMENT_MANAGED_BINDINGS,VALUE_VERIFIED_VARS,PRODUCTION_MANAGED_VARS,UNAPPLIED_SETTINGS} from '../scripts/cloud-release.mjs';
 import {readFileSync} from 'node:fs';
 const checkedIn=()=>JSON.parse(stripJsonc(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')));
 // Realistic production: real values differ from the checked-in placeholders.
@@ -265,7 +265,9 @@ test('M5: committed wrangler.jsonc parses and matches a realistic production wit
 });
 test('M5: environment-managed set is explicit and placeholder values never cause drift',()=>{
  assert.deepEqual(Object.keys(ENVIRONMENT_MANAGED_BINDINGS).sort(),['OAUTH_KV','OWNER_ID','PUBLIC_ORIGIN','RELEASE_COMMIT','RELEASE_READINESS_SHA256']);
- assert.deepEqual([...VALUE_VERIFIED_VARS],['AUTH_EPOCH','GLOBAL_KILL_SWITCH','TAVILY_ENABLED']);
+ assert.deepEqual([...VALUE_VERIFIED_VARS],['AUTH_EPOCH','GLOBAL_KILL_SWITCH']);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID']);
+ assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  const cfg=checkedIn();
  for(const [name,patch] of [['OWNER_ID',{text:'someone-else'}],['PUBLIC_ORIGIN',{text:'https://other.example.net'}],['OAUTH_KV',{namespace_id:'ffffffffffffffffffffffffffffffff'}]])
   assert.deepEqual(configDrift(cfg,prod(withBinding(name,patch))),[],name);
@@ -279,7 +281,6 @@ test('M5: security vars are verified by value against production plain_text bind
  const cfg=checkedIn();
  assert.match(configDrift({...cfg,vars:{...cfg.vars,AUTH_EPOCH:'2'}},prod(withBinding('AUTH_EPOCH',{text:'1'}))).join(),/security var AUTH_EPOCH local="2" production="1"/);
  assert.match(configDrift(cfg,prod(withBinding('GLOBAL_KILL_SWITCH',{text:'1'}))).join(),/security var GLOBAL_KILL_SWITCH local="0" production="1"/);
- assert.match(configDrift(cfg,prod(withBinding('TAVILY_ENABLED',{text:'1'}))).join(),/security var TAVILY_ENABLED/);
  assert.match(configDrift(cfg,prod(withBinding('AUTH_EPOCH',{type:'secret_text',text:undefined}))).join(),/binding type mismatch: AUTH_EPOCH/);
  assert.match(configDrift({...cfg,vars:{...cfg.vars,GLOBAL_KILL_SWITCH:true}},prod(withBinding('GLOBAL_KILL_SWITCH',{type:'json',json:false}))).join(),/security var GLOBAL_KILL_SWITCH local=true production=false/);
 });
@@ -314,8 +315,14 @@ test('M5: unknown binding-bearing and unrecognised sections fail closed',()=>{
  assert.match(configDrift({...cfg,durable_objects:{...cfg.durable_objects,extra:1}},prod()).join(),/unsupported config section: durable_objects\.extra/);
  assert.match(configDrift({...cfg,queues:{producers:[],extra:1}},prod()).join(),/unsupported config section: queues\.extra/);
  assert.match(configDrift({...cfg,kv_namespaces:{}},prod()).join(),/unsupported config section: kv_namespaces/);
- // Known non-binding settings are allowed.
- assert.deepEqual(configDrift({...cfg,routes:[{pattern:'x.example.org/*'}],observability:{enabled:true},minify:true,build:{command:'x'},rules:[],queues:{consumers:[{queue:'q'}]}},prod()),[]);
+ // Build/bundling settings are allowed; routes, observability, logpush and
+ // queue consumers are never applied by a code-only release and are rejected.
+ assert.deepEqual(configDrift({...cfg,minify:true,build:{command:'x'},rules:[]},prod()),[]);
+ assert.deepEqual([...UNAPPLIED_SETTINGS],['route','routes','observability','logpush']);
+ for(const [key,value] of [['routes',[{pattern:'x.example.org/*'}]],['route','x.example.org/*'],['observability',{enabled:true}],['logpush',true]])
+  assert.match(configDrift({...cfg,[key]:value},prod()).join(),new RegExp('unsupported config section: '+key+' \\(not applied by a code-only release\\)'),key);
+ assert.match(configDrift({...cfg,queues:{consumers:[{queue:'q'}]}},prod()).join(),/unsupported config section: queues\.consumers \(not applied by a code-only release\)/);
+ assert.deepEqual(configDrift({...cfg,queues:{producers:[]}},prod()),[]);
 });
 test('M5: known binding sections are name- and type-aware',()=>{
  const cfg={...checkedIn(),ai:{binding:'AI'},browser:{binding:'BROWSER'},analytics_engine_datasets:[{binding:'AE'}],vectorize:[{binding:'VEC'}],hyperdrive:[{binding:'HD'}],mtls_certificates:[{binding:'MTLS'}],dispatch_namespaces:[{binding:'DISPATCH'}],send_email:[{name:'MAIL'}],workflows:[{binding:'WF'}],version_metadata:{binding:'VM'},images:{binding:'IMG'},secrets_store_secrets:[{binding:'SS'}],pipelines:[{binding:'PIPE'}],r2_buckets:[{binding:'R2'}],d1_databases:[{binding:'DB'}],services:[{binding:'SVC'}],queues:{producers:[{binding:'Q'}]}};
@@ -336,6 +343,76 @@ test('M5: bindings removed locally are detected, except managed and secret ones'
  assert.match(configDrift(noDo,prod()).join(),/bindings removed locally: SEARCH_COORDINATOR/);
  const {OWNER_ID,PUBLIC_ORIGIN,...vars}=cfg.vars;
  assert.deepEqual(configDrift({...cfg,vars,kv_namespaces:[]},prod()),[],'managed bindings may be absent locally');
+});
+// Actual production shape (read-only observation, values redacted except the
+// non-secret flags the policy depends on). Placeholder ids/origins are fakes.
+const actualProduction=()=>[
+ {name:'ALLOW_PAID_WEBSEARCH',type:'plain_text',text:'<redacted>'},
+ {name:'AUTH_EPOCH',type:'plain_text',text:'2'},
+ {name:'BRAVE_FREE_ACCOUNT_CONFIRMED',type:'plain_text',text:'<redacted>'},
+ {name:'ENABLE_BING_RSS',type:'plain_text',text:'<redacted>'},
+ {name:'GLOBAL_KILL_SWITCH',type:'plain_text',text:'0'},
+ {name:'JINA_RERANK_MODEL',type:'plain_text',text:'<redacted>'},
+ {name:'OAUTH_KV',type:'kv_namespace',namespace_id:'<redacted>'},
+ {name:'OWNER_ID',type:'plain_text',text:'<redacted>'},
+ {name:'PUBLIC_ORIGIN',type:'plain_text',text:'https://redacted.example.org'},
+ {name:'RELEASE_COMMIT',type:'plain_text',text:'<redacted>'},
+ {name:'RELEASE_READINESS_SHA256',type:'secret_text'},
+ {name:'SEARCH_COORDINATOR',type:'durable_object_namespace',class_name:'SearchCoordinator'},
+ {name:'SERPAPI_ENABLED',type:'plain_text',text:'<redacted>'},
+ {name:'TAVILY_ENABLED',type:'plain_text',text:'1'},
+ {name:'TAVILY_FREE_ACCOUNT_CONFIRMED',type:'plain_text',text:'<redacted>'},
+ {name:'TAVILY_VERIFIED_ADDON_CREDITS',type:'plain_text',text:'<redacted>'},
+ {name:'WEBSEARCH_GATEWAY_ID',type:'plain_text',text:'<redacted>'},
+ {name:'TAVILY_API_KEY',type:'secret_text'},{name:'JINA_API_KEY',type:'secret_text'},{name:'OWNER_SESSION_KEY',type:'secret_text'}
+];
+const actualWith=(name,patch)=>actualProduction().map(b=>b.name===name?{...b,...patch}:b);
+test('production-managed: actual redacted production shape has no drift and values are inherited, never changed',async()=>{
+ const cfg=checkedIn();assert.equal(cfg.vars.TAVILY_ENABLED,'0','repo keeps its placeholder');
+ assert.deepEqual(configDrift(cfg,prod(actualProduction()),{productionMigrationTag:'owner-security-v1'}),[]);
+ // End to end: upload metadata inherits every binding (Tavily stays '1'); only RELEASE_COMMIT is set.
+ const before={id:'old',resources:{bindings:actualProduction(),script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat','global_fetch_strictly_public'],usage_model:'standard'}}};
+ let meta,activated=[];
+ const api=async(m,p,b)=>{
+  if(m==='GET'&&p==='/deployments')return {deployments:[{versions:[{version_id:activated.at(-1)||'old',percentage:100}]}]};
+  if(m==='GET'&&p==='/versions?per_page=1')return {items:[{id:meta?'new':'old'}]};
+  if(m==='GET'&&p==='/versions/old')return before;
+  if(m==='GET'&&p==='/versions/new')return {id:'new',resources:{...before.resources,bindings:before.resources.bindings.map(x=>x.name==='RELEASE_COMMIT'?{...x,text:commit}:x)}};
+  if(m==='POST'&&p.startsWith('/versions?')){meta=JSON.parse(await b.get('metadata').text());return {id:'new'};}
+  if(m==='POST'&&p==='/deployments'){activated.push(b.versions[0].version_id);return {};}
+  throw Error('Unexpected '+m+' '+p);
+ };
+ const probe=async()=>({version:VERSION,source_commit:commit,schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,release_ready:true,anonymous_blocked:true});
+ const r=await runRelease({api,probe,commit,exclusiveWriter:true,bytes:new Uint8Array([1]),wait:async()=>{},localConfig:cfg,productionMigrationTag:'owner-security-v1'});
+ assert.equal(r.health_verified,true);assert.equal(r.bindings_preserved,actualProduction().length);
+ for(const x of meta.bindings)assert.deepEqual(x,x.name==='RELEASE_COMMIT'?{name:x.name,type:'plain_text',text:commit}:{name:x.name,type:'inherit'});
+ assert.equal(meta.compatibility_date,'2026-10-07');assert.equal(meta.usage_model,'standard');
+ assert.deepEqual(activated,['new']);
+});
+test('production-managed: fail-closed intent policy and security checks on the actual shape',()=>{
+ const cfg=checkedIn(),P=b=>prod(b);
+ // A production TAVILY_ENABLED='0' is also accepted with the placeholder.
+ assert.deepEqual(configDrift(cfg,P(actualWith('TAVILY_ENABLED',{text:'0'}))),[]);
+ // Local non-placeholder intent that differs from production fails closed; equal intent is accepted.
+ const on={...cfg,vars:{...cfg.vars,TAVILY_ENABLED:'1'}};
+ assert.match(configDrift(on,P(actualWith('TAVILY_ENABLED',{text:'0'}))).join(),/production-managed var TAVILY_ENABLED declares a non-placeholder local value/);
+ assert.deepEqual(configDrift(on,P(actualProduction())),[]);
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,TAVILY_ENABLED:true}},P(actualProduction())).join(),/binding type mismatch: TAVILY_ENABLED local=json production=plain_text/);
+ assert.match(configDrift({...cfg,vars:{...cfg.vars,SERPAPI_ENABLED:'1'}},P(actualProduction())).join(),/production-managed var SERPAPI_ENABLED declares a non-placeholder local value/);
+ // Production values outside the allowed set or with the wrong type fail closed; values are never printed.
+ const bad=configDrift(cfg,P(actualWith('TAVILY_ENABLED',{text:'yes'}))).join();
+ assert.match(bad,/production-managed var TAVILY_ENABLED has a value outside the allowed set \(value not shown\)/);assert.doesNotMatch(bad,/yes/);
+ assert.match(configDrift(cfg,P(actualWith('TAVILY_ENABLED',{type:'secret_text',text:undefined}))).join(),/binding type mismatch: TAVILY_ENABLED/);
+ assert.match(configDrift(cfg,P(actualWith('JINA_RERANK_MODEL',{type:'secret_text',text:undefined}))).join(),/binding type mismatch: JINA_RERANK_MODEL local=\(production-managed\) plain_text production=secret_text/);
+ for(const d of [configDrift(cfg,P(actualProduction())),configDrift(on,P(actualWith('TAVILY_ENABLED',{text:'0'})))])assert.doesNotMatch(d.join(),/redacted/);
+ // AUTH_EPOCH and GLOBAL_KILL_SWITCH remain value-verified.
+ assert.match(configDrift(cfg,P(actualWith('AUTH_EPOCH',{text:'3'}))).join(),/security var AUTH_EPOCH local="2" production="3"/);
+ assert.match(configDrift(cfg,P(actualWith('GLOBAL_KILL_SWITCH',{text:'1'}))).join(),/security var GLOBAL_KILL_SWITCH local="0" production="1"/);
+ // Unknown unmanaged plain-text or resource bindings remain prohibited; secrets are still ignored.
+ assert.deepEqual(configDrift(cfg,P([...actualProduction(),{name:'SURPRISE_FLAG',type:'plain_text',text:'1'},{name:'EXTRA_KV',type:'kv_namespace'},{name:'NEW_SECRET',type:'secret_text'}])),['bindings removed locally: EXTRA_KV,SURPRISE_FLAG']);
+ // Runtime and migration remain verified on the actual shape.
+ assert.match(configDrift({...cfg,compatibility_date:'2026-12-01'},P(actualProduction())).join(),/compatibility_date/);
+ assert.match(configDrift(cfg,P(actualProduction()),{productionMigrationTag:'other'}).join(),/durable_object_migration local=owner-security-v1 production=other/);
 });
 test('M5: drift blocks the release before any upload or activation',async()=>{
  const f=fixture();let uploads=0;const original=f.args.api;f.args.api=async(m,p,b)=>{if(m==='POST')uploads++;return original(m,p,b);};

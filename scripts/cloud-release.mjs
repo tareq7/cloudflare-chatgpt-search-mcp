@@ -57,8 +57,8 @@ export function stripJsonc(text){
 // "primary-owner", PUBLIC_ORIGIN "https://your-worker...", the all-zero KV id),
 // so they are NEVER compared by value and are never treated as desired
 // production values: a locally declared one only has to exist in production
-// with a compatible type. Names here are also not reported as "removed
-// locally" when wrangler.jsonc does not declare them (RELEASE_COMMIT and
+// with a compatible type. Names here are also not reported as unmanaged when
+// wrangler.jsonc does not declare them (RELEASE_COMMIT and
 // RELEASE_READINESS_SHA256 are injected or set outside wrangler.jsonc).
 export const ENVIRONMENT_MANAGED_BINDINGS=Object.freeze({
  OWNER_ID:Object.freeze(['plain_text','secret_text']),
@@ -67,10 +67,39 @@ export const ENVIRONMENT_MANAGED_BINDINGS=Object.freeze({
  RELEASE_COMMIT:Object.freeze(['plain_text']),
  RELEASE_READINESS_SHA256:Object.freeze(['secret_text','plain_text'])
 });
+// Production-managed plain-text vars: an explicit, narrow allowlist of operator
+// settings whose values live only in the production environment. A guarded
+// release inherits them unchanged (bindings_inherit=strict, verified by
+// bindingParity) and never compares, prints or rewrites their values; it
+// therefore never enables or disables a provider.
+//  - TAVILY_ENABLED is declared in wrangler.jsonc with the placeholder "0"
+//    (local default). Production may hold "0" or "1".
+//  - The others are intentionally present in production and absent from
+//    wrangler.jsonc. BRAVE_FREE_ACCOUNT_CONFIRMED and JINA_RERANK_MODEL are read
+//    by src/; the rest are legacy/operator markers no current code reads.
+// Fail-closed intent policy: a local value equal to the documented placeholder
+// is not an intent to change production. Any other local value (or a non-string
+// one) for a production-managed var is an unapplied intent and is drift, unless
+// it already equals production. Production must hold the allowed type (and, for
+// TAVILY_ENABLED, an allowed value) or the release fails closed.
+export const PRODUCTION_MANAGED_VARS=Object.freeze({
+ TAVILY_ENABLED:Object.freeze({placeholder:'0',values:Object.freeze(['0','1'])}),
+ ALLOW_PAID_WEBSEARCH:Object.freeze({}),
+ BRAVE_FREE_ACCOUNT_CONFIRMED:Object.freeze({}),
+ ENABLE_BING_RSS:Object.freeze({}),
+ JINA_RERANK_MODEL:Object.freeze({}),
+ SERPAPI_ENABLED:Object.freeze({}),
+ TAVILY_FREE_ACCOUNT_CONFIRMED:Object.freeze({}),
+ TAVILY_VERIFIED_ADDON_CREDITS:Object.freeze({}),
+ WEBSEARCH_GATEWAY_ID:Object.freeze({})
+});
 // Security-relevant vars that a code-only release cannot change. A local value
 // that differs from the production plain_text binding is drift (for example a
 // local AUTH_EPOCH bump that would silently not be applied).
-export const VALUE_VERIFIED_VARS=Object.freeze(['AUTH_EPOCH','GLOBAL_KILL_SWITCH','TAVILY_ENABLED']);
+export const VALUE_VERIFIED_VARS=Object.freeze(['AUTH_EPOCH','GLOBAL_KILL_SWITCH']);
+// Settings a code-only upload never applies and this script cannot read back
+// from the version API. Declaring them locally is an unapplied intent: fail closed.
+export const UNAPPLIED_SETTINGS=Object.freeze(['route','routes','observability','logpush']);
 // Production binding types that hold secrets: never reported as removed locally.
 const SECRET_BINDING_TYPES=new Set(['secret_text','secret_key']);
 // Binding-bearing top-level sections: key -> [name field, production binding type].
@@ -81,10 +110,12 @@ const ARRAY_BINDING_SECTIONS=Object.freeze({
  workflows:['binding','workflow'],secrets_store_secrets:['binding','secrets_store_secret'],pipelines:['binding','pipelines']
 });
 const OBJECT_BINDING_SECTIONS=Object.freeze({ai:'ai',browser:'browser',version_metadata:'version_metadata',images:'images'});
-// Top-level keys that declare no binding. Settings such as routes or
-// observability are not compared with production (a code-only upload does not
-// apply them); keys that are neither here nor binding sections fail closed.
-const NON_BINDING_KEYS=new Set(['$schema','name','main','account_id','compatibility_date','compatibility_flags','usage_model','workers_dev','preview_urls','route','routes','observability','minify','build','rules','migrations','keep_vars','upload_source_maps','no_bundle','find_additional_modules','base_dir','tsconfig','define','alias','jsx_factory','jsx_fragment','dev','send_metrics','logpush','legacy_env','node_compat']);
+// Top-level keys that declare no binding and that a code-only upload needs
+// neither to apply nor verify (build/bundling and local-dev settings). Keys that
+// are neither here nor binding sections fail closed; routes, observability,
+// logpush and queue consumers are rejected (UNAPPLIED_SETTINGS); tail_consumers
+// is unrecognised and fails closed too.
+const NON_BINDING_KEYS=new Set(['$schema','name','main','account_id','compatibility_date','compatibility_flags','usage_model','workers_dev','preview_urls','minify','build','rules','migrations','keep_vars','upload_source_maps','no_bundle','find_additional_modules','base_dir','tsconfig','define','alias','jsx_factory','jsx_fragment','dev','send_metrics','legacy_env','node_compat']);
 const varType=v=>typeof v==='string'?'plain_text':'json';
 // Declared bindings as {name,type,section}, plus config sections this guarded
 // release cannot reason about.
@@ -95,6 +126,7 @@ export function localBindings(config){
  for(const key of Object.keys(config)){
   if(NON_BINDING_KEYS.has(key))continue;
   const value=config[key];
+  if(UNAPPLIED_SETTINGS.includes(key)){unsupported.add(key+' (not applied by a code-only release)');continue;}
   if(ARRAY_BINDING_SECTIONS[key]){
    if(!Array.isArray(value)){unsupported.add(key);continue;}
    const [field,type]=ARRAY_BINDING_SECTIONS[key];for(const x of value)add(x?.[field],type,key);
@@ -110,8 +142,8 @@ export function localBindings(config){
    for(const x of Array.isArray(value.bindings)?value.bindings:[])add(x?.name,'durable_object_namespace','durable_objects.bindings');
   }else if(key==='queues'){
    if(!value||typeof value!=='object'||Array.isArray(value)){unsupported.add(key);continue;}
-   // Consumers declare no binding and, like routes, are not applied by a code-only release.
-   for(const sub of Object.keys(value))if(sub!=='producers'&&sub!=='consumers')unsupported.add(key+'.'+sub);
+   // Consumers declare no binding and are not applied by a code-only release.
+   for(const sub of Object.keys(value))if(sub!=='producers')unsupported.add(key+'.'+sub+(sub==='consumers'?' (not applied by a code-only release)':''));
    for(const x of Array.isArray(value.producers)?value.producers:[])add(x?.binding,'queue','queues.producers');
   }else unsupported.add(key);
  }
@@ -144,6 +176,11 @@ export function configDrift(config,before,{productionMigrationTag}={}){
   const allowed=ENVIRONMENT_MANAGED_BINDINGS[b.name]||[b.type];
   if(!allowed.includes(p.type))mismatched.push(b.name+' local='+allowed.join('|')+' production='+p.type);
  }
+ // Production-managed vars must be plain_text in production whether or not declared locally.
+ for(const name of Object.keys(PRODUCTION_MANAGED_VARS)){
+  const p=prod.get(name);if(!p||names.has(name))continue;
+  if(p.type!=='plain_text')mismatched.push(name+' local=(production-managed) plain_text production='+p.type);
+ }
  if(mismatched.length)drift.push('binding type mismatch: '+mismatched.sort().join('; '));
  const vars=config.vars&&typeof config.vars==='object'&&!Array.isArray(config.vars)?config.vars:{};
  for(const name of VALUE_VERIFIED_VARS){
@@ -153,7 +190,17 @@ export function configDrift(config,before,{productionMigrationTag}={}){
   const have=p.type==='plain_text'?p.text:p.json;
   if(!same(have,want))drift.push('security var '+name+' local='+JSON.stringify(want)+' production='+JSON.stringify(have)+' (a code-only release cannot change it)');
  }
- const removed=bindings(before).filter(b=>!names.has(b.name)&&!ENVIRONMENT_MANAGED_BINDINGS[b.name]&&!SECRET_BINDING_TYPES.has(b.type)).map(b=>b.name);
+ // Values of production-managed vars are never printed.
+ for(const [name,policy] of Object.entries(PRODUCTION_MANAGED_VARS)){
+  const p=prod.get(name);
+  if(p?.type==='plain_text'&&policy.values&&!policy.values.includes(p.text))drift.push('production-managed var '+name+' has a value outside the allowed set (value not shown)');
+  if(!(name in vars))continue;
+  const want=vars[name];
+  if(want===policy.placeholder)continue;
+  if(p?.type==='plain_text'&&want===p.text)continue;
+  drift.push('production-managed var '+name+' declares a non-placeholder local value; a code-only release never applies it (change it in the production environment through a reviewed change)');
+ }
+ const removed=bindings(before).filter(b=>!names.has(b.name)&&!ENVIRONMENT_MANAGED_BINDINGS[b.name]&&!PRODUCTION_MANAGED_VARS[b.name]&&!SECRET_BINDING_TYPES.has(b.type)).map(b=>b.name);
  if(removed.length)drift.push('bindings removed locally: '+removed.sort().join(','));
  const tag=(config.migrations||[]).at(-1)?.tag;
  if(tag&&typeof productionMigrationTag==='string'&&productionMigrationTag!==tag)drift.push('durable_object_migration local='+tag+' production='+(productionMigrationTag||'none'));
