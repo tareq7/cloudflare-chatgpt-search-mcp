@@ -69,14 +69,14 @@ test('split runs rejoin by geometry: adjacent runs form one word, real gaps keep
  const r=await verifyPassages({}, {url:'https://example.com/a.pdf',query:'storage latency',quote:'storage latency'}, {pdf:async()=>extractPdfBytes(makePdf([[{text:'storage lat',x:72},{text:'ency',x:128.028,font:'F2'},{text:'was 23',x:200}]])),reader:async()=>assert.fail('Reader not needed')});
  assert.equal(r.quote_status,'present_in_extracted_text');
 });
-test('corrupt PDFs with a valid header fail with a typed code and fall back to Reader without page mapping',async()=>{
+test('corrupt PDFs with a valid header fail the safe-subset gate with a typed code and fall back to Reader without page mapping',async()=>{
  const good=makePdf(['Storage latency was 23 milliseconds.','second page']);
  const url='https://example.com/broken.pdf';
  const corrupt={truncated:good.slice(0,Math.floor(good.length/2)),garbage:enc('%PDF-1.4\n'+'\u0000ÿ not an object '.repeat(60)),headerOnly:enc('%PDF-1.4\n')};
  for(const [name,bytes] of Object.entries(corrupt)){
-  await assert.rejects(extractPdfBytes(bytes),{code:'PDF_PARSE_FAILED'},name);
+  await assert.rejects(extractPdfBytes(bytes),{code:'PDF_AMBIGUOUS_STRUCTURE'},name);
   const r=await verifyPassages({}, {url,query:'storage latency',quote:'storage latency'}, {pdf:async()=>({...await extractPdfBytes(bytes),url}),reader:async()=>({url,content:'Storage latency is measured here.',truncated:false})});
-  assert.equal(r.extraction,'jina_reader',name);assert.equal(r.source_page_mapping,'unavailable',name);assert.equal(r.fallback_reason,'PDF_PARSE_FAILED',name);
+  assert.equal(r.extraction,'jina_reader',name);assert.equal(r.source_page_mapping,'unavailable',name);assert.equal(r.fallback_reason,'PDF_AMBIGUOUS_STRUCTURE',name);
   assert.ok(r.passages.length>0&&r.passages.every(p=>p.page_start===undefined&&p.page_end===undefined),name);
  }
 });
@@ -120,27 +120,31 @@ test('abort signal is honoured in the middle of a dense page',async()=>{
  const {stats}=await withReaderSpy(()=>assert.rejects(extractPdfBytes(makePdf([denseRuns]),{maxChars:1e9,signal:controller.signal}),e=>e===reason),s=>{if(s.chunks===2)controller.abort(reason);});
  assert.equal(stats.chunks,2);assert.equal(stats.cancels,1);
 });
-test('real malformed PDFs with a valid header fail with PDF_PARSE_FAILED and fall back to Reader',async()=>{
+test('real malformed PDFs: structural damage fails the gate, a well-formed subset PDF the parser rejects is PDF_PARSE_FAILED; both fall back to Reader',async()=>{
  const good=makePdf(['Storage latency was 23 milliseconds.','second page']),text=new TextDecoder('latin1').decode(good);
  const url='https://example.com/broken.pdf';
+ // Same-length edits keep the xref offsets valid, so the dangling /Pages reference reaches the real parser.
  const corrupt={
-  noTrailer:enc(text.slice(0,text.indexOf('xref\n'))),
-  danglingRoot:enc(text.replace('/Pages 2 0 R','/Pages 99 0 R')),
-  zeroedBody:enc(text.slice(0,40)+'\u0000'.repeat(300)+text.slice(340)),
+  noTrailer:[enc(text.slice(0,text.indexOf('xref\n'))),'PDF_AMBIGUOUS_STRUCTURE'],
+  danglingPages:[enc(text.replace('/Pages 2 0 R','/Pages 9 0 R')),'PDF_PARSE_FAILED','InvalidPDFException'],
+  zeroedBody:[enc(text.slice(0,40)+'\u0000'.repeat(300)+text.slice(340)),'PDF_AMBIGUOUS_STRUCTURE'],
  };
- for(const [name,bytes] of Object.entries(corrupt)){
+ for(const [name,[bytes,code,cause]] of Object.entries(corrupt)){
   assert.ok(new TextDecoder('latin1').decode(bytes).startsWith('%PDF-'),name);
   const failed=await extractPdfBytes(bytes.slice()).catch(e=>e);
-  assert.equal(failed.code,'PDF_PARSE_FAILED',name);assert.equal(failed.cause?.name,'InvalidPDFException',name);
+  assert.equal(failed.code,code,name);assert.equal(failed.cause?.name,cause,name);
   const r=await verifyPassages({}, {url,query:'storage latency',quote:'storage latency'}, {pdf:async()=>({...await extractPdfBytes(bytes.slice()),url}),reader:async()=>({url,content:'Storage latency is measured here.',truncated:false})});
-  assert.equal(r.extraction,'jina_reader',name);assert.equal(r.fallback_reason,'PDF_PARSE_FAILED',name);assert.equal(r.source_page_mapping,'unavailable',name);
+  assert.equal(r.extraction,'jina_reader',name);assert.equal(r.fallback_reason,code,name);assert.equal(r.source_page_mapping,'unavailable',name);
+  assert.ok(r.passages.every(p=>p.page_start===undefined&&p.page_end===undefined),name);
  }
 });
-test('password-protected PDF yields the typed parse failure, not the parser numeric code',async()=>{
+test('encrypted PDFs are outside the safe subset: typed PDF_UNSUPPORTED_ENCODING, Reader fallback, never reaching the parser',async()=>{
  const hex=n=>'<'+'ab'.repeat(n)+'>',id='<'+'00'.repeat(16)+'>';
  const text=new TextDecoder('latin1').decode(makePdf(['secret'])).replace('/Root 1 0 R','/Root 1 0 R /Encrypt << /Filter /Standard /V 1 /R 2 /O '+hex(32)+' /U '+hex(32)+' /P -4 >> /ID ['+id+' '+id+']');
  const e=await extractPdfBytes(enc(text)).catch(error=>error);
- assert.equal(e.code,'PDF_PARSE_FAILED');assert.equal(e.cause?.name,'PasswordException');
+ assert.equal(e.code,'PDF_UNSUPPORTED_ENCODING');assert.equal(e.cause,undefined);
+ const r=await verifyPassages({}, {url:'https://example.com/enc.pdf',query:'secret'}, {pdf:async()=>extractPdfBytes(enc(text)),reader:async()=>({url:'https://example.com/enc.pdf',content:'secret reader text',truncated:false})});
+ assert.equal(r.extraction,'jina_reader');assert.equal(r.fallback_reason,'PDF_UNSUPPORTED_ENCODING');assert.equal(r.source_page_mapping,'unavailable');
 });
 test('existing typed codes and aborts pass through the parse-failure wrapper unchanged',async()=>{
  await assert.rejects(extractPdfBytes(new Uint8Array(2_000_001)),{code:'PDF_BYTE_LIMIT'});
