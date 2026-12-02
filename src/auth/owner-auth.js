@@ -40,7 +40,19 @@ function allowedRequest(parsed) {
 // Session payloads are UTF-8 then base64. ASCII payloads encode exactly as the
 // previous btoa(JSON) form, so existing owner sessions remain valid.
 const toBase64 = text => btoa(Array.from(encoder.encode(text), b => String.fromCharCode(b)).join(''));
-const fromBase64 = data => new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+// LEGACY COMPATIBILITY TRADEOFF (explicit, security-reviewed): sessions minted
+// before UTF-8 encoding used btoa(JSON), i.e. Latin-1 bytes. A signed payload
+// that is not valid UTF-8 is decoded as Latin-1 so those owners are not forced
+// to reauthenticate. This is only ever called AFTER the HMAC check has passed,
+// so unauthenticated bytes are never decoded or parsed. Legacy payloads are
+// accepted only if they are client-bound (clientId is a ChatGPT client id);
+// legacy UNBOUND sessions fail that check in ownerSessionClientId and require
+// reauthentication. No cross-client path is restored: every session is still
+// compared with the approved request's clientId before it is honoured.
+const fromBase64 = data => {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return String.fromCharCode(...bytes); }
+};
 const FORM_TIMEOUT_MS = 5000;
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 async function credentialMatches(value, digest) {
