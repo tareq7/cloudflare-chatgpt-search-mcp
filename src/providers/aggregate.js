@@ -11,7 +11,7 @@ import {assertNotChallenge,challengeReason} from './challenge-pages.js';
 import {tavilySearch,truncateOutput} from '../tavily/client.js';
 import {fetchPage,githubSearch} from '../search.js';
 import {publicUrl,failure} from '../core/http.js';
-import {currentRun} from '../core/deadline.js';
+import {currentRun,withDeadline,onDeadline} from '../core/deadline.js';
 import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
 import {VERSION} from '../catalog.js';
@@ -199,6 +199,16 @@ function readProviderCache(cache,key){
  if(!hit||!Array.isArray(hit.results))return null;
  return {results:hit.results.filter(r=>r&&typeof r==='object'&&!blockedEvidence(r)&&!challengeReason(r)),coverage:hit.coverage,truncated:hit.truncated===true};
 }
+// Provider jobs run in a child run that expires with the caller's latency budget, so a
+// straggler is aborted (its in-flight request included) instead of left running after the
+// response is returned. The child never outlives or ignores its parent, and the request
+// count it consumes is charged back to the parent's budget.
+async function runWithinBudget(softMs,start,onExpire){
+ const parent=currentRun();let child;
+ try{
+  return await withDeadline(softMs,()=>{child=currentRun();onDeadline(()=>onExpire(parent),child);return start();},parent?Math.max(0,parent.maxAttempts-parent.attempts):Infinity,{forceNew:true,beforeFetch:parent?.beforeFetch,observeQuality:parent?.observeQuality,routingObservations:parent?.routingObservations});
+ }finally{if(parent&&child)parent.attempts+=child.attempts;}
+}
 async function runSearch(env,queries,args){
  const expansion=expandQueries(queries,args);queries=expansion.queries;
  const routing=routeProviders(env,queries,args,currentRun()?.routingObservations||{});
@@ -211,7 +221,8 @@ async function runSearch(env,queries,args){
  const run=currentRun();let reported=false,settled=false;
  const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups.filter(g=>!g.cached),[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
- const jobs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(async provider=>{
+ const jobSpecs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(provider=>({query,provider})));
+ const runJob=async({query,provider})=>{
   const queryLanguage=expansion.expansions.find(x=>x.query===query)?.language||args.language;
   const providerQuery=queryWithSearchFilters(query,provider,args);
   const id=provider+":"+query,started=Date.now();pending.set(id,{provider,query,started});
@@ -234,24 +245,26 @@ async function runSearch(env,queries,args){
    for(const e of result.errors||[])errors.push({provider,query,upstream_provider:e.provider||provider,...safeError(e),...(e.endpoint?{endpoint:String(e.endpoint).slice(0,100)}:{}),...(e.collection?{collection:String(e.collection).slice(0,100)}:{})});
    groups.push({provider,query,results:result.results||[],elapsed_ms:Date.now()-started,partial:!!result.partial||!!result.errors?.length,...(result.usage?{usage:result.usage}:{})});
   }catch(e){if(!settled)errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
- }));
- if(!jobs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
+ };
+ if(!jobSpecs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
  if(run)run.onDeadline=()=>{settled=true;report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
  let softBudgetExceeded=false;
- if(Number.isInteger(args.latency_budget_ms)&&args.latency_budget_ms>0&&jobs.length){
+ if(Number.isInteger(args.latency_budget_ms)&&args.latency_budget_ms>0&&jobSpecs.length){
   const softMs=Math.max(2000,Math.min(55000,args.latency_budget_ms));
-  let softTimer;
+  let late=[];
   try{
-   await Promise.race([
-    Promise.all(jobs),
-    new Promise(resolve=>{softTimer=setTimeout(()=>{softBudgetExceeded=pending.size>0;settled=softBudgetExceeded;resolve();},softMs);}),
-   ]);
-  }finally{clearTimeout(softTimer);}
-  if(softBudgetExceeded){
-   for(const {provider,query,started} of pending.values())errors.push({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:'Provider exceeded caller latency_budget_ms.',elapsed_ms:Date.now()-started});
+   await runWithinBudget(softMs,()=>Promise.all(jobSpecs.map(runJob)),parent=>{
+    // Runs synchronously when the child run expires, before the aborted jobs settle.
+    if(parent?.signal.aborted||!pending.size)return;
+    softBudgetExceeded=true;settled=true;late=[...pending.values()];
+   });
+  }catch(e){
+   // Only the child's own expiry is the latency budget. The caller's deadline or cancellation, and any other failure, propagate.
+   if(run?.signal.aborted||e?.code!=='DEADLINE_EXCEEDED')throw e;
   }
+  for(const {provider,query,started} of late)errors.push({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:'Provider exceeded caller latency_budget_ms.',elapsed_ms:Date.now()-started});
  }else{
-  await Promise.all(jobs);
+  await Promise.all(jobSpecs.map(runJob));
  }
  if(!args.providers&&!softBudgetExceeded){
   // Keyless fallback for empty queries runs concurrently in batches of 4; completed groups stay
