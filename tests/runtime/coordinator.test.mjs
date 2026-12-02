@@ -15,6 +15,7 @@ test('SQLite coordinator atomically reserves, persists, caps admission and bound
   const pair=await Promise.all([call('execute',['jina_search',{query:'fixture',limit:3}],'execution'),call('execute',['jina_search',{query:'fixture',limit:3}],'execution')]);
   assert.ok(pair.every(r=>r.ok));assert.equal(providerCalls,1,'identical in-flight requests coalesce');
   const cached=await call('execute',['jina_search',{limit:3,query:'fixture'}],'execution');assert.equal(cached.value.cache.status,'hit');assert.equal(providerCalls,1,'cache prevents a second dispatch');
+  const spaced=await call('execute',['jina_search',{limit:3,query:'  fixture \n'}],'execution');assert.equal(spaced.value.cache.status,'hit','whitespace-only query differences share one cache entry');assert.equal(providerCalls,1);
   for(const legacy of ['search','multi_search'])assert.equal((await call('execute',[legacy,{query:'fixture'}],'legacy')).code,'UNKNOWN_TOOL','removed legacy tools are rejected without a public origin');assert.equal(providerCalls,1);
   assert.equal((await call('execute',['fetch_page',{url:'https://bad.example.com/'}],'pages')).ok,false);
   const healthy=await call('execute',['fetch_page',{url:'https://good.example.com/'}],'pages');assert.equal(healthy.ok,true,'one failed page host cannot pause unrelated sites');assert.ok(healthy.value.content.includes('Healthy page'));
@@ -32,7 +33,7 @@ test('SQLite coordinator atomically reserves, persists, caps admission and bound
   await mf.dispose();mf=new Miniflare(convertV4MiniflareOptions(options));
   const durableHit=await call('execute',['jina_search',{query:'fixture',limit:3}],'execution');assert.equal(durableHit.value.cache.status,'hit');assert.equal(providerCalls,3,'cache survives coordinator restart');
   assert.equal((await call('execute',['jina_search',{query:'after throttle restart'}],'circuits')).code,'PROVIDER_COOLDOWN');assert.equal(providerCalls,3,'cooldown persists after restart');
-  assert.equal((await call('snapshot',[],'execution')).today_tool_admissions,4,'cache hits and restart cache reads count as tool admissions');
+  assert.equal((await call('snapshot',[],'execution')).today_tool_admissions,5,'cache hits (including the whitespace-variant hit) and restart cache reads count as tool admissions');
   assert.equal((await call('reserve',['page','after-restart',now,now+45000])).ok,true);
   assert.equal((await call('reserve',['page','next-utc-day',now+13*3600000,now+13*3600000+45000])).ok,true,'UTC day resets page quota');
   assert.equal((await call('reserve',['page','next-rolling-day',now+86400001,now+86445001])).ok,true);
