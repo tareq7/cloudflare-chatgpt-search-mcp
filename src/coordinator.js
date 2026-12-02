@@ -16,6 +16,12 @@ import {withDeadline} from './core/deadline.js';
 import {NetworkGate} from './core/network-gate.js';
 import {failure} from './core/http.js';
 import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-after.js';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
+
+// Traffic class of the outermost owner request. Nested research steps inherit it.
+const trafficContext=new AsyncLocalStorage();
+const TELEMETRY_RETENTION_DAYS=30;
 
 // One consistency boundary per configured owner. Never expose this binding publicly.
 export class SearchCoordinator extends DurableObject {
@@ -48,13 +54,33 @@ export class SearchCoordinator extends DurableObject {
         CREATE TABLE IF NOT EXISTS search_quality(day INTEGER NOT NULL,provider TEXT NOT NULL,category TEXT NOT NULL,language TEXT NOT NULL,samples INTEGER NOT NULL,successes INTEGER NOT NULL,errors INTEGER NOT NULL,skipped INTEGER NOT NULL,partial INTEGER NOT NULL,empty INTEGER NOT NULL,latency_samples INTEGER NOT NULL,latency_ms INTEGER NOT NULL,returned INTEGER NOT NULL,valid_urls INTEGER NOT NULL,distinct_urls INTEGER NOT NULL,duplicates INTEGER NOT NULL,official_domain_urls INTEGER NOT NULL,dated_urls INTEGER NOT NULL,recent_urls INTEGER NOT NULL,comparable_urls INTEGER NOT NULL,exclusive_urls INTEGER NOT NULL,PRIMARY KEY(day,provider,category,language));
         CREATE TABLE IF NOT EXISTS cache_meta(id INTEGER PRIMARY KEY,entries INTEGER NOT NULL,bytes INTEGER NOT NULL);
         INSERT INTO cache_meta(id,entries,bytes) VALUES(1,0,0) ON CONFLICT(id) DO NOTHING;`);
+      // Versioned telemetry tables keyed by traffic class. Legacy tables are left
+      // intact and frozen so a rollback to an earlier release keeps its data.
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS search_quality_v2(day INTEGER NOT NULL,traffic TEXT NOT NULL,provider TEXT NOT NULL,category TEXT NOT NULL,language TEXT NOT NULL,${QUALITY_FIELDS.map(k=>k+' INTEGER NOT NULL').join(',')},PRIMARY KEY(day,traffic,provider,category,language));
+        CREATE TABLE IF NOT EXISTS tool_metrics_v2(traffic TEXT NOT NULL,tool TEXT NOT NULL,calls INTEGER NOT NULL,errors INTEGER NOT NULL,cache_hits INTEGER NOT NULL,total_ms INTEGER NOT NULL,max_ms INTEGER NOT NULL,PRIMARY KEY(traffic,tool));
+        CREATE TABLE IF NOT EXISTS tool_latency(day INTEGER NOT NULL,traffic TEXT NOT NULL,tool TEXT NOT NULL,outcome TEXT NOT NULL,calls INTEGER NOT NULL,total_ms INTEGER NOT NULL,${BUCKET_COLUMNS.map(k=>k+' INTEGER NOT NULL').join(',')},PRIMARY KEY(day,traffic,tool,outcome));
+        CREATE TABLE IF NOT EXISTS extraction_outcomes(day INTEGER NOT NULL,traffic TEXT NOT NULL,tool TEXT NOT NULL,outcome TEXT NOT NULL,pages INTEGER NOT NULL,truncated INTEGER NOT NULL,PRIMARY KEY(day,traffic,tool,outcome));
+        CREATE TABLE IF NOT EXISTS telemetry_migrations(id TEXT PRIMARY KEY,applied INTEGER NOT NULL);`);
+      // One-time copy of pre-classification quality rows. They were never
+      // separated, so they are labelled legacy_unclassified, never production.
+      if(!ctx.storage.sql.exec("SELECT id FROM telemetry_migrations WHERE id='search_quality_v2'").toArray().length){
+        ctx.storage.sql.exec(`INSERT INTO search_quality_v2(day,traffic,provider,category,language,${QUALITY_FIELDS.join(',')}) SELECT day,?,provider,category,language,${QUALITY_FIELDS.join(',')} FROM search_quality WHERE true ON CONFLICT DO NOTHING`,LEGACY_TRAFFIC);
+        ctx.storage.sql.exec("INSERT INTO telemetry_migrations VALUES('search_quality_v2',?)",Date.now());
+      }
+      if(!ctx.storage.sql.exec("SELECT id FROM telemetry_migrations WHERE id='tool_metrics_v2'").toArray().length){
+        ctx.storage.sql.exec('INSERT INTO tool_metrics_v2(traffic,tool,calls,errors,cache_hits,total_ms,max_ms) SELECT ?,tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics WHERE true ON CONFLICT DO NOTHING',LEGACY_TRAFFIC);
+        ctx.storage.sql.exec("INSERT INTO telemetry_migrations VALUES('tool_metrics_v2',?)",Date.now());
+      }
     });
   }
   async handleMcp(request) {
     if(new URL(request.url).origin!==this.env.PUBLIC_ORIGIN)return new Response('Invalid service origin',{status:421});
     // Only the owner-guarded front Worker holds this binding; this is not a public URL.
     this.mcpHandler??=createTransport({...this.env,LOCAL_COORDINATOR:this});
-    return this.mcpHandler(request,{...this.env,LOCAL_COORDINATOR:this},this.ctx);
+    // Owner-authenticated smoke/replay clients mark themselves synthetic. The
+    // header can only downgrade; it never makes traffic count as production.
+    const traffic=requestTraffic(this.trafficBase(),request.headers.get(TRAFFIC_HEADER));
+    return trafficContext.run(traffic,()=>this.mcpHandler(request,{...this.env,LOCAL_COORDINATOR:this},this.ctx));
   }
   pruneAuth(now) {
     this.ctx.storage.sql.exec('DELETE FROM consent_nonces WHERE hash IN (SELECT hash FROM consent_nonces WHERE expires <= ? ORDER BY expires LIMIT 8)', now);
@@ -117,7 +143,15 @@ export class SearchCoordinator extends DurableObject {
       sql.exec('UPDATE cache_meta SET entries=entries+1,bytes=bytes+? WHERE id=1',bytes);return true;
     });
   }
-  async execute(tool,args) {
+  // Deployment class: production on a public origin, test otherwise. A request
+  // may only downgrade itself to synthetic (see core/telemetry.js).
+  trafficBase(){return baseTraffic(this.env);}
+  currentTraffic(){return trafficContext.getStore()||this.trafficBase();}
+  async execute(tool,args,meta={}) {
+    const traffic=requestTraffic(this.trafficBase(),meta?.traffic??trafficContext.getStore());
+    return trafficContext.run(traffic,()=>this.executeClassified(tool,args,traffic));
+  }
+  async executeClassified(tool,args,traffic) {
     const started=Date.now();let value,failed=0,qualityError;
     try{value=await this.executeValue(tool,args);
       // Brave Search plan permits inference but not retaining response-derived provenance.
@@ -131,9 +165,18 @@ export class SearchCoordinator extends DurableObject {
       }return{ok:true,value};}
     catch(error){failed=1;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{})};}
     finally{if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&TOOL_NAMES.includes(tool)){
-      const elapsed=Math.max(0,Math.min(60000,Date.now()-started));
-      try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics VALUES(?,1,?,?,?,?) ON CONFLICT(tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',tool,failed,['hit','hit_partial','coalesced'].includes(value?.cache?.status)?1:0,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
+      const measured=Math.max(0,Date.now()-started),elapsed=Math.min(60000,measured),cacheHit=['hit','hit_partial','coalesced'].includes(value?.cache?.status)?1:0;
+      try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics_v2 VALUES(?,?,1,?,?,?,?) ON CONFLICT(traffic,tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',traffic,tool,failed,cacheHit,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
+      try{this.recordOutcome(tool,traffic,classifyOutcome(value,qualityError),measured,extractionOutcomes(tool,value,qualityError));}catch{/* Telemetry is best-effort. */}
     }}
+  }
+  recordOutcome(tool,traffic,outcome,elapsed,extraction=[],now=Date.now()) {
+    if(!TOOL_NAMES.includes(tool)||!TRAFFIC_CLASSES.includes(traffic)||!OUTCOME_CLASSES.includes(outcome))return;
+    const day=qualityDay(now),sql=this.ctx.storage.sql;
+    if(this.outcomePrunedDay!==day){sql.exec('DELETE FROM tool_latency WHERE day<?',day-TELEMETRY_RETENTION_DAYS+1);sql.exec('DELETE FROM extraction_outcomes WHERE day<?',day-TELEMETRY_RETENTION_DAYS+1);this.outcomePrunedDay=day;}
+    const bucket=latencyBucket(elapsed),bounded=Math.min(180000,Math.round(elapsed));
+    sql.exec('INSERT INTO tool_latency(day,traffic,tool,outcome,calls,total_ms,'+BUCKET_COLUMNS.join(',')+') VALUES(?,?,?,?,1,?,'+BUCKET_COLUMNS.map(()=>'?').join(',')+') ON CONFLICT(day,traffic,tool,outcome) DO UPDATE SET calls=calls+1,total_ms=total_ms+excluded.total_ms,'+BUCKET_COLUMNS.map(k=>k+'='+k+'+excluded.'+k).join(','),day,traffic,tool,outcome,bounded,...BUCKET_COLUMNS.map((_,i)=>Number(i===bucket)));
+    for(const row of extraction)if(EXTRACTION_OUTCOMES.includes(row.outcome))sql.exec('INSERT INTO extraction_outcomes VALUES(?,?,?,?,?,?) ON CONFLICT(day,traffic,tool,outcome) DO UPDATE SET pages=pages+excluded.pages,truncated=truncated+excluded.truncated',day,traffic,row.tool,row.outcome,row.pages,row.truncated);
   }
   async executeValue(tool,args) {
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
@@ -218,7 +261,7 @@ export class SearchCoordinator extends DurableObject {
     };
     const routingObservations={};
     if(['web_search','deep_search'].includes(tool)){try{
-      for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality WHERE day>=? AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
+      for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality_v2 WHERE day>=? AND traffic IN (?,?) AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6,this.trafficBase(),LEGACY_TRAFFIC).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
     }catch{/* Existing routing remains available. */}}
     const work=withDeadline(timing[0],async()=>{
       const tasks={...SPECIALIZED,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
@@ -236,18 +279,47 @@ export class SearchCoordinator extends DurableObject {
   }
   recordQuality(rows,now=Date.now()) {
     if(!rows.length)return;
+    const traffic=this.currentTraffic();if(!TRAFFIC_CLASSES.includes(traffic))return;
     const day=qualityDay(now),sql=this.ctx.storage.sql;
-    if(this.qualityPrunedDay!==day){sql.exec('DELETE FROM search_quality WHERE day<?',day-89);this.qualityPrunedDay=day;}
+    if(this.qualityPrunedDay!==day){sql.exec('DELETE FROM search_quality_v2 WHERE day<?',day-89);this.qualityPrunedDay=day;}
     const fields=QUALITY_FIELDS.join(','), placeholders=QUALITY_FIELDS.map(()=>'?').join(','), updates=QUALITY_FIELDS.map(k=>k+'='+k+'+excluded.'+k).join(',');
-    for(const row of rows)sql.exec('INSERT INTO search_quality(day,provider,category,language,'+fields+') VALUES(?,?,?,?,'+placeholders+') ON CONFLICT(day,provider,category,language) DO UPDATE SET '+updates,day,row.provider,row.category,row.language,...QUALITY_FIELDS.map(k=>row[k]));
+    for(const row of rows)sql.exec('INSERT INTO search_quality_v2(day,traffic,provider,category,language,'+fields+') VALUES(?,?,?,?,?,'+placeholders+') ON CONFLICT(day,traffic,provider,category,language) DO UPDATE SET '+updates,day,traffic,row.provider,row.category,row.language,...QUALITY_FIELDS.map(k=>row[k]));
+  }
+  // Default view: the deployment's own class plus visibly labelled legacy rows.
+  // Synthetic/test rows are excluded unless requested; classes are never summed.
+  reportTraffic(args={}){
+    const requested=args.traffic;
+    if(requested==='all')return {filter:null,label:'all'};
+    if([...TRAFFIC_CLASSES,LEGACY_TRAFFIC].includes(requested))return {filter:[requested],label:requested};
+    const base=this.trafficBase();return {filter:[base,LEGACY_TRAFFIC],label:base};
   }
   qualityReport(args={},now=Date.now()) {
-    const days=Math.min(90,Math.max(1,args.days||30)),limit=Math.min(40,Math.max(1,args.limit||30)),day=qualityDay(now);
+    const days=Math.min(90,Math.max(1,args.days||30)),limit=Math.min(40,Math.max(1,args.limit||30)),day=qualityDay(now),scope=this.reportTraffic(args);
     const filters=['day>=?','day<=?'],bindings=[day-days+1,day];
+    if(scope.filter){filters.push('traffic IN ('+scope.filter.map(()=>'?').join(',')+')');bindings.push(...scope.filter);}
     for(const k of ['provider','category','language'])if(args[k]){filters.push(k+'=?');bindings.push(args[k]);}
-    const dimensions=(args.view==='daily'?'day,':'')+'provider,category,language',sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
-    const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
-    return {schema:1,mode:'passive_only',days,retention_days:90,view:args.view||'summary',generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.']};
+    const dimensions=(args.view==='daily'?'day,':'')+'traffic,provider,category,language',sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
+    const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality_v2 WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,traffic,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
+    return {schema:2,mode:'passive_only',days,retention_days:90,view:args.view||'summary',traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.','Rows carry a traffic class. The default view is this deployment\'s own class; synthetic/test traffic and legacy_unclassified rows recorded before separation are reported only when explicitly requested.']};
+  }
+  // Owner-scoped numeric operational report: bounded latency histograms and
+  // classified outcomes per tool, plus page extraction outcomes. Read-only.
+  telemetryReport(args={},now=Date.now()) {
+    const days=Math.min(TELEMETRY_RETENTION_DAYS,Math.max(1,Number.isInteger(args.days)?args.days:7)),day=qualityDay(now),scope=this.reportTraffic(args),sql=this.ctx.storage.sql;
+    const filters=['day>=?','day<=?'],bindings=[day-days+1,day];
+    if(scope.filter){filters.push('traffic IN ('+scope.filter.map(()=>'?').join(',')+')');bindings.push(...scope.filter);}
+    if(typeof args.tool==='string'){filters.push('tool=?');bindings.push(args.tool);}
+    const where=' WHERE '+filters.join(' AND ');
+    const latency=sql.exec('SELECT traffic,tool,outcome,SUM(calls) calls,SUM(total_ms) total_ms,'+BUCKET_COLUMNS.map(k=>'SUM('+k+') '+k).join(',')+' FROM tool_latency'+where+' GROUP BY traffic,tool,outcome ORDER BY traffic,tool,outcome LIMIT 2000',...bindings).toArray();
+    const tools=new Map();
+    for(const r of latency){
+      const key=r.traffic+'\u0000'+r.tool;
+      if(!tools.has(key))tools.set(key,{traffic:r.traffic,tool:r.tool,calls:0,outcomes:Object.fromEntries(OUTCOME_CLASSES.map(o=>[o,0])),buckets:new Array(BUCKET_COLUMNS.length).fill(0),total_ms:0});
+      const t=tools.get(key);t.calls+=r.calls;t.total_ms+=r.total_ms;t.outcomes[r.outcome]=(t.outcomes[r.outcome]||0)+r.calls;BUCKET_COLUMNS.forEach((k,i)=>{t.buckets[i]+=r[k];});
+    }
+    const rows=[...tools.values()].map(t=>({traffic:t.traffic,tool:t.tool,calls:t.calls,outcomes:t.outcomes,latency_histogram:Object.fromEntries(bucketLabels().map((l,i)=>[l,t.buckets[i]])),latency:histogramSummary(t.buckets),mean_latency_ms:t.calls?Math.round(t.total_ms/t.calls):null,low_sample_warning:t.calls<10}));
+    const extraction=sql.exec('SELECT traffic,tool,outcome,SUM(pages) pages,SUM(truncated) truncated FROM extraction_outcomes'+where+' GROUP BY traffic,tool,outcome ORDER BY traffic,tool,outcome LIMIT 1000',...bindings).toArray();
+    return {schema:1,mode:'passive_only',days,retention_days:TELEMETRY_RETENTION_DAYS,traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,latency_bounds_ms:[...LATENCY_BOUNDS_MS],outcome_classes:[...OUTCOME_CLASSES],extraction_outcome_classes:[...EXTRACTION_OUTCOMES],rows,extraction,notes:['Latency is wall time measured inside the owner coordinator, including queueing; quantiles are histogram upper bounds (value is at or below the bound), null when in the overflow bucket.','Outcome classes come from typed error codes; uncoded failures are reported as unclassified_error rather than guessed.','Extraction outcomes count attempted pages only; cache hits, skipped and invalid requests are excluded. They describe extraction mechanics, not content accuracy or relevance.','No queries, URLs, hosts, titles or content are retained. The default view is this deployment\'s own traffic class only.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
@@ -264,6 +336,6 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):true,last_observed:observations[name]||null,circuit:circuits[name]||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,source_commit:this.env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT * FROM tool_metrics').toArray().filter(r=>TOOL_NAMES.includes(r.tool)),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,source_commit:this.env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',this.trafficBase()).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),tool_metrics_legacy_unclassified:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',LEGACY_TRAFFIC).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),telemetry_traffic_class:this.trafficBase(),telemetry:(()=>{try{const r=this.telemetryReport({days:7},now);return {traffic:r.traffic,days:r.days,latency_bounds_ms:r.latency_bounds_ms,rows:r.rows.map(({tool,calls,outcomes,latency})=>({tool,calls,outcomes,latency})),extraction:r.extraction};}catch{return {unavailable:true};}})(),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }

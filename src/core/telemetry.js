@@ -1,0 +1,118 @@
+// Pure, bounded, low-cardinality operational telemetry. No queries, URLs,
+// titles, content, hosts or provider payloads enter any value returned here.
+// Every dimension is drawn from a fixed enumeration so storage stays bounded.
+
+// Traffic classes. `production` is ordinary owner traffic on a deployed origin.
+// `synthetic` is deliberate smoke/acceptance/replay traffic. `test` is any
+// coordinator without a public origin (Miniflare, unit tests, local runs).
+// `legacy_unclassified` labels rows recorded before classes existed; they were
+// never separated and are never presented as production.
+export const TRAFFIC_CLASSES=Object.freeze(['production','synthetic','test']);
+export const LEGACY_TRAFFIC='legacy_unclassified';
+export const TRAFFIC_HEADER='x-search-mcp-traffic';
+
+// Deployment-level class. An explicit binding may only name a known class;
+// anything else falls back to origin-based detection.
+export function baseTraffic(env={}){
+ const configured=String(env.TELEMETRY_TRAFFIC_CLASS||'').trim().toLowerCase();
+ if(TRAFFIC_CLASSES.includes(configured))return configured;
+ return env.PUBLIC_ORIGIN?'production':'test';
+}
+// A request may only DOWNGRADE itself to synthetic. It can never claim to be
+// production, so a header cannot inject data into production statistics.
+export function requestTraffic(base,header){
+ const value=String(header||'').trim().toLowerCase();
+ return value==='synthetic'?'synthetic':base;
+}
+
+// Fixed latency bucket upper bounds (inclusive) in milliseconds. The final
+// bucket is overflow (> last bound). Twelve integer columns per row.
+export const LATENCY_BOUNDS_MS=Object.freeze([100,250,500,1000,2500,5000,10000,20000,30000,60000,120000]);
+export const LATENCY_BUCKETS=LATENCY_BOUNDS_MS.length+1;
+export const BUCKET_COLUMNS=Object.freeze(Array.from({length:LATENCY_BUCKETS},(_,i)=>'b'+i));
+export function latencyBucket(ms){
+ const value=Number.isFinite(ms)?Math.max(0,ms):0;
+ for(let i=0;i<LATENCY_BOUNDS_MS.length;i++)if(value<=LATENCY_BOUNDS_MS[i])return i;
+ return LATENCY_BOUNDS_MS.length;
+}
+// Quantiles from a histogram are only known to lie at or below a bucket bound.
+// Overflow quantiles are reported as null with an explicit flag, never guessed.
+export function histogramSummary(buckets){
+ const counts=Array.from({length:LATENCY_BUCKETS},(_,i)=>Math.max(0,Number(buckets?.[i])||0));
+ const count=counts.reduce((a,b)=>a+b,0);
+ const quantile=q=>{
+  if(!count)return null;const target=Math.ceil(q*count);let cumulative=0;
+  for(let i=0;i<counts.length;i++){cumulative+=counts[i];if(cumulative>=target)return i<LATENCY_BOUNDS_MS.length?LATENCY_BOUNDS_MS[i]:null;}
+  return null;
+ };
+ const p50=quantile(.5),p95=quantile(.95),p99=quantile(.99);
+ return {count,p50_le_ms:p50,p95_le_ms:p95,p99_le_ms:p99,overflow:counts[LATENCY_BOUNDS_MS.length],quantile_exceeds_max_bound:count>0&&(p50===null||p95===null||p99===null)};
+}
+export function bucketLabels(){return [...LATENCY_BOUNDS_MS.map(b=>'le_'+b),'gt_'+LATENCY_BOUNDS_MS.at(-1)];}
+
+// Classified tool outcomes. Unknown or uncoded errors are reported as
+// `unclassified_error` rather than being folded into a confident class.
+export const OUTCOME_CLASSES=Object.freeze(['success','partial','empty','cache_hit','skipped','invalid_request','busy','timeout','rate_limited','auth_or_quota','upstream_error','unclassified_error']);
+const SKIPPED=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','SERVICE_DISABLED','JINA_KEY_REQUIRED']);
+const INVALID=new Set(['INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','INVALID_CURSOR','INVALID_RANGE','INVALID_COLLECTION','INVALID_RERANK_MODEL','INVALID_WARC_REFERENCE','UNKNOWN_TOOL','UNSUPPORTED_QUERY','URL_BLOCKED','IDEMPOTENCY_CONFLICT','SEMANTIC_POOL_TOO_SMALL','RESEARCH_NOT_FOUND']);
+const BUSY=new Set(['BUSY','ADMISSION_RETRY','RESEARCH_BUSY']);
+const TIMEOUT=new Set(['DEADLINE_EXCEEDED','ADMISSION_TIMEOUT']);
+const QUOTA=new Set(['QUOTA_EXHAUSTED','BUDGET_EXHAUSTED','JINA_AUTH_FAILED','JINA_CREDITS_EXHAUSTED','RESEARCH_STORAGE_FULL']);
+const CACHED=new Set(['hit','hit_partial','coalesced']);
+export function classifyError(error){
+ const code=typeof error?.code==='string'?error.code:'';
+ const status=Number.isInteger(error?.status)?error.status:Number.isInteger(error?.http_status)?error.http_status:undefined;
+ if(SKIPPED.has(code))return 'skipped';
+ if(INVALID.has(code))return 'invalid_request';
+ if(BUSY.has(code))return 'busy';
+ if(TIMEOUT.has(code))return 'timeout';
+ if(status===429||/RATE_LIMITED$/.test(code))return 'rate_limited';
+ if(QUOTA.has(code)||status===401||status===402||status===403)return 'auth_or_quota';
+ if(!code||code==='TOOL_FAILED')return 'unclassified_error';
+ return 'upstream_error';
+}
+export function classifyOutcome(value,error){
+ if(error)return classifyError(error);
+ if(!value||typeof value!=='object')return 'unclassified_error';
+ if(CACHED.has(value.cache?.status))return 'cache_hit';
+ if(value.partial||value.incomplete_results||value.errors?.length||value.failed_results?.length)return 'partial';
+ if(Array.isArray(value.results)&&value.results.length===0)return 'empty';
+ return 'success';
+}
+
+// Page extraction outcomes. One count per attempted page; skipped/invalid
+// requests are not extraction attempts and are not counted. Cache hits are
+// excluded because they do not re-measure extraction.
+export const EXTRACTION_TOOLS=Object.freeze(['fetch_page','jina_read','batch_read','tavily_extract']);
+export const EXTRACTION_OUTCOMES=Object.freeze(['main_content','body_fallback','plain_text','provider_text','empty_text','no_readable_text','blocked_or_redirect','unsupported_content','http_error','timeout','too_large','provider_failed','fetch_failed']);
+const EXTRACT_ERRORS=Object.freeze({PAGE_EMPTY:'no_readable_text',NO_SOURCE_TEXT:'no_readable_text',SOURCE_BLOCKED:'blocked_or_redirect',REDIRECT_DENIED:'blocked_or_redirect',INVALID_REDIRECT:'blocked_or_redirect',TOO_MANY_REDIRECTS:'blocked_or_redirect',PDF_CONTENT:'unsupported_content',UNSUPPORTED_CONTENT_TYPE:'unsupported_content',UNSUPPORTED_ENCODING:'unsupported_content',UPSTREAM_HTTP:'http_error',DEADLINE_EXCEEDED:'timeout',ADMISSION_TIMEOUT:'timeout',RESPONSE_TOO_LARGE:'too_large'});
+function pageFailure(error){
+ const cls=classifyError(error);
+ if(['skipped','invalid_request','busy'].includes(cls)&&error?.code!=='URL_BLOCKED')return null;
+ if(error?.code==='URL_BLOCKED')return 'blocked_or_redirect';
+ return EXTRACT_ERRORS[error?.code]||(cls==='timeout'?'timeout':'fetch_failed');
+}
+function pageSuccess(page){
+ if(!page||typeof page!=='object')return null;
+ if(typeof page.content==='string'&&!page.content.trim())return 'empty_text';
+ if(page.extraction==='main')return 'main_content';
+ if(page.extraction==='body')return 'body_fallback';
+ if(page.extraction==='text')return 'plain_text';
+ return 'provider_text';
+}
+export function extractionOutcomes(tool,value,error){
+ if(!EXTRACTION_TOOLS.includes(tool))return [];
+ const counts=new Map(),add=(outcome,truncated=false)=>{if(!outcome)return;const row=counts.get(outcome)||{outcome,pages:0,truncated:0};row.pages++;row.truncated+=Number(!!truncated);counts.set(outcome,row);};
+ if(error){
+  // A whole batch failing says nothing about individual pages.
+  if(tool==='fetch_page'||tool==='jina_read')add(pageFailure(error));
+ }else if(value&&typeof value==='object'&&!CACHED.has(value.cache?.status)){
+  if(tool==='fetch_page'||tool==='jina_read')add(pageSuccess(value),value.truncated);
+  else{
+   for(const page of Array.isArray(value.results)?value.results.slice(0,100):[])add(tool==='tavily_extract'?(typeof page?.raw_content==='string'&&!page.raw_content.trim()?'empty_text':'provider_text'):pageSuccess(page),page?.truncated);
+   if(tool==='tavily_extract')for(const _ of Array.isArray(value.failed_results)?value.failed_results.slice(0,100):[])add('provider_failed');
+   else for(const e of Array.isArray(value.errors)?value.errors.slice(0,100):[])add(pageFailure(e));
+  }
+ }
+ return [...counts.values()].map(row=>({tool,...row}));
+}

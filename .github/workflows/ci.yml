@@ -32,6 +32,8 @@ jobs:
         run: node --test tests/release-acceptance.test.mjs
       - name: Judged ranking regression benchmark
         run: node scripts/relevance-benchmark.mjs --check
+      - name: Deterministic telemetry replay
+        run: node scripts/benchmarks/telemetry-replay.mjs --check
       - name: Regression tests
         run: npm test
       - name: Wrangler dry-run build
