@@ -58,7 +58,7 @@ test('owner coordinator scopes cached tavily_search results by arguments and own
  try{
   await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
   mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'test-owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture'},outboundService:async request=>{
-   const host=new URL(request.url).hostname;assert.equal(host,'api.tavily.com');const body=await request.json();dispatched.push(body.country||null);assert.deepEqual(body.include_domains,['docs.example.com']);assert.equal(request.headers.get('authorization'),'Bearer fixture');return Response.json({results:[{title:'Limits',url:'https://docs.example.com/limits',content:'CPU source'}]});
+   const host=new URL(request.url).hostname;assert.equal(host,'api.tavily.com');const body=await request.json();dispatched.push(body.country||null);assert.deepEqual(body.include_domains,['docs.example.com']);assert.equal(request.headers.get('authorization'),'Bearer fixture');return Response.json({results:[{title:'Limits',url:'https://docs.example.com/limits',content:'CPU source '+dispatched.length}]});
   }}));
   const args={query:'CPU limits',include_domains:['docs.example.com'],max_results:3};
   const call=async(a,owner='owner')=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:['tavily_search',a],owner})});assert.equal(r.status,200);return r.json();};
@@ -66,6 +66,8 @@ test('owner coordinator scopes cached tavily_search results by arguments and own
   const repeat=await call(args);assert.equal(repeat.value.cache.status,'hit');assert.equal(dispatched.length,1);
   await call({...args,country:'saudi arabia'});assert.deepEqual(dispatched,[null,'saudi arabia'],'country is part of shared cache key');
   await call(args,'other-owner');assert.equal(dispatched.length,3,'different coordinator owners cannot share cache');
+  const refreshed=await call({...args,fresh:true});assert.equal(refreshed.value.cache.status,'miss');assert.equal(dispatched.length,4);assert.equal(refreshed.value.results[0].content,'CPU source 4');
+  const afterRefresh=await call(args);assert.equal(afterRefresh.value.cache.status,'hit');assert.equal(dispatched.length,4);assert.equal(afterRefresh.value.results[0].content,'CPU source 4','fresh refresh replaces the ordinary cache entry');
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
 
