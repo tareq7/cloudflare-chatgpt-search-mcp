@@ -1,6 +1,14 @@
 // Caller-provided evidence URL ingestion. Not wired into research_session or
 // exposed as an MCP tool: the session owner binds `verify` to the coordinator's
 // verify_passages and merges only records with counted===true.
+// NOT REGISTERED (guarded by tests/integration-consolidation.test.mjs). Unmet wiring preconditions:
+//  - Deadlines: ingestExternalEvidence verifies up to max_urls (8) URLs sequentially with no aggregate
+//    deadline; verify_passages is budgeted 45s per call, so one research_session advance could run ~360s
+//    against the 90s session lease, which a bounded one-step-per-advance session cannot absorb.
+//  - Session caps/revisions: start identity (request hash) and nextAction/stopCriteria have no concept of
+//    caller-supplied sources, so ingestion needs a new state/identity design that changes the behavior of
+//    existing sessions and their idempotency hashes.
+//  - Lineage: the coordinator ledger does not record verify_passages, so a refetch itself has no ledger entry.
 import {publicUrl,failure} from '../core/http.js';
 import {errorMetadata} from '../core/error-catalog.js';
 

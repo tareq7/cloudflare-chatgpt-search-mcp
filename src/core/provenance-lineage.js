@@ -1,5 +1,6 @@
 // Read-only lineage over evidence_ledger records. Pure: no storage, no network,
-// and the input is never mutated. Not wired into the coordinator or any tool.
+// and the input is never mutated. Not wired into the coordinator or any tool: its only intended consumer is
+// external-evidence ingestion, whose unmet preconditions are listed in src/research/external-evidence.js.
 export const LINEAGE_LIMITS=Object.freeze({max_records:256,max_sources_per_record:40,max_url_length:2048});
 // Same normalization as the ledger writer: http(s) only, no credentials, query and fragment dropped.
 export function normalizeSourceUrl(raw){
