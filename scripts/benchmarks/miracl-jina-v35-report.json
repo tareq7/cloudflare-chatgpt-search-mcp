@@ -1,0 +1,52 @@
+{
+  "model": "jina-reranker-v3.5",
+  "sample_sha256": "14155ccfac8d7438d24db0a6f79985d3eaf3d7261ef77dd614a7c2ff424cc56a",
+  "query_count": 210,
+  "passages": 3360,
+  "metrics": {
+    "ndcg_at_k": 0.8762805246579927,
+    "mrr_at_k": 0.855714285714286,
+    "precision_at_k": 0.16333333333333364,
+    "judged_coverage": 1
+  },
+  "latency": {
+    "median_ms": 1865,
+    "p95_ms": 2565
+  },
+  "by_language": {
+    "ar": {
+      "queries": 70,
+      "ndcg_at_k": 0.8970224022623402,
+      "mrr_at_k": 0.8802380952380953,
+      "precision_at_k": 0.14285714285714268,
+      "judged_coverage": 1,
+      "median_ms": 1830,
+      "p95_ms": 2303
+    },
+    "en": {
+      "queries": 70,
+      "ndcg_at_k": 0.9001007223042673,
+      "mrr_at_k": 0.8976190476190476,
+      "precision_at_k": 0.19999999999999987,
+      "judged_coverage": 1,
+      "median_ms": 1798,
+      "p95_ms": 2852
+    },
+    "fr": {
+      "queries": 70,
+      "ndcg_at_k": 0.8317184494073716,
+      "mrr_at_k": 0.7892857142857145,
+      "precision_at_k": 0.14714285714285702,
+      "judged_coverage": 1,
+      "median_ms": 1995,
+      "p95_ms": 4523
+    }
+  },
+  "limitations": [
+    "Reranking of fixed candidates, not live web-search recall.",
+    "Published MTEB zero labels can include unjudged candidates.",
+    "Remapped IDs prevent exact document-by-document original qrel verification.",
+    "Passages clipped to current MCP reranking input size."
+  ],
+  "method": "Live authenticated MCP calls, returned indices validated against fixed candidate order. Measured latency includes MCP transport and concurrent admission, not isolated inference."
+}

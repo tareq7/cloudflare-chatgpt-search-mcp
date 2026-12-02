@@ -175,6 +175,41 @@ function mentions(text, phrase) {
   }
   return new RegExp('(?<![\\p{L}\\p{N}])' + escapeRegex(needle) + '(?![\\p{L}\\p{N}])', 'u').test(normalizeContent(text));
 }
+// These are conservative lexical cues, not a natural-language inference model.
+// Keep qualified evidence for inspection, but do not count it as an assertion.
+const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|no(?!\s+(?:less|more)\s+than\b)|cannot|pas|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
+const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|project(?:s|ed)?|estimated|may(?!\s+\d)|might|could|would|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
+const clauseBreak=/[;()\[\]\u061b]|\s+(?:but|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644)\s+|(?<=[.!?\u061f])\s+/u;
+const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+function polarityTemplate(template){
+ // Group simple adjacent polarity variants for review. Do not remove negation
+ // from arbitrary clauses or change the original quotation.
+ return template.replace(/(?<![\p{L}\p{N}])(?:not|pas|(?:[\u0648\u0641])?\u0644\u0627)\s+(?=\{value\})/gu,'');
+}
+export function assertionFeatures(quote,value,time){
+ const normalized=normalizeContent(quote),needle=normalizeContent(value);
+ const clauses=normalized.split(clauseBreak).filter(c=>mentions(c,needle));
+ const flags=new Set();
+ if(clauses.length!==1)flags.add('ambiguous_value_scope');
+ const clause=clauses[0]||normalized;
+ const negative=[...clause.matchAll(negationCue)];
+ if(negative.length)flags.add('negation_cue');
+ if(negative.length>1)flags.add('ambiguous_negation_scope');
+ if(hedgeCue.test(clause))flags.add('hedging_or_forecast_cue');
+ const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle);
+ if(token){
+  const escaped=escapeRegex(needle);
+  const matches=[...clause.matchAll(new RegExp('(?<![\\p{L}\\p{N}.,])'+escaped+'(?![\\p{L}\\p{N}.,%])','gu'))];
+  if(matches.length!==1)flags.add('ambiguous_value_scope');
+  if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))))flags.add('comparison_or_approximation_cue');
+ }
+ if(time&&String(time)!=='unspecified'){
+  const years=new Set(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
+  if(!mentions(clause,time)||years.size>1)flags.add('time_context_uncertain');
+ }
+ const all=[...flags];
+ return {plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,method:'lexical_scope_review'};
+}
 function autoClaims(results) {
   const claims = [];
   for (const r of results.slice(0, 20)) {
@@ -184,7 +219,7 @@ function autoClaims(results) {
       const nums = [...sentence.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?(?![\p{L}\p{N}])/gu)];
       const normalized = normalizeContent(sentence);
       if (nums.length !== 1 || normalized.length < 30 || normalized.length > 350) continue;
-      const n = nums[0], template = normalizeContent(sentence.slice(0,n.index) + '{value}' + sentence.slice(n.index+n[0].length));
+      const n = nums[0], template = polarityTemplate(normalizeContent(sentence.slice(0,n.index) + '{value}' + sentence.slice(n.index+n[0].length)));
       claims.push({subject:template, metric:'literal_sentence_template', value:n[0], unit:'literal', time:'unspecified',
         source_url:r.url, quote:sentence.trim(), extraction:'numeric_template_candidate'});
       if (claims.length >= 20) return claims;
@@ -255,26 +290,32 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     const group=groups.get(key),normalizedValue=normalizeContent(value);
     if (!group.values.has(normalizedValue)) group.values.set(normalizedValue,{value,evidence:[]});
     const evidence=group.values.get(normalizedValue).evidence;
-    if (!evidence.some(e=>e.source_url===url)) evidence.push({source_url:url,quote:quote.slice(0,500),
+    const assertion=assertionFeatures(quote,value,claim.time);
+    if (!evidence.some(e=>e.source_url===url&&e.quote===quote.slice(0,500)&&JSON.stringify(e.assertion)===JSON.stringify(assertion))) evidence.push({source_url:url,quote:quote.slice(0,500),assertion,
       hostname:hostname(url),evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])});
   }
   const out=[...groups.values()].slice(0,20).map(g=>{
     const values=[...g.values.values()].map(v=>{
       const fs=new Set(v.evidence.map(e=>e.evidence_family)), hosts=new Set(v.evidence.map(e=>e.hostname));
-      const independent=Math.min(fs.size,hosts.size);
+      const asserted=v.evidence.filter(e=>e.assertion.plain_assertion);
+      const independent=Math.min(new Set(asserted.map(e=>e.evidence_family)).size,new Set(asserted.map(e=>e.hostname)).size);
       return {...v,distinct_content_families:fs.size,distinct_hostnames:hosts.size,
-        corroboration_candidate:independent>=2,independent_source_count_heuristic:independent};
+        corroboration_candidate:independent>=2,independent_source_count_heuristic:independent,plain_assertion_count:asserted.length,negation_candidate_count:v.evidence.filter(e=>e.assertion.negation_candidate).length};
     });
-    return {subject:g.subject,metric:g.metric,unit:g.unit,time:g.time,values,
-      status:values.length>1?(formattingOverlap(values)?'numeric_format_review_candidate':'conflict_candidate'):values.some(v=>v.corroboration_candidate)?'corroboration_candidate':'single_evidence_family',
+    const assertedValues=values.filter(v=>v.plain_assertion_count>0);
+    const polarityConflict=values.some(v=>v.plain_assertion_count>0&&v.negation_candidate_count>0);
+    const qualified=values.some(v=>v.evidence.some(e=>!e.assertion.plain_assertion));
+    const status=polarityConflict?'polarity_conflict_candidate':assertedValues.length>1?(formattingOverlap(assertedValues)?'numeric_format_review_candidate':'conflict_candidate'):qualified?'assertion_review_candidate':values.some(v=>v.corroboration_candidate)?'corroboration_candidate':'single_evidence_family';
+    return {subject:g.subject,metric:g.metric,unit:g.unit,time:g.time,values,status,
       extraction:g.automatic?'numeric_template_candidate':'caller_supplied_context',requires_review:true};
   });
-  return {claims:out,conflicts:out.filter(g=>g.status==='conflict_candidate'),format_review:out.filter(g=>g.status==='numeric_format_review_candidate'),rejected,
+  return {claims:out,conflicts:out.filter(g=>['conflict_candidate','polarity_conflict_candidate'].includes(g.status)),assertion_review:out.filter(g=>g.status==='assertion_review_candidate'),format_review:out.filter(g=>g.status==='numeric_format_review_candidate'),rejected,
     method:'attributed_quote_and_context_comparison',truth_verified:false,limitations:[
       'Provider agreement is not independent evidence. Mirrors and duplicate content count as one evidence family.',
       'Distinct hostnames are only an independence heuristic; common ownership, syndication and source copying may remain undetected.',
       'Numeric template candidates may compare different events, units or times; inspect the quotations before drawing conclusions.',
       'Numeric formatting overlap is ambiguous: inspect original locale, unit and precision; no equivalence is asserted.',
+      'Lexical negation, forecast, comparison and time cues exclude qualified evidence from plain-assertion counts. They are review candidates, not semantic entailment or calibrated contradiction judgments.',
       'Quoted presence and matching context do not establish semantic entailment or truth. No source is declared authoritative.'
     ]};
 }

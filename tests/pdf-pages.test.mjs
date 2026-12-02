@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {joinPages,pagesForSpan,extractPdfBytes} from '../src/research/pdf-pages.js';
+import {verifyPassages} from '../src/research/passages.js';
+import {makePdf} from './fixtures/make-pdf.mjs';
+test('physical page map preserves numbering and separates missing pages',()=>{
+ const r=joinPages(['alpha','','beta\f end']);
+ assert.equal(r.map[0].page,1);assert.equal(r.map[1].page,3);assert.deepEqual(r.unreadable_pages,[2]);
+ assert.equal(r.content.slice(r.map[1].start,r.map[1].end),'beta  end');
+ assert.deepEqual(pagesForSpan(r.map,r.map[1].start,r.map[1].end),{page_start:3,page_end:3,cross_page:false,page_basis:'physical_pdf_page_index'});
+ assert.deepEqual(pagesForSpan(r.map,r.map[0].end,r.map[1].start),{});
+ assert.equal(pagesForSpan(r.map,0,r.content.length).cross_page,true);
+});
+test('real PDF text extraction returns physical pages and a byte hash',async()=>{
+ const pdf=makePdf(['Introduction','The storage latency was 23 milliseconds.','Conclusion']);
+ const r=await extractPdfBytes(pdf);
+ assert.equal(r.document_pages,3);assert.equal(r.mapped_pages,3);assert.equal(r.source_truncated,false);assert.match(r.document_sha256,/^[a-f0-9]{64}$/);
+ const at=r.content.indexOf('storage latency');assert.equal(pagesForSpan(r.page_map,at,at+15).page_start,2);
+});
+test('blank pages preserve page numbering and mark incomplete extraction',async()=>{
+ const r=await extractPdfBytes(makePdf(['first','','third']));
+ assert.equal(r.document_pages,3);assert.equal(r.mapped_pages,2);assert.deepEqual(r.unreadable_pages,[2]);assert.equal(r.source_truncated,true);assert.equal(r.page_map.at(-1).page,3);
+ await assert.rejects(extractPdfBytes(makePdf([''])),{code:'PDF_NO_TEXT_LAYER'});
+});
+test('page and character limits never invent mapping or completeness',async()=>{
+ const r=await extractPdfBytes(makePdf(['first','second','third']),{maxPages:2});
+ assert.equal(r.document_pages,3);assert.equal(r.mapped_pages,2);assert.equal(r.source_truncated,true);
+ const j=joinPages(['long enough','second'],{maxChars:3});assert.equal(j.content,'lon');assert.equal(j.map[0].end,3);assert.equal(j.truncated,true);
+});
+test('verify_passages uses native PDF bytes before Reader and annotates evidence',async()=>{
+ const url='https://example.com/sample.pdf',pdf=makePdf(['Introduction','The storage latency was 23 milliseconds.','Conclusion']);
+ const r=await verifyPassages({}, {url,query:'storage latency',quote:'storage latency was 23 milliseconds'}, {pdf:async()=>({...await extractPdfBytes(pdf),url}),reader:async()=>assert.fail('Reader not needed')});
+ assert.equal(r.extraction,'pdf_text_layer');assert.equal(r.source_page_mapping,'physical_page_index');assert.equal(r.document_pages,3);
+ const p=r.passages.find(p=>p.quote_match);assert.ok(p);assert.ok(p.page_start<=2&&p.page_end>=2);assert.equal(p.page_basis,'physical_pdf_page_index');assert.equal(r.quote_status,'present_in_extracted_text');
+});
+test('non-PDF, blank and malformed PDFs fall back without invented page mapping',async()=>{
+ const url='https://example.com/sample.pdf';
+ await assert.rejects(extractPdfBytes(new TextEncoder().encode('not a pdf')),{code:'PDF_INVALID'});
+ const r=await verifyPassages({}, {url,query:'storage latency',quote:'storage latency'}, {pdf:async()=>extractPdfBytes(makePdf([''])),reader:async()=>({url,content:'Storage latency is measured here.',truncated:true})});
+ assert.equal(r.extraction,'jina_reader');assert.equal(r.source_page_mapping,'unavailable');assert.equal(r.fallback_reason,'PDF_NO_TEXT_LAYER');assert.equal(r.passages[0].page_start,undefined);
+});
