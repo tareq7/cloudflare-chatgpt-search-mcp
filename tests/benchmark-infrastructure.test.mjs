@@ -105,8 +105,20 @@ test('replay counts every event once, and classifies outcomes and extraction as 
  const web=r.tools.find(t=>t.tool==='web_search');assert.equal(web.latency.overflow,1);assert.equal(web.latency.p99_le_ms,null);
  const fetch=r.tools.find(t=>t.tool==='fetch_page');assert.equal(fetch.outcomes.unclassified_error,1);assert.equal(fetch.outcomes.invalid_request,1);
  assert.ok(!r.extraction.some(x=>x.tool==='fetch_page'&&x.pages>1&&x.outcome==='fetch_failed'));
- assert.equal(r.extraction.reduce((s,x)=>s+(x.tool==='fetch_page'?x.pages:0),0),6,'invalid request is not an extraction attempt');
+ assert.equal(r.extraction.reduce((s,x)=>s+(x.tool==='fetch_page'?x.pages:0),0),8,'invalid request is not an extraction attempt');
  const jinaFr=r.quality.find(q=>q.provider==='jina'&&q.language==='fr');assert.equal(jinaFr.samples,3,'cache hit excluded; direct + aggregate counted');
+});
+test('replay pins quota, origin-refusal, PDF and deadline-marker outcomes without counting the url-less marker',()=>{
+ const r=replay(replayFixture),tool=n=>r.tools.find(t=>t.tool===n),ext=(t,o)=>r.extraction.find(x=>x.tool===t&&x.outcome===o)?.pages||0;
+ assert.equal(tool('tavily_search').outcomes.auth_or_quota,1,'TAVILY_HTTP_432');assert.equal(tool('tavily_extract').outcomes.auth_or_quota,1,'TAVILY_HTTP_433');
+ assert.equal(tool('fetch_page').outcomes.upstream_error,5,'SOURCE_ACCESS_RESTRICTED (status 403) stays upstream_error: 3 earlier failures + it + PDF_NO_TEXT_LAYER');
+ assert.equal(tool('fetch_page').outcomes.auth_or_quota,0);
+ assert.equal(ext('tavily_extract','provider_failed'),0,'a whole-call failure is not attributed to pages');
+ assert.equal(ext('batch_read','timeout'),0,'the url-less deadline marker is not a timeout page');
+ assert.equal(r.extraction.filter(x=>x.tool==='batch_read').reduce((s,x)=>s+x.pages,0),6,'3 earlier pages + 1 success + 2 url-bearing page errors; the marker is excluded');
+ assert.equal(ext('batch_read','blocked_or_redirect'),1);assert.equal(ext('batch_read','too_large'),1);
+ assert.equal(tool('batch_read').outcomes.partial,2,'the marker still makes the call partial');
+ assert.equal(ext('fetch_page','blocked_or_redirect'),1);assert.equal(ext('fetch_page','no_readable_text'),2);
 });
 test('replay fixtures must be license-safe and record elapsed time instead of reading a clock',()=>{
  const bad=[f=>{f.license='proprietary';},f=>{delete f.license;},f=>{f.origin='production_capture';},f=>{f.origin='public_licensed';},f=>{f.clock='yesterday';},f=>{delete f.events[0].elapsed_ms;},f=>{f.events[0].error={code:'X'};},f=>{f.events=[];}];
