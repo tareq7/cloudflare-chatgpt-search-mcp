@@ -43,3 +43,41 @@ test('terminal punctuation is not a numeric continuation',()=>{
  assert.ok(assertionFeatures('In 2025, Acme revenue was 100, reported today.','100','2025').plain_assertion);
  for(const text of ['In 2025, Acme revenue was 100.5.','In 2025, Acme revenue was 100,000.'])assert.equal(assertionFeatures(text,'100','2025').plain_assertion,false);
 });
+const flagsOf=(quote,value='100',time='2025')=>assertionFeatures(quote,value,time);
+test('contracted negation (straight and curly apostrophes) is a negation cue, never a plain assertion',()=>{
+ for(const word of ['wasn','isn','didn','doesn','don','aren','weren','hasn','haven','hadn','won','can','couldn','shouldn','wouldn'])for(const apostrophe of ["'",'’']){
+  const f=flagsOf('Acme revenue '+word+apostrophe+'t be 100 USD in 2025.');
+  assert.ok(f.flags.includes('negation_cue'),word+apostrophe);assert.equal(f.plain_assertion,false,word+apostrophe);
+ }
+ assert.ok(flagsOf('Acme revenue wasn’t 100 USD in 2025.').negation_candidate);
+ assert.ok(flagsOf("Acme revenue n't 100 USD in 2025.").flags.includes('negation_cue'));
+ assert.equal(flagsOf('Acme revenue was 100 USD in 2025 and Don Smith agreed.').plain_assertion,true);
+});
+test('contracted-negation source does not corroborate an affirmative source',()=>{
+ for(const apostrophe of ["'",'’']){
+  const r=pair('Acme revenue was 100 USD in 2025.','Acme revenue wasn'+apostrophe+'t 100 USD in 2025.');
+  assert.equal(r.claims[0].values[0].independent_source_count_heuristic,1);
+  assert.equal(r.conflicts[0].status,'polarity_conflict_candidate');assert.equal(r.truth_verified,false);
+ }
+});
+test('either endpoint of a numeric range is not an exact value',()=>{
+ const ranged=[['between 80 and 100','100'],['between 80 and 100','80'],['from 80 to 100','100'],['from 80 to 100','80'],['80-100','100'],['80-100','80'],['80–100','100'],['80–100','80'],['80—100','100'],['80—100','80'],['100-120','100'],['100-120','120'],['100 to 120','100'],['100 to 120','120']];
+ for(const [range,value] of ranged){
+  const f=flagsOf('Acme revenue was '+range+' USD in 2025.',value);
+  assert.ok(f.flags.includes('comparison_or_approximation_cue'),range+' '+value);assert.equal(f.plain_assertion,false,range+' '+value);
+ }
+ assert.equal(flagsOf('Acme revenue was -100 USD in 2025.','-100').plain_assertion,true);
+ assert.equal(flagsOf('Acme revenue was 100 USD in Q1-2025.').plain_assertion,true);
+ assert.equal(flagsOf('Acme revenue was 100 USD on 2025-03-01.','100','unspecified').plain_assertion,true);
+ assert.equal(flagsOf('Acme revenue was 100 USD in 2025 and 120 USD later.').flags.includes('comparison_or_approximation_cue'),false);
+});
+test('a range endpoint does not produce a numeric conflict',()=>{
+ const r=pair('Acme revenue was 100 USD in 2025.','Acme revenue was 80-120 USD in 2025.','100','120');
+ assert.equal(r.conflicts.length,0);assert.equal(r.assertion_review.length,1);
+});
+test('month May and the noun project are not forecast cues; modal and verb forms still are',()=>{
+ for(const q of ['In May, Acme revenue was 100 USD in 2025.','Acme revenue was 100 USD since May 2025.','Revenue of May, 100 USD, was reported for 2025.','The project revenue was 100 USD in 2025.','Acme revenue in the projects was 100 USD in 2025.'])
+  assert.equal(flagsOf(q).flags.includes('hedging_or_forecast_cue'),false,q);
+ for(const q of ['Acme may report revenue of 100 USD in 2025.','Acme projects revenue of 100 USD in 2025.','Acme revenue is projected to be 100 USD in 2025.','Acme revenue was projected at 100 USD in 2025.','Acme revenue in May may reach 100 USD in 2025.','Acme will project 100 USD in revenue in 2025.'])
+  assert.equal(flagsOf(q).flags.includes('hedging_or_forecast_cue'),true,q);
+});

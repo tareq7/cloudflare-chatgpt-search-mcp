@@ -1,13 +1,14 @@
 import {quoteNorm} from './quote-normalization.js';
 // Local evidence signals are attributed observations, never a truth verdict.
-export function normalizeContent(text) {
-  return String(text || '').normalize('NFKC').toLowerCase()
+function normalizeKeepCase(text) {
+  return String(text || '').normalize('NFKC')
     .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
     .replace(/[آأإ]/g, 'ا')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - (c.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)))
     .replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/٪/g, '%')
     .replace(/\s+/gu, ' ').trim();
 }
+export function normalizeContent(text) { return normalizeKeepCase(text).toLowerCase(); }
 const words = text => normalizeContent(text).match(/[\p{L}\p{N}]+/gu) || [];
 const unique = values => [...new Set(values.filter(Boolean))];
 const contentOf = r => String(r?.content || r?.snippet || r?.description || '');
@@ -177,30 +178,51 @@ function mentions(text, phrase) {
 }
 // These are conservative lexical cues, not a natural-language inference model.
 // Keep qualified evidence for inspection, but do not count it as an assertion.
-const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|no(?!\s+(?:less|more)\s+than\b)|cannot|pas|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
-const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|project(?:s|ed)?|estimated|may(?!\s+\d)|might|could|would|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
-const clauseBreak=/[;()\[\]\u061b]|\s+(?:but|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644)\s+|(?<=[.!?\u061f])\s+/u;
+const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
+const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|projected|(?<!(?:the|this|that|these|those|a|an|our|its|their|my|your|each|every|all|many|several|some|new|same|\p{Nd}+)\s)projects?|estimated|might|could|would|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
+// Capitalized "May" after in/of/since... or before a comma/number is the month.
+// Lowercase "may" remains a modal hedge. Needs case-preserved text.
+function modalMay(clause){
+ for(const m of clause.matchAll(/(?<![\p{L}\p{N}])may(?![\p{L}\p{N}])/giu)){
+  const before=clause.slice(0,m.index),after=clause.slice(m.index+3);
+  if(/^\s+\p{Nd}/u.test(after))continue;
+  if(m[0]==='May'&&(/^\s*,/.test(after)||/(?<![\p{L}\p{N}])(?:in|of|since|during|until|by|from|early|late|mid)\s+$/i.test(before)))continue;
+  return true;
+ }
+ return false;
+}
+const clauseBreak=/[;()\[\]\u061b]|\s+(?:but|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644)\s+|(?<=[.!?\u061f])\s+/iu;
 const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+const numberToken='[-+]?\\p{Nd}+(?:[.,]\\p{Nd}+)*%?';
+const rangeBefore=new RegExp('(?:(?<![\\p{L}\\p{N}])'+numberToken+'\\s*[-\u2013\u2014]|(?<![\\p{L}\\p{N}])'+numberToken+'\\s+(?:to|\u00e0)|(?:between|entre)\\s+'+numberToken+'\\s+(?:and|et))\\s*$','u');
+const rangeAfter=/^\s*(?:[-\u2013\u2014]|to\s|\u00e0\s)\s*[-+]?\p{Nd}/u;
+// Either endpoint of a numeric range is not an exact value. ISO dates are not ranges.
+function rangeEndpoint(clause,m){
+ for(const d of clause.matchAll(/(?<!\p{Nd})\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}(?!\p{Nd})/gu))if(m.index>=d.index&&m.index<d.index+d[0].length)return false;
+ const unsigned=!/^[-+]/.test(m[0]);
+ return rangeAfter.test(clause.slice(m.index+m[0].length))||(unsigned&&rangeBefore.test(clause.slice(0,m.index)));
+}
 function polarityTemplate(template){
  // Group simple adjacent polarity variants for review. Do not remove negation
  // from arbitrary clauses or change the original quotation.
  return template.replace(/(?<![\p{L}\p{N}])(?:not|pas|(?:[\u0648\u0641])?\u0644\u0627)\s+(?=\{value\})/gu,'');
 }
 export function assertionFeatures(quote,value,time){
- const normalized=normalizeContent(quote),needle=normalizeContent(value);
- const clauses=normalized.split(clauseBreak).filter(c=>mentions(c,needle));
+ const normalized=normalizeKeepCase(quote),needle=normalizeContent(value);
+ const casedClauses=normalized.split(clauseBreak).filter(c=>mentions(c,needle));
+ const clauses=casedClauses.map(c=>c.toLowerCase());
  const flags=new Set();
  if(clauses.length!==1)flags.add('ambiguous_value_scope');
- const clause=clauses[0]||normalized;
+ const clause=clauses[0]||normalized.toLowerCase();
  const negative=[...clause.matchAll(negationCue)];
  if(negative.length)flags.add('negation_cue');
  if(negative.length>1)flags.add('ambiguous_negation_scope');
- if(hedgeCue.test(clause))flags.add('hedging_or_forecast_cue');
+ if(hedgeCue.test(clause)||modalMay(casedClauses[0]||normalized))flags.add('hedging_or_forecast_cue');
  const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle);
  if(token){
   const matches=[...clause.matchAll(/(?<![\p{L}\p{N}])[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?(?![\p{L}\p{N}])/gu)].filter(m=>m[0]===needle);
   if(matches.length!==1)flags.add('ambiguous_value_scope');
-  if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))))flags.add('comparison_or_approximation_cue');
+  if(matches.some(m=>boundBefore.test(clause.slice(0,m.index))||rangeEndpoint(clause,m)))flags.add('comparison_or_approximation_cue');
  }
  if(time&&String(time)!=='unspecified'){
   const years=new Set(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);

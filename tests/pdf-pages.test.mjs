@@ -57,3 +57,30 @@ test('blank page metadata cannot produce invented quotes or bridge missing pages
   assert.equal(r.quote_status,'not_found_in_truncated_extraction');assert.ok(r.passages.every(p=>!p.quote_match));
  }
 });
+const enc=text=>new TextEncoder().encode(text);
+test('split runs rejoin by geometry: adjacent runs form one word, real gaps keep a space',async()=>{
+ // Helvetica 12pt: "lat" is 12.672 wide, so x=84.672 abuts it. Changing font keeps PDF.js from merging the runs.
+ const text=async runs=>(await extractPdfBytes(makePdf([runs]))).content;
+ assert.equal(await text([{text:'lat',x:72},{text:'ency',x:84.672,font:'F2'}]),'latency');
+ assert.equal(await text([{text:'lat',x:72},{text:'ency',x:100,font:'F2'}]),'lat ency');
+ assert.equal(await text([{text:'lat',x:72},{text:'ency',x:100}]),'lat ency');
+ assert.equal(await text([{text:'one',y:700},{text:'two',y:680}]),'one\ntwo');
+ const r=await verifyPassages({}, {url:'https://example.com/a.pdf',query:'storage latency',quote:'storage latency'}, {pdf:async()=>extractPdfBytes(makePdf([[{text:'storage lat',x:72},{text:'ency',x:128.028,font:'F2'},{text:'was 23',x:200}]])),reader:async()=>assert.fail('Reader not needed')});
+ assert.equal(r.quote_status,'present_in_extracted_text');
+});
+test('corrupt PDFs with a valid header fail with a typed code and fall back to Reader without page mapping',async()=>{
+ const good=makePdf(['Storage latency was 23 milliseconds.','second page']);
+ const url='https://example.com/broken.pdf';
+ const corrupt={truncated:good.slice(0,Math.floor(good.length/2)),garbage:enc('%PDF-1.4\n'+'\u0000ÿ not an object '.repeat(60)),headerOnly:enc('%PDF-1.4\n')};
+ for(const [name,bytes] of Object.entries(corrupt)){
+  await assert.rejects(extractPdfBytes(bytes),{code:'PDF_PARSE_FAILED'},name);
+  const r=await verifyPassages({}, {url,query:'storage latency',quote:'storage latency'}, {pdf:async()=>({...await extractPdfBytes(bytes),url}),reader:async()=>({url,content:'Storage latency is measured here.',truncated:false})});
+  assert.equal(r.extraction,'jina_reader',name);assert.equal(r.source_page_mapping,'unavailable',name);assert.equal(r.fallback_reason,'PDF_PARSE_FAILED',name);
+  assert.ok(r.passages.length>0&&r.passages.every(p=>p.page_start===undefined&&p.page_end===undefined),name);
+ }
+});
+test('incremental reader stops early under a small character budget',async()=>{
+ const pages=Array.from({length:12},(_,i)=>'page '+(i+1)+' '+'word '.repeat(40));
+ const r=await extractPdfBytes(makePdf(pages),{maxChars:120});
+ assert.equal(r.document_pages,12);assert.ok(r.mapped_pages<r.document_pages);assert.ok(r.content.length<=120);assert.equal(r.source_truncated,true);
+});
