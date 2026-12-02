@@ -9,7 +9,7 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.12.0");
+  assert.equal(server.server._serverInfo.version, "1.12.1");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -131,7 +131,7 @@ test("fetch_page includes structured content and preserves text for MCP clients"
 });
 
 test('production tools use the owner coordinator and preserve response byte rejection',async()=>{
- const calls=[];const server=createServer({PUBLIC_ORIGIN:'https://example.com',OWNER_ID:'owner',SEARCH_COORDINATOR:{getByName(owner){assert.equal(owner,'owner');return{async execute(tool,args){calls.push(tool);return{ok:true,value:{content:'æ¼¢'.repeat(50000)}};}};}}});
+ const calls=[];const server=createServer({PUBLIC_ORIGIN:'https://example.com',OWNER_ID:'owner',SEARCH_COORDINATOR:{getByName(owner){assert.equal(owner,'owner');return{async execute(tool,args){calls.push(tool);return{ok:true,value:{content:'Ã¦Â¼Â¢'.repeat(50000)}};}};}}});
  const result=await server._registeredTools.fetch_page.handler({url:'https://example.com',max_chars:50000});
  assert.deepEqual(calls,['fetch_page']);assert.equal(result.isError,true);assert.equal(result.structuredContent.code,'RESPONSE_TOO_LARGE');assert.ok(new TextEncoder().encode(JSON.stringify(result)).byteLength<131072);
 });
