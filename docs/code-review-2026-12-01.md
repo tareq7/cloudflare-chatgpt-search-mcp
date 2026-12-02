@@ -378,3 +378,19 @@ plausible trigger; **Low** = edge case or hardening; **Info** = docs/maintainabi
 4. Fix circuit-breaker misclassification and fallback fan-out (M6–M8).
 5. Evidence correctness for non-UTF-8, CJK and non-ISO dates (M9–M11).
 6. Remove the dormant SerpApi/legacy stack and correct the docs (M12, M13, L-H1).
+
+## Phase 0 follow-up (branch `phase0/release-rollback-deadline`)
+- **H2** addressed in `scripts/cloud-release.mjs`: deployment reads in the failure path never throw before a
+  rollback decision. A rollback is posted whenever the candidate is observed live, the state is unreadable, or
+  the activation POST outcome was unconfirmed. That last case fences a late-applied activation, then watches
+  a 60 s settle window and re-fences if needed. Errors keep the original failure first and state the live
+  version, the last API error and `manual intervention required`; `cause` is the original error.
+  Third-party activations are never overwritten. Tests cover each path.
+- **M5** addressed by failing closed: before upload (and in preflight) the committed `wrangler.jsonc`
+  compatibility date/flags, usage model, declared binding names and latest Durable Object migration tag
+  are compared with production. Any difference aborts with no production changes; config changes go through
+  a reviewed `wrangler deploy`. An unverifiable migration tag is reported (`migration_state_unverified`).
+- **Deadline composition** (`src/core/deadline.js`): `onDeadline(cb)` registers composable partial-result
+  callbacks (all run, earliest defined value wins, failures isolated, unregister function returned); the
+  legacy `run.onDeadline` property still works and ranks first. `forceNew` child runs are clamped to, and
+  aborted with, their parent. `remainingMs()` helper added. Provider call sites are unchanged.
