@@ -246,3 +246,21 @@ test('assertFreshDisjoint demands both reserved samples and rejects ID or normal
  assert.throws(()=>assertFreshDisjoint(fresh,[dev,dev]),/distinct development and holdout/);
  assert.throws(()=>assertFreshDisjoint(fresh,[dev,{queries:[...hold.queries,dev.queries[0]]}]),/distinct development and holdout/);
 });
+test('committed fixtures keep the French fresh split isolated from every development fixture and the replay input',()=>{
+ const texts=(value,out=[])=>{
+  if(Array.isArray(value))value.forEach(v=>texts(v,out));
+  else if(value&&typeof value==='object'){for(const [k,v] of Object.entries(value)){if((k==='query'||k==='queries')&&typeof v==='string')out.push(v);else if(k==='queries'&&Array.isArray(v)&&v.every(x=>typeof x==='string'))out.push(...v);else texts(v,out);}}
+  return out;
+ };
+ const key=q=>normalizeQuery(q);
+ const fresh=pool.queries.filter(q=>q.split==='fresh'&&q.language==='fr');
+ assert.ok(fresh.length>=2,'the committed pool carries French fresh queries');
+ const development=new Map([['relevance-judgments',texts(read('./fixtures/relevance-judgments.json'))],['query-corpus',texts(read('./fixtures/query-corpus.json'))],['telemetry-replay',texts(replayFixture)],['pool dev/holdout',pool.queries.filter(q=>q.split!=='fresh').map(q=>q.query)]]);
+ for(const [name,list] of development){
+  const seen=new Set(list.map(key));
+  for(const q of fresh)assert.equal(seen.has(key(q.query)),false,q.id+' leaks into '+name);
+ }
+ // The guard itself detects an injected overlap, including casing/spacing variants.
+ const poisoned=new Set([...development.get('relevance-judgments'),'  Statut   AUTO-entrepreneur plafond '].map(key));
+ assert.equal(poisoned.has(key(fresh.find(q=>q.id==='fr-fresh-1').query)),true);
+});
