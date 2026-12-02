@@ -50,7 +50,7 @@ const success={
 };
 const wrongFields={fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success',scholarly_search:'results',sec_edgar_search:'results',wiki_lookup:'results',tech_registry_search:'results',discover_site:'urls',search_and_verify:'verified_sources'};
 test('every advertised tool has a nonempty output schema and exactly one typed positive/negative fixture',()=>{
- assert.equal(SCHEMA_VERSION,8);
+ assert.equal(SCHEMA_VERSION,9);
  for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...TOOL_NAMES].sort());
  for(const tool of TOOL_SCHEMA){
   assert.equal(tool.outputSchema.type,'object',tool.name);

@@ -83,7 +83,7 @@ test('research_session output carries PR48 planner fields and validates against 
 });
 
 test('schema and package versions match v1.13.0 release',()=>{
- assert.equal(SCHEMA_VERSION,8);
+ assert.equal(SCHEMA_VERSION,9);
  assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,'1.13.0');
 });
 

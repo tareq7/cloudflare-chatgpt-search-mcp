@@ -42,4 +42,3 @@ test('[fails-on-base] verify_passages reports a modified-only page and does not 
   assert.equal(r.modified_date,'2025-02-02');assert.equal('published_date' in r,false);assert.equal(r.date_evidence.modified.date,'2025-02-02');
  });
 });
-

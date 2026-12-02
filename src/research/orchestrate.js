@@ -3,6 +3,7 @@ import {verifyPassages} from './passages.js';
 import {verifyClaims} from '../core/evidence-analysis.js';
 import {independenceUnit} from '../core/source-identity.js';
 import {blockedEvidence} from '../core/untrusted-evidence.js';
+import {challengeReason} from '../providers/challenge-pages.js';
 import {truncateOutput} from '../tavily/client.js';
 import {currentRun} from '../core/deadline.js';
 import {failure} from '../core/http.js';
@@ -49,7 +50,7 @@ export async function searchAndVerify(env,args={},deps={}){
  // checks independent origins rather than repeating subdomains or mirrors.
  const seenUnits=new Set(),targets=[];
  for(const row of search?.results||[]){
-  if(!row?.url||blockedEvidence(row))continue;
+  if(!row?.url||blockedEvidence(row)||challengeReason(row))continue;
   const unit=row.independence_unit||independenceUnit(row.url)||row.url;
   if(seenUnits.has(unit))continue;
   seenUnits.add(unit);

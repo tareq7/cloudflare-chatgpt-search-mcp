@@ -33,4 +33,3 @@ test('[fails-on-base] a provider cache hit keeps clipped evidence marked truncat
   assert.equal(second.partial,true);
  });
 });
-

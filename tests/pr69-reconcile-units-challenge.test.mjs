@@ -34,4 +34,3 @@ test('challenge detection works on raw markup and bytes, and never flags a PDF',
  assert.ok(challengeFromBytes(new TextEncoder().encode('<title>Attention Required! | Cloudflare</title><p>Sorry, you have been blocked</p>')));
  assert.equal(challengeFromBytes(new TextEncoder().encode('%PDF-1.4\n<title>Just a moment...</title>')),null);
 });
-

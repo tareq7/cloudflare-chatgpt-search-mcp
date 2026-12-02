@@ -122,4 +122,3 @@ test('[fails-on-base] readPdfText types an HTML challenge as SOURCE_BLOCKED with
  await mockFetch(async()=>html(cfChallenge,503),async()=>{await assert.rejects(readPdfText('https://example.com/x.pdf'),e=>e.code==='SOURCE_BLOCKED'&&e.status===503);});
  await mockFetch(async()=>html(cfChallenge),async()=>{await assert.rejects(readPdfText('https://example.com/x.pdf'),{code:'SOURCE_BLOCKED'});});
 });
-

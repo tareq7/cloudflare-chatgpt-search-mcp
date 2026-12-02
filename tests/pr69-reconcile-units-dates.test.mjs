@@ -33,4 +33,3 @@ test('extractPageDates ignores future, malformed and oversized values and a gene
  assert.equal(extractPageDates(null,new Headers()),null);
  assert.equal(extractPageDates(load('<p>nothing</p>')),null);
 });
-
