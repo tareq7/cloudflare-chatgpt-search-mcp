@@ -1,0 +1,256 @@
+{
+ "schema": 1,
+ "name": "synthetic-telemetry-replay-v1",
+ "license": "CC0-1.0",
+ "origin": "synthetic_fixture",
+ "description": "Hand-authored synthetic tool events on reserved example.org hosts. No real queries, users, provider responses or human judgments.",
+ "clock": "2026-12-01T12:00:00Z",
+ "events": [
+  {
+   "tool": "jina_search",
+   "args": {
+    "language": "fr"
+   },
+   "elapsed_ms": 180,
+   "value": {
+    "results": [
+     {
+      "url": "https://gouv-fixture.example.org/a",
+      "title": "Fixture A",
+      "content": "Synthetic content alpha",
+      "published_date": "2026-11-20"
+     },
+     {
+      "url": "https://news-fixture.example.org/b",
+      "title": "Fixture B",
+      "content": "Synthetic content beta"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "jina_search",
+   "args": {
+    "language": "fr"
+   },
+   "elapsed_ms": 95,
+   "value": {
+    "results": []
+   }
+  },
+  {
+   "tool": "jina_search",
+   "args": {
+    "language": "fr"
+   },
+   "elapsed_ms": 3,
+   "value": {
+    "results": [
+     {
+      "url": "https://cache-fixture.example.org/c"
+     }
+    ],
+    "cache": {
+     "status": "hit",
+     "age_ms": 10
+    }
+   }
+  },
+  {
+   "tool": "jina_search",
+   "args": {
+    "language": "ar"
+   },
+   "elapsed_ms": 420,
+   "error": {
+    "code": "JINA_RATE_LIMITED",
+    "status": 429
+   }
+  },
+  {
+   "tool": "jina_search",
+   "args": {
+    "language": "en"
+   },
+   "elapsed_ms": 2600,
+   "value": {
+    "results": [
+     {
+      "url": "https://docs-fixture.example.org/d"
+     }
+    ],
+    "partial": true
+   }
+  },
+  {
+   "tool": "tavily_search",
+   "args": {
+    "topic": "news"
+   },
+   "elapsed_ms": 11000,
+   "value": {
+    "results": [
+     {
+      "url": "https://wire-fixture.example.org/e",
+      "published_date": "2026-11-28"
+     }
+    ]
+   }
+  },
+  {
+   "tool": "tavily_search",
+   "args": {},
+   "elapsed_ms": 1,
+   "error": {
+    "code": "PROVIDER_NOT_CONFIGURED"
+   }
+  },
+  {
+   "tool": "web_search",
+   "args": {
+    "language": "fr"
+   },
+   "elapsed_ms": 4800,
+   "value": {
+    "results": [
+     {
+      "url": "https://shared-fixture.example.org/s"
+     }
+    ]
+   },
+   "groups": [
+    {
+     "provider": "jina",
+     "query": "requete synthetique",
+     "results": [
+      {
+       "url": "https://shared-fixture.example.org/s"
+      },
+      {
+       "url": "https://jina-only-fixture.example.org/j"
+      }
+     ],
+     "elapsed_ms": 900
+    },
+    {
+     "provider": "tavily",
+     "query": "requete synthetique",
+     "results": [
+      {
+       "url": "https://shared-fixture.example.org/s"
+      }
+     ],
+     "elapsed_ms": 1500
+    }
+   ],
+   "group_errors": [
+    {
+     "provider": "you_free",
+     "query": "requete synthetique",
+     "code": "DEADLINE_EXCEEDED",
+     "elapsed_ms": 4700
+    }
+   ]
+  },
+  {
+   "tool": "web_search",
+   "args": {},
+   "elapsed_ms": 150000,
+   "error": {
+    "code": "DEADLINE_EXCEEDED"
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 240,
+   "value": {
+    "url": "https://page-fixture.example.org/1",
+    "content": "Synthetic main text",
+    "extraction": "main",
+    "truncated": false
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 310,
+   "value": {
+    "url": "https://page-fixture.example.org/2",
+    "content": "Synthetic body text",
+    "extraction": "body",
+    "truncated": true
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 120,
+   "error": {
+    "code": "PAGE_EMPTY"
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 80,
+   "error": {
+    "code": "PDF_CONTENT"
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 600,
+   "error": {
+    "code": "UPSTREAM_HTTP",
+    "status": 404
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 2,
+   "error": {
+    "code": "INVALID_ARGUMENT"
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 5,
+   "error": {
+    "message": "uncoded failure"
+   }
+  },
+  {
+   "tool": "batch_read",
+   "elapsed_ms": 1900,
+   "value": {
+    "provider": "direct",
+    "results": [
+     {
+      "url": "https://batch-fixture.example.org/1",
+      "content": "Synthetic one",
+      "extraction": "main"
+     },
+     {
+      "url": "https://batch-fixture.example.org/2",
+      "content": "Synthetic two",
+      "extraction": "text"
+     }
+    ],
+    "errors": [
+     {
+      "url": "https://batch-fixture.example.org/3",
+      "code": "UNSUPPORTED_CONTENT_TYPE"
+     }
+    ],
+    "partial": true
+   }
+  },
+  {
+   "tool": "jina_read",
+   "elapsed_ms": 700,
+   "value": {
+    "provider": "jina-reader",
+    "url": "https://reader-fixture.example.org/1",
+    "content": "Synthetic reader text",
+    "truncated": false
+   }
+  }
+ ]
+}

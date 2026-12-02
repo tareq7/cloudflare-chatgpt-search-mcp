@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
+
+test('deployment class: production only on a public origin, explicit binding limited to known classes',()=>{
+ assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://x.example.com'}),'production');
+ assert.equal(baseTraffic({}),'test');
+ assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://staging.example.com',TELEMETRY_TRAFFIC_CLASS:'synthetic'}),'synthetic');
+ assert.equal(baseTraffic({TELEMETRY_TRAFFIC_CLASS:'test'}),'test');
+ assert.equal(baseTraffic({TELEMETRY_TRAFFIC_CLASS:'legacy_unclassified'}),'test','legacy is never a writable class');
+ assert.equal(baseTraffic({TELEMETRY_TRAFFIC_CLASS:'bogus',PUBLIC_ORIGIN:'https://x.example.com'}),'production');
+});
+test('a request can only downgrade itself to synthetic, never claim production',()=>{
+ assert.equal(requestTraffic('production','synthetic'),'synthetic');
+ assert.equal(requestTraffic('production',' Synthetic '),'synthetic');
+ assert.equal(requestTraffic('test','production'),'test','header cannot promote test traffic');
+ assert.equal(requestTraffic('synthetic','production'),'synthetic');
+ assert.equal(requestTraffic('production','test'),'production','unknown downgrade values are ignored, not trusted');
+ assert.equal(requestTraffic('production',undefined),'production');
+ for(const x of [null,'',{},['synthetic']])assert.ok(TRAFFIC_CLASSES.includes(requestTraffic('production',x)));
+});
+test('latency histogram is fixed-size, inclusive at bounds, overflow explicit',()=>{
+ assert.equal(LATENCY_BUCKETS,12);assert.equal(BUCKET_COLUMNS.length,12);assert.equal(bucketLabels().length,12);
+ assert.equal(latencyBucket(0),0);assert.equal(latencyBucket(100),0);assert.equal(latencyBucket(101),1);
+ assert.equal(latencyBucket(120000),LATENCY_BOUNDS_MS.length-1);assert.equal(latencyBucket(120001),LATENCY_BOUNDS_MS.length);
+ assert.equal(latencyBucket(1e12),LATENCY_BOUNDS_MS.length);
+ for(const bad of [-5,NaN,undefined,Infinity*-1])assert.equal(latencyBucket(bad),0);
+ for(let i=1;i<LATENCY_BOUNDS_MS.length;i++)assert.ok(LATENCY_BOUNDS_MS[i]>LATENCY_BOUNDS_MS[i-1]);
+});
+test('histogram quantiles are upper bounds and refuse to guess overflow values',()=>{
+ const counts=new Array(12).fill(0);counts[0]=50;counts[3]=45;counts[5]=5;
+ const s=histogramSummary(counts);
+ assert.equal(s.count,100);assert.equal(s.p50_le_ms,100);assert.equal(s.p95_le_ms,1000);assert.equal(s.p99_le_ms,5000);assert.equal(s.quantile_exceeds_max_bound,false);
+ const over=new Array(12).fill(0);over[0]=90;over[11]=10;
+ const o=histogramSummary(over);assert.equal(o.p50_le_ms,100);assert.equal(o.p95_le_ms,null);assert.equal(o.p99_le_ms,null);assert.equal(o.overflow,10);assert.equal(o.quantile_exceeds_max_bound,true);
+ assert.deepEqual(histogramSummary([]),{count:0,p50_le_ms:null,p95_le_ms:null,p99_le_ms:null,overflow:0,quantile_exceeds_max_bound:false});
+});
+test('outcomes are classified from typed codes; uncoded failures are not guessed',()=>{
+ assert.equal(classifyOutcome({results:[{url:'https://a.example.org/'}]}),'success');
+ assert.equal(classifyOutcome({results:[]}),'empty');
+ assert.equal(classifyOutcome({results:[{}],partial:true}),'partial');
+ assert.equal(classifyOutcome({results:[{}],errors:[{code:'X'}]}),'partial');
+ assert.equal(classifyOutcome({failed_results:[{}],results:[{}]}),'partial');
+ assert.equal(classifyOutcome({results:[],cache:{status:'hit'}}),'cache_hit');
+ assert.equal(classifyOutcome({content:'x'}),'success');
+ assert.equal(classifyOutcome(undefined),'unclassified_error');
+ const cases={PROVIDER_NOT_CONFIGURED:'skipped',PROVIDER_COOLDOWN:'skipped',INVALID_ARGUMENT:'invalid_request',URL_BLOCKED:'invalid_request',BUSY:'busy',ADMISSION_RETRY:'busy',DEADLINE_EXCEEDED:'timeout',ADMISSION_TIMEOUT:'busy',JINA_RATE_LIMITED:'rate_limited',JINA_CREDITS_EXHAUSTED:'auth_or_quota',JINA_UNAVAILABLE:'upstream_error',UPSTREAM_HTTP:'upstream_error',TOOL_FAILED:'unclassified_error'};
+ for(const [code,expected] of Object.entries(cases))assert.equal(classifyOutcome(null,{code}),expected,code);
+ assert.equal(classifyError({code:'UPSTREAM_HTTP',status:429}),'rate_limited');
+ assert.equal(classifyError({code:'TAVILY_HTTP_403',status:403}),'auth_or_quota');
+ assert.equal(classifyError(new Error('plain')),'unclassified_error');
+ for(const v of Object.values(cases))assert.ok(OUTCOME_CLASSES.includes(v));
+});
+test('extraction outcomes count attempted pages only and never record URLs or content',()=>{
+ const one=(tool,value,error)=>extractionOutcomes(tool,value,error);
+ assert.deepEqual(one('fetch_page',{url:'https://secret.example.org/p',content:'private text',extraction:'main',truncated:true}),[{tool:'fetch_page',outcome:'main_content',pages:1,truncated:1}]);
+ assert.equal(one('fetch_page',{content:'x',extraction:'body'})[0].outcome,'body_fallback');
+ assert.equal(one('fetch_page',{content:'x',extraction:'text'})[0].outcome,'plain_text');
+ assert.equal(one('jina_read',{content:'x',provider:'jina-reader'})[0].outcome,'provider_text');
+ assert.equal(one('jina_read',{content:'   '})[0].outcome,'empty_text');
+ assert.equal(one('fetch_page',null,{code:'PAGE_EMPTY'})[0].outcome,'no_readable_text');
+ assert.equal(one('fetch_page',null,{code:'PDF_CONTENT'})[0].outcome,'unsupported_content');
+ assert.equal(one('fetch_page',null,{code:'UPSTREAM_HTTP',status:404})[0].outcome,'http_error');
+ assert.equal(one('fetch_page',null,{code:'URL_BLOCKED'})[0].outcome,'blocked_or_redirect');
+ assert.equal(one('fetch_page',null,{code:'DEADLINE_EXCEEDED'})[0].outcome,'timeout');
+ assert.equal(one('fetch_page',null,new Error('x'))[0].outcome,'fetch_failed');
+ assert.deepEqual(one('fetch_page',null,{code:'PROVIDER_COOLDOWN'}),[],'skipped calls are not extraction attempts');
+ assert.deepEqual(one('fetch_page',null,{code:'BUSY'}),[]);
+ assert.deepEqual(one('fetch_page',{content:'x',extraction:'main',cache:{status:'hit'}}),[],'cache hits do not re-measure extraction');
+ assert.deepEqual(one('web_search',{results:[]}),[]);
+ const batch=one('batch_read',{results:[{content:'a',extraction:'main'},{content:'b',extraction:'main',truncated:true},{content:'c',extraction:'body'}],errors:[{url:'https://x.example.org',code:'PAGE_EMPTY'},{code:'UPSTREAM_HTTP'}]});
+ assert.deepEqual(batch.find(r=>r.outcome==='main_content'),{tool:'batch_read',outcome:'main_content',pages:2,truncated:1});
+ assert.equal(batch.find(r=>r.outcome==='no_readable_text').pages,1);assert.equal(batch.find(r=>r.outcome==='http_error').pages,1);
+ assert.deepEqual(one('batch_read',null,{code:'DEADLINE_EXCEEDED'}),[],'a whole-batch failure is not attributed to pages');
+ const tav=one('tavily_extract',{results:[{raw_content:'x'},{raw_content:''}],failed_results:[{url:'u'}]});
+ assert.deepEqual(tav.map(r=>[r.outcome,r.pages]).sort(),[['empty_text',1],['provider_failed',1],['provider_text',1]]);
+ const all=[...batch,...tav,...one('fetch_page',{url:'https://secret.example.org/p',content:'private text',extraction:'main'})];
+ for(const r of all)assert.ok(EXTRACTION_OUTCOMES.includes(r.outcome));
+ assert.equal(JSON.stringify(all).includes('secret'),false);assert.equal(JSON.stringify(all).includes('private'),false);
+ assert.ok(one('batch_read',{results:Array.from({length:500},()=>({content:'a',extraction:'main'}))})[0].pages<=100,'bounded per call');
+});
+test('admission rejections never lower quality or extraction metrics; genuine failures still do',async()=>{
+ const {directQuality,blankQuality,qualityRates,QUALITY_FIELDS}=await import('../src/core/search-quality.js');
+ const now=Date.UTC(2026,0,15);
+ const ok={results:[{url:'https://a.example.org/1',published_date:'2026-01-10'}]};
+ const tally=(events)=>{
+  const q=blankQuality(),extraction=new Map(),outcomes=new Map();
+  for(const [tool,value,error] of events){
+   for(const row of directQuality(tool,{},value,error,100,now))for(const k of QUALITY_FIELDS)q[k]+=row[k];
+   const outcome=classifyOutcome(value,error);outcomes.set(outcome,(outcomes.get(outcome)||0)+1);
+   for(const r of extractionOutcomes(tool==='tavily_search'?'fetch_page':tool,value,error))extraction.set(r.outcome,(extraction.get(r.outcome)||0)+r.pages);
+  }
+  return {q,rates:qualityRates(q),extraction,outcomes};
+ };
+ const page={content:'x',extraction:'main'};
+ const baseline=[['tavily_search',ok],['tavily_search',ok],['fetch_page',page],['fetch_page',page]];
+ const base=tally(baseline);
+ const admission=[['tavily_search',null,{code:'ADMISSION_TIMEOUT'}],['tavily_search',null,{code:'ADMISSION_RETRY'}],['fetch_page',null,{code:'ADMISSION_TIMEOUT'}],['fetch_page',null,{code:'ADMISSION_RETRY'}]];
+ const withAdmission=tally([...baseline,...admission]);
+ // Quality: success/error counts, rates and latency are identical to baseline; rejections land only in `skipped`.
+ const strip=({samples,skipped,...rest})=>rest;
+ assert.deepEqual(strip(withAdmission.q),strip(base.q));
+ assert.equal(withAdmission.q.errors,0);assert.equal(withAdmission.q.skipped,2);
+ assert.equal(withAdmission.rates.success_rate_pct,base.rates.success_rate_pct);
+ assert.equal(withAdmission.rates.success_rate_pct,100);
+ assert.equal(withAdmission.rates.low_sample_warning,base.rates.low_sample_warning);
+ assert.equal(withAdmission.rates.mean_latency_ms,base.rates.mean_latency_ms);
+ // Extraction outcomes: rejections are not page attempts, so the distribution is unchanged.
+ assert.deepEqual([...withAdmission.extraction],[...base.extraction]);
+ assert.ok(!withAdmission.extraction.has('timeout'));
+ // Tool outcomes: admission rejections sit in the separate `busy` bucket, never `timeout` or an error class.
+ assert.equal(withAdmission.outcomes.get('busy'),4);assert.equal(withAdmission.outcomes.get('timeout'),undefined);
+ // Genuine failures still lower the metrics.
+ const genuine=tally([...baseline,['tavily_search',null,{code:'UPSTREAM_HTTP',status:500}],['fetch_page',null,{code:'DEADLINE_EXCEEDED'}]]);
+ assert.equal(genuine.q.errors,1);assert.ok(genuine.rates.success_rate_pct<base.rates.success_rate_pct);
+ assert.equal(genuine.extraction.get('timeout'),1);
+ assert.equal(genuine.outcomes.get('timeout'),1);
+});

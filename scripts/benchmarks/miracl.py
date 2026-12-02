@@ -1,6 +1,5 @@
 """Fetch a reproducible public MIRACL reranking sample. Never store provider keys or publish passages in the repo."""
-import argparse, collections, concurrent.futures, hashlib, json, pathlib, urllib.request
-import pyarrow.parquet as pq
+import argparse, collections, concurrent.futures, hashlib, json, pathlib, unicodedata, re, urllib.request
 REV="ab6f54eff185a84bc1f6ab96b56bc7df87433228"
 ORIG="5be20db9509754dadad47689368639fcec739c00"
 HASHES={
@@ -43,7 +42,37 @@ def download(root,name):
         if digest(temp)!=HASHES[name]: raise ValueError(f"Digest mismatch: {name}")
         temp.replace(p)
     if digest(p)!=HASHES[name]: raise ValueError(f"Digest mismatch: {name}")
-def sample(root,lang,offset=0):
+# Development uses ordered positions [0,70); holdout uses [70,140). A fresh split
+# may only draw from positions >= RESERVED, so it is disjoint by construction.
+PER_SPLIT=70
+RESERVED=2*PER_SPLIT
+def order_key(lang,qid):
+    return hashlib.sha256(("search-mcp-miracl-v1:"+lang+":"+qid).encode()).digest()
+def normalize_query(text):
+    text=unicodedata.normalize("NFKC",text).lower()
+    text="".join(" " if unicodedata.category(c)[0] in "PS" else c for c in text)
+    return re.sub(r"\s+"," ",text).strip()
+def fresh_select(eligible,lang,size):
+    """Select a fresh split from rows beyond the reserved dev/holdout positions.
+    Rows whose normalized query text also appears in a reserved row are dropped
+    (duplicate MIRACL topics under different IDs would otherwise leak). Never wraps
+    around, re-samples or tops up from reserved rows: an insufficient pool fails."""
+    if not isinstance(size,int) or size<1: raise ValueError("Fresh split size must be a positive integer")
+    ordered=sorted(eligible,key=lambda row:order_key(lang,row[0]))
+    reserved=ordered[:RESERVED]
+    if len(reserved)<RESERVED: raise ValueError(f"Reserved dev/holdout positions incomplete: {lang} {len(reserved)}")
+    reserved_ids={r[0] for r in reserved}; reserved_text={normalize_query(r[1]) for r in reserved}
+    candidates=ordered[RESERVED:]; seen=set(); chosen=[]; dropped=0
+    for row in candidates:
+        key=normalize_query(row[1])
+        if row[0] in reserved_ids or key in reserved_text or key in seen: dropped+=1; continue
+        seen.add(key); chosen.append(row)
+        if len(chosen)==size: break
+    if len(chosen)<size:
+        raise ValueError(f"Insufficient fresh queries for {lang}: requested {size}, available {len(chosen)} after {RESERVED} reserved and {dropped} contaminated rows; refusing to reuse dev/holdout queries")
+    return chosen,{"eligible":len(eligible),"reserved":RESERVED,"available_after_reserved":len(candidates),"dropped_contaminated":dropped,"selected":len(chosen)}
+def sample(root,lang,offset=0,fresh=None):
+    import pyarrow.parquet as pq
     queries=pq.read_table(root/f"{lang}-queries.parquet").to_pylist()
     ranked={r["query-id"]:r["corpus-ids"] for r in pq.read_table(root/f"{lang}-top_ranked.parquet").to_pylist()}
     labels=collections.defaultdict(dict)
@@ -66,17 +95,32 @@ def sample(root,lang,offset=0):
         if len(ids)!=16 or not any(grades.get(d,0)>0 for d in ids):continue
         if any(d not in grades for d in ids):continue
         eligible.append((qid,text,ids,grades))
-    eligible.sort(key=lambda row:hashlib.sha256(("search-mcp-miracl-v1:"+lang+":"+row[0]).encode()).digest())
-    chosen=eligible[offset:offset+70]
-    if len(chosen)!=70:raise ValueError(f"Insufficient eligible queries: {lang} {len(eligible)}")
+    eligible.sort(key=lambda row:order_key(lang,row[0]))
+    if fresh is None:
+        chosen=eligible[offset:offset+70]
+        if len(chosen)!=70:raise ValueError(f"Insufficient eligible queries: {lang} {len(eligible)}")
+        audit=None
+    else:
+        chosen,audit=fresh_select(eligible,lang,fresh)
     needed={d for _,_,ids,_ in chosen for d in ids}; passages={}
     for batch in pq.ParquetFile(root/f"{lang}-corpus.parquet").iter_batches(batch_size=4096):
         for row in batch.to_pylist():
             if row["_id"] in needed:passages[row["_id"]]=row["text"]
     assert len(passages)==len(needed)
-    return [{"id":lang+":"+qid,"language":lang,"query":text,"documents":[{"id":d,"text":passages[d][:1500],"grade":grades[d]} for d in ids]} for qid,text,ids,grades in chosen],len(eligible)
+    rows=[{"id":lang+":"+qid,"language":lang,"query":text,"documents":[{"id":d,"text":passages[d][:1500],"grade":grades[d]} for d in ids]} for qid,text,ids,grades in chosen]
+    return (rows,len(eligible)) if fresh is None else (rows,audit)
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument("--cache",required=True);ap.add_argument("--output",required=True);ap.add_argument("--holdout",action="store_true");args=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument("--cache",required=True);ap.add_argument("--output",required=True);ap.add_argument("--holdout",action="store_true")
+    ap.add_argument("--fresh",help="Comma-separated languages for a fresh split disjoint from dev and holdout, e.g. fr")
+    ap.add_argument("--fresh-size",type=int,help="Queries per language for --fresh (required; no default so a small pool is never silently accepted)")
+    args=ap.parse_args()
+    if args.fresh is not None:
+        if args.holdout: raise SystemExit("--fresh and --holdout are mutually exclusive")
+        langs=[x.strip() for x in args.fresh.split(",") if x.strip()]
+        if not langs or any(l not in ("ar","en","fr") for l in langs) or len(set(langs))!=len(langs): raise SystemExit("--fresh accepts a unique subset of ar,en,fr")
+        if args.fresh_size is None: raise SystemExit("--fresh requires --fresh-size")
+        return main_fresh(args,langs)
+    elif args.fresh_size is not None: raise SystemExit("--fresh-size requires --fresh")
     root=pathlib.Path(args.cache);root.mkdir(parents=True,exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(lambda n:download(root,n),HASHES))
     rows=[];coverage={}
@@ -85,4 +129,14 @@ def main():
     out={"dataset":"mteb/MIRACLReranking","dataset_revision":REV,"original_revision":ORIG,"license":"CC-BY-SA-4.0 (MTEB dataset)","sample_method":"70 per language, deterministic SHA-256 order among dev queries with a positive in first 16 candidates and original topic/positive-count check"+("; offset 70 for disjoint holdout" if args.holdout else ""),"limitations":["Reranking of fixed candidates, not live web-search recall.","Published MTEB zero labels can include unjudged candidates.","Remapped IDs prevent exact document-by-document original qrel verification.","Passages clipped to current MCP reranking input size."],"eligible":coverage,"queries":rows}
     pathlib.Path(args.output).write_text(json.dumps(out,ensure_ascii=False,separators=(",",":")),encoding="utf-8",newline="\n")
     print(json.dumps({"queries":len(rows),"eligible":coverage,"sample_sha256":digest(pathlib.Path(args.output))}))
+def main_fresh(args,langs):
+    root=pathlib.Path(args.cache);root.mkdir(parents=True,exist_ok=True)
+    names=[n for n in HASHES if n.split("-",1)[0] in langs]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(lambda n:download(root,n),names))
+    rows=[];audit={}
+    for lang in langs:
+        q,a=sample(root,lang,fresh=args.fresh_size);rows+=q;audit[lang]=a
+    out={"dataset":"mteb/MIRACLReranking","dataset_revision":REV,"original_revision":ORIG,"license":"CC-BY-SA-4.0 (MTEB dataset)","split":"fresh","per_language":args.fresh_size,"languages":langs,"reserved_positions":RESERVED,"sample_method":f"{args.fresh_size} per language from deterministic SHA-256 order positions >= {RESERVED} (after dev [0,70) and holdout [70,140)); rows sharing normalized query text with a reserved row are dropped","limitations":["Reranking of fixed candidates, not live web-search recall.","Published MTEB zero labels can include unjudged candidates.","Remapped IDs prevent exact document-by-document original qrel verification.","Passages clipped to current MCP reranking input size.","A fresh split must not be used for tuning; use it once, then retire or extend it."],"audit":audit,"queries":rows}
+    pathlib.Path(args.output).write_text(json.dumps(out,ensure_ascii=False,separators=(",",":")),encoding="utf-8",newline="\n")
+    print(json.dumps({"queries":len(rows),"audit":audit,"sample_sha256":digest(pathlib.Path(args.output))}))
 if __name__=="__main__":main()

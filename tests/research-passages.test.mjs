@@ -23,14 +23,14 @@ test('document and result instruction override is quarantined and evidence remai
 test('PDF routes through Reader, preserves truncation and hashes extraction',async()=>{
  const r=await verifyPassages({}, {url:'https://example.com/report.pdf',query:'storage latency',quote:'storage latency'},{
   direct:async()=>{throw Error('must not call direct on PDF')},
-  reader:async()=>({url:'https://example.com/report.pdf',content:'Report: storage latency is measured in milliseconds.',truncated:true})
+  pdf:async()=>{throw Error('PDF fixture unavailable')},reader:async()=>({url:'https://example.com/report.pdf',content:'Report: storage latency is measured in milliseconds.',truncated:true})
  });
  assert.equal(r.extraction,'jina_reader');assert.equal(r.source_truncated,true);assert.match(r.extraction_sha256,/^[a-f0-9]{64}$/);assert.equal(r.quote_status,'present_in_extracted_text');
 });
 test('private targets fail before any dispatch and unsafe redirects fail before evidence',async()=>{
  const read=async()=>{assert.fail('private target fetched')};
  await assert.rejects(verifyPassages({}, {url:'http://127.0.0.1/',query:'test'},{direct:read,reader:read}),{code:'URL_BLOCKED'});
- await assert.rejects(verifyPassages({}, {url:'https://example.com/report.pdf',query:'test'},{reader:async()=>({url:'http://127.0.0.1/',content:'test'})}),{code:'URL_BLOCKED'});
+ await assert.rejects(verifyPassages({}, {url:'https://example.com/report.pdf',query:'test'},{pdf:async()=>{throw Error('PDF fixture unavailable')},reader:async()=>({url:'http://127.0.0.1/',content:'test'})}),{code:'URL_BLOCKED'});
 });
 test('localized primary, contradiction and translated query angles are deterministic',()=>{
  const s=initialState({query:'garantie produit',language:'fr',max_rounds:5,angles:[{query:'product warranty',language:'en'}]},0);

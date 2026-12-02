@@ -1,4 +1,4 @@
-# Search profiles and parameters reference (v1.12.3)
+# Search profiles and parameters reference (v1.12.4)
 
 There are no named search "profiles" to select. web_search and deep_search classify each query into a routing category and choose providers automatically; callers shape results with the parameters below. The earlier `search`/`multi_search` tools and their profiles are retired.
 

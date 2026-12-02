@@ -5,6 +5,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {makePdf} from '../fixtures/make-pdf.mjs';
 
 test('actual Workers OAuth: owner login, nonce race, token refresh, audience and legacy grant denial', { timeout: 60000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'search-mcp-auth-'));
@@ -26,6 +27,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
         externalCalls++;
         if(request.url==='https://r.jina.ai/'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');assert.equal((await request.json()).url,'https://example.com/');return Response.json({code:200,data:{url:'https://example.com/',title:'Example',content:'Reader fixture'}});}
         if(request.url==='https://s.jina.ai/example?num=5'){assert.equal(request.headers.get('authorization'),'Bearer fixture-jina-key');return Response.json({code:200,data:[{url:'https://example.com/',title:'Example',content:'Search fixture'}]});}
+        if(request.url==='https://example.com/source.pdf')return new Response(makePdf(['Introduction','Storage latency measured at 23 milliseconds.','Conclusion']),{headers:{'content-type':'application/pdf'}});
         if(request.url==='https://example.com/')return new Response('<html><title>Storage latency</title><main><p>Storage latency measurements under load.</p></main></html>',{headers:{'content-type':'text/html'}});
         assert.equal(request.url, clientId, 'only public CIMD metadata may be fetched by these tests');
         return Response.json({ client_id: clientId, client_name: 'ChatGPT', redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }, { headers: { 'Cache-Control': 'public,max-age=3600' } });
@@ -87,6 +89,8 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,32);assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
     const passages=await invokeTool('verify_passages',{url:'https://example.com/',query:'storage latency',quote:'Storage latency measurements under load.'});
     assert.equal(passages.isError,undefined);assert.equal(passages.structuredContent.quote_status,'present_in_extracted_text');assert.ok(passages.structuredContent.passages.length);
+    const pdf=await invokeTool('verify_passages',{url:'https://example.com/source.pdf',query:'storage latency',quote:'Storage latency measured at 23 milliseconds.'});
+    assert.equal(pdf.isError,undefined,JSON.stringify(pdf));assert.equal(pdf.structuredContent.extraction,'pdf_text_layer',JSON.stringify(pdf));assert.equal(pdf.structuredContent.document_pages,3);assert.equal(pdf.structuredContent.source_page_mapping,'physical_page_index');assert.ok(pdf.structuredContent.passages.some(p=>p.quote_match&&p.page_start<=2&&p.page_end>=2));
     const startArgs={action:'start',request_key:'oauth-research-fixture',query:'storage latency',max_rounds:1,max_sources:1,min_domains:1};
     const research=await invokeTool('research_session',startArgs);assert.equal(research.isError,undefined);const id=research.structuredContent.job_id;
     const status=await invokeTool('research_session',{action:'status',job_id:id});assert.equal(status.structuredContent.revision,0);
@@ -106,6 +110,6 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     await mf.setOptions(convertV4MiniflareOptions({ ...options, bindings: { ...options.bindings, AUTH_EPOCH: '3' } }));
     assert.equal((await toolList(renewed.access_token)).status, 401);
     assert.equal((await invoke('/oauth/token', postForm(refresh(renewed.refresh_token)))).status, 400);
-    assert.ok(externalCalls >= 1 && externalCalls <= 8);
+    assert.ok(externalCalls >= 1 && externalCalls <= 9);
   } finally { await mf?.dispose(); await rm(root, { recursive: true, force: true }); }
 });

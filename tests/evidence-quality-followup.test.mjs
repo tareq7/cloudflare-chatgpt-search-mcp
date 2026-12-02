@@ -17,7 +17,7 @@ test('research term coverage distinguishes exact and inflected signals without a
  const result=evidenceGaps(state);assert.deepEqual(result.missing_terms,[]);assert.deepEqual(result.exact_covered_terms,['\u0627\u0644\u0633\u0639\u0648\u062f\u064a\u0629']);assert.equal(result.semantic_ranked_passages,1);assert.equal(result.lexical_coverage_only,true);
 });
 test('quote absence in a truncated PDF is explicitly inconclusive',async()=>{
- const result=await verifyPassages({}, {url:'https://example.com/paper.pdf',query:'storage latency',quote:'storage latency 23 ms'}, {reader:async()=>({url:'https://example.com/paper.pdf',title:'Fixture',content:'storage latency results were reported.',truncated:true})});
+ const result=await verifyPassages({}, {url:'https://example.com/paper.pdf',query:'storage latency',quote:'storage latency 23 ms'}, {pdf:async()=>{throw Error('PDF fixture unavailable')},reader:async()=>({url:'https://example.com/paper.pdf',title:'Fixture',content:'storage latency results were reported.',truncated:true})});
  assert.equal(result.quote_status,'not_found_in_truncated_extraction');assert.equal(result.quote_excerpt_status,'not_found_in_truncated_extraction');assert.equal(result.source_page_mapping,'unavailable');assert.equal(result.source_truncated,true);
 });
 test('direct PDF content type rejection is typed for fallback',async()=>{
