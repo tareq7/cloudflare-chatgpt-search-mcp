@@ -24,9 +24,9 @@
       "judged_coverage": 1
     },
     "lexical": {
-      "ndcg_at_k": 0.5549370434433014,
-      "mrr_at_k": 0.492207105064248,
-      "precision_at_k": 0.13857142857142885,
+      "ndcg_at_k": 0.5631263517166107,
+      "mrr_at_k": 0.5061262282690855,
+      "precision_at_k": 0.1390476190476193,
       "judged_coverage": 1
     }
   },
@@ -39,9 +39,9 @@
         "judged_coverage": 1
       },
       "lexical": {
-        "ndcg_at_k": 0.5749882605867525,
-        "mrr_at_k": 0.5205442176870749,
-        "precision_at_k": 0.16999999999999987,
+        "ndcg_at_k": 0.5856835867498567,
+        "mrr_at_k": 0.5414795918367348,
+        "precision_at_k": 0.17142857142857132,
         "judged_coverage": 1
       }
     },
@@ -53,8 +53,8 @@
         "judged_coverage": 1
       },
       "lexical": {
-        "ndcg_at_k": 0.6457620843804647,
-        "mrr_at_k": 0.5944784580498865,
+        "ndcg_at_k": 0.6492613984761887,
+        "mrr_at_k": 0.5983900226757369,
         "precision_at_k": 0.12857142857142845,
         "judged_coverage": 1
       }
@@ -67,8 +67,8 @@
         "judged_coverage": 1
       },
       "lexical": {
-        "ndcg_at_k": 0.44406078536268884,
-        "mrr_at_k": 0.36159863945578236,
+        "ndcg_at_k": 0.4544340699237879,
+        "mrr_at_k": 0.3785090702947847,
         "precision_at_k": 0.11714285714285708,
         "judged_coverage": 1
       }

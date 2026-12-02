@@ -73,8 +73,10 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    e.lexical_relevance=Math.max(e.lexical_relevance,lexicalScore({title,content,url},query));if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
   }
  }
+ // Calibrated against MIRACL development and disjoint holdout pools: preserve
+ // upstream rank more strongly instead of letting lexical overlap dominate.
  const counts=new Map(),out=[];
- for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score*(0.45+1.55*b.lexical_relevance)-a.rank_score*(0.45+1.55*a.lexical_relevance)||a.url.localeCompare(b.url))){
+ for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score*(0.45+0.70*b.lexical_relevance)-a.rank_score*(0.45+0.70*a.lexical_relevance)||a.url.localeCompare(b.url))){
   const host=new URL(e.url).hostname.replace(/^www\./,'');if((counts.get(host)||0)>=maxPerDomain)continue;
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
   const publication_status=dates.length===1?'provider_reported':dates.length>1?'conflicting':'unknown';
