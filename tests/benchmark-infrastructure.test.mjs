@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,rmSync,existsSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
@@ -177,10 +177,9 @@ test('fresh MIRACL ranking requires reserved samples and rejects contamination',
   const noReserved=run(script,[fp,out]);assert.notEqual(noReserved.status,0);assert.match(noReserved.stderr,/requires --reserved/);
   const leaked=run(script,[fp,out,'--reserved',dp,'--reserved',hp]);assert.notEqual(leaked.status,0);assert.match(leaked.stderr,/contamination/);
   dev.queries[0].query='sans rapport';w('dev.json',dev);
-  const clean=run(script,[fp,out,'--reserved',dp,'--reserved',hp]);
-  if(clean.status!==0&&/Cannot find package/.test(clean.stderr))return; // dependency-free sandbox only
-  assert.equal(clean.status,0,clean.stderr);const rep=JSON.parse(readFileSync(out,'utf8'));
-  assert.equal(rep.split,'fresh');assert.equal(rep.query_count,2);assert.equal(rep.reserved_samples_checked,2);assert.match(rep.low_sample_warning,/not statistically reliable/);
+  // Synthetic reserved files are disjoint but are not the pinned samples, so the run is refused before any ranking.
+  const unpinned=run(script,[fp,out,'--reserved',dp,'--reserved',hp]);
+  assert.notEqual(unpinned.status,0);assert.match(unpinned.stderr,/must include both pinned samples/);assert.equal(existsSync(out),false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('assertFreshDisjoint demands both reserved samples and rejects ID or normalized-text overlap',async()=>{
@@ -194,4 +193,6 @@ test('assertFreshDisjoint demands both reserved samples and rejects ID or normal
  assert.throws(()=>assertFreshDisjoint(fresh,[dev,{queries:[{id:'fr:2',language:'fr',query:'x'}]}]),/contamination.*fr:2/);
  assert.throws(()=>assertFreshDisjoint(fresh,[dev,{queries:[{id:'fr:77',language:'fr',query:'  impôt SUR le revenu.'}]}]),/contamination.*fr:1/);
  assert.throws(()=>assertFreshDisjoint({...fresh,split:'dev'},[dev,hold]),/Not a fresh split/);
+ assert.throws(()=>assertFreshDisjoint(fresh,[dev,dev]),/distinct development and holdout/);
+ assert.throws(()=>assertFreshDisjoint(fresh,[dev,{queries:[...hold.queries,dev.queries[0]]}]),/distinct development and holdout/);
 });

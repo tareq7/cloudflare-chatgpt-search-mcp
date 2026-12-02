@@ -135,6 +135,8 @@ export function assertFreshDisjoint(freshSample,reservedSamples){
  for(const r of reservedSamples){
   if(r?.split==='fresh')throw new Error('Reserved samples must be development or holdout samples');
   if(!Array.isArray(r?.queries)||!r.queries.length)throw new Error('Reserved sample has no queries');
+  const own=new Set(r.queries.map(q=>q.id));
+  if([...own].some(id=>ids.has(id)))throw new Error('Reserved samples must be distinct development and holdout samples');
   for(const q of r.queries){ids.add(q.id);texts.add(q.language+'\u0000'+normalizeQuery(q.query));}
  }
  const contaminated=freshSample.queries.filter(q=>ids.has(q.id)||texts.has(q.language+'\u0000'+normalizeQuery(q.query))).map(q=>q.id);
