@@ -157,3 +157,55 @@ test('a cancelled session discards a late step result and keeps its revision (ro
  const status=await sessions.run({action:'status',job_id:start.job_id});
  assert.equal(status.revision,cancelled.revision);assert.equal(status.searches.length,0);
 });
+
+// --- PR69 max_steps, adapted: opt-in, at most one search per call, per-step fencing ---
+function stepSessions(t,{onSearch}={}){
+ const tools=[];
+ const sessions=new ResearchSessions(storage(t),async(tool,args)=>{
+  tools.push(tool);
+  if(tool==='web_search'){await onSearch?.();return {results:[{url:'https://one.example.com/a',title:'S'},{url:'https://two.example.org/b',title:'S'},{url:'https://three.example.net/c',title:'S'}]};}
+  return {url:args.url,extraction_sha256:args.url,source_flags:[],minimum_matching_terms:1,passages:[{matched_terms:2,untrusted_excerpt:'storage latency data'}]};
+ },()=>1000,{rerankAvailable:()=>false});
+ return {sessions,tools};
+}
+test('advance defaults to exactly one step with unchanged output; max_steps is clamped to 1..3',async t=>{
+ const {sessions,tools}=stepSessions(t);
+ const start=await sessions.run({action:'start',request_key:'reconcile-steps-0001',query:'storage latency',min_domains:2,max_rounds:3,max_sources:3});
+ const one=await sessions.run({action:'advance',job_id:start.job_id,expected_revision:start.revision});
+ assert.equal('steps_run' in one,false);assert.deepEqual(tools,['web_search']);assert.equal(one.revision,start.revision+1);
+ for(const bad of [0,-4,1.5,'3',null]){
+  const s2=stepSessions(t),st=await s2.sessions.run({action:'start',request_key:'reconcile-steps-bad-'+String(bad).replace(/\W/g,'x')+'0',query:'storage latency',min_domains:2,max_rounds:3,max_sources:3});
+  const r=await s2.sessions.run({action:'advance',job_id:st.job_id,expected_revision:st.revision,max_steps:bad});
+  assert.equal('steps_run' in r,false,String(bad));assert.equal(r.revision,st.revision+1);
+ }
+});
+test('max_steps runs several steps with at most one search per call and one revision per step',async t=>{
+ const {sessions,tools}=stepSessions(t);
+ const start=await sessions.run({action:'start',request_key:'reconcile-steps-0002',query:'storage latency',min_domains:2,max_rounds:3,max_sources:3});
+ const first=await sessions.run({action:'advance',job_id:start.job_id,expected_revision:start.revision});
+ tools.length=0;
+ const many=await sessions.run({action:'advance',job_id:first.job_id,expected_revision:first.revision,max_steps:99});
+ assert.ok(many.steps_run>=1&&many.steps_run<=3);
+ assert.ok(tools.filter(x=>x==='web_search').length<=1,JSON.stringify(tools));
+ assert.equal(many.revision,first.revision+many.steps_run);
+ assert.ok(many.checked_sources<=3,'source limit holds');
+});
+test('a stale expected_revision runs no step even with max_steps',async t=>{
+ const {sessions,tools}=stepSessions(t);
+ const start=await sessions.run({action:'start',request_key:'reconcile-steps-0003',query:'storage latency',min_domains:2});
+ await sessions.run({action:'advance',job_id:start.job_id,expected_revision:start.revision});
+ tools.length=0;
+ const stale=await sessions.run({action:'advance',job_id:start.job_id,expected_revision:start.revision,max_steps:3});
+ assert.equal(stale.revision_changed,true);assert.deepEqual(tools,[]);assert.equal(stale.steps_run,0);
+});
+test('a cancel during a multi-step advance stops the loop and discards the late step',async t=>{
+ let release;const gate=new Promise(r=>{release=r;});
+ const {sessions}=stepSessions(t,{onSearch:()=>gate});
+ const start=await sessions.run({action:'start',request_key:'reconcile-steps-0004',query:'storage latency',min_domains:2});
+ const advancing=sessions.run({action:'advance',job_id:start.job_id,expected_revision:start.revision,max_steps:3});
+ const cancelled=await sessions.run({action:'cancel',job_id:start.job_id});
+ release();
+ const late=await advancing;
+ assert.equal(late.stale_step_discarded,true);assert.equal(late.status,'cancelled');assert.equal(late.steps_run,0);
+ assert.equal((await sessions.run({action:'status',job_id:start.job_id})).revision,cancelled.revision);
+});
