@@ -36,5 +36,7 @@ jobs:
         run: node scripts/benchmarks/telemetry-replay.mjs --check
       - name: Regression tests
         run: npm test
+      - name: Runtime tests
+        run: npm run test:runtime
       - name: Wrangler dry-run build
         run: npm run check:deploy

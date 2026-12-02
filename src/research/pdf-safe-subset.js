@@ -35,7 +35,7 @@ function assertNoInlineImage(bytes,start,end,signal){
  for(let i=start,checked=start;i<end;){
   if(i-checked>=CHECK_EVERY){signal?.throwIfAborted();checked=i;}
   const c=bytes[i];
-  if(c===40){const next=skipLiteral(bytes,i,end);if(next<0)return;i=next;}
+  if(c===40){const next=skipLiteral(bytes,i,end);if(next<0)throw ambiguous('unterminated string in content stream');i=next;}
   else if(c===37){while(i<end&&!isEol(bytes[i]))i++;}
   else if(c===60&&bytes[i+1]!==60){while(i<end&&bytes[i]!==62)i++;i++;}
   else if(c===47){i++;while(i<end&&!CLASS[bytes[i]])i++;}

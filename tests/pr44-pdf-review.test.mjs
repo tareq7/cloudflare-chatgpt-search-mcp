@@ -59,6 +59,7 @@ test('11. a Flate bomb is rejected with PDF_UNSUPPORTED_ENCODING without inflati
  assert.equal(failed.code,'PDF_UNSUPPORTED_ENCODING');assert.ok(Date.now()-started<1000,'rejected quickly');
  const r=await verifyPassages({}, {url:'https://example.com/b.pdf',query:'storage latency',quote:'storage latency'}, {pdf:async()=>extractPdfBytes(pdf.slice()),reader:async()=>({url:'https://example.com/b.pdf',content:'Storage latency is measured here.',truncated:false})});
  assert.equal(r.extraction,'jina_reader');assert.equal(r.fallback_reason,'PDF_UNSUPPORTED_ENCODING');assert.equal(r.source_page_mapping,'unavailable');
+ assert.ok(r.passages.length>0&&r.passages.every(p=>typeof p.untrusted_excerpt==='string'&&p.untrusted_excerpt.length>0),'passages are non-empty with non-empty text');
  assert.ok(r.passages.every(p=>p.page_start===undefined&&p.page_end===undefined));
 });
 test('11. many individually small Flate streams are PDF_UNSUPPORTED_ENCODING, not measured or inflated',async()=>{

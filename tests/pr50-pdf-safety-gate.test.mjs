@@ -81,6 +81,15 @@ test('inline images are rejected; BI inside strings, names and comments is not a
  rejects(withContent(CONTENT+'\nBI/W 1/H 1 ID x EI'),UNSUPPORTED,'BI before delimiter');
  for(const benign of ['(BI) Tj','/BI gs','% BI in a comment\n','<4249> Tj','BIG ET','(a \\) BI) Tj'])assert.doesNotThrow(()=>gate(withContent(CONTENT+'\n'+benign)),benign);
 });
+test('an unterminated string literal in a content stream throws PDF_AMBIGUOUS_STRUCTURE instead of ending the scan early',async()=>{
+ // Without the throw the scan stopped at the "(" and a later BI inline image went unseen.
+ for(const [name,content] of Object.entries({plain:CONTENT+'\n(never closed',hiddenInline:CONTENT+'\n(never closed BI /W 1 /H 1 ID x EI',nestedOpen:CONTENT+'\n(a (b) c',escapedClose:CONTENT+'\n(a \\)'})){
+  assert.throws(()=>gate(withContent(content)),{code:AMBIGUOUS,message:/unterminated string/},name);
+  const failed=await extractPdfBytes(withContent(content)).catch(e=>e);
+  assert.equal(failed.code,AMBIGUOUS,name+' via extractPdfBytes');
+ }
+ assert.doesNotThrow(()=>gate(withContent(CONTENT+'\n(closed \\( fine) Tj')),'balanced and escaped parentheses still pass');
+});
 test('stream and endstream keywords inside strings and stream data are never interpreted',async()=>{
  // Inside a literal string in a dictionary, a hex string, a comment and a name.
  const tricky=minimalObjects(rawStream('',CONTENT),{page:'/Title (endstream\nendobj stream\n) /Alt <656e6473747265616d> /Note /endstream '});
@@ -263,9 +272,10 @@ test('every gate failure is typed and drives the Reader fallback; uncompressed P
  for(const [name,[bytes,code]] of Object.entries(hostile)){
   const r=await verifyPassages({}, {url,query:'storage latency'}, {pdf:async()=>extractPdfBytes(bytes.slice()),reader});
   assert.equal(r.extraction,'jina_reader',name);assert.equal(r.fallback_reason,code,name);assert.equal(r.source_page_mapping,'unavailable',name);
+  assert.ok(r.passages.length>0&&r.passages.every(p=>p.untrusted_excerpt?.length>0),name+' passages are non-empty with non-empty text');
  }
  const ok=await verifyPassages({}, {url,query:'storage latency',quote:'Storage latency was 23 milliseconds.'}, {pdf:async()=>({...await extractPdfBytes(makeRawPdf(objects())),url}),reader:async()=>assert.fail('Reader not needed')});
- assert.equal(ok.extraction,'pdf_text_layer');assert.equal(ok.source_page_mapping,'physical_page_index');assert.equal(ok.passages[0].page_start,1);
+ assert.equal(ok.extraction,'pdf_text_layer');assert.equal(ok.source_page_mapping,'physical_page_index');assert.ok(ok.passages.length>0&&ok.passages[0].untrusted_excerpt.length>0,'passages are non-empty with non-empty text');assert.equal(ok.passages[0].page_start,1);
 });
 test('PDF_PAGE_LIMIT, PDF_BYTE_LIMIT, PDF_INVALID and PDF_NO_TEXT_LAYER keep their semantics; PDF_DECODED_LIMIT is retired',async()=>{
  await assert.rejects(extractPdfBytes(makePdf(Array.from({length:12},(_,i)=>'p'+i)),{maxDocumentPages:10}),{code:'PDF_PAGE_LIMIT'});
