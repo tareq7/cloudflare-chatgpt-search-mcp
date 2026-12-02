@@ -110,3 +110,28 @@ test('seasonal "fall" with a year or season context is not misread as movement',
     assert.ok(!flagsOf(sentence).includes('direction_ambiguous'), sentence);
   }
 });
+
+// Selective PR69 integration: wider negation and bound cues only ever add qualification.
+test('negation words nothing/none/neither/nor/rien/ni qualify the assertion', () => {
+  for (const sentence of [
+    'Neither Acme nor Beta reported revenue of 12% in 2024.',
+    'Nothing suggests Acme revenue rose 12% in 2024.',
+    'None of the analysts say Acme revenue rose 12% in 2024.',
+    'Le chiffre d’affaires n’a ni augmenté de 12% en 2024.'
+  ]) {
+    assert.ok(flagsOf(sentence).includes('negation_cue'), sentence);
+  }
+  assert.deepEqual(flagsOf('Acme revenue rose 12% in 2024.'), []);
+});
+
+test('bounds above/below/exceeding/nearly/as much as qualify the value as comparison_or_approximation', () => {
+  for (const sentence of [
+    'Acme revenue exceeded 12% in 2024.',
+    'Acme revenue rose above 12% in 2024.',
+    'Acme revenue rose nearly 12% in 2024.',
+    'Acme revenue rose as much as 12% in 2024.',
+    'Le chiffre d’affaires a augmenté au-dessus de 12% en 2024.'
+  ]) {
+    assert.ok(flagsOf(sentence).includes('comparison_or_approximation_cue'), sentence);
+  }
+});
