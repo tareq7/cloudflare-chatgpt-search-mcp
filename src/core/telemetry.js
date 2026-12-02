@@ -70,6 +70,8 @@ export function classifyError(error){
  if(TIMEOUT.has(code))return 'timeout';
  if(status===429||/RATE_LIMITED$/.test(code))return 'rate_limited';
  if(QUOTA.has(code)||status===401||status===402||status===403)return 'auth_or_quota';
+ // Tavily plan (432) and pay-as-you-go (433) limits; these statuses are Tavily-specific.
+ if((status===432||status===433)&&code.startsWith('TAVILY_HTTP_'))return 'auth_or_quota';
  if(!code||code==='TOOL_FAILED')return 'unclassified_error';
  return 'upstream_error';
 }
