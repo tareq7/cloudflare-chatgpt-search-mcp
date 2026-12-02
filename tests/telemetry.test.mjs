@@ -51,6 +51,16 @@ test('outcomes are classified from typed codes; uncoded failures are not guessed
  assert.equal(classifyError(new Error('plain')),'unclassified_error');
  for(const v of Object.values(cases))assert.ok(OUTCOME_CLASSES.includes(v));
 });
+test('Tavily plan and pay-as-you-go limits (432/433) are quota, not upstream outages',()=>{
+ assert.equal(classifyError({code:'TAVILY_HTTP_432',status:432}),'auth_or_quota');
+ assert.equal(classifyError({code:'TAVILY_HTTP_433',status:433}),'auth_or_quota');
+ assert.equal(classifyOutcome(null,{code:'TAVILY_HTTP_432',status:432}),'auth_or_quota');
+ assert.equal(classifyError({code:'TAVILY_HTTP_432',http_status:432}),'auth_or_quota');
+ assert.equal(classifyError({code:'UPSTREAM_HTTP',status:432}),'upstream_error','432 is Tavily-specific; other providers are unchanged');
+ assert.equal(classifyError({code:'UPSTREAM_HTTP',status:433}),'upstream_error');
+ assert.equal(classifyError({code:'TAVILY_HTTP_500',status:500}),'upstream_error');
+ assert.equal(classifyError({code:'TAVILY_HTTP_429',status:429}),'rate_limited','rate limit still wins');
+});
 test('extraction outcomes count attempted pages only and never record URLs or content',()=>{
  const one=(tool,value,error)=>extractionOutcomes(tool,value,error);
  assert.deepEqual(one('fetch_page',{url:'https://secret.example.org/p',content:'private text',extraction:'main',truncated:true}),[{tool:'fetch_page',outcome:'main_content',pages:1,truncated:1}]);
