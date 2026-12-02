@@ -1,4 +1,5 @@
 import {quoteNorm} from './quote-normalization.js';
+import {sourceIdentity,SOURCE_IDENTITY_LIMITATIONS} from './source-identity.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 export function normalizeContent(text) {
   return String(text || '').normalize('NFKC').toLowerCase()
@@ -181,12 +182,32 @@ const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|no(?!\s+(?:less|mo
 const hedgeCue=/(?<![\p{L}\p{N}])(?:expect(?:s|ed|ing)?|forecast(?:s|ed)?|predict(?:s|ed)?|project(?:s|ed)?|estimated|may(?!\s+\d)|might|could|would|likely|probably|perhaps|pr\u00e9voit|pr\u00e9vu|estime|pourrait|probablement|\u064a\u062a\u0648\u0642\u0639|\u062a\u062a\u0648\u0642\u0639|\u0645\u062a\u0648\u0642\u0639|\u0633\u0648\u0641|\u0631\u0628\u0645\u0627)(?![\p{L}\p{N}])/u;
 const clauseBreak=/[;()\[\]\u061b]|\s+(?:but|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644)\s+|(?<=[.!?\u061f])\s+/u;
 const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|over|under|about|around|approximately|between|up to|plus de|moins de|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+// Relative time expressions are reported, never resolved to calendar dates:
+// the reference point (publication, update or crawl time) is not established.
+const shiftCue=/(?<![\p{L}\p{N}])(?:(?:last|next|previous|prior|coming|past) (?:year|quarter|month|week|fiscal year)|year[- ]to[- ]date|ytd|so far|to date|as of|since last|l'année (?:dernière|prochaine|passée)|l'an (?:dernier|prochain|passé)|jusqu'à présent|(?:العام|السنة|الشهر) (?:الماضي|الماضية|المقبل|القادم)|حتى الان)(?![\p{L}\p{N}])/gu;
+const presentCue=/(?<![\p{L}\p{N}])(?:currently|presently|now|today|this (?:year|quarter|month|week)|recently|latest|actuellement|aujourd'hui|cette année|récemment|حاليا|اليوم|الان|هذا العام|مؤخرا)(?![\p{L}\p{N}])/gu;
+export function temporalContext(text,{time,published_date}={}){
+ const clause=normalizeContent(text).replace(/[أإآ]/g,'ا');
+ const explicit_years=unique(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
+ const shift=unique([...clause.matchAll(shiftCue)].map(m=>m[0])),present=unique([...clause.matchAll(presentCue)].map(m=>m[0]));
+ const claimTime=time&&String(time)!=='unspecified'?String(time):null;
+ const anchored=!!claimTime&&explicit_years.length===1&&mentions(clause,claimTime);
+ const flags=[];
+ // Period-shifting cues make any explicit year ambiguous. Present-tense cues
+ // only matter when no single explicit year anchors the clause.
+ if(shift.length)flags.push('relative_time_cue');
+ else if(present.length&&!anchored&&explicit_years.length!==1)flags.push('relative_time_cue');
+ const date=typeof published_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(published_date)?published_date.slice(0,10):null;
+ return {explicit_years:explicit_years.slice(0,6),relative_cues:[...shift,...present].slice(0,6),claim_time:claimTime,
+  resolution:anchored?'explicit_claim_time':explicit_years.length?'explicit_year_unmatched':shift.length||present.length?'relative_unresolved':'none',
+  reference_date_candidate:(shift.length||present.length)&&date?{date,basis:'provider_reported_publication_date',applied:false}:null,flags};
+}
 function polarityTemplate(template){
  // Group simple adjacent polarity variants for review. Do not remove negation
  // from arbitrary clauses or change the original quotation.
  return template.replace(/(?<![\p{L}\p{N}])(?:not|pas|(?:[\u0648\u0641])?\u0644\u0627)\s+(?=\{value\})/gu,'');
 }
-export function assertionFeatures(quote,value,time){
+export function assertionFeatures(quote,value,time,{published_date}={}){
  const normalized=normalizeContent(quote),needle=normalizeContent(value);
  const clauses=normalized.split(clauseBreak).filter(c=>mentions(c,needle));
  const flags=new Set();
@@ -206,8 +227,10 @@ export function assertionFeatures(quote,value,time){
   const years=new Set(clause.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
   if(!mentions(clause,time)||years.size>1)flags.add('time_context_uncertain');
  }
+ const temporal=temporalContext(clause,{time,published_date});
+ for(const f of temporal.flags)flags.add(f);
  const all=[...flags];
- return {plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,method:'lexical_scope_review'};
+ return {plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,temporal,method:'lexical_scope_review'};
 }
 function autoClaims(results) {
   const claims = [];
@@ -276,7 +299,9 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     // permission to relabel an excerpt as another publisher's independent claim.
     const original = results.find(r => sourceUrl(r.url) === url && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
     if (!original || !mentions(quote,value)) {
-      rejected.push({source_url:url, reason:'quotation_or_value_not_in_source'}); continue;
+      // A truncated excerpt cannot establish absence from the full source.
+      const truncated=results.some(r=>sourceUrl(r.url)===url&&(r.content_truncated||r.truncated||r.source_truncated));
+      rejected.push({source_url:url, reason:'quotation_or_value_not_in_source',...(truncated?{source_excerpt_truncated:true,absence_not_established:true}:{})}); continue;
     }
     const automatic = automaticInput;
     if (!automatic && (!mentions(quote,subject) || !mentions(quote,metric) ||
@@ -289,16 +314,23 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     const group=groups.get(key),normalizedValue=normalizeContent(value);
     if (!group.values.has(normalizedValue)) group.values.set(normalizedValue,{value,evidence:[]});
     const evidence=group.values.get(normalizedValue).evidence;
-    const assertion=assertionFeatures(quote,value,claim.time);
+    const published=original.published_date||(original.publication_dates?.length===1?original.publication_dates[0].date:null);
+    const assertion=assertionFeatures(quote,value,claim.time,{published_date:published});
+    const identity=sourceIdentity(url);
     if (!evidence.some(e=>e.source_url===url&&e.quote===quote.slice(0,500)&&JSON.stringify(e.assertion)===JSON.stringify(assertion))) evidence.push({source_url:url,quote:quote.slice(0,500),assertion,
-      hostname:hostname(url),evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])});
+      hostname:hostname(url),registrable_domain:identity?.registrable_domain??null,independence_unit:identity?.independence_unit||hostname(url),
+      ...(identity?.origin_candidates?{origin_candidates:identity.origin_candidates}:{}),
+      ...(original.content_truncated||original.truncated?{excerpt_truncated:true}:{}),
+      evidence_family:source.evidence_family,providers:original.providers || (original.provider ? [original.provider] : [])});
   }
   const out=[...groups.values()].slice(0,20).map(g=>{
     const values=[...g.values.values()].map(v=>{
       const fs=new Set(v.evidence.map(e=>e.evidence_family)), hosts=new Set(v.evidence.map(e=>e.hostname));
       const asserted=v.evidence.filter(e=>e.assertion.plain_assertion);
-      const independent=Math.min(new Set(asserted.map(e=>e.evidence_family)).size,new Set(asserted.map(e=>e.hostname)).size);
-      return {...v,distinct_content_families:fs.size,distinct_hostnames:hosts.size,
+      // Subdomains of one registrable domain and intermediary copies of one
+      // origin count once; the minimum across family, host and site is kept.
+      const independent=Math.min(new Set(asserted.map(e=>e.evidence_family)).size,new Set(asserted.map(e=>e.hostname)).size,new Set(asserted.map(e=>e.independence_unit)).size);
+      return {...v,distinct_content_families:fs.size,distinct_hostnames:hosts.size,distinct_registrable_domains:new Set(v.evidence.map(e=>e.independence_unit)).size,
         corroboration_candidate:independent>=2,independent_source_count_heuristic:independent,plain_assertion_count:asserted.length,negation_candidate_count:v.evidence.filter(e=>e.assertion.negation_candidate).length};
     });
     const assertedValues=values.filter(v=>v.plain_assertion_count>0);
@@ -315,6 +347,8 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
       'Numeric template candidates may compare different events, units or times; inspect the quotations before drawing conclusions.',
       'Numeric formatting overlap is ambiguous: inspect original locale, unit and precision; no equivalence is asserted.',
       'Lexical negation, forecast, comparison and time cues exclude qualified evidence from plain-assertion counts. They are review candidates, not semantic entailment or calibrated contradiction judgments.',
-      'Quoted presence and matching context do not establish semantic entailment or truth. No source is declared authoritative.'
+      'Quoted presence and matching context do not establish semantic entailment or truth. No source is declared authoritative.',
+      'Relative time cues (e.g. last year, currently, so far) are reported but never resolved to dates; such evidence is excluded from plain-assertion counts.',
+      ...SOURCE_IDENTITY_LIMITATIONS
     ]};
 }
