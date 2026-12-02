@@ -21,6 +21,7 @@ function storage(t){
  initializeResearch(sql);return value;
 }
 const verified=(domain,excerpt,extra={})=>({url:'https://'+domain+'/'+Math.random().toString(36).slice(2),domain,checked:true,verified_domain:domain,verification:{minimum_matching_terms:1,extraction_sha256:domain+excerpt,source_flags:[],passages:[{matched_terms:2,untrusted_excerpt:excerpt}]},...extra});
+const planned=(s,method)=>s.planned_queries.find(x=>x.method===method);
 const searched=(s,methods)=>s.planned_queries.filter(x=>methods.includes(x.method)).map(x=>({...x,checked_sources_at_search:0,results:3}));
 
 test('default sessions keep historical state shape, identity and three-search prefix',()=>{
@@ -39,7 +40,9 @@ test('objectives and stop_when_sufficient are validated and deduplicated',()=>{
  const s=initialState({query:'storage latency',objectives:['durability guarantees','durability guarantees'],stop_when_sufficient:true},0);
  assert.deepEqual(s.objectives,[{objective:'durability guarantees',terms:['durability','guarantees']}]);
  assert.deepEqual(s.options,{stop_when_sufficient:true});
- assert.deepEqual(s.planned_queries,initialState({query:'storage latency'},0).planned_queries,'objectives never rewrite the fixed plan');
+ assert.deepEqual(s.planned_queries,initialState({query:'storage latency',stop_when_sufficient:true},0).planned_queries,'objectives never rewrite the fixed plan');
+ assert.deepEqual(initialState({query:'storage latency',objectives:['durability guarantees']},0).planned_queries,initialState({query:'storage latency'},0).planned_queries,'default ordering is untouched');
+ assert.deepEqual(s.planned_queries.map(x=>x.method),['original','counter_evidence','primary_source','methodology'],'opt-in plans counter-evidence before the primary-source template');
 });
 
 test('uncovered caller objective earns one bounded search built only from caller text',()=>{
@@ -156,8 +159,8 @@ test('opt-in: counter-evidence results are read first within the same host-cover
  const build=extra=>{
   const s=initialState({query:'storage latency',min_domains:3,...extra},0);
   s.searched=s.planned_queries.slice(0,3).map(x=>({...x,checked_sources_at_search:0,results:2}));
-  addSources(s,[{url:'https://primary.example/high',title:'High',semantic_rank_score:0.99}],s.planned_queries[1]);
-  addSources(s,[{url:'https://critic.example/low',title:'Low',semantic_rank_score:0.1}],s.planned_queries[2]);
+  addSources(s,[{url:'https://primary.example/high',title:'High',semantic_rank_score:0.99}],planned(s,'primary_source'));
+  addSources(s,[{url:'https://critic.example/low',title:'Low',semantic_rank_score:0.1}],planned(s,'counter_evidence'));
   return s;
  };
  const def=build({});
@@ -167,12 +170,12 @@ test('opt-in: counter-evidence results are read first within the same host-cover
  assert.equal(nextAction(s).url,'https://critic.example/low');
  // Host diversity still dominates: an already-covered host never outranks a new one.
  s.sources.push(verified('critic.example','storage latency'));
- addSources(s,[{url:'https://critic.example/second',title:'Second',semantic_rank_score:0.5}],s.planned_queries[2]);
+ addSources(s,[{url:'https://critic.example/second',title:'Second',semantic_rank_score:0.5}],planned(s,'counter_evidence'));
  assert.equal(nextAction(s).url,'https://primary.example/high','once one usable counter source is read, normal ranking resumes');
  // A failed counter read does not end the priority.
  const failed=build({stop_when_sufficient:true});
  failed.sources[1].checked=true;failed.sources[1].error={code:'FETCH_FAILED'};
- addSources(failed,[{url:'https://critic2.example/low',title:'Low',semantic_rank_score:0.05}],failed.planned_queries[2]);
+ addSources(failed,[{url:'https://critic2.example/low',title:'Low',semantic_rank_score:0.05}],planned(failed,'counter_evidence'));
  assert.equal(nextAction(failed).url,'https://critic2.example/low');
  // Legacy sources without provenance retain previous ordering.
  const legacy=structuredClone(s);for(const x of legacy.sources)delete x.found_by;legacy.sources=legacy.sources.filter(x=>!x.checked);
@@ -191,11 +194,11 @@ test('opt-in early stop skips unnecessary searches only after counter-evidence g
  assert.equal(pending.sufficient,false);assert.ok(pending.unmet.includes('counter_evidence_searched'));
  assert.equal(nextAction(s).method,'counter_evidence');
  // Failed counter search blocks early stop.
- const failed=structuredClone(s);failed.searched.push({...s.planned_queries[2],checked_sources_at_search:2,error:{code:'PROVIDER_COOLDOWN'}});
+ const failed=structuredClone(s);failed.searched.push({...planned(s,'counter_evidence'),checked_sources_at_search:2,error:{code:'PROVIDER_COOLDOWN'}});
  assert.ok(stopCriteria(failed).unmet.includes('counter_evidence_search_ok'));assert.notEqual(nextAction(failed),null);
  // Successful counter search with an unread counter source requires reading it.
- s.searched.push({...s.planned_queries[2],checked_sources_at_search:2,results:1});
- addSources(s,[{url:'https://critic.example/1',title:'Critic'}],s.planned_queries[2]);
+ s.searched.push({...planned(s,'counter_evidence'),checked_sources_at_search:2,results:1});
+ addSources(s,[{url:'https://critic.example/1',title:'Critic'}],planned(s,'counter_evidence'));
  assert.ok(stopCriteria(s).unmet.includes('counter_evidence_read'));
  assert.equal(nextAction(s).url,'https://critic.example/1');
  const critic=s.sources.find(x=>x.url==='https://critic.example/1');
@@ -289,7 +292,7 @@ function earlyBase(extra={}){
 test('opt-in gates are never vacuous: unplanned, empty, failed or unusable counter-evidence stays unmet',()=>{
  const ok=earlyBase();
  // Counter search ran with results but nothing was read yet.
- addSources(ok,[{url:'https://critic.example/1',title:'Critic'}],ok.planned_queries[2]);
+ addSources(ok,[{url:'https://critic.example/1',title:'Critic'}],planned(ok,'counter_evidence'));
  assert.ok(stopCriteria(ok).unmet.includes('counter_evidence_read'));assert.equal(stopCriteria(ok).sufficient,false);
  // Empty results.
  const empty=earlyBase();empty.searched.find(x=>x.method==='counter_evidence').results=0;
@@ -298,8 +301,9 @@ test('opt-in gates are never vacuous: unplanned, empty, failed or unusable count
  // Failed counter search.
  const errored=earlyBase();Object.assign(errored.searched.find(x=>x.method==='counter_evidence'),{error:{code:'PROVIDER_COOLDOWN'},results:0});
  c=stopCriteria(errored);assert.equal(c.early_stop_gates.counter_evidence_search_ok,false);assert.equal(c.early_stop_gates.counter_evidence_results,false);assert.equal(c.sufficient,false);
- // Not planned (max_rounds=1): the gate is unmet instead of silently passing.
- const unplanned=initialState({query:'storage latency',min_domains:2,max_rounds:1,stop_when_sufficient:true},0);
+ // Not planned (e.g. stored before counter evidence was reserved): the gate is unmet instead of silently passing.
+ const unplanned=initialState({query:'storage latency',min_domains:2,max_rounds:2,stop_when_sufficient:true},0);
+ unplanned.planned_queries=unplanned.planned_queries.filter(x=>x.method!=='counter_evidence').slice(0,1);unplanned.max_rounds=1;
  unplanned.searched=[{...unplanned.planned_queries[0],checked_sources_at_search:0,results:2}];
  unplanned.sources=[verified('a.example','storage latency'),verified('b.example','storage latency')];
  c=stopCriteria(unplanned);assert.equal(c.early_stop_gates.counter_evidence_planned,false);assert.ok(c.unmet.includes('counter_evidence_planned'));
@@ -355,10 +359,8 @@ test('opt-in end-to-end: all-duplicate counter results, unplanned counter, and n
  assert.deepEqual(dup.v.searches.map(x=>x.new_sources),[2,0]);
  assert.equal(dup.v.stop_criteria.sufficient,true);assert.equal(dup.v.stop_criteria.completion_confidence,'gated');
  assert.ok(dup.v.evidence.some(x=>x.also_found_by?.includes('counter_evidence')&&x.checked));
- // max_rounds=1 cannot fit the counter-evidence angle: no confident completion.
- const tight=await drive2({action:'start',request_key:'planner-tight-000001',query:'storage latency',min_domains:2,max_rounds:1,stop_when_sufficient:true},sameResults);
- assert.equal(tight.v.status,'exhausted');assert.equal(tight.v.stop_criteria.sufficient,false);
- assert.equal(tight.v.stop_criteria.early_stop_gates.counter_evidence_planned,false);assert.equal(tight.v.stop_criteria.completion_confidence,'budget_exhausted');
+ // max_rounds=1 cannot fit the counter-evidence angle: rejected up front, never silently clamped.
+ await assert.rejects(drive2({action:'start',request_key:'planner-tight-000001',query:'storage latency',min_domains:2,max_rounds:1,stop_when_sufficient:true},sameResults),{code:'INVALID_ARGUMENT'});
  // The same request without opt-in completes on host coverage as before.
  const plain=await drive2({action:'start',request_key:'planner-tight-000002',query:'storage latency',min_domains:2,max_rounds:1},sameResults);
  assert.equal(plain.v.status,'complete');
@@ -474,4 +476,205 @@ test('legacy-row idempotency conflicts name exactly the options that were suppli
  await assert.rejects(start({objectives:['durability'],stop_when_sufficient:true}),expect(['objectives','stop_when_sufficient']));
  // stop_when_sufficient:false is not an opt-in and still replays the legacy plan.
  assert.equal((await start({stop_when_sufficient:false})).request_identity,'legacy_plan_match_only');
+});
+
+// --- PR40 review follow-ups ---
+const planFor=(s,method)=>s.planned_queries.find(x=>x.method===method);
+// Fake executor: every search yields two fresh hosts; every read returns excerpt(args, searchQuery).
+async function session(t,start,{search,page}={}){
+ const calls=[],hostOf=new Map();let n=0;
+ const sessions=new ResearchSessions(storage(t),async(tool,args)=>{
+  if(tool==='web_search'){
+   calls.push('search:'+args.query);const custom=search?.(args,calls);if(custom!==undefined)return custom;
+   n++;const urls=[`https://h${n}a.example/r`,`https://h${n}b.example/r`];urls.forEach(u=>hostOf.set(u,args.query));
+   return {results:urls.map(url=>({url,title:'Result'}))};
+  }
+  calls.push('read:'+args.url);
+  return {url:args.url,extraction_sha256:args.url,source_flags:[],minimum_matching_terms:1,passages:[{matched_terms:2,untrusted_excerpt:page(args)}]};
+ },()=>1000);
+ return {v:await drive(sessions,start),calls,sessions};
+}
+// Whenever an opt-in session completes, every gate really passed.
+const assertGated=v=>{if(v.stop_criteria.mode==='stop_when_sufficient'&&v.status==='complete'){assert.equal(v.stop_criteria.sufficient,true);assert.deepEqual(v.stop_criteria.unmet,[]);}};
+
+const identifierCases=[
+ ['RFC-9110 caching semantics','sémantique du cache http',' 9110 caching semantics','rfc'],
+ ['ISO/IEC 27001 audit scope','portée de laudit sécurité','27001 audit scope',['iso','iec']],
+ ['HTTP/2 multiplexing streams','flux multiplexage connexion','multiplexing streams','http'],
+];
+test('identifier components of the raw query stay blocking under opt-in cross-language relaxation',async t=>{
+ for(const [query,angle,excerpt,gone] of identifierCases){
+  const missing=[].concat(gone);
+  const s=optInCross({query},[{query:angle,language:'fr'}]);
+  s.sources.forEach(x=>{x.verification.passages[0].untrusted_excerpt=excerpt;});gapSearch(s);
+  const gaps=evidenceGaps(s);
+  assert.deepEqual(gaps.relaxation_conditions,{opt_in:true,cross_language_source:true,caller_angles_searched:true,original_language_gap_search:true},query);
+  assert.deepEqual(gaps.blocking_missing_terms,missing,query+': identifier components never relax');
+  assert.deepEqual(gaps.relaxed_terms,[],query);
+  const stop=stopCriteria(s);assert.equal(stop.sufficient,false,query);assert.ok(stop.unmet.includes('blocking_query_terms'),query);
+  assert.equal(nextAction(s).method,'adaptive_gap',query+': still searching for the identifier');
+  // End to end: the session exhausts its budget instead of completing.
+  const run=await session(t,{action:'start',request_key:'planner-ident-'+query.replace(/\W/g,'').slice(0,12).padEnd(12,'0'),query,angles:[{query:angle,language:'fr'}],min_domains:2,max_rounds:8,stop_when_sufficient:true},{page:()=>excerpt});
+  assert.equal(run.v.status,'exhausted',query);assert.equal(run.v.stop_criteria.sufficient,false,query);assert.deepEqual(run.v.evidence_gaps.blocking_missing_terms,missing,query);
+  assertGated(run.v);
+ }
+ // A plain word in the same position still relaxes (control), also end to end.
+ const plain=optInCross({query:'storage latency'});gapSearch(plain);
+ assert.deepEqual(evidenceGaps(plain).blocking_missing_terms,[]);assert.equal(stopCriteria(plain).sufficient,true);
+ const run=await session(t,{action:'start',request_key:'planner-ident-plain-001',query:'storage latency',angles:frAngle,min_domains:2,max_rounds:8,stop_when_sufficient:true},{page:()=>'la latence de stockage mesurée'});
+ assert.equal(run.v.status,'complete');assert.deepEqual(run.v.evidence_gaps.relaxed_terms.sort(),['latency','storage']);assertGated(run.v);
+});
+
+test('identifier components of a raw objective stay blocking; plain objective words can still relax',()=>{
+ const s=optInCross({objectives:['RFC-9110 fiabilité']});
+ s.sources.forEach(x=>{x.verification.passages[0].untrusted_excerpt+=' storage latency 9110';});
+ s.searched.push({query:'storage latency RFC-9110 fiabilité',language:'en',method:'caller_objective',objective:'RFC-9110 fiabilité',checked_sources_at_search:3,results:1});
+ const o=evidenceGaps(s).objectives[0];
+ assert.deepEqual(o.missing_terms,['rfc','fiabilité']);assert.equal(o.blocking,true,'rfc is an identifier component');
+ assert.equal('relaxed_terms' in o,false);assert.ok(stopCriteria(s).unmet.includes('caller_objectives'));
+ // Objective identifier detection is per objective, not borrowed from the query.
+ const other=optInCross({query:'storage latency',objectives:['fiabilité durabilité']});
+ other.sources.forEach(x=>{x.verification.passages[0].untrusted_excerpt+=' storage latency';});
+ other.searched.push({query:'storage latency fiabilité durabilité',language:'en',method:'caller_objective',objective:'fiabilité durabilité',checked_sources_at_search:3,results:1});
+ assert.equal(evidenceGaps(other).objectives[0].blocking,false);
+ // The query identifier set is not applied to objective terms.
+ const q=optInCross({query:'RFC-9110 caching',objectives:['rfc']});
+ assert.deepEqual(evidenceGaps(q).objectives[0].missing_terms,['rfc']);
+});
+
+test('max_rounds budgets every distinct angle, objective and the opt-in counter search',async t=>{
+ const angles4=['a one','b two','c three','d four'].map(query=>({query:query+' storage',language:'fr'}));
+ const objectives4=['durability guarantees','recovery objectives','encryption model','cost profile'];
+ // 1 + 4 angles + 4 objectives = 9 > 8, whether or not max_rounds was given.
+ for(const extra of [{},{max_rounds:8}])assert.throws(()=>initialState({query:'storage latency',angles:angles4,objectives:objectives4,...extra},0),{code:'INVALID_ARGUMENT'});
+ assert.throws(()=>initialState({query:'storage latency',angles:angles4,objectives:objectives4.slice(0,3),stop_when_sufficient:true},0),{code:'INVALID_ARGUMENT'},'1+4+3+counter = 9');
+ assert.equal(initialState({query:'storage latency',angles:angles4,objectives:objectives4.slice(0,3)},0).max_rounds,8,'1+4+3 fits');
+ // 1 + 2 angles + 2 objectives + counter = 6.
+ const base={query:'storage latency',angles:angles4.slice(0,2),objectives:objectives4.slice(0,2),stop_when_sufficient:true};
+ assert.throws(()=>initialState({...base,max_rounds:5},0),{code:'INVALID_ARGUMENT',message:/query.*angle.*objective.*counter-evidence/s});
+ const ok=initialState({...base,max_rounds:6},0);
+ assert.equal(ok.max_rounds,6);assert.ok(planFor(ok,'counter_evidence'),'counter-evidence is planned');
+ assert.deepEqual(ok.planned_queries.slice(0,4).map(x=>x.method),['original','caller_supplied_angle','caller_supplied_angle','counter_evidence']);
+ assert.equal(initialState(base,0).max_rounds,6,'default budget grows to the requirement');
+ // Duplicates are not charged twice.
+ assert.equal(initialState({query:'storage latency',angles:[{query:'storage latency',language:'en'},angles4[0],angles4[0]],objectives:['x term','x term']},0).max_rounds,4);
+ // Counter-evidence survives the tightest accepted budget.
+ const tight=initialState({query:'storage latency',stop_when_sufficient:true,max_rounds:2},0);
+ assert.deepEqual(tight.planned_queries.map(x=>x.method),['original','counter_evidence']);
+ // Validation precedes any storage write.
+ const saved=storage(t),sessions=new ResearchSessions(saved,async()=>assert.fail('start must not dispatch'),()=>1000);
+ await assert.rejects(sessions.run({action:'start',request_key:'planner-budget-00001',...base,max_rounds:5}),{code:'INVALID_ARGUMENT'});
+ await assert.rejects(sessions.run({action:'start',request_key:'planner-budget-00002',query:'storage latency',angles:angles4,objectives:objectives4}),{code:'INVALID_ARGUMENT'});
+ assert.equal(saved.db.prepare('SELECT COUNT(*) AS n FROM research_sessions').get().n,0);
+ assert.equal((await sessions.run({action:'start',request_key:'planner-budget-00003',...base,max_rounds:6})).stop_criteria.limits.max_rounds,6);
+});
+
+test('default requests without objectives plan exactly as d14c1f1 (max_rounds, planned queries, identity)',async t=>{
+ const base=await loadBase(t);if(!base)return;
+ const argSets=[{query:'storage latency'},{query:'storage latency',max_rounds:2},{query:'storage latency',max_rounds:8,max_sources:3},{query:'storage latency',angles:frAngle},{query:'storage latency',angles:['a one','b two','c three','d four'].map(query=>({query,language:'ar'})),max_rounds:5,expansion_languages:['ar','fr']},{query:'تأخير التخزين',language:'ar',min_domains:2}];
+ for(const [i,args] of argSets.entries()){
+  assert.deepEqual(initialState(args,0),base.initialState(args,0),JSON.stringify(args));
+  const hashes=[];
+  for(const mod of [base,{ResearchSessions}]){
+   const saved=storage(t),sessions=new mod.ResearchSessions(saved,async()=>assert.fail('no dispatch'),()=>1000);
+   const v=await sessions.run({action:'start',request_key:'planner-parity-'+String(i).padStart(6,'0'),...args});
+   hashes.push(saved.sql.exec('SELECT request_hash FROM research_sessions WHERE id=?',v.job_id).toArray()[0].request_hash);
+  }
+  assert.equal(hashes[0],hashes[1],'identical start identity hash');
+ }
+ // Explicit max_rounds below the original+angles requirement was already rejected.
+ assert.throws(()=>initialState({query:'storage latency',angles:frAngle,max_rounds:1},0),{code:'INVALID_ARGUMENT'});
+});
+
+test('end-to-end: every objective gets its dedicated search within the round budget',async t=>{
+ const angles=[{query:'latence de stockage',language:'fr'},{query:'تأخير التخزين',language:'ar'}],objectives=['durability guarantees','recovery objectives'];
+ const page=()=>'storage latency measured';
+ const opt=await session(t,{action:'start',request_key:'planner-objbudget-opt1',query:'storage latency',angles,objectives,min_domains:2,max_rounds:6,stop_when_sufficient:true},{page});
+ const methods=opt.v.searches.map(x=>x.method);
+ assert.equal(opt.v.searches.length<=6,true);
+ assert.deepEqual(opt.v.searches.filter(x=>x.method==='caller_objective').map(x=>x.objective).sort(),[...objectives].sort(),JSON.stringify(methods));
+ assert.ok(methods.includes('counter_evidence'));assert.equal(methods.filter(m=>m==='caller_supplied_angle').length,2);
+ assertGated(opt.v);
+ // Optional curated substitutions cannot starve them, even with slack in the budget.
+ const slack=await session(t,{action:'start',request_key:'planner-objbudget-opt2',query:'storage latency',objectives,expansion_languages:['ar','fr'],min_domains:2,max_rounds:5,stop_when_sufficient:true},{page});
+ assert.deepEqual(slack.v.searches.filter(x=>x.method==='caller_objective').map(x=>x.objective).sort(),[...objectives].sort(),JSON.stringify(slack.v.searches.map(x=>x.method)));
+ assertGated(slack.v);
+ // Default sessions: the historical three-search prefix leaves a round for each objective.
+ const def=await session(t,{action:'start',request_key:'planner-objbudget-def1',query:'storage latency',angles,objectives,min_domains:3},{page});
+ assert.equal(def.v.max_rounds??def.v.stop_criteria.limits.max_rounds,5);
+ assert.deepEqual(def.v.searches.filter(x=>x.method==='caller_objective').map(x=>x.objective).sort(),[...objectives].sort(),JSON.stringify(def.v.searches.map(x=>x.method)));
+});
+
+// --- Counter-evidence search/read quality gates ---
+test('partial or errored counter-evidence search and reads never satisfy the gates',()=>{
+ const good=earlyBase();
+ good.sources.push(verified('critic.example','storage latency limits',{found_by:'counter_evidence'}));
+ assert.equal(stopCriteria(good).sufficient,true,JSON.stringify(stopCriteria(good).unmet));
+ const variants={
+  'partial search':run=>{run.partial=true;},
+  'provider errors with results':run=>{run.errors=[{provider:'brave',code:'RATE_LIMITED'}];run.results=5;},
+  'thrown error':run=>{run.error={code:'PROVIDER_FAILED',message:'x'};run.partial=true;run.results=0;},
+ };
+ for(const [name,mutate] of Object.entries(variants)){
+  const s=structuredClone(good);mutate(s.searched.find(x=>x.method==='counter_evidence'));
+  const c=stopCriteria(s);
+  assert.equal(c.early_stop_gates.counter_evidence_search_ok,false,name);assert.equal(c.early_stop_gates.counter_evidence_results,false,name);
+  assert.equal(c.early_stop_gates.counter_evidence_read,false,name);assert.equal(c.early_stop_gates.counter_evidence_usable,false,name);
+  assert.equal(c.sufficient,false,name);assert.ok(c.unmet.includes('counter_evidence_search_ok'),name);
+ }
+ // A counter read with partial/errored verification does not count as a read.
+ for(const [name,patch] of [['partial verification',{partial:true}],['verification errors',{errors:[{code:'X'}]}]]){
+  const s=structuredClone(good);const critic=s.sources.find(x=>x.found_by==='counter_evidence'&&x.checked);
+  Object.assign(critic.verification,patch);
+  assert.equal(stopCriteria(s).early_stop_gates.counter_evidence_read,false,name);assert.equal(stopCriteria(s).sufficient,false,name);
+ }
+ const errored=structuredClone(good);errored.sources.find(x=>x.found_by==='counter_evidence'&&x.checked).error={code:'X'};
+ assert.equal(stopCriteria(errored).sufficient,false);
+ // A partial counter read does not end counter-read priority either.
+ const pri=structuredClone(good);pri.sources=pri.sources.filter(x=>x.found_by!=='counter_evidence');
+ const partialRead=verified('p.example','storage latency',{found_by:'counter_evidence'});partialRead.verification.partial=true;pri.sources.push(partialRead);
+ pri.searched.forEach(x=>{x.checked_sources_at_search=pri.sources.filter(y=>y.checked).length;});
+ addSources(pri,[{url:'https://c2.example/x',title:'C2',semantic_rank_score:0.1}],planFor(pri,'counter_evidence'));
+ addSources(pri,[{url:'https://other.example/x',title:'O',semantic_rank_score:0.9}],planFor(pri,'original'));
+ assert.equal(nextAction(pri).url,'https://c2.example/x');
+});
+
+test('end-to-end: a bad counter-evidence search settles exhausted even with hosts and terms met',async t=>{
+ const base={action:'start',query:'storage latency',min_domains:2,stop_when_sufficient:true};
+ const providerWith=counterResult=>({
+  page:()=>'storage latency measured',
+  search:(args)=>{if(args.query.includes('conflicting'))return counterResult(args);},
+ });
+ const cases={
+  partial:()=>({results:[{url:'https://c1.example/a',title:'C'},{url:'https://c2.example/a',title:'C'}],partial:true}),
+  'provider errors':()=>({results:[{url:'https://c1.example/a',title:'C'}],errors:[{provider:'brave',code:'RATE_LIMITED'}]}),
+  thrown:()=>{throw Object.assign(new Error('boom'),{code:'PROVIDER_FAILED'});},
+ };
+ let i=0;
+ for(const [name,counterResult] of Object.entries(cases)){
+  const run=await session(t,{...base,request_key:'planner-badcount-'+String(i++).padStart(6,'0')},providerWith(counterResult));
+  assert.equal(run.v.status,'exhausted',name);
+  const c=run.v.stop_criteria;
+  assert.equal(c.sufficient,false,name);assert.equal(c.early_stop_gates.counter_evidence_search_ok,false,name);
+  assert.equal(c.completion_confidence,'budget_exhausted',name);
+  assert.equal(run.v.passage_source_domains.length>=2,true,name+': hosts met');assert.deepEqual(run.v.evidence_gaps.blocking_missing_terms,[],name+': terms met');
+  assertGated(run.v);
+ }
+});
+
+test('opt-in sessions that exhaust round and source budgets with an unmet gate end exhausted; default settlement uses hosts only',async t=>{
+ const page=()=>'storage latency measured';
+ const noCounter=args=>args.query.includes('conflicting')?{results:[]}:undefined;
+ const run=await session(t,{action:'start',request_key:'planner-exhaust-0001',query:'storage latency',min_domains:1,max_rounds:2,max_sources:1,stop_when_sufficient:true},{page,search:noCounter});
+ const c=run.v.stop_criteria;
+ assert.equal(run.v.status,'exhausted');assert.equal(c.sufficient,false);assert.ok(c.unmet.length>0);
+ assert.equal(c.limits.round_budget_exhausted,true);assert.equal(c.limits.source_budget_exhausted,true);
+ assert.equal(c.completion_confidence,'budget_exhausted');assert.equal(c.early_stop_gates.counter_evidence_results,false);
+ assertGated(run.v);
+ // Same inputs with every gate satisfiable complete, gated.
+ const ok=await session(t,{action:'start',request_key:'planner-exhaust-0002',query:'storage latency',min_domains:1,max_rounds:2,max_sources:4,stop_when_sufficient:true},{page});
+ assert.equal(ok.v.status,'complete');assertGated(ok.v);assert.equal(ok.v.stop_criteria.completion_confidence,'gated');
+ // Default mode: settlement is min_domains only, even when lexical gaps remain (baseline parity).
+ const def=await session(t,{action:'start',request_key:'planner-exhaust-0003',query:'storage latency',min_domains:2,max_rounds:3},{page:()=>'unrelated passage words'});
+ assert.equal(def.v.status,'complete');assert.equal(def.v.stop_criteria.mode,'default');assert.equal(def.v.stop_criteria.sufficient,false);
 });

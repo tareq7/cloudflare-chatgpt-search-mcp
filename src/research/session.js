@@ -3,7 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 import {sourcePriority} from '../core/source-kind.js';
-const TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
+const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
 const clamp=(v,min,max,def)=>Number.isInteger(v)?Math.max(min,Math.min(max,v)):def;
@@ -17,14 +17,20 @@ function planState(args,now,{legacy=false,callerFirst=true}={}){
  const language=['ar','fr','en'].includes(args.language)?args.language:'en';
  const provided=(args.angles||[]).map(a=>typeof a==='string'?{query:a,language}:{query:a?.query,language:a?.language});
  if(!legacy&&(provided.length>4||provided.some(a=>typeof a.query!=='string'||!a.query.trim()||a.query.length>500||!['ar','fr','en'].includes(a.language))))throw failure('INVALID_ARGUMENT','Supply at most four valid caller research angles.');
- const requiredRounds=new Set([query,...provided.filter(a=>a.query&&['ar','fr','en'].includes(a.language)).map(a=>a.query)]).size;
- const max_rounds=clamp(args.max_rounds,1,8,legacy?4:Math.max(4,requiredRounds)),max_sources=clamp(args.max_sources,1,16,8),min_domains=clamp(args.min_domains,1,max_sources,Math.min(3,max_sources));
- if(!legacy&&args.max_rounds!==undefined&&max_rounds<requiredRounds)throw failure('INVALID_ARGUMENT','max_rounds must fit the original query and every distinct caller angle.');
+ // Options are validated first so the round budget can reserve a search for every
+ // explicit objective and the opt-in counter-evidence run. Without objectives or
+ // opt-in this is the historical original-plus-angles requirement.
  const options=plannerOptions(args,{legacy});
+ const requiredRounds=new Set([query,...provided.filter(a=>a.query&&['ar','fr','en'].includes(a.language)).map(a=>a.query)]).size+options.objectives.length+(options.stop_when_sufficient?1:0);
+ if(!legacy&&requiredRounds>MAX_ROUNDS)throw failure('INVALID_ARGUMENT','The original query, caller angles, objectives'+(options.stop_when_sufficient?' and counter-evidence search':'')+' need '+requiredRounds+' research rounds, above the maximum of '+MAX_ROUNDS+'.');
+ const max_rounds=clamp(args.max_rounds,1,MAX_ROUNDS,legacy?4:Math.max(4,requiredRounds)),max_sources=clamp(args.max_sources,1,16,8),min_domains=clamp(args.min_domains,1,max_sources,Math.min(3,max_sources));
+ if(!legacy&&args.max_rounds!==undefined&&max_rounds<requiredRounds)throw failure('INVALID_ARGUMENT','max_rounds must fit the original query, every distinct caller angle, every distinct objective and the counter-evidence search (stop_when_sufficient); '+requiredRounds+' required, got '+max_rounds+'.');
  const [primary,counter,extra]=variants[language].map(s=>query.slice(0,500-s.length-1)+' '+s);
  const expanded=expandQueries([query],{expansion_languages:(args.expansion_languages||[]).filter(l=>l!==language)}).expansions;
  const original={query,language,method:'original'},angles=provided.map(a=>({...a,method:'caller_supplied_angle'})),fixed=[{query:primary,language,method:'primary_source'},{query:counter,language,method:'counter_evidence'}];
- const rows=[original,...(callerFirst?[...angles,...fixed]:[...fixed,...angles]),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
+ // Opt-in sessions must always plan counter-evidence inside the round budget, so it precedes the primary-source template.
+ const ordered=options.stop_when_sufficient?[fixed[1],fixed[0]]:fixed;
+ const rows=[original,...(callerFirst?[...angles,...ordered]:[...ordered,...angles]),...expanded.map(a=>({query:a.query,language:a.language,method:a.method})),{query:extra,language,method:'methodology'}];
  const seen=new Set(),fullPlan=rows.filter(a=>{if(!a.query||!['en','ar','fr'].includes(a.language)||seen.has(a.query))return false;seen.add(a.query);return true;});
  const state={schema:2,query,language,max_rounds,max_sources,min_domains,planned_queries:fullPlan.slice(0,max_rounds),searched:[],sources:[],errors:[],status:'ready',revision:0,created_at:now,updated_at:now,expires_at:now+TTL};
  // Optional fields are added only when requested so existing schema-2 state,
@@ -106,6 +112,14 @@ function coverageAliases(token){
 function queryLanguages(state){const m=new Map();for(const x of [...(state.planned_queries||[]),...(state.searched||[])])if(x?.query&&!m.has(x.query))m.set(x.query,x.language);return m;}
 // Numbers, dates and identifiers do not translate; they stay blocking.
 const languageNeutral=t=>/^[\p{N}._-]+$/u.test(t)||/\p{N}/u.test(t)&&/^[\p{L}\p{N}]+$/u.test(t)&&/\p{L}/u.test(t);
+// Identifier components of the RAW caller text stay blocking even when the
+// token alone looks like a word: RFC-9110, ISO/IEC, v1.2, HTTP/2. A whitespace
+// chunk is an identifier when it has a digit or an internal [-_./:] connector.
+function identifierTokens(raw){
+ const out=new Set();
+ for(const chunk of String(raw||'').split(/\s+/))if(/\p{N}/u.test(chunk)||/[\p{L}\p{N}][-_./:][\p{L}\p{N}]/u.test(chunk))for(const t of evidenceTokens(chunk,{cjk_unigrams:false}))out.add(t);
+ return out;
+}
 // Opt-in only (stop_when_sufficient). Default sessions keep every lexical gap
 // blocking, exactly as before cross-language relaxation existed.
 const optedIn=state=>state.schema===2&&state.options?.stop_when_sufficient===true;
@@ -129,11 +143,12 @@ export function evidenceGaps(state){
   caller_angles_searched:!(state.planned_queries||[]).some(x=>x.method==='caller_supplied_angle'&&!searchedQueries.has(x.query)),
   original_language_gap_search:(state.searched||[]).some(x=>x.method==='adaptive_gap'&&x.reason==='uncovered_query_terms'&&x.language===state.language)};
  const eligible=conditions.opt_in&&conditions.cross_language_source&&conditions.caller_angles_searched;
- const relaxable=(t,attempted)=>eligible&&attempted&&!languageNeutral(t)&&!angleTerms.has(t);
- const blocking=missing.filter(t=>!relaxable(t,conditions.original_language_gap_search));
+ const relaxable=(t,attempted,identifiers)=>eligible&&attempted&&!languageNeutral(t)&&!identifiers.has(t)&&!angleTerms.has(t);
+ const queryIdentifiers=identifierTokens(state.query);
+ const blocking=missing.filter(t=>!relaxable(t,conditions.original_language_gap_search,queryIdentifiers));
  const relaxed=new Set(missing.filter(t=>!blocking.includes(t)));
- const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const searched=searchedObjectives.has(o.objective);
-  const blockers=miss.filter(t=>!relaxable(t,searched));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
+ const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const searched=searchedObjectives.has(o.objective),identifiers=identifierTokens(o.objective);
+  const blockers=miss.filter(t=>!relaxable(t,searched,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
   return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{})};});
  return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,blocking_missing_terms:blocking,advisory_missing_terms:missing.filter(t=>!blocking.includes(t)),lexical_gate:!missing.length?'none':blocking.length?'blocking':'advisory_cross_language',cross_language_sources,relaxed_terms:[...relaxed],relaxation_conditions:conditions,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,...(objectives.length?{objectives}:{}),lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
@@ -143,12 +158,15 @@ function adaptiveSearch(state,gaps,{early=false}={}){
  const already=new Set(state.searched.map(x=>x.query));
  // Preserve explicit caller-provided search angles, then fill missing coverage
  // with targeted follow-ups. No external text becomes query syntax.
- const planned=state.planned_queries.find(x=>!already.has(x.query)&&['caller_supplied_angle','curated_term_substitution'].includes(x.method));
+// Optional substitutions never take a round reserved for a pending caller
+ // objective or the opt-in counter-evidence search (see planState budgeting).
+ const searchedObjectives=new Set(state.searched.filter(x=>x.method==='caller_objective').map(x=>x.objective));
+ const reserved=(state.objectives?.length||early)&&((early&&pendingCounter(state))||(gaps.objectives||[]).some(o=>o.blocking&&!searchedObjectives.has(o.objective)));
+ const planned=state.planned_queries.find(x=>!already.has(x.query)&&(x.method==='caller_supplied_angle'||x.method==='curated_term_substitution'&&!reserved));
  if(planned)return {type:'search',...planned,reason:'caller_or_localized_angle'};
  if(early){const counter=pendingCounter(state);if(counter)return {type:'search',...counter,reason:'counter_evidence_required_before_early_stop'};}
  // Each caller objective earns at most one dedicated search, built only from
  // the caller's own query and objective text.
- const searchedObjectives=new Set(state.searched.filter(x=>x.method==='caller_objective').map(x=>x.objective));
  for(const o of gaps.objectives||[]){
   if(!o.blocking||searchedObjectives.has(o.objective))continue;
   const query=joinBounded(state.query,o.objective.slice(0,300));
@@ -165,6 +183,8 @@ function adaptiveSearch(state,gaps,{early=false}={}){
 }
 const pendingCounter=state=>state.planned_queries.find(x=>x.method==='counter_evidence'&&!state.searched.some(y=>y.query===x.query));
 // A duplicate URL keeps its first provenance and records later finders in also_found_by.
+// A partial or errored verification cannot count as a counter-evidence read.
+const cleanRead=x=>!x.error&&!x.verification?.partial&&!x.verification?.errors?.length;
 const counterMember=x=>x.found_by==='counter_evidence'||!!x.also_found_by?.includes('counter_evidence');
 // Opt-in early stop gates. No gate is vacuous: an unplanned, failed, empty or
 // unusable counter-evidence search leaves its gate unmet.
@@ -172,10 +192,11 @@ function earlyStopGates(state){
  const counter=state.planned_queries.find(x=>x.method==='counter_evidence');
  const run=counter&&state.searched.find(x=>x.query===counter.query);
  const members=state.sources.filter(counterMember);
- const usableRead=members.some(x=>x.checked&&!x.error&&usable(x));
+ const usableRead=members.some(x=>x.checked&&cleanRead(x)&&usable(x));
  const readable=members.some(x=>!x.checked&&!x.title_flags?.length);
- const searchOk=!!run&&!run.error;
- return {counter_evidence_planned:!!counter,counter_evidence_searched:!!run,counter_evidence_search_ok:searchOk,counter_evidence_results:searchOk&&run.results>0,counter_evidence_read:usableRead,counter_evidence_usable:usableRead||readable};
+ // A partial search or provider error cannot qualify, nor can reads that depend on it.
+ const searchOk=!!run&&!run.error&&!run.partial&&!run.errors?.length;
+ return {counter_evidence_planned:!!counter,counter_evidence_searched:!!run,counter_evidence_search_ok:searchOk,counter_evidence_results:searchOk&&run.results>0,counter_evidence_read:searchOk&&usableRead,counter_evidence_usable:searchOk&&(usableRead||readable)};
 }
 // Single source of truth for sufficiency; nextAction and stopCriteria both use it.
 function sufficiency(state,gaps=evidenceGaps(state)){
@@ -204,7 +225,9 @@ export function nextAction(state){
  const early=optedIn(state);
  // Default sessions keep the historical three-search prefix. Opt-in sessions
  // run only the original query first and then interleave reads.
- if(!early&&state.searched.length<Math.min(3,state.planned_queries.length))return {type:'search',...state.planned_queries[state.searched.length]};
+ // A session with objectives keeps a round for each of them out of that prefix.
+ const prefix=state.objectives?.length?Math.max(1,Math.min(3,state.max_rounds-state.objectives.length)):3;
+ if(!early&&state.searched.length<Math.min(prefix,state.planned_queries.length))return {type:'search',...state.planned_queries[state.searched.length]};
  if(early&&!state.searched.length&&state.planned_queries.length)return {type:'search',...state.planned_queries[0]};
  const checked=state.sources.filter(s=>s.checked);
  const verifiedDomains=new Set(domains(state));
@@ -224,7 +247,7 @@ export function nextAction(state){
  const goal=sufficiency(state,gaps).goal;
  // Opt-in sessions read counter-evidence results first, within the same
  // host-coverage group, until one usable counter read exists.
- const counterRead=checked.some(x=>counterMember(x)&&!x.error&&usable(x));
+ const counterRead=checked.some(x=>counterMember(x)&&cleanRead(x)&&usable(x));
  const counterRank=x=>early&&!counterRead?Number(counterMember(x)):0;
  const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
