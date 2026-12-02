@@ -15,8 +15,8 @@ function assertEnvelope(out){
  assert.ok(new TextEncoder().encode(JSON.stringify(out)).byteLength<=131072);
 }
 
-test('release acceptance fixtures cover exactly the thirty-two public tools',()=>{
- assert.equal(TOOL_NAMES.length,32);
+test('release acceptance fixtures cover exactly the thirty-eight public tools',()=>{
+ assert.equal(TOOL_NAMES.length,38);
  assert.deepEqual(Object.keys(samples).sort(),[...TOOL_NAMES].sort());
  assert.deepEqual(Object.keys(makeServer(()=>{})._registeredTools).sort(),[...TOOL_NAMES].sort());
 });

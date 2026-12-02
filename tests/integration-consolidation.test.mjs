@@ -82,9 +82,9 @@ test('research_session output carries PR48 planner fields and validates against 
  for(const k of ['source_page_mapping','document_pages','mapped_pages','unreadable_pages','document_sha256','passage_offset_basis','extraction_provenance','truncation','fallback_reason'])assert.ok(shape.includes(k),k);
 });
 
-test('schema and package versions are unchanged by consolidation',()=>{
- assert.equal(SCHEMA_VERSION,7);
- assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,'1.12.4');
+test('schema and package versions match v1.13.0 release',()=>{
+ assert.equal(SCHEMA_VERSION,8);
+ assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,'1.13.0');
 });
 
 // external-evidence.js and provenance-lineage.js are intentionally left pure. See the header

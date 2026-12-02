@@ -7,6 +7,7 @@ import * as tv from './tavily/client.js';
 import {webSearch,deepSearch,batchRead} from './providers/aggregate.js';
 import {ResearchSessions,initializeResearch} from './research/session.js';
 import {verifyPassages} from './research/passages.js';
+import {searchAndVerify} from './research/orchestrate.js';
 import {TOOL_NAMES,VERSION} from './catalog.js';
 import {SCHEMA_HASH,SCHEMA_VERSION} from './generated/tool-schema.js';
 import {createTransport} from './transport.js';
@@ -159,9 +160,9 @@ export class SearchCoordinator extends DurableObject {
     const started=Date.now();let value,failed=0,qualityError;
     try{value=await this.executeValue(tool,args);
       // Brave Search plan permits inference but not retaining response-derived provenance.
-      if(tool!=='brave_search'&&['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
+      if(tool!=='brave_search'&&['web_search','deep_search','batch_read','search_and_verify',...Object.keys(SPECIALIZED)].includes(tool)){
         try{const id=crypto.randomUUID(),sources=[];
-          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url','source_url','official_pdf_url'])if(sources.length<40&&typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence'])scan(x[k],depth+1);};
+          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url','source_url','official_pdf_url','open_access_url'])if(sources.length<40&&typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence','verified_sources','entities','wikidata','urls','items','search'])scan(x[k],depth+1);};
           scan(value);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));
           const record={id,tool,created_at:new Date().toISOString(),sources,partial:!!value.partial,result_sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),errors:(value.errors||[]).map(e=>({provider:e.provider,code:e.code,http_status:e.http_status}))};
           const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
@@ -190,7 +191,7 @@ export class SearchCoordinator extends DurableObject {
     if(tool==='provider_health')return this.snapshot();
     if(tool==='search_quality_report')return this.qualityReport(args);
     if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
-    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,24],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],verify_passages:[45000,8],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
+    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),discover_site:[30000,8],archive_search:[55000,24],gdelt_news:[50000,24],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],verify_passages:[45000,8],search_and_verify:[50000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
@@ -210,7 +211,7 @@ export class SearchCoordinator extends DurableObject {
     }finally{release?.();releaseLong?.();}
   }
   async executeAdmitted(tool,args,timing,deadline) {
-    const cacheable=['fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage','gdelt_news','archive_search'].includes(tool);
+    const cacheable=['fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage','gdelt_news','archive_search','scholarly_search','sec_edgar_search','wiki_lookup','tech_registry_search','discover_site','search_and_verify'].includes(tool);
     const partialCache=tool==='gdelt_news'||tool==='archive_search';
     const {fresh,...cacheArgs}=args;
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
@@ -281,15 +282,15 @@ export class SearchCoordinator extends DurableObject {
       }catch(error){if(recoveryAdmitted)this.recovery.abandon(resource,recoveryTicket);release();throw error;}
     };
     const routingObservations={};
-    if(['web_search','deep_search'].includes(tool)){try{
+    if(['web_search','deep_search','search_and_verify'].includes(tool)){try{
       for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality_v2 WHERE day>=? AND traffic IN (?,?) AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6,this.trafficBase(),LEGACY_TRAFFIC).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
     }catch{/* Existing routing remains available. */}}
     const work=withDeadline(timing[0],async()=>{
-      const tasks={...SPECIALIZED,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
+      const tasks={...SPECIALIZED,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,search_and_verify:searchAndVerify,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
       const complete=!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length;
       if(cacheable&&(complete||partialCache&&value.partial&&value.results?.length>0)){
-        const ttl=!complete?60000:tool==='archive_search'?21600000:tool==='gdelt_news'?120000:tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
+        const ttl=!complete?60000:tool==='archive_search'?21600000:['scholarly_search','sec_edgar_search','wiki_lookup','tech_registry_search'].includes(tool)?1800000:tool==='discover_site'?600000:tool==='search_and_verify'?180000:tool==='gdelt_news'?120000:tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
         this.writeCache(key,value,Date.now(),ttl);
       }
       return cacheable?{...value,cache:{status:'miss',age_ms:0}}:value;

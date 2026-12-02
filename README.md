@@ -2,14 +2,15 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.11.1)
+## Current tools (v1.13.0 — 38 tools)
 
 | Tool | Purpose |
 | --- | --- |
-| web_search | Concurrently query configured Tavily/Jina indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist; keyless YOU.COM fallback for queries with no results; merge/deduplicate/rank evidence |
-| deep_search | Up to four query angles with the same routing as web_search, optional Jina reranking |
-| batch_read | Extract up to four public pages |
-| fetch_page | Direct public HTML/text/JSON/XML extraction |
+| web_search | Concurrently query configured Tavily/Jina indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist; supports `include_domains`, `exclude_domains`, `filetype`, `latency_budget_ms`, `diversify_by_site`, `suggested_tools` hints, and keyless YOU.COM fallback |
+| deep_search | Up to four query angles with the same routing/filtering as `web_search`, optional Jina reranking |
+| search_and_verify | One-call composite orchestrator: site-diverse search + concurrent `verify_passages` across top 1–3 distinct sites + optional `verify_claims` |
+| batch_read | Extract up to four public pages (`provider: "direct" \| "jina" \| "auto"`) |
+| fetch_page | Direct public HTML/text/JSON/XML extraction with structured JSON-LD/meta/canonical/DOI metadata |
 | github_search | Public repositories, issues and pull requests (owner-approved exception) |
 | jina_read | Public pages/PDFs, authenticated when key configured |
 | jina_search | Authenticated web search |
@@ -19,10 +20,15 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | tavily_research / tavily_research_status | Start asynchronous research and retrieve status |
 | tavily_usage / tavily_logs | Provider usage and request metadata |
 | tavily_feedback | Submit explicit feedback |
-| you_free_search | Keyless YOU.COM fallback |
+| you_free_search | Keyless YOU.COM fallback (with MCP session reuse) |
 | archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata; official fallback coverage is explicit |
-| validate_citation | Exact quotation check |
-| research_session | Persistent owner-scoped research with resumable search and read steps |
+| scholarly_search | Keyless scholarly search across OpenAlex, arXiv, and Europe PMC |
+| sec_edgar_search | Keyless US SEC EDGAR full-text filings and GLEIF LEI entity/ownership lookup |
+| wiki_lookup | Keyless multilingual Wikipedia summaries, cross-lingual links, and Wikidata QID disambiguation |
+| tech_registry_search | Keyless OSV.dev vulnerabilities, npm, PyPI, and IETF Datatracker RFC metadata |
+| discover_site | Keyless bounded site discovery via `robots.txt`, 1-level sitemaps, and RSS/Atom feeds |
+| validate_citation | Hardened exact quotation check (PDF/JS-shell fallback, origin restriction refusal, injection flags) |
+| research_session | Persistent owner-scoped research with resumable search/read steps, optional `objectives`, `stop_when_sufficient`, and opt-in `batch_reads` |
 | verify_passages | Original-source passages, quotation presence and structured rows |
 | brave_search | Independent index; free-only verified configuration, no result retention |
 | world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |

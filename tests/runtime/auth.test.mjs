@@ -50,7 +50,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     const scoped=await invoke('/release/readiness',{headers:{Authorization:'Bearer '+releaseToken}});
     assert.equal(scoped.status,200);const scopedBody=await scoped.json();
     assert.deepEqual(Object.keys(scopedBody).sort(),['ok','schema_sha256','source_commit','tool_count','version']);
-    assert.equal(scopedBody.tool_count,32);assert.equal(scopedBody.source_commit,'fixture-release');
+    assert.equal(scopedBody.tool_count,38);assert.equal(scopedBody.source_commit,'fixture-release');
     assert.equal((await toolList(releaseToken)).status,401);
     assert.equal((await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+releaseToken}})).status,401);
     assert.equal((await invoke('/mcp/readiness')).status,401,'readiness must require owner OAuth');
@@ -86,7 +86,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     const reader=await invokeTool('jina_read',{url:'https://example.com/'});assert.equal(reader.isError,undefined);assert.equal(reader.structuredContent.content,'Reader fixture');
     const search=await invokeTool('jina_search',{query:'example'});assert.equal(search.isError,undefined);assert.equal(search.structuredContent.results[0].content,'Search fixture');
     const authenticatedSchema=await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+credentials.access_token}});
-    assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,32);assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
+    assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,38);assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
     const passages=await invokeTool('verify_passages',{url:'https://example.com/',query:'storage latency',quote:'Storage latency measurements under load.'});
     assert.equal(passages.isError,undefined);assert.equal(passages.structuredContent.quote_status,'present_in_extracted_text');assert.ok(passages.structuredContent.passages.length);
     const pdf=await invokeTool('verify_passages',{url:'https://example.com/source.pdf',query:'storage latency',quote:'Storage latency measured at 23 milliseconds.'});

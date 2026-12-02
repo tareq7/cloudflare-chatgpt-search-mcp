@@ -127,5 +127,34 @@
     "url": "https://example.com",
     "query": "fixture",
     "quote": "fixture"
+  },
+  "scholarly_search": {
+    "query": "fixture",
+    "source": "openalex",
+    "limit": 1
+  },
+  "sec_edgar_search": {
+    "query": "fixture",
+    "mode": "filings",
+    "limit": 1
+  },
+  "wiki_lookup": {
+    "query": "fixture",
+    "language": "en",
+    "limit": 1
+  },
+  "tech_registry_search": {
+    "query": "fixture",
+    "registry": "npm",
+    "limit": 1
+  },
+  "discover_site": {
+    "url": "https://example.com/",
+    "mode": "sitemap",
+    "limit": 5
+  },
+  "search_and_verify": {
+    "query": "fixture",
+    "verify_top": 2
   }
 }

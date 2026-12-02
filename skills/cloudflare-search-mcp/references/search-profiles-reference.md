@@ -1,24 +1,24 @@
-# Search profiles and parameters reference (v1.12.4)
+# Search profiles and parameters reference (v1.13.0)
 
-There are no named search "profiles" to select. web_search and deep_search classify each query into a routing category and choose providers automatically; callers shape results with the parameters below. The earlier `search`/`multi_search` tools and their profiles are retired.
+There are no named search "profiles" to select. `web_search`, `deep_search`, and `search_and_verify` classify each query into a routing category and choose providers automatically; callers shape results with the parameters below. The earlier `search`/`multi_search` tools and their profiles are retired.
 
 ## Routing categories (automatic)
 
-| Category | Triggered by | Providers added to the broad indexes |
-| --- | --- | --- |
-| regulatory | "federal register", "CFR", "proposed rule", "executive order" | federal_register |
-| scholarly | "DOI", "Crossref", "systematic review", "meta-analysis", "journal article" | crossref |
-| repository | "github", "repository", "repo" | github |
-| news | `topic: "news"` or news words (news, breaking, actualites, Arabic equivalents) | gdelt |
-| finance | `topic: "finance"` | none |
-| technical | docs, documentation, API, SDK, reference | none |
-| general | anything else | none |
+| Category | Triggered by | Providers added to broad indexes | `suggested_tools` hints |
+| --- | --- | --- | --- |
+| regulatory | "federal register", "CFR", "proposed rule", "executive order", AR/FR equivalents | federal_register | `federal_register_search` |
+| scholarly | "DOI", "Crossref", "systematic review", "meta-analysis", "journal article", "arxiv", "openalex", "pubmed", AR/FR equivalents | crossref | `scholarly_search`, `crossref_verify` |
+| repository | "github", "repository", "repo", AR/FR equivalents | github | `github_search`, `tech_registry_search` |
+| news | `topic: "news"` or news words (news, breaking, actualites, Arabic equivalents) | gdelt | `gdelt_news` |
+| finance | `topic: "finance"` or 10-K/10-Q/8-K/20-F/SEC/EDGAR/LEI/annual report terms | none | `sec_edgar_search`, `world_bank_indicator` |
+| technical | docs, documentation, API, SDK, reference, CVE/GHSA, RFC, npm, PyPI | none | `tech_registry_search`, `github_search` |
+| general | anything else | none | none |
 
-Broad indexes are Tavily (when TAVILY_API_KEY is set and TAVILY_ENABLED is not "0") and Jina (when JINA_API_KEY is set). All routed providers run concurrently. If no `providers` list is given and a query returns no usable results, the keyless YOU.COM endpoint is tried. The response's `routing` field reports the category, providers and reason.
+Broad indexes are Tavily (when `TAVILY_API_KEY` is set and `TAVILY_ENABLED` is not `"0"`) and Jina (when `JINA_API_KEY` is set). All routed providers run concurrently. If no `providers` list is given and a query returns no usable results, the keyless YOU.COM endpoint is tried. The response's `routing` field reports `category`, `providers`, `reason`, and optional `suggested_tools`.
 
-## web_search and deep_search parameters
+## web_search, deep_search, and search_and_verify parameters
 
-web_search takes `query` (1-500 characters); deep_search takes `queries` (1-4 distinct angles). All other parameters are shared and optional.
+`web_search` takes `query` (1-500 characters); `deep_search` takes `queries` (1-4 distinct angles); `search_and_verify` takes `query` or `queries` plus `verify_top` (1-3, default 2), `max_passages` (1-5), optional `quote` and `semantic_rerank`. All other parameters below are shared and optional.
 
 | Parameter | Values | Effect |
 | --- | --- | --- |
@@ -27,12 +27,16 @@ web_search takes `query` (1-500 characters); deep_search takes `queries` (1-4 di
 | `time_range` | `day`, `week`, `month`, `year` | Relative recency for Tavily and Jina; sets the GDELT timespan (default 7d) |
 | `start_date`, `end_date` | `YYYY-MM-DD`, not in the future, start not after end | Explicit publication-date window; results without a single provider-reported date in range are excluded |
 | `require_published_date` | boolean | Exclude results without a provider-reported publication date |
+| `include_domains`, `exclude_domains` | up to 10 domains each | Forwarded upstream (Tavily native; `site:`/`-site:` on Jina/You.com) and enforced post-merge |
+| `filetype` | `pdf`, `html`, `json`, `xml`, `txt` | Forwarded upstream (`filetype:`) and enforced post-merge |
+| `latency_budget_ms` | 2000-55000 | Soft cutoff that returns already-completed provider groups early with `partial: true` |
+| `diversify_by_site` | boolean | Apply `max_per_domain` per registrable `independence_unit` instead of raw hostname |
 | `language` | two-letter code | Passed to Tavily and Jina, and as a source-language filter to GDELT |
 | `jina_country` | two-letter country code | Jina country (`gl`) |
 | `expansion_languages` | 1-3 of `ar`, `en`, `fr` | Add curated term variants; at most four query variants run in total |
 | `query_translations` | up to 3 `{query, language, original_query}` | Caller-supplied translations used as extra angles |
 | `limit` | 1-20, default 10 | Final result count |
-| `max_per_domain` | 1-10, default 3 | Per-host cap |
+| `max_per_domain` | 1-10, default 3 | Per-host (or per-site with `diversify_by_site`) cap |
 | `max_chars_per_result` | 200-1500, default 1000 | Excerpt length |
 | `content_dedup` | boolean, default on | Merge mirrored content while keeping all source URLs |
 | `rerank`, `rerank_model` | boolean; `jina-reranker-v3.5` or `jina-reranker-v2-base-multilingual` | Jina reranking per query angle, fused by rank |
@@ -41,11 +45,18 @@ web_search takes `query` (1-500 characters); deep_search takes `queries` (1-4 di
 
 Publication dates are provider-reported, not verified. GDELT observation times are never treated as publication dates, so GDELT results are dropped when date filters apply.
 
-## Provider-specific controls
+## Specialist & keyless vertical controls
 
-- Domain include/exclude, country boosting and search depth are not available in web_search/deep_search. Use `tavily_search`: `include_domains`, `exclude_domains` (up to 50 each), `include_domains_mode` (`restrict`/`prefer`), `country` (e.g. "saudi arabia"), `search_depth` (`basic`, `advanced`, `fast`, `ultra-fast`), `topic`, `time_range`, `start_date`/`end_date`, `language`, `exact_match`, `max_results` (1-20).
+- `scholarly_search`: `source` (`auto`, `openalex`, `arxiv`, `europe_pmc`), `year_from`, `year_to`, `open_access_only`, `limit` (1-20). Keyless.
+- `sec_edgar_search`: `mode` (`filings`, `entity`, `both`), `forms` (up to 6 e.g. `10-K`, `10-Q`, `8-K`), `start_date`/`end_date`, `entity`, `limit` (1-20). Keyless SEC EDGAR + GLEIF LEI.
+- `wiki_lookup`: `language` (16 supported languages incl. `en`, `ar`, `fr`), `include_wikidata` (default true), `limit` (1-10). Keyless.
+- `tech_registry_search`: `registry` (`auto`, `osv`, `npm`, `pypi`, `rfc`), `ecosystem`, `version`, `limit` (1-20). Keyless.
+- `discover_site`: `url`, `mode` (`auto`, `robots`, `sitemap`, `feed`), optional `query` keyword filter, `limit` (1-50). Keyless bounded site discovery.
+- `batch_read`: `urls` (1-4), `provider` (`direct`, `jina`, `auto`), `max_chars` (1000-6000). `auto` tries direct first and falls back to Jina on JS shells/PDFs while refusing HTTP 401/402/403/407/451 without Reader bypass.
+- `research_session`: supports opt-in `objectives`, `stop_when_sufficient`, and `batch_reads: true` (verifies up to 2 distinct-site candidates concurrently per `advance` step).
+- `tavily_search`: `include_domains`/`exclude_domains` (up to 50), `include_domains_mode` (`restrict`/`prefer`), `country`, `search_depth` (`basic`, `advanced`, `fast`, `ultra-fast`), `exact_match`.
 - `jina_search`: `country`, `language`, `time_range`, `limit` (1-5), `max_chars_per_result` (500-3000).
 - `brave_search` (opt-in): `country`, `language`, `freshness` (`pd`, `pw`, `pm`, `py`), `count` (1-20), `offset` (0-9). Results are not cached or retained.
-- `gdelt_news`: `search_in` (`auto`, `doc`, `body_ngrams`, `metadata`, `fast`; fast uses a short DOC request and at most one bounded RSS title sample, no bulk files), `language`, `timespan` (e.g. `24h`, `7d`, `12w`; DOC is clamped to 90 days and flagged partial), `batches` for reproducible NGrams minute files.
-- `github_search`: `kind` (`repositories` or `issues`), `limit` (1-20). Public data only; no code search.
+- `gdelt_news`: `search_in` (`auto`, `doc`, `body_ngrams`, `metadata`, `fast`), `language`, `timespan`, `batches`.
+- `github_search`: `kind` (`repositories` or `issues`), `limit` (1-20). Public data only.
 - `federal_register_search`: `type` (`RULE`, `PRORULE`, `NOTICE`, `PRESDOCU`), `start_date`, `end_date`, `page`.

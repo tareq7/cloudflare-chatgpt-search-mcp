@@ -62,13 +62,13 @@ function planState(args,now,{legacy=false,callerFirst=true}={}){
  // Optional fields are added only when requested so existing schema-2 state,
  // stored identities and default planning remain byte-for-byte compatible.
  if(options.objectives.length)state.objectives=options.objectives;
- if(options.stop_when_sufficient)state.options={stop_when_sufficient:true};
+ if(options.stop_when_sufficient||options.batch_reads)state.options={...(options.stop_when_sufficient?{stop_when_sufficient:true}:{}),...(options.batch_reads?{batch_reads:true}:{})};
  return {state,provided,fullPlan,options};
 }
 // Caller objectives are user-authored coverage targets. They may generate one
 // bounded follow-up search each, never source-derived query text.
 function plannerOptions(args,{legacy=false}={}){
- if(legacy)return {objectives:[],stop_when_sufficient:false};
+ if(legacy)return {objectives:[],stop_when_sufficient:false,batch_reads:false};
  const raw=args.objectives===undefined?[]:args.objectives;
  if(!Array.isArray(raw)||raw.length>4)throw failure('INVALID_ARGUMENT','Supply at most four research objectives.');
  const seen=new Set(),objectives=[];
@@ -80,7 +80,8 @@ function plannerOptions(args,{legacy=false}={}){
   if(seen.has(text))continue;seen.add(text);objectives.push({objective:text,terms});
  }
  if(args.stop_when_sufficient!==undefined&&typeof args.stop_when_sufficient!=='boolean')throw failure('INVALID_ARGUMENT','stop_when_sufficient must be a boolean.');
- return {objectives,stop_when_sufficient:args.stop_when_sufficient===true};
+ if(args.batch_reads!==undefined&&typeof args.batch_reads!=='boolean')throw failure('INVALID_ARGUMENT','batch_reads must be a boolean.');
+ return {objectives,stop_when_sufficient:args.stop_when_sufficient===true,batch_reads:args.batch_reads===true};
 }
 export function initialState(args,now){return planState(args,now).state;}
 function startIdentity(args,plan){
@@ -89,7 +90,7 @@ function startIdentity(args,plan){
  // generated template tail. Future planner ordering cannot alias another request.
  // New optional inputs are included only when supplied, keeping identities of
  // previously stored requests stable while distinguishing new opt-in requests.
- return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[],...(plan.options.objectives.length?{objectives:plan.options.objectives.map(o=>o.objective)}:{}),...(plan.options.stop_when_sufficient?{stop_when_sufficient:true}:{})};
+ return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[],...(plan.options.objectives.length?{objectives:plan.options.objectives.map(o=>o.objective)}:{}),...(plan.options.stop_when_sufficient?{stop_when_sufficient:true}:{}),...(plan.options.batch_reads?{batch_reads:true}:{})};
 }
 const hashStart=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(enc(stable(value))))),x=>x.toString(16).padStart(2,'0')).join('');
 const legacyIdentity=s=>({query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,planned_queries:s.planned_queries});
@@ -106,7 +107,7 @@ async function verifyExistingStart(row,args,now){
  // same-key replay and expose that ambiguity without rewriting the old plan.
  // Legacy rows predate objectives and early exit, so they cannot match them.
  const requested=plannerOptions(args);
- const conflicting=[...(requested.objectives.length?['objectives']:[]),...(requested.stop_when_sufficient?['stop_when_sufficient']:[])];
+ const conflicting=[...(requested.objectives.length?['objectives']:[]),...(requested.stop_when_sufficient?['stop_when_sufficient']:[]),...(requested.batch_reads?['batch_reads']:[])];
  if(conflicting.length)throw Object.assign(failure('IDEMPOTENCY_CONFLICT','Request key was already used for a legacy research plan created without: '+conflicting.join(', ')+'.'),{details:{conflicting_options:conflicting}});
  const candidates=[planState(args,now,{legacy:true,callerFirst:false}),planState(args,now,{legacy:true,callerFirst:true})];
  const matches=[];
@@ -323,7 +324,14 @@ export function nextAction(state){
   const step=adaptiveSearch(state,gaps,{early});
   if(step)return step;
  }
- if(checked.length<state.max_sources&&candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+ if(checked.length<state.max_sources&&candidates.length){
+  if(state.options?.batch_reads&&checked.length+1<state.max_sources&&candidates.length>1){
+   const first=candidates[0],firstUnit=independenceUnit(first.url)||first.domain;
+   const second=candidates.slice(1).find(c=>(independenceUnit(c.url)||c.domain)!==firstUnit);
+   if(second)return {type:'batch_read',targets:[{url:first.url,verification_query:first.verification_query},{url:second.url,verification_query:second.verification_query}]};
+  }
+  return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+ }
  if(canSearch){const step=adaptiveSearch(state,gaps,{early});if(step)return step;}
  return null;
 }
@@ -422,12 +430,17 @@ export class ResearchSessions{
    return {step,s,lease};
   });
   if(claimed.response)return claimed.response;
-  const {step,s,lease}=claimed;let result,error;
+  const {step,s,lease}=claimed;let result,error,batchOutcomes;
   // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
    if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
-   else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
+   else if(step.type==='batch_read'){
+    batchOutcomes=await Promise.all(step.targets.map(async target=>{
+     try{return {target,value:await this.execute('verify_passages',{url:target.url,query:target.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank})};}
+     catch(e){return {target,error:safeError(e)};}
+    }));
+   }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
   return this.storage.transactionSync(()=>{
@@ -435,6 +448,10 @@ export class ResearchSessions{
    if(row.lease!==lease||current.revision!==s.revision||terminal.has(current.status)){
     if(row.lease===lease)this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
     return {...view(id,current,args),stale_step_discarded:true};
+   }
+   if(step.type==='batch_read'&&batchOutcomes?.every(o=>o.error&&admissionErrors.has(o.error.code))){
+    this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
+    return {...view(id,current,args),retryable:true,step_error:batchOutcomes[0].error};
    }
    if(error&&admissionErrors.has(error.code)){
     this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
@@ -445,6 +462,15 @@ export class ResearchSessions{
     current.searched.push(entry);
     const added=addSources(current,result?.results,step);
     if(current.schema===2)entry.new_sources=added;
+   }else if(step.type==='batch_read'){
+    for(const outcome of batchOutcomes||[]){
+     if(outcome.error&&admissionErrors.has(outcome.error.code))continue;
+     const source=current.sources.find(x=>x.url===outcome.target.url);
+     if(!source)continue;
+     source.checked=true;
+     if(outcome.error){source.error=outcome.error;current.errors.push({type:'read',...outcome.target,...outcome.error});}
+     else{source.verification={...outcome.value,passages:(outcome.value.passages||[]).slice(0,2)};source.verified_domain=host(outcome.value.url);}
+    }
    }else{
     const source=current.sources.find(x=>x.url===step.url);source.checked=true;
     if(error)source.error=error;else{source.verification={...result,passages:(result.passages||[]).slice(0,2)};source.verified_domain=host(result.url);}
