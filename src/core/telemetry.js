@@ -113,7 +113,8 @@ export function extractionOutcomes(tool,value,error){
   else{
    for(const page of Array.isArray(value.results)?value.results.slice(0,100):[])add(tool==='tavily_extract'?(typeof page?.raw_content==='string'&&!page.raw_content.trim()?'empty_text':'provider_text'):pageSuccess(page),page?.truncated);
    if(tool==='tavily_extract')for(const _ of Array.isArray(value.failed_results)?value.failed_results.slice(0,100):[])add('provider_failed');
-   else for(const e of Array.isArray(value.errors)?value.errors.slice(0,100):[])add(pageFailure(e));
+   // batch_read appends a url-less DEADLINE_EXCEEDED marker when the tool deadline fires; real per-page errors always carry a url.
+   else for(const e of Array.isArray(value.errors)?value.errors.slice(0,100):[])if(typeof e?.url==='string'&&e.url)add(pageFailure(e));
   }
  }
  return [...counts.values()].map(row=>({tool,...row}));
