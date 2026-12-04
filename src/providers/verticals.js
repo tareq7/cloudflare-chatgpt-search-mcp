@@ -25,6 +25,37 @@ async function getText(url,opts={}){
  return res;
 }
 
+// Site discovery follows a small bounded number of redirects itself (httpText
+// always fetches with redirect:'manual'). Every Location is resolved against
+// the current hop and must stay public HTTP(S) without credentials, on the
+// target site, and never downgrade HTTPS; a hop is only dispatched after its
+// Location was validated, and only Accept/User-Agent are ever sent.
+const REDIRECT_STATUSES=new Set([301,302,303,307,308]);
+const SITE_MAX_REDIRECTS=3;
+function siteHop(site,location,from){
+ const next=publicUrl(new URL(location,from).href);
+ if(!sameSite(site,next))throw failure('REDIRECT_DENIED','Site discovery redirects must stay on the target site.');
+ if(new URL(from).protocol==='https:'&&new URL(next).protocol!=='https:')throw failure('REDIRECT_DENIED','Site discovery redirects must not downgrade HTTPS.');
+ return next;
+}
+
+async function getSiteText(site,url,opts={}){
+ const start=publicUrl(url),allowed=new Set([start]);
+ const fetcher=async(hop,init)=>{
+  if(!allowed.has(hop))throw failure('REDIRECT_DENIED','Unvalidated site discovery redirect.');
+  const res=await globalThis.fetch(hop,init);
+  const location=REDIRECT_STATUSES.has(res.status)?res.headers.get('location'):null;
+  if(location){
+   try{allowed.add(siteHop(site,location,hop));}
+   catch(e){res.body?.cancel().catch(()=>{});throw e;}
+  }
+  return res;
+ };
+ const res=await httpText(start,{headers:{'User-Agent':DEFAULT_UA,...opts.headers},fetcher,maxRedirects:SITE_MAX_REDIRECTS,timeoutMs:opts.timeoutMs||12000,maxBytes:opts.maxBytes||512000});
+ if(!res.ok)throw Object.assign(failure('UPSTREAM_HTTP','Upstream returned HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('retry-after')||undefined});
+ return res;
+}
+
 function safeError(e){
  return {code:e?.code||'PROVIDER_FAILED',message:clip(e?.message||'Provider request failed.',200),...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:clip(e.retryAfter,100)}:{})};
 }
@@ -512,7 +543,7 @@ export async function discoverSite(env,{url,mode='auto',query,limit=20}){
  const readSitemap=async(mapUrl,depth=0)=>{
   const safeMap=publicUrl(mapUrl);
   sourceUrl=safeMap;
-  const res=await getText(safeMap,{maxBytes:512000,headers:{Accept:'application/xml, text/xml, text/plain'}});
+  const res=await getSiteText(target,safeMap,{maxBytes:512000,headers:{Accept:'application/xml, text/xml, text/plain'}});
   const parsedMap=parseSitemapXml(res.text);
   for(const sm of parsedMap.sitemaps)if(!sitemaps.includes(sm))sitemaps.push(sm);
   for(const u of parsedMap.urls){
@@ -531,7 +562,7 @@ export async function discoverSite(env,{url,mode='auto',query,limit=20}){
  const readRobots=async()=>{
   const robotsUrl=origin+'/robots.txt';
   sourceUrl=robotsUrl;
-  const res=await getText(robotsUrl,{maxBytes:131072,pinnedOrigin:parsed.protocol==='https:'?origin:undefined,headers:{Accept:'text/plain'}});
+  const res=await getSiteText(target,robotsUrl,{maxBytes:131072,headers:{Accept:'text/plain'}});
   const disallows=[];
   for(const line of res.text.split(/\r?\n/).slice(0,500)){
    const sm=/^\s*sitemap:\s*(\S+)/i.exec(line);
@@ -545,7 +576,7 @@ export async function discoverSite(env,{url,mode='auto',query,limit=20}){
  const readFeed=async(feedUrl)=>{
   const safeFeed=publicUrl(feedUrl);
   sourceUrl=safeFeed;
-  const res=await getText(safeFeed,{maxBytes:512000,headers:{Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml'}});
+  const res=await getSiteText(target,safeFeed,{maxBytes:512000,headers:{Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml'}});
   const parsedFeed=parseFeedXml(res.text);
   detectedMode=parsedFeed.kind;
   for(const it of parsedFeed.items){
