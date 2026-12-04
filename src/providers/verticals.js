@@ -57,7 +57,7 @@ async function getSiteText(site,url,opts={}){
 }
 
 function safeError(e){
- return {code:e?.code||'PROVIDER_FAILED',message:clip(e?.message||'Provider request failed.',200),...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:clip(e.retryAfter,100)}:{})};
+ return {code:e?.code||'PROVIDER_FAILED',message:clip(e?.message||'Provider request failed.',200),...(Number.isInteger(e?.status)?{http_status:e.status}:{}),...(e?.retryAfter?{retry_after:clip(e.retryAfter,100)}:{}),...(e?.upstreamCode?{upstream_code:clip(e.upstreamCode,80)}:{})};
 }
 
 function assertSafeXml(raw){
@@ -326,6 +326,24 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
  return {provider:'sec_edgar_search',mode,query,source_urls:sourceUrls,results,entities,errors,partial:errors.length>0,retrieved_at:now(),note:'Official US SEC EDGAR filings and global GLEIF LEI registry records. Discovery metadata only; inspect linked filing documents before citing figures.'};
 }
 
+// MediaWiki and Wikibase report failures (maxlag, readonly, badvalue...) as
+// HTTP 200 JSON with an `error` object, and unhonoured parameters as
+// `warnings`. Neither is an empty success: errors fail the job, warnings keep
+// the rows but mark the result partial, so the coordinator never caches them.
+function mediaWikiData(data,name){
+ if(!data||typeof data!=='object'||Array.isArray(data))throw failure('INVALID_RESPONSE',name+' API returned a malformed payload.');
+ if(data.error!=null){
+  const code=typeof data.error==='object'&&typeof data.error.code==='string'?clip(data.error.code,80):'';
+  throw Object.assign(failure('UPSTREAM_API_ERROR',name+' API reported an error'+(code?': '+code:'')+'.'),{upstreamCode:code||undefined});
+ }
+ return data;
+}
+function mediaWikiWarning(data,provider,name){
+ if(data.warnings==null)return null;
+ const modules=data.warnings&&typeof data.warnings==='object'?Object.keys(data.warnings).slice(0,5).map(k=>clip(k,40)):[];
+ return {provider,code:'UPSTREAM_API_WARNING',message:clip(name+' API returned warnings'+(modules.length?' for: '+modules.join(', '):'')+'.',200)};
+}
+
 export async function wikiLookup(env,{query,language='en',include_wikidata=true,limit=5}){
  const lang=String(language||'en').toLowerCase();
  if(!WIKI_LANGS.includes(lang))throw failure('INVALID_ARGUMENT','Unsupported Wikipedia language code: '+lang);
@@ -339,10 +357,13 @@ export async function wikiLookup(env,{query,language='en',include_wikidata=true,
   action:'wbsearchentities',search:query,language:lang,limit:n,format:'json',
  });
  const errors=[],results=[],wikidata=[];
+ let failures=0;
  const jobs=[
   (async()=>{
-   const data=await getJson(wikiUrl);
-   const pages=Array.isArray(data?.query?.pages)?data.query.pages:[];
+   const data=mediaWikiData(await getJson(wikiUrl),'Wikipedia');
+   // A search without hits omits `query` entirely; anything else must be the formatversion=2 shape.
+   if(data.query===undefined?data.batchcomplete===undefined&&data.continue===undefined:!data.query||typeof data.query!=='object'||Array.isArray(data.query)||data.query.pages!==undefined&&!Array.isArray(data.query.pages))throw failure('INVALID_RESPONSE','Wikipedia API response missing query pages.');
+   const pages=[...(data.query?.pages||[])];
    pages.sort((a,b)=>(a.index||0)-(b.index||0));
    for(const p of pages.slice(0,n)){
     let safe;try{safe=publicUrl(p?.fullurl||p?.canonicalurl);}catch{continue;}
@@ -356,13 +377,14 @@ export async function wikiLookup(env,{query,language='en',include_wikidata=true,
      ...(Object.keys(langlinks).length?{langlinks}:{}),
     });
    }
-  })().catch(e=>{errors.push({provider:'wikipedia',...safeError(e)});}),
+   const warning=mediaWikiWarning(data,'wikipedia','Wikipedia');if(warning)errors.push(warning);
+  })().catch(e=>{failures++;errors.push({provider:'wikipedia',...safeError(e)});}),
  ];
  if(include_wikidata){
   jobs.push((async()=>{
-   const data=await getJson(wdUrl);
-   const list=Array.isArray(data?.search)?data.search:[];
-   for(const item of list.slice(0,n)){
+   const data=mediaWikiData(await getJson(wdUrl),'Wikidata');
+   if(!Array.isArray(data.search))throw failure('INVALID_RESPONSE','Wikidata API response missing search results.');
+   for(const item of data.search.slice(0,n)){
     if(!/^Q\d+$/.test(String(item?.id||'')))continue;
     wikidata.push({
      id:item.id,
@@ -371,10 +393,11 @@ export async function wikiLookup(env,{query,language='en',include_wikidata=true,
      description:clip(item?.description,300),
     });
    }
-  })().catch(e=>{errors.push({provider:'wikidata',...safeError(e)});}));
+   const warning=mediaWikiWarning(data,'wikidata','Wikidata');if(warning)errors.push(warning);
+  })().catch(e=>{failures++;errors.push({provider:'wikidata',...safeError(e)});}));
  }
  await Promise.all(jobs);
- if(errors.length===jobs.length)throw Object.assign(failure(errors[0].code||'UPSTREAM_HTTP','Wikipedia/Wikidata lookup failed.'),{status:errors[0].http_status});
+ if(failures===jobs.length){const first=errors.find(e=>e.code!=='UPSTREAM_API_WARNING');throw Object.assign(failure(first.code||'UPSTREAM_HTTP','Wikipedia/Wikidata lookup failed.'),{status:first.http_status,upstreamCode:first.upstream_code});}
  return {provider:'wiki_lookup',language:lang,source_url:wikiUrl,results,wikidata,errors,partial:errors.length>0,retrieved_at:now(),note:'Encyclopedic disambiguation and cross-lingual links from Wikipedia and Wikidata. Use as background context, not a primary source for disputed facts.'};
 }
 
