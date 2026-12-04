@@ -199,10 +199,11 @@ function readProviderCache(cache,key){
  if(!hit||!Array.isArray(hit.results))return null;
  return {results:hit.results.filter(r=>r&&typeof r==='object'&&!blockedEvidence(r)&&!challengeReason(r)),coverage:hit.coverage,truncated:hit.truncated===true};
 }
-// Provider jobs run in a child run that expires with the caller's latency budget, so a
-// straggler is aborted (its in-flight request included) instead of left running after the
-// response is returned. The child never outlives or ignores its parent, and the request
-// count it consumes is charged back to the parent's budget.
+// Each budgeted stage (initial provider wave, keyless fallback, rerank) runs in its own child
+// run that expires with what remains of the caller's latency budget, so a straggler is aborted
+// (its in-flight request included) instead of left running after the response is returned.
+// The child never outlives or ignores its parent, its callbacks and signal stay confined to
+// the stage, and the request count it consumes is charged back to the parent's budget.
 async function runWithinBudget(softMs,start,onExpire){
  const parent=currentRun();let child;
  try{
@@ -210,6 +211,10 @@ async function runWithinBudget(softMs,start,onExpire){
  }finally{if(parent&&child)parent.attempts+=child.attempts;}
 }
 async function runSearch(env,queries,args){
+ // latency_budget_ms is one absolute deadline for the whole aggregate, fixed when it starts.
+ const budgeted=Number.isInteger(args.latency_budget_ms)&&args.latency_budget_ms>0;
+ const budgetDeadline=budgeted?Date.now()+Math.max(2000,Math.min(55000,args.latency_budget_ms)):Infinity;
+ const budgetLeft=()=>budgetDeadline-Date.now();
  const expansion=expandQueries(queries,args);queries=expansion.queries;
  const routing=routeProviders(env,queries,args,currentRun()?.routingObservations||{});
  if(args.start_date&&!callerDay(args.start_date)||args.end_date&&!callerDay(args.end_date)||args.start_date&&args.end_date&&args.start_date>args.end_date)throw failure('INVALID_DATE_RANGE','Specify a valid non-future YYYY-MM-DD date range.');
@@ -249,20 +254,21 @@ async function runSearch(env,queries,args){
  if(!jobSpecs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
  if(run)run.onDeadline=()=>{settled=true;report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
  let softBudgetExceeded=false;
- if(Number.isInteger(args.latency_budget_ms)&&args.latency_budget_ms>0&&jobSpecs.length){
-  const softMs=Math.max(2000,Math.min(55000,args.latency_budget_ms));
-  let late=[];
-  try{
-   await runWithinBudget(softMs,()=>Promise.all(jobSpecs.map(runJob)),parent=>{
-    // Runs synchronously when the child run expires, before the aborted jobs settle.
-    if(parent?.signal.aborted||!pending.size)return;
-    softBudgetExceeded=true;settled=true;late=[...pending.values()];
-   });
-  }catch(e){
-   // Only the child's own expiry is the latency budget. The caller's deadline or cancellation, and any other failure, propagate.
-   if(run?.signal.aborted||e?.code!=='DEADLINE_EXCEEDED')throw e;
-  }
-  for(const {provider,query,started} of late)errors.push({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:'Provider exceeded caller latency_budget_ms.',elapsed_ms:Date.now()-started});
+ const budgetError=(provider,query,started)=>({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:started===undefined?'Latency budget was exhausted before the request started.':'Provider exceeded caller latency_budget_ms.',...(started===undefined?{}:{elapsed_ms:Date.now()-started})});
+ // Runs one stage in a child run sized to the remaining budget. Resolves to the stage's value, or
+ // undefined when the budget expired first; onExpire then ran synchronously, before the aborted
+ // work settled. The caller's deadline or cancellation, and any other failure, propagate unchanged.
+ const budgetStage=async(start,onExpire)=>{
+  let expired=false,value;
+  try{value=await runWithinBudget(budgetLeft(),start,parent=>{if(parent?.signal.aborted)return;expired=true;onExpire();});}
+  catch(e){if(run?.signal.aborted||e?.code!=='DEADLINE_EXCEEDED'||!expired)throw e;}
+  return expired?undefined:value;
+ };
+ // Stragglers of an expired wave or fallback stop contributing and are reported exactly once.
+ const expirePending=()=>{settled=true;softBudgetExceeded=true;for(const {provider,query,started} of pending.values())errors.push(budgetError(provider,query,started));pending.clear();};
+ if(budgeted&&jobSpecs.length){
+  if(budgetLeft()<=0){softBudgetExceeded=true;for(const {provider,query} of jobSpecs)errors.push(budgetError(provider,query));}
+  else await budgetStage(()=>Promise.all(jobSpecs.map(runJob)),()=>{if(pending.size)expirePending();});
  }else{
   await Promise.all(jobSpecs.map(runJob));
  }
@@ -276,7 +282,13 @@ async function runSearch(env,queries,args){
   const coverage=reconciledCandidates(groups,args,Infinity);
   const usableQueries=new Set([...coverage.results.flatMap(row=>row.queries||[]),...coverage.uncomparedQueries]);
   const empty=queries.filter(query=>!usableQueries.has(query)),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
-  for(let i=0;i<empty.length;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query:queryWithSearchFilters(query,'you_free',args),limit:args.limit});groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));
+  // Late fallback results arriving after an expiry are dropped, like late initial-wave jobs.
+  const fallback=async()=>{for(let i=0;i<empty.length&&!settled;i+=4)await Promise.all(empty.slice(i,i+4).map(async query=>{const started=Date.now(),id='you_free:'+query;pending.set(id,{provider:'you_free',query,started});try{const r=await youSearch(env,{query:queryWithSearchFilters(query,'you_free',args),limit:args.limit});if(!settled)groups.push({provider:'you_free',query,results:r.results,elapsed_ms:Date.now()-started,partial:!!r.partial});}catch(e){if(!settled)errors.push({provider:'you_free',query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}}));};
+  if(empty.length){
+   if(!budgeted)await fallback();
+   else if(budgetLeft()<=0){softBudgetExceeded=true;for(const query of empty)errors.push(budgetError('you_free',query));}
+   else await budgetStage(fallback,expirePending);
+  }
   groups.splice(g0,Infinity,...groups.slice(g0).sort((a,b)=>order(a)-order(b)));errors.splice(e0,Infinity,...errors.slice(e0).sort((a,b)=>order(a)-order(b)));
  }
  report();
@@ -288,13 +300,22 @@ async function runSearch(env,queries,args){
  if(args.rerank&&results.length){
   // Each distinct intent gets its own listwise query. Fuse ranks, not raw
   // model scores across angles. Keep unranked candidates in original order.
-  const scored=await Promise.all(queries.map(async query=>{
+  // Under a latency budget a rerank that cannot finish in time is abandoned as a whole: the
+  // completed candidates are returned in their un-reranked order.
+  let rerankClosed=false;const rerankPending=new Map();
+  const rerank=()=>Promise.all(queries.map(async query=>{
    const pool=[...results].sort((a,b)=>Number(b.queries?.includes(query))-Number(a.queries?.includes(query))||lexicalScore(b,query)-lexicalScore(a,query)).slice(0,16);
+   rerankPending.set(query,Date.now());
    try{
     const ranking=await jinaRerank(env,{query,documents:pool.map(r=>(r.title+'\n'+r.content).slice(0,1500)),top_n:pool.length,model:args.rerank_model});
     return {query,pool,ranking};
-   }catch(e){errors.push({provider:'jina-rerank',query,...safeError(e)});return null;}
+   }catch(e){if(!rerankClosed)errors.push({provider:'jina-rerank',query,...safeError(e)});return null;}
+   finally{rerankPending.delete(query);}
   }));
+  let scored=[];
+  if(!budgeted)scored=await rerank();
+  else if(budgetLeft()<=0){softBudgetExceeded=true;for(const query of queries)errors.push(budgetError('jina-rerank',query));}
+  else scored=await budgetStage(rerank,()=>{rerankClosed=true;softBudgetExceeded=true;for(const [query,started] of rerankPending)errors.push(budgetError('jina-rerank',query,started));rerankPending.clear();})||[];
   const fused=new Map();
   for(const entry of scored.filter(Boolean)){
    const {query,pool,ranking}=entry;
