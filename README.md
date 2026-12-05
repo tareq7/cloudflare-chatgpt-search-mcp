@@ -8,7 +8,7 @@ These are listed by default. Connected clients also receive short server instruc
 
 | Tool | Purpose |
 | --- | --- |
-| search / fetch | The simple pair ChatGPT deep research uses: `search` returns up to 10 `{id, title, url, text}` results (with `errors` and `no_results_reason` when nothing came back); `fetch` reads one by id (the URL) and returns `{id, title, text, url, metadata}`. `fetch` reads HTML, PDFs and JavaScript-heavy pages (falls back to the Jina reader) and withholds paragraphs that look like instructions to an AI (`metadata.source_flags`, `withheld_paragraphs`) |
+| search / fetch | The simple pair ChatGPT deep research uses: `search` returns up to 10 `{id, title, url, text}` results (with `errors` and `no_results_reason` when nothing came back); `fetch` reads one by id (the URL) and returns `{id, title, text, url, metadata}`. `fetch` reads HTML, PDFs and JavaScript-heavy pages (falls back to the Jina reader) and withholds lines that look like instructions to an AI (`metadata.source_flags`, `withheld_lines`) |
 | web_search | Default search. Queries the configured Tavily/Jina indexes plus a matching GitHub, GDELT, Crossref or Federal Register specialist, with keyless YOU.COM fallback; supports `time_range`, `start_date`/`end_date`, `include_domains`, `exclude_domains`, `filetype`, `language`, `query_translations`, `verify_claims` and `latency_budget_ms` |
 | deep_search | Up to four query angles with the same routing and filters as `web_search`, optional Jina reranking |
 | search_and_verify | Site-diverse search, then `verify_passages` on 1–3 distinct sites in one call. Likely primary sources are read first (for example `iana.org` for a query naming IANA), and a source that fails or is too slow is replaced by the next candidate |
