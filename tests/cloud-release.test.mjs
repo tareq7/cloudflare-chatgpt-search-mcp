@@ -452,7 +452,8 @@ test('PR52-1: the production-managed vars from PR55 are unchanged; TOOL_PROFILE 
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  assert.deepEqual(PRODUCTION_MANAGED_VARS.TAVILY_ENABLED,{placeholder:'0',values:['0','1']});
  assert.deepEqual(PRODUCTION_MANAGED_VARS.TOOL_PROFILE,{values:['core','extended','full']});
- for(const n of MANAGED.filter(n=>n!=='TAVILY_ENABLED'&&n!=='TOOL_PROFILE'))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.SEC_CONTACT_EMAIL,{types:['plain_text','secret_text']});
+ for(const n of MANAGED.filter(n=>!['TAVILY_ENABLED','TOOL_PROFILE','SEC_CONTACT_EMAIL'].includes(n)))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
 });
 test('PR52-1: managed vars stay exempt from the declared-vs-remote comparison',()=>{
  // TAVILY_ENABLED differs from production by value (placeholder '0' vs live '1'): still no drift.
@@ -643,4 +644,30 @@ test('PR52-3: the CLI exits non-zero and prints the failure',()=>{
  const env={PATH:process.env.PATH,HOME:process.env.HOME};
  const r=spawnSync(process.execPath,['scripts/cloud-release.mjs'],{cwd:new URL('..',import.meta.url),env,encoding:'utf8'});
  assert.equal(r.status,1);assert.match(r.stderr,/Release failed: Exclusive writer policy not confirmed/);
+});
+
+// ---- v1.14.0 review fixes ----
+import {probeVerdict} from '../scripts/cloud-release.mjs';
+import {expectedToolNames} from '../src/tool-profiles.js';
+test('v1.14: SEC_CONTACT_EMAIL may be a production secret or var; other managed vars stay plain_text',()=>{
+ const withSec=binding=>prod([...prodBindings().filter(b=>b.name!=='SEC_CONTACT_EMAIL'),{name:'SEC_CONTACT_EMAIL',...binding}]);
+ assert.deepEqual(configDrift(checkedIn(),withSec({type:'secret_text'})),[],'the documented wrangler secret put path');
+ assert.deepEqual(configDrift(checkedIn(),withSec({type:'plain_text',text:'research@search-owner.dev'})),[]);
+ const json=configDrift(checkedIn(),withSec({type:'json',json:{}})).join();
+ assert.match(json,/binding type mismatch: SEC_CONTACT_EMAIL local=\(production-managed\) plain_text\|secret_text production=json/);
+ assert.doesNotMatch(json,/search-owner/);
+ assert.match(configDrift(checkedIn(),prod([...prodBindings().filter(b=>b.name!=='TOOL_PROFILE'),{name:'TOOL_PROFILE',type:'secret_text'}])).join(),/binding type mismatch: TOOL_PROFILE local=\(production-managed\) plain_text production=secret_text/);
+});
+test('v1.14: the release probe checks the candidate catalog, and judges a rolled-back version by its own contract',()=>{
+ const providers={tavily:true,jina:true,brave:false};
+ const health={version:VERSION,source_commit:'c'.repeat(40),schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,tool_profile:'full'};
+ const ready={ok:true,version:VERSION,source_commit:'c'.repeat(40),schema_sha256:SCHEMA_HASH,tool_count:TOOL_NAMES.length,tool_profile:'full',tool_providers:providers,listed_tools:expectedToolNames('full',providers)};
+ assert.deepEqual(probeVerdict({health,readiness:ready,readyOk:true,expectedProfile:'full'}),{maintenance:false,release_ready:true});
+ const missing=probeVerdict({health,readiness:{...ready,listed_tools:ready.listed_tools.slice(1)},readyOk:true});
+ assert.equal(missing.release_ready,false);assert.match(missing.catalog_problems.join(),/missing search/);
+ assert.equal(probeVerdict({health,readiness:ready,readyOk:true,expectedProfile:'core'}).release_ready,false);
+ // v1.13.0 after a rollback: no catalog fields, still healthy.
+ const old={version:'1.13.0',source_commit:'b'.repeat(40),schema_sha256:'d'.repeat(64),tools:['fetch_page']};
+ assert.deepEqual(probeVerdict({health:old,readiness:{ok:true,...old,tool_count:1},readyOk:true,expectedProfile:'full'}),{maintenance:false,release_ready:true});
+ assert.deepEqual(probeVerdict({health:old,readiness:{ok:false,status:'maintenance',code:'SERVICE_DISABLED'},readyOk:false}),{maintenance:true,release_ready:false});
 });
