@@ -2,11 +2,12 @@
 // tool profile, the providers that decide provider-specific tools, and the exact
 // listed tool names; the names must equal what this commit's catalog rules give
 // for that profile and those providers. EXPECTED_TOOL_PROFILE (a repository
-// variable) optionally pins the profile production must run.
+// variable) optionally pins the profile production must run, and
+// REQUIRE_SEC_CONTACT=1 requires a configured SEC_CONTACT_EMAIL.
 import {TOOL_PROFILES} from '../../src/catalog.js';
 import {expectedToolNames} from '../../src/tool-profiles.js';
 
-export function catalogProblems(health,readiness,expectedProfile){
+export function catalogProblems(health,readiness,expectedProfile,{requireSecContact=false}={}){
  const problems=[],profile=readiness?.tool_profile,providers=readiness?.tool_providers;
  if(expectedProfile&&!TOOL_PROFILES.includes(expectedProfile))problems.push('EXPECTED_TOOL_PROFILE must be one of '+TOOL_PROFILES.join(', '));
  if(!TOOL_PROFILES.includes(profile))return [...problems,'readiness reports no valid tool_profile'];
@@ -20,5 +21,6 @@ export function catalogProblems(health,readiness,expectedProfile){
   }
  }
  if(expectedProfile&&TOOL_PROFILES.includes(expectedProfile)&&profile!==expectedProfile)problems.push('production runs TOOL_PROFILE='+profile+', expected '+expectedProfile);
+ if(requireSecContact&&readiness.sec_contact_configured!==true)problems.push('SEC_CONTACT_EMAIL is not configured: sec_edgar_search cannot search filings');
  return problems;
 }

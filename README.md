@@ -41,8 +41,8 @@ With every provider configured, `full` lists 44. For a ChatGPT connector that us
 **Checking the advertised catalog.** Compare the tools a client sees with the profile, not with a fixed count:
 - The generated schema (`npm run schema:sync`) and its hash cover all 44 tools.
 - Public `/health` reports `tool_profile` and, in `tools`, the 25 core tools every profile lists.
-- Owner-authenticated `/mcp/schema` and `/mcp/readiness` report `tool_profile`, `tool_providers` (which of Tavily, Jina and Brave are configured) and `listed_tools`, the exact names this deployment lists in catalog order. `/mcp/schema` returns the schemas of exactly those tools.
-- The guarded release and `scripts/check-release-readiness.mjs` fail unless `listed_tools` equals what the catalog rules give for the reported profile and providers. Set the repository variable `EXPECTED_TOOL_PROFILE` (for example `full`) to also fail when production runs a different profile.
+- Owner-authenticated `/mcp/schema` and `/mcp/readiness` report `tool_profile`, `tool_providers` (which of Tavily, Jina and Brave are configured), `sec_contact_configured` and `listed_tools`, the exact names this deployment lists in catalog order. `/mcp/schema` returns the schemas of exactly those tools.
+- The guarded release and `scripts/check-release-readiness.mjs` fail unless `listed_tools` equals what the catalog rules give for the reported profile and providers. Set the repository variable `EXPECTED_TOOL_PROFILE` (for example `full`) to also fail when production runs a different profile, and `REQUIRE_SEC_CONTACT=1` to fail when `SEC_CONTACT_EMAIL` is missing (readiness reports `sec_contact_configured`).
 
 ### How the tools help agents avoid mistakes
 

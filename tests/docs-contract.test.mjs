@@ -29,10 +29,11 @@ test('documented tool counts match a profile size',()=>{
  }
  assert.ok(catalogCounts(read('README.md')).includes(TOOL_NAMES.length),'README states the default count');
 });
-test('README documents every catalog tool and the skill allows exactly the catalog',()=>{
+test('README documents every catalog tool and the skill allows exactly the full catalog',()=>{
  const readme=read('README.md');
  for(const name of ALL_TOOL_NAMES)assert.match(readme,new RegExp('\\b'+name+'\\b'),name+' is missing from README');
  const skill=read('skills/cloudflare-search-mcp/SKILL.md');
  const allowed=skill.match(/allowed-tools:\r?\n([\s\S]*?)\r?\n---/)[1].split(/\r?\n/).map(l=>l.replace(/^\s*-\s*/,'').trim()).filter(Boolean);
- assert.deepEqual(sorted(allowed),sorted(TOOL_NAMES));
+ // Every catalog tool: production may run TOOL_PROFILE=full.
+ assert.deepEqual(sorted(allowed),sorted(ALL_TOOL_NAMES));
 });

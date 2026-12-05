@@ -3,6 +3,7 @@
 // the release checks report and verify the same list.
 import {TOOL_NAMES,PROVIDER_TOOL_NAMES,ADMIN_TOOL_NAMES,ALL_TOOL_NAMES,TOOL_PROFILES,toolProfile} from './catalog.js';
 import {braveConfigured} from './providers/official.js';
+import {secConfigured} from './providers/verticals.js';
 
 // Providers that decide whether their tools are listed.
 export function toolProviders(env={}){
@@ -19,8 +20,9 @@ export function expectedToolNames(profile,providers){
  return ALL_TOOL_NAMES.filter(n=>listed.has(n));
 }
 export const listedToolNames=(env={})=>expectedToolNames(toolProfile(env),toolProviders(env));
-// The catalog description shared by /health, readiness and provider_health.
+// The catalog description shared by /mcp/schema, readiness and provider_health.
+// sec_contact_configured: whether sec_edgar_search can search filings (SEC_CONTACT_EMAIL).
 export function catalogState(env={}){
  const listed=listedToolNames(env);
- return {tool_profile:toolProfile(env),tool_providers:toolProviders(env),listed_tools:listed,listed_tool_count:listed.length};
+ return {tool_profile:toolProfile(env),tool_providers:toolProviders(env),listed_tools:listed,listed_tool_count:listed.length,sec_contact_configured:secConfigured(env)};
 }

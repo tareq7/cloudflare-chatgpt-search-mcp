@@ -7,13 +7,13 @@ import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
 const origin='https://tareq-search-mcp.najetareqz.workers.dev',token='a'.repeat(64);
 const base={version:VERSION,source_commit:'a'.repeat(40),schema_sha256:SCHEMA_HASH};
 const allProviders={tavily:true,jina:true,brave:true};
-function fixture({allowed=false,badSchema=false,badReady=false,profile='full',providers=allProviders,listed=expectedToolNames(profile,providers),healthProfile=profile}={}){
+function fixture({allowed=false,badSchema=false,badReady=false,profile='full',providers=allProviders,listed=expectedToolNames(profile,providers),healthProfile=profile,secContact=true}={}){
  return async(url,opts)=>{
   assert.equal(new URL(url).origin,origin);assert.equal(opts.redirect,'error');
   const path=new URL(url).pathname,auth=opts.headers?.Authorization;
   if(auth)assert.equal(auth,'Bearer '+token);
   if(path==='/health'){assert.equal(auth,undefined);return Response.json({...base,tools:TOOL_NAMES,tool_profile:healthProfile});}
-  if(path==='/release/readiness'&&auth)return Response.json({...base,ok:!badReady,tool_count:TOOL_NAMES.length,schema_sha256:badSchema?'invalid':SCHEMA_HASH,tool_profile:profile,tool_providers:providers,listed_tools:listed});
+  if(path==='/release/readiness'&&auth)return Response.json({...base,ok:!badReady,tool_count:TOOL_NAMES.length,schema_sha256:badSchema?'invalid':SCHEMA_HASH,tool_profile:profile,tool_providers:providers,listed_tools:listed,sec_contact_configured:secContact});
   return new Response(null,{status:allowed?200:401});
  };
 }
@@ -42,6 +42,10 @@ test('the advertised catalog is checked against its profile and configured provi
  // EXPECTED_TOOL_PROFILE pins the production profile.
  await assert.rejects(checkReadiness({origin,token,request:fixture({profile:'core'}),expectedProfile:'full'}),/production runs TOOL_PROFILE=core, expected full/);
  await assert.rejects(checkReadiness({origin,token,request:fixture(),expectedProfile:'all'}),/EXPECTED_TOOL_PROFILE must be one of/);
+ // REQUIRE_SEC_CONTACT=1 makes a missing SEC_CONTACT_EMAIL a readiness failure.
+ assert.equal((await checkReadiness({origin,token,request:fixture({secContact:false})})).sec_contact_configured,false);
+ await assert.rejects(checkReadiness({origin,token,request:fixture({secContact:false}),requireSecContact:true}),/SEC_CONTACT_EMAIL is not configured/);
+ assert.equal((await checkReadiness({origin,token,request:fixture(),requireSecContact:true})).sec_contact_configured,true);
 });
 test('rejects unintended origin before transmitting credential',async()=>{
  await assert.rejects(checkReadiness({origin:'https://example.com',token,request:()=>assert.fail()}),/Unexpected deployment origin/);

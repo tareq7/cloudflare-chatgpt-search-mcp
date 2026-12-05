@@ -188,7 +188,8 @@ export class SearchCoordinator extends DurableObject {
   // A call the MCP boundary rejected before dispatch (unknown or invalid arguments).
   // Counted as outcome invalid_request so schema mistakes show up in telemetry.
   recordInputRejection(tool) {
-    try{if(typeof tool!=='string'||!ALL_TOOL_NAMES.includes(tool))return false;this.recordOutcome(tool,this.currentTraffic(),'invalid_request',0);return true;}catch{return false;}
+    // One tool_latency row, admitted through the same daily write budget as every other telemetry row.
+    try{if(typeof tool!=='string'||!ALL_TOOL_NAMES.includes(tool))return false;const traffic=this.currentTraffic();if(!this.admitTelemetry(traffic,1))return false;this.recordOutcome(tool,traffic,'invalid_request',0);return true;}catch{return false;}
   }
   recordOutcome(tool,traffic,outcome,elapsed,extraction=[],now=Date.now()) {
     if(!ALL_TOOL_NAMES.includes(tool)||!TRAFFIC_CLASSES.includes(traffic)||!OUTCOME_CLASSES.includes(outcome))return;

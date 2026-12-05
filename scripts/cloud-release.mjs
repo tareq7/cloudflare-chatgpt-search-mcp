@@ -280,9 +280,9 @@ export async function verifyMigrationTag({localConfig,readMigrationTag}){
 // catalog must match its profile and providers (scripts/lib/catalog-check.mjs).
 // The same probe checks a rolled-back version (rollbackProbe), which is judged
 // by its own contract: an earlier version may not report a catalog at all.
-export function probeVerdict({health:a={},readiness:b={},readyOk,expectedProfile}){
+export function probeVerdict({health:a={},readiness:b={},readyOk,expectedProfile,requireSecContact=false}){
  const maintenance=!readyOk&&b.status==='maintenance'&&b.code==='SERVICE_DISABLED';
- const catalog=readyOk&&b.version===VERSION?catalogProblems(a,b,expectedProfile):[];
+ const catalog=readyOk&&b.version===VERSION?catalogProblems(a,b,expectedProfile,{requireSecContact}):[];
  return {maintenance,...(catalog.length?{catalog_problems:catalog}:{}),release_ready:!!readyOk&&b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length&&catalog.length===0};
 }
 export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,now=Date.now,report=()=>{},rollbackProbe,localConfig,readMigrationTag,activationSettleMs=60000}){
@@ -463,7 +463,7 @@ export function buildChildEnv(env=process.env){
  return out;
 }
 export async function main(){
- const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN,expectedProfile=env.EXPECTED_TOOL_PROFILE||undefined;
+ const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN,expectedProfile=env.EXPECTED_TOOL_PROFILE||undefined,requireSecContact=env.REQUIRE_SEC_CONTACT==='1';
  if(env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER!=='1')throw Error('Exclusive writer policy not confirmed; no production changes made.');
  if(!token||!account||!worker||!origin||!readiness)throw Error('Missing release credential or target configuration. No production changes made.');
  if(!/^[a-f0-9]{32}$/i.test(account)||!/^[a-z0-9-]+$/.test(worker)||!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw Error('Invalid release target');
@@ -483,7 +483,7 @@ export async function main(){
   const [h,anon,ready,denied,scoped]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/release/readiness',{...opts,headers:{Authorization:'Bearer '+readiness}}),fetch(origin+'/release/readiness',opts),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+readiness}})]);
   const statuses={health:h.status,readiness:ready.status,anonymous_mcp:anon.status,anonymous_release:denied.status,scoped_schema:scoped.status};
   const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok||ready.status===503?await ready.json().catch(()=>({})): {};
-  return {...a,statuses,...probeVerdict({health:a,readiness:b,readyOk:ready.ok,expectedProfile}),anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
+  return {...a,statuses,...probeVerdict({health:a,readiness:b,readyOk:ready.ok,expectedProfile,requireSecContact}),anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
  // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');

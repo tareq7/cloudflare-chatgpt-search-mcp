@@ -666,6 +666,8 @@ test('v1.14: the release probe checks the candidate catalog, and judges a rolled
  const missing=probeVerdict({health,readiness:{...ready,listed_tools:ready.listed_tools.slice(1)},readyOk:true});
  assert.equal(missing.release_ready,false);assert.match(missing.catalog_problems.join(),/missing search/);
  assert.equal(probeVerdict({health,readiness:ready,readyOk:true,expectedProfile:'core'}).release_ready,false);
+ assert.match(probeVerdict({health,readiness:{...ready,sec_contact_configured:false},readyOk:true,requireSecContact:true}).catalog_problems.join(),/SEC_CONTACT_EMAIL is not configured/);
+ assert.equal(probeVerdict({health,readiness:{...ready,sec_contact_configured:true},readyOk:true,requireSecContact:true}).release_ready,true);
  // v1.13.0 after a rollback: no catalog fields, still healthy.
  const old={version:'1.13.0',source_commit:'b'.repeat(40),schema_sha256:'d'.repeat(64),tools:['fetch_page']};
  assert.deepEqual(probeVerdict({health:old,readiness:{ok:true,...old,tool_count:1},readyOk:true,expectedProfile:'full'}),{maintenance:false,release_ready:true});

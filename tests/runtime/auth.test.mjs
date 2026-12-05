@@ -49,7 +49,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     assert.equal((await invoke('/release/readiness',{headers:{Authorization:'Bearer '+'d'.repeat(64)}})).status,401);
     const scoped=await invoke('/release/readiness',{headers:{Authorization:'Bearer '+releaseToken}});
     assert.equal(scoped.status,200);const scopedBody=await scoped.json();
-    assert.deepEqual(Object.keys(scopedBody).sort(),['listed_tools','ok','schema_sha256','source_commit','tool_count','tool_profile','tool_providers','version']);
+    assert.deepEqual(Object.keys(scopedBody).sort(),['listed_tools','ok','schema_sha256','sec_contact_configured','source_commit','tool_count','tool_profile','tool_providers','version']);
     assert.equal(scopedBody.tool_count,25);assert.equal(scopedBody.source_commit,'fixture-release');
     assert.equal(scopedBody.tool_profile,'core');assert.equal(scopedBody.listed_tools.length,25);assert.deepEqual(scopedBody.tool_providers,{tavily:true,jina:true,brave:false});
     assert.equal((await toolList(releaseToken)).status,401);

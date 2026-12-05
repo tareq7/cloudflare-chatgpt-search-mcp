@@ -81,13 +81,13 @@ test("for every profile and provider combination, createServer registers exactly
     const env={...(profile?{TOOL_PROFILE:profile}:{}),...Object.entries(flags).reduce((a,[k,on])=>on?{...a,...providerEnv[k]}:a,{})};
     const registered=Object.keys(createServer(env)._registeredTools);
     assert.deepEqual(registered,listedToolNames(env),JSON.stringify(env));
-    assert.deepEqual(catalogState(env),{tool_profile:profile||"core",tool_providers:flags,listed_tools:registered,listed_tool_count:registered.length});
+    assert.deepEqual(catalogState(env),{tool_profile:profile||"core",tool_providers:flags,listed_tools:registered,listed_tool_count:registered.length,sec_contact_configured:false});
     assert.deepEqual(expectedToolNames(profile||"core",flags),registered);
   }
 });
 
-test("SKILL.md frontmatter matches registered tools in createServer", () => {
-  const server = createServer({});
+test("SKILL.md frontmatter matches every tool createServer can register (TOOL_PROFILE=full)", () => {
+  const server = createServer({TOOL_PROFILE:"full",TAVILY_API_KEY:"k",JINA_API_KEY:"k",BRAVE_API_KEY:"k",BRAVE_FREE_ACCOUNT_CONFIRMED:"1"});
   const registered = Object.keys(server._registeredTools);
 
   const skillPath = resolve("skills/cloudflare-search-mcp/SKILL.md");
@@ -164,4 +164,9 @@ test('reduced tool schemas exclude unavailable modes', () => {
  const tools=createServer({TOOL_PROFILE:'full'})._registeredTools;
  for(const name of ['bright_data_search','olostep_search','groundcheck_claim','multi_search','serpapi_search'])assert.equal(name in tools,false);
  assert.equal('render_js' in tools.fetch_page.inputSchema.shape,false);
+});
+
+test("catalogState reports whether SEC filings can be searched", () => {
+  assert.equal(catalogState({SEC_CONTACT_EMAIL:"research@search-owner.dev"}).sec_contact_configured,true);
+  assert.equal(catalogState({SEC_CONTACT_EMAIL:"me@example.com"}).sec_contact_configured,false);
 });

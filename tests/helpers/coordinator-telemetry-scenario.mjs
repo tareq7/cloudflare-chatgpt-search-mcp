@@ -144,5 +144,11 @@ const ORIGIN='https://search.example.com';
  assert.equal(rows.find(r=>r.tool==='web_search').outcomes.invalid_request,1);
  assert.equal(rows.find(r=>r.tool==='research_start').outcomes.invalid_request,1);
  assert.equal(rows.some(r=>r.tool==='not_a_tool'),false);
+ // Rejections use the daily telemetry write budget: past the cap nothing more is written.
+ const capped=new SearchCoordinator(sqlContext().ctx,{PUBLIC_ORIGIN:ORIGIN,OWNER_ID:'o'});
+ capped.telemetryBudget.caps={production:2,synthetic:1,test:1};
+ const written=Array.from({length:5},()=>capped.recordInputRejection('web_search'));
+ assert.deepEqual(written,[true,true,false,false,false]);
+ assert.equal(capped.telemetryReport({}).rows.find(r=>r.tool==='web_search').outcomes.invalid_request,2);
 }
 console.log('COORDINATOR_TELEMETRY_OK');
