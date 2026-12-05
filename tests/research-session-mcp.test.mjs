@@ -122,3 +122,14 @@ test('MCP validation handling does not swallow server failures',async t=>{
  // Only the InvalidParams error code is converted when the client throws.
  assert.equal(await rejectedByValidation({async callTool(){throw Object.assign(new Error('Invalid params'),{code:INVALID_PARAMS});}},args),true);
 });
+
+test('research_start without request_key: two spellings of a query are two jobs, never IDEMPOTENCY_CONFLICT',async t=>{
+ const client=await connect(t);
+ const first=await client.callTool({name:'research_start',arguments:{query:'storage  latency'}});
+ const second=await client.callTool({name:'research_start',arguments:{query:'storage latency'}});
+ assert.notEqual(first.isError,true,JSON.stringify(first.content));
+ assert.notEqual(second.isError,true,JSON.stringify(second.content));
+ assert.notEqual(first.structuredContent.job_id,second.structuredContent.job_id);
+ // The same spelling again is the same job.
+ assert.equal((await client.callTool({name:'research_start',arguments:{query:'storage latency'}})).structuredContent.job_id,second.structuredContent.job_id);
+});

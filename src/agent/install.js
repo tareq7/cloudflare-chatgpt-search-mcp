@@ -15,8 +15,20 @@ import {ALL_TOOL_NAMES,ADMIN_TOOL_NAMES} from '../catalog.js';
 const REJECTED=Symbol('rejected_input');
 // The listed tool to use instead of a hidden one.
 const REPLACEMENT=Object.freeze({research_session:'research_start',validate_citation:'verify_passages',jina_read:'fetch',jina_search:'web_search',tavily_search:'web_search',brave_search:'web_search',you_free_search:'web_search',tavily_extract:'batch_read',tavily_map:'discover_site',tavily_crawl:'discover_site',tavily_research:'research_start',tavily_research_status:'research_status',jina_rerank:'web_search'});
+// Error results stay inside the same 128 KiB envelope as tool results: bulky
+// guidance is dropped first, then the error is reduced to its essentials.
+const MAX_RESULT_BYTES=131072;
+const sizeOf=value=>new TextEncoder().encode(JSON.stringify(value)).byteLength*2+64;
+export function boundedError(value){
+ if(sizeOf(value)<=MAX_RESULT_BYTES)return value;
+ const {suggested_call,input_warnings,accepted_arguments,available_tools,...rest}=value;
+ const trimmed={...rest,...(Array.isArray(rest.fields)?{fields:rest.fields.slice(0,10)}:{}),truncated:true};
+ if(sizeOf(trimmed)<=MAX_RESULT_BYTES)return trimmed;
+ return {error:String(value.error||'Tool failed.').slice(0,500),code:value.code,retryable:value.retryable,hint:value.hint,truncated:true};
+}
 export function toolResult(value,{isError=false}={}){
- return {...(isError?{isError:true}:{}),content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value};
+ const shaped=isError?boundedError(value):value;
+ return {...(isError?{isError:true}:{}),content:[{type:'text',text:JSON.stringify(shaped)}],structuredContent:shaped};
 }
 function invalidArgumentResult(tool,prepared){
  const e=prepared.error;
@@ -59,9 +71,12 @@ export function installAgentInterface(mcp,{onRejection,profileOf}={}){
   const result=await execute(tool,args,ctx);
   return args&&typeof args==='object'?addWarnings(result,warningsFor.get(args)):result;
  };
- // Unknown tool names get a structured, actionable error.
+ // Unknown tool names get a structured, actionable error. These are SDK internals
+ // (@modelcontextprotocol/server 2.3.1, pinned exactly): if they change, fail at
+ // startup rather than silently losing the hidden-tool answer.
  const original=mcp.server._getRequestHandler?.('tools/call');
- if(typeof original==='function'&&mcp.server._requestHandlers instanceof Map&&typeof mcp.server._wrapHandler==='function'){
+ if(typeof original!=='function'||!(mcp.server._requestHandlers instanceof Map)||typeof mcp.server._wrapHandler!=='function')throw new Error('Unsupported @modelcontextprotocol/server version: the tools/call handler hooks were not found (src/agent/install.js).');
+ {
   // The unknown-tool answer goes through the SDK's own tools/call result wrapper.
   const unknown=mcp.server._wrapHandler('tools/call',async request=>{
    const name=String(request?.params?.name||'');

@@ -8,7 +8,8 @@ const R=(retryable,hint)=>Object.freeze({retryable,hint});
 export const ERROR_GUIDE=Object.freeze({
  INVALID_ARGUMENT:R(false,'Fix the arguments listed in `fields` and call again; `suggested_call` has a corrected call when one could be built.'),
  UNKNOWN_TOOL:R(false,'Call one of the tools in `available_tools`; `did_you_mean` lists the closest names.'),
- TOOL_FAILED:R(true,'An unexpected failure. Retry once; if it fails again, try a different tool or source.'),
+ // Uncatalogued failures are not retried: a deterministic bug would only repeat.
+ TOOL_FAILED:R(false,'An unexpected failure. Repeating the same call is unlikely to help; try different arguments, another tool or another source.'),
  // Capacity and timing
  BUSY:R(true,'The server is busy. Wait a few seconds and retry the same call.'),
  ADMISSION_TIMEOUT:R(true,'The request waited too long in the queue. Retry in a few seconds.'),
@@ -117,7 +118,8 @@ export function suggestedCallFor(code,tool,args={}){
  }
  if(code==='RESPONSE_TOO_LARGE'&&Number.isInteger(args.max_chars))return call(tool,{...args,max_chars:Math.max(1000,Math.floor(args.max_chars/2))});
  if(code==='RESPONSE_TOO_LARGE'&&Array.isArray(args.urls)&&args.urls.length>1)return call(tool,{...args,urls:args.urls.slice(0,Math.ceil(args.urls.length/2))});
- if(code==='IDEMPOTENCY_CONFLICT'&&(tool==='research_start'||tool==='research_session')){const {request_key,...rest}=args;return call(tool,rest);}
+ // Dropping request_key only helps when the caller gave one; otherwise the same call would fail again.
+ if(code==='IDEMPOTENCY_CONFLICT'&&(tool==='research_start'||tool==='research_session')&&args?.request_key!==undefined){const {request_key,...rest}=args;return call(tool,rest);}
  if(code==='RESEARCH_BUSY'&&args.job_id)return call('research_status',{job_id:args.job_id});
  if(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','JINA_KEY_REQUIRED','JINA_AUTH_FAILED','JINA_CREDITS_EXHAUSTED'].includes(code)&&args.query&&!SEARCH_TOOLS.has(tool))return call('web_search',{query:args.query});
  if(['PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','JINA_AUTH_FAILED','JINA_CREDITS_EXHAUSTED','UNSUPPORTED_CONTENT_TYPE','PDF_CONTENT','PAGE_EMPTY'].includes(code)&&args.url&&tool!=='fetch')return call('fetch',{id:args.url});

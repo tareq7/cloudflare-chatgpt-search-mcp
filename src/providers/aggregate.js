@@ -378,5 +378,7 @@ export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
 // The ChatGPT-style search and fetch tools. Their agent-facing shape is applied
 // at the MCP boundary (src/agent/results.js); these return the underlying data.
 export const SEARCH_TOOL_LIMIT=10,FETCH_MAX_CHARS=30000;
-export function searchForTool(env,{query}){return webSearch(env,{query,limit:SEARCH_TOOL_LIMIT,content_dedup:true,rerank:!!env.JINA_API_KEY});}
+// No reranking, as web_search by default: search is called often, and a reranker
+// failure would mark results partial, which are not cached.
+export function searchForTool(env,{query}){return webSearch(env,{query,limit:SEARCH_TOOL_LIMIT,content_dedup:true});}
 export function fetchForTool(env,{id}){return autoReadPage(env,{url:publicUrl(String(id||'')),max_chars:FETCH_MAX_CHARS});}

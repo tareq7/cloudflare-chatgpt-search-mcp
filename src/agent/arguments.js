@@ -95,6 +95,9 @@ export function closestNames(name,candidates){
 }
 
 const typeOf=v=>Array.isArray(v)?'array':v===null?'null':typeof v;
+// Caller values echoed in problems and warnings are clipped, so an error never grows with the input.
+const MAX_ECHO=80;
+const shown=v=>{let j;try{j=JSON.stringify(v);}catch{j=undefined;}j=j===undefined?String(v):j;return j.length>MAX_ECHO?j.slice(0,MAX_ECHO-3)+'...':j;};
 const describeExpected=s=>{
  if(!s||typeof s!=='object')return 'a valid value';
  if(s.enum)return 'one of '+s.enum.map(x=>JSON.stringify(x)).join(', ');
@@ -131,17 +134,17 @@ function coerce(value,schema,path,ctx){
  if((t==='integer'||t==='number')){
   let v=value,changed=false;
   if(typeof v==='string'&&/^\s*-?\d+(?:\.\d+)?\s*$/.test(v)){v=Number(v);changed=true;}
-  if(typeof v!=='number'||!Number.isFinite(v))return {problem:'expected '+describeExpected(schema)+', got '+JSON.stringify(value)};
+  if(typeof v!=='number'||!Number.isFinite(v))return {problem:'expected '+describeExpected(schema)+', got '+shown(value)};
   if(t==='integer'&&!Number.isInteger(v)){v=Math.round(v);changed=true;}
   if(schema.minimum!=null&&v<schema.minimum){v=schema.minimum;changed=true;}
   if(schema.maximum!=null&&v>schema.maximum){v=schema.maximum;changed=true;}
-  return changed?{value:v,note:path+': used '+v+' (from '+JSON.stringify(value)+'; allowed '+describeExpected(schema).replace(/^a (whole )?number /,'')+')'}:{value:v};
+  return changed?{value:v,note:path+': used '+v+' (from '+shown(value)+'; allowed '+describeExpected(schema).replace(/^a (whole )?number /,'')+')'}:{value:v};
  }
  if(t==='boolean'){
   if(typeof value==='boolean')return {value};
   const k=wordKey(value);
-  for(const [b,words] of Object.entries(BOOLEAN_WORDS))if(words.includes(k))return {value:b==='true',note:path+': used '+b+' (from '+JSON.stringify(value)+')'};
-  return {problem:'expected true or false, got '+JSON.stringify(value)};
+  for(const [b,words] of Object.entries(BOOLEAN_WORDS))if(words.includes(k))return {value:b==='true',note:path+': used '+b+' (from '+shown(value)+')'};
+  return {problem:'expected true or false, got '+shown(value)};
  }
  if(t==='array'){
   let list=value,note;
@@ -162,34 +165,34 @@ function coerce(value,schema,path,ctx){
  }
  if(t==='string'){
   if(typeof value==='number'&&!schema.enum&&!schema.pattern)return {value:String(value),note:path+': used the number as text'};
-  if(typeof value!=='string')return schema.enum?{problem:'expected '+describeExpected(schema)+', got '+JSON.stringify(value)}:{value};
+  if(typeof value!=='string')return schema.enum?{problem:'expected '+describeExpected(schema)+', got '+shown(value)}:{value};
   if(schema.enum){
    if(schema.enum.includes(value))return {value};
    const k=wordKey(value);
    let hit=schema.enum.find(e=>wordKey(e)===k);
    if(!hit&&schema.enum.includes('week')&&schema.enum.includes('day'))hit=Object.entries(TIME_WORDS).find(([,w])=>w.includes(k))?.[0];
    if(!hit)hit=Object.entries(LANGUAGE_NAMES).find(([code,w])=>schema.enum.includes(code)&&(w.includes(k)||w.includes(value.trim().toLowerCase())||k.startsWith(code+'_')))?.[0];
-   if(hit&&schema.enum.includes(hit))return {value:hit,note:path+': used '+JSON.stringify(hit)+' (from '+JSON.stringify(value)+')'};
-   return {problem:'expected '+describeExpected(schema)+', got '+JSON.stringify(value)};
+   if(hit&&schema.enum.includes(hit))return {value:hit,note:path+': used '+JSON.stringify(hit)+' (from '+shown(value)+')'};
+   return {problem:'expected '+describeExpected(schema)+', got '+shown(value)};
   }
   if(schema.pattern===DATE_PATTERN){
    if(new RegExp(DATE_PATTERN).test(value))return {value};
    const year=/^\s*(\d{4})\s*$/.exec(value);
-   if(year){const d=ctx.endOfRange?year[1]+'-12-31':year[1]+'-01-01';return {value:d,note:path+': used '+d+' (from '+JSON.stringify(value)+')'};}
+   if(year){const d=ctx.endOfRange?year[1]+'-12-31':year[1]+'-01-01';return {value:d,note:path+': used '+d+' (from '+shown(value)+')'};}
    const d=normalizeDate(value);
-   return d?{value:d,note:path+': used '+d+' (from '+JSON.stringify(value)+')'}:{problem:'expected a date YYYY-MM-DD, e.g. "2025-01-31", got '+JSON.stringify(value)};
+   return d?{value:d,note:path+': used '+d+' (from '+shown(value)+')'}:{problem:'expected a date YYYY-MM-DD, e.g. "2025-01-31", got '+shown(value)};
   }
   if(schema.pattern===TWO_LETTER_PATTERN&&ctx.key==='language'){
    if(new RegExp(TWO_LETTER_PATTERN).test(value))return {value};
    const k=value.trim().toLowerCase(),code=Object.entries(LANGUAGE_NAMES).find(([c,w])=>w.includes(k)||w.includes(wordKey(value))||k.startsWith(c+'-')||k.startsWith(c+'_'))?.[0];
-   return code?{value:code,note:path+': used '+JSON.stringify(code)+' (from '+JSON.stringify(value)+')'}:{problem:'expected a 2-letter language code such as "en", "ar" or "fr", got '+JSON.stringify(value)};
+   return code?{value:code,note:path+': used '+JSON.stringify(code)+' (from '+shown(value)+')'}:{problem:'expected a 2-letter language code such as "en", "ar" or "fr", got '+shown(value)};
   }
   if(schema.format==='uri'){
    const v=value.trim();
    if(/^[a-z][a-z0-9+.-]*:\/\//i.test(v))return v===value?{value}:{value:v};
    if(/^\/\//.test(v))return {value:'https:'+v,note:path+': added https:'};
-   if(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#].*)?$/i.test(v))return {value:'https://'+v,note:path+': added https:// to '+JSON.stringify(value)};
-   return {problem:'expected a full URL starting with https://, got '+JSON.stringify(value)};
+   if(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#].*)?$/i.test(v))return {value:'https://'+v,note:path+': added https:// to '+shown(value)};
+   return {problem:'expected a full URL starting with https://, got '+shown(value)};
   }
   return {value};
  }
@@ -221,11 +224,14 @@ function prepareObject(raw,schema,prefix,ctx){
   const target=targetFor(key);
   if(!target){
    if(!closed){args[key]=value;continue;}
-   const near=closestNames(key,names);
+   // Names longer than any real argument get no suggestions (edit distance is
+   // quadratic) and are clipped in the error.
+   const longKey=key.length>64;
+   const near=longKey?[]:closestNames(key,names);
    // A misspelt synonym ("max_reslts") points to the argument the synonym means.
-   if(!near.length)for(const [t,list] of [...Object.entries(toolSyn),...Object.entries(SYNONYMS)])if(Object.hasOwn(props,t)&&!near.includes(t)&&closestNames(snake(key),list.filter(x=>x.length>3)).length)near.push(t);
+   if(!near.length&&!longKey)for(const [t,list] of [...Object.entries(toolSyn),...Object.entries(SYNONYMS)])if(Object.hasOwn(props,t)&&!near.includes(t)&&closestNames(snake(key),list.filter(x=>x.length>3)).length)near.push(t);
    near.splice(MAX_SUGGESTIONS);
-   errors.push({field:prefix+key,problem:'unknown argument'+(near.length?'; did you mean '+near.map(n=>JSON.stringify(n)).join(' or ')+'?':''),...(near.length?{did_you_mean:near}:{})});
+   errors.push({field:prefix+(longKey?key.slice(0,61)+'...':key),problem:'unknown argument'+(near.length?'; did you mean '+near.map(n=>JSON.stringify(n)).join(' or ')+'?':''),...(near.length?{did_you_mean:near}:{})});
    continue;
   }
   if(target!==key){
@@ -251,8 +257,11 @@ function prepareObject(raw,schema,prefix,ctx){
 // Rules the JSON Schema cannot express.
 const ONE_OF=Object.freeze({crossref_verify:[['doi','query']],search_and_verify:[['query','queries']],verify_passages:[['query','quote']]});
 const NOT_BOTH=Object.freeze({archive_search:[['collection','collections']]});
+// When both are given, the first wins and the second is dropped with a warning.
+const PREFER=Object.freeze({gdelt_news:[['timespan','time_range']]});
 function crossFieldErrors(tool,args,warnings){
  const errors=[];
+ for(const [kept,dropped] of PREFER[tool]||[])if(args[kept]!==undefined&&args[dropped]!==undefined){warnings.push(dropped+': ignored because '+kept+' was also given');delete args[dropped];}
  // search_and_verify with both: the single query becomes the first angle instead of being ignored.
  if(tool==='search_and_verify'&&args.query!==undefined&&Array.isArray(args.queries)){
   const merged=[...new Set([String(args.query).trim(),...args.queries.map(q=>String(q).trim())].filter(Boolean))].slice(0,4);

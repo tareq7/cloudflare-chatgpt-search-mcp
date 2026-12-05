@@ -49,12 +49,12 @@ test('every errorResult has retryable and a hint; error_class only for catalogue
  assert.deepEqual([restricted.structuredContent.code,restricted.structuredContent.http_status,restricted.structuredContent.retryable,restricted.structuredContent.error_class],['SOURCE_ACCESS_RESTRICTED',451,false,'origin_restriction']);
  assert.match(restricted.structuredContent.hint,/another source/);
  const busy=errorResult(Object.assign(new Error('busy'),{code:'BUSY'}));assert.equal(busy.structuredContent.retryable,true);
- // An uncatalogued code falls back to the generic guide: retry once.
+ // An uncatalogued code falls back to the generic guide: not retryable, since a deterministic failure would only repeat.
  const unknown=errorResult(Object.assign(new Error('x'),{code:'SOMETHING_ELSE',status:500}));
- assert.equal(unknown.structuredContent.code,'SOMETHING_ELSE');assert.equal(unknown.structuredContent.retryable,true);assert.equal('error_class' in unknown.structuredContent,false);
+ assert.equal(unknown.structuredContent.code,'SOMETHING_ELSE');assert.equal(unknown.structuredContent.retryable,false);assert.equal('error_class' in unknown.structuredContent,false);
  assert.equal(typeof unknown.structuredContent.hint,'string');
  const plain=errorResult(new Error('plain')).structuredContent;
- assert.deepEqual([plain.code,plain.retryable,'error_class' in plain],['TOOL_FAILED',true,false]);
+ assert.deepEqual([plain.code,plain.retryable,'error_class' in plain],['TOOL_FAILED',false,false]);
  // An explicit retryable on the error wins over the catalog and the guide.
  assert.equal(errorResult(Object.assign(new Error('busy'),{code:'BUSY',retryable:false})).structuredContent.retryable,false);
 });
