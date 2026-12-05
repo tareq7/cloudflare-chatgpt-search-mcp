@@ -122,4 +122,3 @@ test('discover_site bounds same-site redirect loops and chains',async()=>{
  });
  assert.ok(chain.calls.length<=4);
 });
-

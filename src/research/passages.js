@@ -155,7 +155,7 @@ export function extractionQuality(page,query){
  if(text&&text.length<3000&&/(?:enable|requires?|turn on) javascript|javascript (?:is )?(?:required|disabled)|<noscript/i.test(text))flags.push('javascript_shell');
  if(terms.length>=2&&matched===0)flags.push('no_query_terms');
  const insufficient=flags.includes('empty_text')||flags.includes('javascript_shell')||
-  flags.includes('short_text')&&matched<Math.min(2,terms.length)||flags.includes('no_query_terms')&&text.length<2000;
+  flags.includes('short_text')&&(!terms.length||matched<Math.min(2,terms.length))||flags.includes('no_query_terms')&&text.length<2000;
  return {characters:text.length,query_terms:terms.length,matched_query_terms:matched,flags,sufficient:!insufficient,method:'lexical_extraction_quality'};
 }
 // First usable HTTP status carried by an error (or its cause) or a page object.

@@ -119,6 +119,7 @@ async function verifyExistingStart(row,args,now){
  return 'legacy_plan_match_only';
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
+const candidateDomain=(state,x)=>optedIn(state)?independenceUnit(x.url)||x.domain:x.domain;
 function domains(s){const hashes=new Set(),hosts=new Set(),useUnit=optedIn(s);for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);const d=useUnit?(independenceUnit(x.verification?.url||x.url)||x.verified_domain):x.verified_domain;if(d)hosts.add(d);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
 // automatic search queries. Source text is never reinterpreted as instructions.
@@ -316,7 +317,7 @@ export function nextAction(state){
  if(state.schema!==2){
   if(verifiedDomains.size>=state.min_domains)return null;
   if(checked.length<state.max_sources){
-   const candidates=state.sources.filter(s=>!s.checked).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain)));
+   const candidates=state.sources.filter(s=>!s.checked).sort((a,b)=>Number(verifiedDomains.has(candidateDomain(state,a)))-Number(verifiedDomains.has(candidateDomain(state,b))));
    if(candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
   }
   if(checked.length<state.max_sources&&state.searched.length<state.planned_queries.length)return {type:'search',...state.planned_queries[state.searched.length]};
@@ -330,7 +331,7 @@ export function nextAction(state){
  // host-coverage group, until one usable counter read exists.
  const counterRead=checked.some(x=>counterMember(x)&&cleanRead(x)&&usable(x));
  const counterRank=x=>early&&!counterRead?Number(counterMember(x)):0;
- const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
+ const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(candidateDomain(state,a)))-Number(verifiedDomains.has(candidateDomain(state,b)))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
  const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
  const explicitAngle=state.planned_queries.find(x=>isCallerAngle(x)&&!state.searched.some(y=>y.query===x.query));
@@ -374,11 +375,11 @@ export function addSources(state,results,step){
     const protectCounter=optedIn(state)&&!state.sources.some(x=>x.checked&&counterMember(x)&&cleanRead(x)&&usable(x));
     const incomingCounter=protectCounter&&counterMember(source);
     const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked&&!(protectCounter&&counterMember(x)))
-      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(b.x.domain))-Number(verified.has(a.x.domain))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
+      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(candidateDomain(state,b.x)))-Number(verified.has(candidateDomain(state,a.x)))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
     const victim=replaceable[0];
     if(!victim)continue;
     if(!victim.x.title_flags?.length&&!incomingCounter){
-     const victimCovered=verified.has(victim.x.domain),sourceCovered=verified.has(source.domain);
+     const victimCovered=verified.has(candidateDomain(state,victim.x)),sourceCovered=verified.has(candidateDomain(state,source));
      if(!victimCovered&&sourceCovered)continue;
      if(victimCovered===sourceCovered&&source.search_rank_score<=(victim.x.search_rank_score||0))continue;
     }

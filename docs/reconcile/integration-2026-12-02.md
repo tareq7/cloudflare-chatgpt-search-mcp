@@ -10,3 +10,9 @@ Base: uploaded bundle head `b7395f8fa413a81728e0603e86240252adc0503c`, based on 
 - Release maintenance is intentionally fail-closed, not a deployment bypass. A kill switch of `1` blocks release and is reported distinctly from invalid configuration. No production mutation is performed by this integration.
 
 See `PR69-disposition.md` and `PR69-coordination-interface.md` for the alternative implementation review. The latter is an agent handoff, not proof that deferred interfaces were activated.
+
+## December 5 — release review corrections
+
+Native Datadog PRs #78–#80 were verified against the pinned base and integrated without conflicts. Follow-up review fixes cover actual destination host site checks (including initial sitemap and nested targets), conflicting DOI records, malformed MediaWiki responses, arXiv year constraints, composite search controls, extensionless filetype candidates (explicit URL hints vs unknown), complete upstream filter operators within the provider length bound, query-less extraction quality, opt-in source diversity, public telemetry drop counts, expected discovery XML roots, XML attribute decoding and scoped publication timestamps.
+
+The existing bounded PSL subset is not a complete ownership proof. Unknown filetype candidates are not verified MIME types; very long filter lists may exceed the upstream 500-character query capacity, so complete operators that fit are sent and local domain constraints remain enforced. No new dependencies, bindings, paid services or live provider probes were added. All 63 focused tests passed on the combined tree; full exact-head validation is a separate release gate.

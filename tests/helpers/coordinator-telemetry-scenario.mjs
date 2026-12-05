@@ -116,6 +116,9 @@ const ORIGIN='https://search.example.com';
  const budget=Object.fromEntries(c.telemetryReport({}).write_budget.map(b=>[b.traffic,b]));
  assert.deepEqual([budget.production.cap,budget.production.used,budget.production.dropped_since_restart],[6,6,4]);
  assert.deepEqual([budget.synthetic.used,budget.synthetic.dropped_since_restart],[2,2]);
+ c.snapshotMemo=null;
+ assert.deepEqual(c.snapshot().telemetry.write_budget,c.telemetryReport({}).write_budget);
+ assert.deepEqual(c.qualityReport({}).write_budget,c.telemetryReport({}).write_budget);
  // The cap is persisted, so a Durable Object restart does not reset it.
  const restarted=new SearchCoordinator(ctx,{PUBLIC_ORIGIN:ORIGIN,OWNER_ID:'o'});
  restarted.telemetryBudget.caps={production:6,synthetic:2,test:2};

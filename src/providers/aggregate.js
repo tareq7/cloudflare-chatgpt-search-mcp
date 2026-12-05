@@ -32,18 +32,16 @@ function hostMatchesDomain(hostname,domains){
  const h=String(hostname||'').toLowerCase().replace(/^www\./,'');
  return domains.some(d=>h===d||h.endsWith('.'+d));
 }
-function filetypeMatches(parsed,filetype){
- if(!filetype)return true;
- const p=parsed.pathname.toLowerCase();
- if(filetype==='pdf')return /\.pdf$/.test(p)||/\/pdf\/[^/]+$/.test(p);
- if(filetype==='json')return /\.json$/.test(p);
- if(filetype==='xml')return /\.xml$/.test(p);
- if(filetype==='txt')return /\.txt$/.test(p);
- if(filetype==='html')return !/\.(?:pdf|json|xml|txt|csv|zip|gz|tar|docx?|xlsx?|pptx?)$/.test(p);
- return true;
+// URL suffixes are hints, not proof of MIME type. Keep unknowns explicitly
+// labelled so extensionless downloads are not silently discarded.
+function filetypeMatch(parsed,filetype){
+ const p=parsed.pathname.toLowerCase().replace(/\/$/,'');
+ const known=/\.(pdf|json|xml|txt|html?|xhtml|csv|zip|gz|tar|docx?|xlsx?|pptx?)$/.exec(p)?.[1];
+ const kind=known?/^(?:html?|xhtml)$/.test(known)?'html':known:/\/pdf\/[^/]+$/.test(p)?'pdf':null;
+ return kind?kind===filetype?'url_hint':'mismatch':'unknown';
 }
 function queryWithSearchFilters(query,provider,args){
- const parts=[query];
+ const parts=[];
  const inc=normalizeDomainList(args.include_domains),exc=normalizeDomainList(args.exclude_domains);
  if(provider==='jina'||provider==='you_free'){
   if(inc.length===1&&!/\bsite:/i.test(query))parts.push('site:'+inc[0]);
@@ -53,7 +51,14 @@ function queryWithSearchFilters(query,provider,args){
  if((provider==='jina'||provider==='you_free'||provider==='tavily')&&args.filetype&&!/\bfiletype:/i.test(query)){
   parts.push('filetype:'+args.filetype);
  }
- return parts.join(' ').slice(0,500);
+ // Reserve room for complete operators, keeping the provider's 500-character bound.
+ const accepted=[];let used=0;
+ // Filetype takes priority when exceptionally long domain constraints cannot all fit.
+ for(const op of [...parts.filter(p=>p.startsWith('filetype:')),...parts.filter(p=>!p.startsWith('filetype:'))]){
+  if(used+op.length+1<=499){accepted.push(op);used+=op.length+1;}
+ }
+ const suffix=parts.filter(p=>accepted.includes(p)).join(' ');
+ return suffix?query.slice(0,500-suffix.length-1).trimEnd()+' '+suffix:query.slice(0,500);
 }
 // Provider dates normalize to a UTC day; one day of tolerance for publishers ahead of UTC.
 const tomorrow=()=>new Date(Date.now()+86400000).toISOString().slice(0,10);
@@ -91,7 +96,8 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    const parsed=new URL(url);
    if(incDomains.length&&!hostMatchesDomain(parsed.hostname,incDomains))continue;
    if(excDomains.length&&hostMatchesDomain(parsed.hostname,excDomains))continue;
-   if(filters.filetype&&!filetypeMatches(parsed,filters.filetype))continue;
+   const typeMatch=filters.filetype?filetypeMatch(parsed,filters.filetype):null;
+   if(typeMatch==='mismatch')continue;
    const rawContent=String(r.content||r.snippet||'');
    const content=rawContent.slice(0,filters.retain_content_for_analysis?20000:maxChars),content_truncated=!!(r.truncated||r.content_truncated||r.source_truncated)||rawContent.length>content.length;
    const title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
@@ -102,6 +108,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    let e=entries.get(url);
    if(!e&&slashKey)e=slashAliases.get(slashKey);
    if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
+   if(typeMatch)e.filetype_match=e.filetype_match==='url_hint'?'url_hint':typeMatch;
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
    entries.set(url,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);

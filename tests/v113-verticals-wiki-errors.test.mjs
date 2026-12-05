@@ -101,4 +101,3 @@ test('SearchCoordinator never caches a wiki_lookup HTTP 200 API error but still 
   assert.equal(calls,6);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
-

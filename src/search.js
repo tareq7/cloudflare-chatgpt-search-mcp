@@ -88,7 +88,7 @@ function extractHtmlMetadata($, pageUrl) {
   });
 
   if (!pubRaw) {
-    const t = $("time[datetime]").first().attr("datetime")?.trim();
+    const t = $("article time[datetime],main time[datetime]").first().attr("datetime")?.trim();
     if (t) pubRaw = t;
   }
   const pubDay = validPastOrToday(pubRaw);
