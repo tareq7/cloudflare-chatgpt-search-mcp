@@ -13,10 +13,13 @@ export const TRAFFIC_HEADER='x-search-mcp-traffic';
 
 // Deployment-level class. An explicit binding may only name a known class;
 // anything else falls back to origin-based detection.
+// The checked-in wrangler template ships a placeholder origin; it is local development, never production.
+const PLACEHOLDER_ORIGIN=/^https:\/\/your-worker\.your-subdomain\.workers\.dev\/?$/i;
 export function baseTraffic(env={}){
  const configured=String(env.TELEMETRY_TRAFFIC_CLASS||'').trim().toLowerCase();
  if(TRAFFIC_CLASSES.includes(configured))return configured;
- return env.PUBLIC_ORIGIN?'production':'test';
+ const origin=String(env.PUBLIC_ORIGIN||'').trim();
+ return origin&&!PLACEHOLDER_ORIGIN.test(origin)?'production':'test';
 }
 // A request may only DOWNGRADE itself to synthetic. It can never claim to be
 // production, so a header cannot inject data into production statistics.
@@ -69,7 +72,10 @@ export function classifyError(error){
  if(BUSY.has(code))return 'busy';
  if(TIMEOUT.has(code))return 'timeout';
  if(status===429||/RATE_LIMITED$/.test(code))return 'rate_limited';
+ if(code==='SOURCE_ACCESS_RESTRICTED'||code==='SOURCE_BLOCKED')return 'upstream_error';
  if(QUOTA.has(code)||status===401||status===402||status===403)return 'auth_or_quota';
+ // Tavily plan (432) and pay-as-you-go (433) limits; these statuses are Tavily-specific.
+ if((status===432||status===433)&&code.startsWith('TAVILY_HTTP_'))return 'auth_or_quota';
  if(!code||code==='TOOL_FAILED')return 'unclassified_error';
  return 'upstream_error';
 }
@@ -87,12 +93,13 @@ export function classifyOutcome(value,error){
 // excluded because they do not re-measure extraction.
 export const EXTRACTION_TOOLS=Object.freeze(['fetch_page','jina_read','batch_read','tavily_extract']);
 export const EXTRACTION_OUTCOMES=Object.freeze(['main_content','body_fallback','plain_text','provider_text','empty_text','no_readable_text','blocked_or_redirect','unsupported_content','http_error','timeout','too_large','provider_failed','fetch_failed']);
-const EXTRACT_ERRORS=Object.freeze({PAGE_EMPTY:'no_readable_text',NO_SOURCE_TEXT:'no_readable_text',SOURCE_BLOCKED:'blocked_or_redirect',REDIRECT_DENIED:'blocked_or_redirect',INVALID_REDIRECT:'blocked_or_redirect',TOO_MANY_REDIRECTS:'blocked_or_redirect',PDF_CONTENT:'unsupported_content',UNSUPPORTED_CONTENT_TYPE:'unsupported_content',UNSUPPORTED_ENCODING:'unsupported_content',UPSTREAM_HTTP:'http_error',DEADLINE_EXCEEDED:'timeout',RESPONSE_TOO_LARGE:'too_large'});
+const EXTRACT_ERRORS=Object.freeze({PAGE_EMPTY:'no_readable_text',NO_SOURCE_TEXT:'no_readable_text',PDF_NO_TEXT_LAYER:'no_readable_text',SOURCE_BLOCKED:'blocked_or_redirect',SOURCE_ACCESS_RESTRICTED:'blocked_or_redirect',REDIRECT_DENIED:'blocked_or_redirect',INVALID_REDIRECT:'blocked_or_redirect',TOO_MANY_REDIRECTS:'blocked_or_redirect',PDF_CONTENT:'unsupported_content',PDF_INVALID:'unsupported_content',PDF_PARSE_FAILED:'unsupported_content',PDF_UNSUPPORTED_ENCODING:'unsupported_content',PDF_AMBIGUOUS_STRUCTURE:'unsupported_content',UNSUPPORTED_CONTENT_TYPE:'unsupported_content',UNSUPPORTED_ENCODING:'unsupported_content',UPSTREAM_HTTP:'http_error',DEADLINE_EXCEEDED:'timeout',PDF_TIME_LIMIT:'timeout',RESPONSE_TOO_LARGE:'too_large',PDF_BYTE_LIMIT:'too_large',PDF_PAGE_LIMIT:'too_large'});
 function pageFailure(error){
  const cls=classifyError(error);
  if(['skipped','invalid_request','busy'].includes(cls)&&error?.code!=='URL_BLOCKED')return null;
  if(error?.code==='URL_BLOCKED')return 'blocked_or_redirect';
- return EXTRACT_ERRORS[error?.code]||(cls==='timeout'?'timeout':'fetch_failed');
+ const code=typeof error?.code==='string'?error.code:'';
+ return (Object.hasOwn(EXTRACT_ERRORS,code)?EXTRACT_ERRORS[code]:null)||(cls==='timeout'?'timeout':'fetch_failed');
 }
 function pageSuccess(page){
  if(!page||typeof page!=='object')return null;
@@ -113,8 +120,44 @@ export function extractionOutcomes(tool,value,error){
   else{
    for(const page of Array.isArray(value.results)?value.results.slice(0,100):[])add(tool==='tavily_extract'?(typeof page?.raw_content==='string'&&!page.raw_content.trim()?'empty_text':'provider_text'):pageSuccess(page),page?.truncated);
    if(tool==='tavily_extract')for(const _ of Array.isArray(value.failed_results)?value.failed_results.slice(0,100):[])add('provider_failed');
-   else for(const e of Array.isArray(value.errors)?value.errors.slice(0,100):[])add(pageFailure(e));
+   // batch_read appends a url-less DEADLINE_EXCEEDED marker when the tool deadline fires; real per-page errors always carry a url.
+   else for(const e of Array.isArray(value.errors)?value.errors.slice(0,100):[])if(typeof e?.url==='string'&&e.url)add(pageFailure(e));
   }
  }
  return [...counts.values()].map(row=>({tool,...row}));
+}
+
+// Free-plan write budget. Durable Object SQLite on Workers Free allows 100,000 rows
+// written per day for the whole account, so telemetry may use only a bounded slice.
+// Each traffic class has its own daily cap, which also stops synthetic or test
+// traffic from consuming production's share. Over-cap rows are dropped (counted,
+// never silently): telemetry is best-effort and must not displace product writes.
+// Usage is persisted at most once per `flushEvery` rows so the budget survives
+// Durable Object restarts while costing under 1% extra writes.
+export const TELEMETRY_DAILY_WRITE_CAPS=Object.freeze({production:20000,synthetic:2000,test:2000});
+export class TelemetryWriteBudget{
+ constructor({caps=TELEMETRY_DAILY_WRITE_CAPS,load=()=>0,save=()=>{},flushEvery=128}={}){
+  this.caps=caps;this.load=load;this.save=save;this.flushEvery=flushEvery;this.day=null;this.state=new Map();this.dropped=new Map();
+ }
+ slot(traffic,day){
+  // Only the current day is held, so memory is bounded by the number of traffic classes.
+  if(this.day!==day){this.day=day;this.state=new Map();this.dropped=new Map();}
+  let s=this.state.get(traffic);
+  if(!s){let used=0;try{used=Math.max(0,Math.floor(Number(this.load(traffic,day))||0));}catch{/* An unreadable counter must not block telemetry. */}s={used,flushed:used};this.state.set(traffic,s);}
+  return s;
+ }
+ // Reserve `rows` writes. Returns false (and counts the drop) when the cap would be exceeded.
+ take(traffic,day,rows=1){
+  if(!Object.hasOwn(this.caps,traffic)||!Number.isInteger(rows)||rows<1)return false;
+  const s=this.slot(traffic,day),cap=this.caps[traffic];
+  if(s.used+rows>cap){this.dropped.set(traffic,(this.dropped.get(traffic)||0)+rows);return false;}
+  s.used+=rows;
+  if(s.used-s.flushed>=this.flushEvery||s.used===cap){try{this.save(traffic,day,s.used);s.flushed=s.used;}catch{/* Best-effort persistence. */}}
+  return true;
+ }
+ snapshot(traffic,day){
+  if(!Object.hasOwn(this.caps,traffic))return {traffic,day,cap:0,used:0,dropped_since_restart:0};
+  const s=this.slot(traffic,day);
+  return {traffic,day,cap:this.caps[traffic],used:s.used,dropped_since_restart:this.dropped.get(traffic)||0};
+ }
 }

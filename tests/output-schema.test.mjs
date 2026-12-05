@@ -40,11 +40,17 @@ const success={
  tavily_map:{base_url:url,results:[url]},tavily_crawl:{base_url:url,results:[row]},
  tavily_research:{request_id:id,status:'pending'},tavily_research_status:{request_id:id,status:'completed',content:'Report',citations:[{url}]},
  tavily_usage:{account:{plan:'fixture'},key:{usage:0}},tavily_logs:{logs:[{request_id:id}],total_count:1},
- tavily_feedback:{request_id:id,status:'success',success:true}
+ tavily_feedback:{request_id:id,status:'success',success:true},
+ scholarly_search:{provider:'scholarly_search',query:'fixture',sources:[{source:'openalex',source_url:url}],results:[{source:'openalex',url,open_access_url:null,doi:'10.1234/example',title,authors:['Author'],published_date:'2026-01-01',publication_year:2026,venue:'Journal',cited_by_count:5,open_access:true,abstract:content}],errors:[],partial:false,retrieved_at,note:'fixture'},
+ sec_edgar_search:{provider:'sec_edgar_search',mode:'filings',query:'fixture',source_urls:{sec_edgar:url},results:[{source:'sec_edgar',url,title,form:'10-K',filed_date:'2026-01-01',period_ending:'2025-12-31',entity_name:'Example Corp',cik:'0000000001',accession_number:'0000000001-26-000001',content}],entities:[],errors:[],partial:false,retrieved_at,note:'fixture'},
+ wiki_lookup:{provider:'wiki_lookup',language:'en',source_url:url,results:[{url,title,extract:content,language:'en',wikidata_id:'Q1'}],wikidata:[{id:'Q1',url,label:'Example',description:'Fixture'}],errors:[],partial:false,retrieved_at,note:'fixture'},
+ tech_registry_search:{provider:'tech_registry_search',registry:'npm',query:'fixture',source_url:url,results:[{registry:'npm',id:'fixture',url,title,content,published_date:'2026-01-01'}],retrieved_at,note:'fixture'},
+ discover_site:{provider:'discover_site',target:url,mode:'sitemap',source_url:url,sitemaps:[],urls:[{url,lastmod:'2026-01-01'}],items:[],errors:[],partial:false,retrieved_at,note:'fixture'},
+ search_and_verify:{queries:['fixture'],retrieved_at,search:{results:[row],routing:{category:'general'},providers:[],errors:[],partial:false},verified_sources:[{url,title,passages:[]}],verification_errors:[],distinct_verified_units:['example.com'],summary:{searched_results:1,attempted_verifications:1,verified_count:1,distinct_verified_units:1,quarantined_count:0},partial:false,note:'fixture'}
 };
-const wrongFields={fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success'};
+const wrongFields={fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success',scholarly_search:'results',sec_edgar_search:'results',wiki_lookup:'results',tech_registry_search:'results',discover_site:'urls',search_and_verify:'verified_sources'};
 test('every advertised tool has a nonempty output schema and exactly one typed positive/negative fixture',()=>{
- assert.equal(SCHEMA_VERSION,7);
+ assert.equal(SCHEMA_VERSION,9);
  for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...TOOL_NAMES].sort());
  for(const tool of TOOL_SCHEMA){
   assert.equal(tool.outputSchema.type,'object',tool.name);
@@ -52,7 +58,7 @@ test('every advertised tool has a nonempty output schema and exactly one typed p
   assert.ok(tool.outputSchema.properties[wrongFields[tool.name]],tool.name);
  }
 });
-test('all 32 MCP protocol calls validate success, preserve extensions, and reject wrong field types',async()=>{
+test('all 38 MCP protocol calls validate success, preserve extensions, and reject wrong field types',async()=>{
  let mode='success';
  const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',LOCAL_COORDINATOR:{execute:async(name)=>{
   if(mode==='empty')return {ok:true,value:{}};
@@ -67,7 +73,7 @@ test('all 32 MCP protocol calls validate success, preserve extensions, and rejec
  const client=new Client({name:'output-contract-test',version:'1'});
  try{
   await server.connect(a);await client.connect(b);
-  const tools=await client.listTools();assert.equal(tools.tools.length,32);
+  const tools=await client.listTools();assert.equal(tools.tools.length,38);
   for(const name of TOOL_NAMES){
    mode='success';
    const result=await client.callTool({name,arguments:inputs[name]});
@@ -87,7 +93,7 @@ test('all 32 MCP protocol calls validate success, preserve extensions, and rejec
  }finally{await client.close();await server.close();}
 });
 test('valid alternate, compact and local diagnostic payloads are not rejected',()=>{
- for(const name of ['web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_map','tavily_crawl','tavily_usage','tavily_logs','tavily_feedback']){
+ for(const name of ['web_search','deep_search','batch_read','search_and_verify','tavily_search','tavily_extract','tavily_map','tavily_crawl','tavily_usage','tavily_logs','tavily_feedback']){
   assert.equal(TOOL_OUTPUT_SCHEMAS[name].safeParse({truncated:true,_note:'Size limit reached'}).success,true,name);
  }
  for(const name of ['tavily_research','tavily_research_status']){assert.equal(TOOL_OUTPUT_SCHEMAS[name].safeParse({truncated:true,_note:'Size limit reached'}).success,false);assert.equal(TOOL_OUTPUT_SCHEMAS[name].safeParse({truncated:true,_note:'Size limit reached',request_id:id,status:'pending'}).success,true);}

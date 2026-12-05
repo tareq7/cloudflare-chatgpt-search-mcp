@@ -16,6 +16,8 @@
   ],
   "vars": {
     "TAVILY_ENABLED": "0",
+    // Exactly "0" (enabled) or "1" (deliberate maintenance). The guarded release
+    // fails closed on anything else; see docs/release-acceptance.md.
     "GLOBAL_KILL_SWITCH": "0",
     "PUBLIC_ORIGIN": "https://your-worker.your-subdomain.workers.dev",
     "OWNER_ID": "primary-owner",

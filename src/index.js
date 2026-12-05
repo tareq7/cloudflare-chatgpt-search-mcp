@@ -4,6 +4,7 @@ import { authorizeOwner, isOwnerContext, withOwnerGuard } from './auth/owner-aut
 export { SearchCoordinator } from './coordinator.js';
 
 import {VERSION,TOOL_NAMES} from './catalog.js';
+import {releaseReadiness} from './release-readiness.js';
 import {SCHEMA_HASH,SCHEMA_VERSION,TOOL_SCHEMA} from './generated/tool-schema.js';
 export {VERSION};
 export function createProvider(origin) {
@@ -35,11 +36,10 @@ export function createProvider(origin) {
         const expected=Uint8Array.from(key.match(/../g),x=>parseInt(x,16));
         let different=0;for(let i=0;i<32;i++)different|=digest[i]^expected[i];
         if(different)return new Response(null,{status:401,headers});
-        try{
-          const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();
-          if(snapshot.version!==VERSION||snapshot.source_commit!==(env.RELEASE_COMMIT||null)||snapshot.schema_sha256!==SCHEMA_HASH||snapshot.tools?.length!==TOOL_NAMES.length||snapshot.kill_switch===true)throw Error('Coordinator not ready');
-          return Response.json({ok:true,version:VERSION,source_commit:env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,tool_count:TOOL_NAMES.length},{headers});
-        }catch{return new Response(null,{status:503,headers});}
+        let snapshot;
+        try{snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();}catch{return new Response(null,{status:503,headers});}
+        const {status,body}=releaseReadiness({snapshot,env,version:VERSION,schemaHash:SCHEMA_HASH,toolCount:TOOL_NAMES.length});
+        return body?Response.json(body,{status,headers}):new Response(null,{status,headers});
       }
       if (request.method === 'GET' && (path === '/' || path === '/health')) return Response.json({
         ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:SCHEMA_VERSION,schema_sha256:SCHEMA_HASH, mcp: '/mcp',

@@ -5,11 +5,12 @@ import {VERSION,TOOL_NAMES} from '../src/catalog.js';
 import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
 const commit='a'.repeat(40);
 // The declared configuration the fixture's production matches (no vars: nothing non-managed to compare).
-const fixtureConfig=()=>({compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'SearchCoordinator'}]},migrations:[{tag:'owner-security-v1'}]});
+// GLOBAL_KILL_SWITCH is declared and explicitly "0" in production: a release fails closed when it is missing or ambiguous.
+const fixtureConfig=()=>({compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],vars:{GLOBAL_KILL_SWITCH:'0'},durable_objects:{bindings:[{name:'SEARCH_COORDINATOR',class_name:'SearchCoordinator'}]},migrations:[{tag:'owner-security-v1'}]});
 function fixture({drift=false,unhealthy=false,concurrent=false,priorRollback=false,unknownInactive=false,failedCommit=commit,failedMessage='Guarded Search MCP cloud release',rollbackHistory=null}={}){
  let active='old',latest=priorRollback||unknownInactive?'failed':'old',activations=[];
  const deployed=(id,message)=>({versions:[{version_id:id,percentage:100}],annotations:{'workers/message':message}});
- const resource={bindings:[{name:'OWNER_SESSION_KEY',type:'secret_text'},{name:'SEARCH_COORDINATOR',type:'durable_object_namespace',namespace_id:'fixture',class_name:'SearchCoordinator'},{name:'RELEASE_COMMIT',type:'plain_text',text:'oldcommit'}],script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],usage_model:'standard'}};
+ const resource={bindings:[{name:'OWNER_SESSION_KEY',type:'secret_text'},{name:'SEARCH_COORDINATOR',type:'durable_object_namespace',namespace_id:'fixture',class_name:'SearchCoordinator'},{name:'RELEASE_COMMIT',type:'plain_text',text:'oldcommit'},{name:'GLOBAL_KILL_SWITCH',type:'plain_text',text:'0'}],script_runtime:{compatibility_date:'2026-10-07',compatibility_flags:['nodejs_compat'],usage_model:'standard'}};
  const old={id:'old',resources:resource};
  const api=async(method,path,body)=>{
   if(method==='GET'&&path==='/deployments')return {deployments:priorRollback&&active==='old'?(rollbackHistory||[deployed('old','Rollback failed Search MCP release'),deployed('failed','Activate verified Search MCP release'),deployed('old','Activate verified Search MCP release')]):[deployed(active,'Activate verified Search MCP release')]};
@@ -541,7 +542,7 @@ test('PR52-1: unparseable remote bindings and a missing local config abort befor
 test('PR52-1: a matching declared configuration with managed vars still releases',async()=>{
  const f=fixture(),orig=f.args.api;
  f.args.api=async(m,p,b)=>{const r=await orig(m,p,b);return m==='GET'&&(p==='/versions/old'||p==='/versions/new')?{...r,resources:{...r.resources,bindings:[...r.resources.bindings,{name:'CUSTOM_FLAG',type:'plain_text',text:'x'},{name:'TAVILY_ENABLED',type:'plain_text',text:'1'},{name:'AUTH_SVC',type:'service',service:'auth-worker',environment:'production'}]}}:r;};
- const r=await runRelease({...f.args,localConfig:{...fixtureConfig(),vars:{CUSTOM_FLAG:'x',TAVILY_ENABLED:'0'},services:[{binding:'AUTH_SVC',service:'auth-worker'}]}});
+ const r=await runRelease({...f.args,localConfig:{...fixtureConfig(),vars:{GLOBAL_KILL_SWITCH:'0',CUSTOM_FLAG:'x',TAVILY_ENABLED:'0'},services:[{binding:'AUTH_SVC',service:'auth-worker'}]}});
  assert.equal(r.health_verified,true);assert.deepEqual(f.activations,['new']);
 });
 test('PR52-2: a matching live migration tag lets the release proceed',async()=>{

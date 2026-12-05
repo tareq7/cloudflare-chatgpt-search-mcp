@@ -5,8 +5,10 @@ import {SPECIALIZED,SPECIALIZED_HOSTS} from './providers/specialized.js';
 import {jinaRead,jinaSearch,jinaRerank} from './providers/jina.js';
 import * as tv from './tavily/client.js';
 import {webSearch,deepSearch,batchRead} from './providers/aggregate.js';
+import {challengeReason} from './providers/challenge-pages.js';
 import {ResearchSessions,initializeResearch} from './research/session.js';
 import {verifyPassages} from './research/passages.js';
+import {searchAndVerify} from './research/orchestrate.js';
 import {TOOL_NAMES,VERSION} from './catalog.js';
 import {SCHEMA_HASH,SCHEMA_VERSION} from './generated/tool-schema.js';
 import {createTransport} from './transport.js';
@@ -18,17 +20,21 @@ import {failure} from './core/http.js';
 import {countsAsToolHealthFailure,errorMetadata} from './core/error-catalog.js';
 import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-after.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
+import {registrableDomain} from './core/source-identity.js';
+import {canonicalCacheArgs} from './core/cache-keys.js';
+import {TelemetryWriteBudget,TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
 
 // Traffic class of the outermost owner request. Nested research steps inherit it.
 const trafficContext=new AsyncLocalStorage();
 const TELEMETRY_RETENTION_DAYS=30;
+const SERIALIZED_PROVIDERS=new Set(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability']);
+const MAX_PAGE_HOST_GATES=64;
 
 // One consistency boundary per configured owner. Never expose this binding publicly.
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(4,32);this.providerNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
+    this.inFlight=new Map();this.telemetryBudget=new TelemetryWriteBudget({load:(traffic,day)=>this.ctx.storage.sql.exec('SELECT used FROM counters WHERE id=?','telemetry_writes:'+traffic+':'+day).toArray()[0]?.used||0,save:(traffic,day,used)=>this.ctx.storage.sql.exec('INSERT INTO counters VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET used=excluded.used','telemetry_writes:'+traffic+':'+day,used,(day+2)*86400000)});this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(8,32);this.providerNetworks=new Map();this.pageHostNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();
     this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args),Date.now,{rerankAvailable:()=>!!this.env.JINA_API_KEY});
     ctx.blockConcurrencyWhile(async () => {
       initializeResearch(ctx.storage.sql);
@@ -156,9 +162,9 @@ export class SearchCoordinator extends DurableObject {
     const started=Date.now();let value,failed=0,qualityError;
     try{value=await this.executeValue(tool,args);
       // Brave Search plan permits inference but not retaining response-derived provenance.
-      if(tool!=='brave_search'&&['web_search','deep_search','batch_read',...Object.keys(SPECIALIZED)].includes(tool)){
+      if(tool!=='brave_search'&&['web_search','deep_search','batch_read','search_and_verify',...Object.keys(SPECIALIZED)].includes(tool)){
         try{const id=crypto.randomUUID(),sources=[];
-          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url','source_url','official_pdf_url'])if(sources.length<40&&typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence'])scan(x[k],depth+1);};
+          const scan=(x,depth=0)=>{if(!x||typeof x!=='object'||depth>5||sources.length>=40)return;if(Array.isArray(x)){for(const item of x)scan(item,depth+1);return;}for(const key of ['url','archive_url','source_url','official_pdf_url','open_access_url'])if(sources.length<40&&typeof x[key]==='string'){try{const u=new URL(x[key]);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password){u.search='';u.hash='';if(!sources.includes(u.href))sources.push(u.href.slice(0,2048));}}catch{}}for(const k of ['results','sources','result','evidence','verified_sources','entities','wikidata','urls','items','search'])scan(x[k],depth+1);};
           scan(value);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));
           const record={id,tool,created_at:new Date().toISOString(),sources,partial:!!value.partial,result_sha256:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),errors:(value.errors||[]).map(e=>({provider:e.provider,code:e.code,http_status:e.http_status}))};
           const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
@@ -167,10 +173,16 @@ export class SearchCoordinator extends DurableObject {
     catch(error){failed=countsAsToolHealthFailure(error)?1:0;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(errorMetadata(error?.code)?.retryable===false?{retryable:false}:{}),...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{})};}
     finally{if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&TOOL_NAMES.includes(tool)){
       const measured=Math.max(0,Date.now()-started),elapsed=Math.min(60000,measured),cacheHit=['hit','hit_partial','coalesced'].includes(value?.cache?.status)?1:0;
-      try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics_v2 VALUES(?,?,1,?,?,?,?) ON CONFLICT(traffic,tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',traffic,tool,failed,cacheHit,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
-      try{this.recordOutcome(tool,traffic,classifyOutcome(value,qualityError),measured,extractionOutcomes(tool,value,qualityError));}catch{/* Telemetry is best-effort. */}
+      let extraction=[];try{extraction=extractionOutcomes(tool,value,qualityError);}catch{/* Telemetry is best-effort. */}
+      // One admission covers this call's tool_metrics_v2 and tool_latency rows plus its extraction rows (Workers Free write budget).
+      if(this.admitTelemetry(traffic,2+extraction.length)){
+        try{this.ctx.storage.sql.exec('INSERT INTO tool_metrics_v2 VALUES(?,?,1,?,?,?,?) ON CONFLICT(traffic,tool) DO UPDATE SET calls=calls+1,errors=errors+excluded.errors,cache_hits=cache_hits+excluded.cache_hits,total_ms=total_ms+excluded.total_ms,max_ms=MAX(max_ms,excluded.max_ms)',traffic,tool,failed,cacheHit,elapsed,elapsed);}catch{/* Metrics cannot override a tool result. */}
+        try{this.recordOutcome(tool,traffic,classifyOutcome(value,qualityError),measured,extraction);}catch{/* Telemetry is best-effort. */}
+      }
     }}
   }
+  // Daily per-class cap on telemetry rows so passive metrics stay far inside the Workers Free write allowance.
+  admitTelemetry(traffic,rows,now=Date.now()){try{return this.telemetryBudget.take(traffic,qualityDay(now),rows);}catch{return false;}}
   recordOutcome(tool,traffic,outcome,elapsed,extraction=[],now=Date.now()) {
     if(!TOOL_NAMES.includes(tool)||!TRAFFIC_CLASSES.includes(traffic)||!OUTCOME_CLASSES.includes(outcome))return;
     const day=qualityDay(now),sql=this.ctx.storage.sql;
@@ -187,7 +199,7 @@ export class SearchCoordinator extends DurableObject {
     if(tool==='provider_health')return this.snapshot();
     if(tool==='search_quality_report')return this.qualityReport(args);
     if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
-    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),archive_search:[55000,24],gdelt_news:[50000,24],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],verify_passages:[45000,8],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
+    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),discover_site:[30000,8],archive_search:[55000,24],gdelt_news:[50000,24],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],verify_passages:[45000,8],search_and_verify:[50000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
     if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
@@ -207,27 +219,44 @@ export class SearchCoordinator extends DurableObject {
     }finally{release?.();releaseLong?.();}
   }
   async executeAdmitted(tool,args,timing,deadline) {
-    const cacheable=['fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage','gdelt_news','archive_search'].includes(tool);
+    const cacheable=['fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage','gdelt_news','archive_search','scholarly_search','sec_edgar_search','wiki_lookup','tech_registry_search','discover_site','search_and_verify'].includes(tool);
     const partialCache=tool==='gdelt_news'||tool==='archive_search';
     const {fresh,...cacheArgs}=args;
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
-    const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',tool,canonical(cacheArgs)])));
+    // Search text is normalized for the key only (spacing); the request keeps the caller's text.
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',tool,canonicalCacheArgs(cacheArgs)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
-    if(cacheable){const hit=!fresh&&this.readCache(key);if(hit)return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
+    if(cacheable){const hit=!fresh&&this.readCache(key);if(hit&&!((tool==='fetch_page'||tool==='jina_read')?challengeReason(hit.value):tool==='batch_read'&&(hit.value?.results||[]).some(r=>challengeReason(r))))return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
     if(cacheable){
       this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key IN (SELECT key FROM operation_claims WHERE expires<=? ORDER BY expires LIMIT 8)',now);
       const claimed=this.ctx.storage.sql.exec('INSERT INTO operation_claims VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires WHERE expires<=? RETURNING key',key,deadline,now).toArray().length;
       if(!claimed)throw failure('BUSY','Identical operation is still pending.');
     }
+    const pageHostGate=host=>{
+      const key=registrableDomain(host).registrable_domain||host.toLowerCase();
+      let gate=this.pageHostNetworks.get(key);
+      if(gate){this.pageHostNetworks.delete(key);this.pageHostNetworks.set(key,gate);return gate;}
+      if(this.pageHostNetworks.size>=MAX_PAGE_HOST_GATES){
+        for(const [oldKey,oldGate] of this.pageHostNetworks){if(oldGate.active===0&&!oldGate.queue.length){this.pageHostNetworks.delete(oldKey);break;}}
+      }
+      gate=new AdaptiveGate(2,32,{initialLimit:2});
+      this.pageHostNetworks.set(key,gate);
+      return gate;
+    };
     const beforeFetch=async(url,signal)=>{
-      let resource,circuit,attemptStarted,recoveryTicket,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
+      let resource,gate,circuit,attemptStarted,recoveryTicket,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
-        signal.throwIfAborted();const host=new URL(url).hostname;
-        resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(new URL(url).pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
-        if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability'].includes(resource)?1:2,32));
-        releaseProvider=await this.providerNetworks.get(resource).acquire(signal);
+        signal.throwIfAborted();const parsed=new URL(url),host=parsed.hostname;
+        resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(parsed.pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
+        if(resource==='page'){
+          gate=pageHostGate(host);
+        }else{
+          const serialized=SERIALIZED_PROVIDERS.has(resource);
+          if(!this.providerNetworks.has(resource))this.providerNetworks.set(resource,new AdaptiveGate(serialized?1:2,32,{initialLimit:serialized?1:2}));
+          gate=this.providerNetworks.get(resource);
+        }
+        releaseProvider=await gate.acquire(signal);
         if(resource!=='page'){
           if(!this.circuitMemo.has(resource)){
             // Fixed SQL text; resource and timestamp are bound parameters.
@@ -249,7 +278,7 @@ export class SearchCoordinator extends DurableObject {
           if(observed.abandon){this.recovery.abandon(resource,recoveryTicket);return;}
           const effectiveStatus=observed.status;
           this.lastProviderAttempt.set(resource,Date.now());
-          this.providerNetworks.get(resource).observe(effectiveStatus,Date.now()-attemptStarted);
+          gate.observe(effectiveStatus,Date.now()-attemptStarted);
           if(resource!=='page'){
             const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);
             if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MIN(MAX(blocked_until,excluded.blocked_until),?),reason=excluded.reason',resource,state.blocked_until,state.reason,Date.now()+MAX_COOLDOWN_MS);}
@@ -261,15 +290,15 @@ export class SearchCoordinator extends DurableObject {
       }catch(error){if(recoveryAdmitted)this.recovery.abandon(resource,recoveryTicket);release();throw error;}
     };
     const routingObservations={};
-    if(['web_search','deep_search'].includes(tool)){try{
+    if(['web_search','deep_search','search_and_verify'].includes(tool)){try{
       for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality_v2 WHERE day>=? AND traffic IN (?,?) AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6,this.trafficBase(),LEGACY_TRAFFIC).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
     }catch{/* Existing routing remains available. */}}
     const work=withDeadline(timing[0],async()=>{
-      const tasks={...SPECIALIZED,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
+      const tasks={...SPECIALIZED,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,search_and_verify:searchAndVerify,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
       const complete=!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length;
       if(cacheable&&(complete||partialCache&&value.partial&&value.results?.length>0)){
-        const ttl=!complete?60000:tool==='archive_search'?21600000:tool==='gdelt_news'?120000:tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
+        const ttl=!complete?60000:tool==='archive_search'?21600000:['scholarly_search','sec_edgar_search','wiki_lookup','tech_registry_search'].includes(tool)?1800000:tool==='discover_site'?600000:tool==='search_and_verify'?180000:tool==='gdelt_news'?120000:tool==='tavily_usage'?60000:args.topic==='news'||args.mode==='news'?120000:tool==='fetch_page'||tool==='jina_read'||tool==='batch_read'?300000:args.mode==='technical'?21600000:!value.results?.length?60000:300000;
         this.writeCache(key,value,Date.now(),ttl);
       }
       return cacheable?{...value,cache:{status:'miss',age_ms:0}}:value;
@@ -281,6 +310,7 @@ export class SearchCoordinator extends DurableObject {
   recordQuality(rows,now=Date.now()) {
     if(!rows.length)return;
     const traffic=this.currentTraffic();if(!TRAFFIC_CLASSES.includes(traffic))return;
+    if(!this.admitTelemetry(traffic,rows.length,now))return;
     const day=qualityDay(now),sql=this.ctx.storage.sql;
     if(this.qualityPrunedDay!==day){sql.exec('DELETE FROM search_quality_v2 WHERE day<?',day-89);this.qualityPrunedDay=day;}
     const fields=QUALITY_FIELDS.join(','), placeholders=QUALITY_FIELDS.map(()=>'?').join(','), updates=QUALITY_FIELDS.map(k=>k+'='+k+'+excluded.'+k).join(',');
@@ -301,7 +331,7 @@ export class SearchCoordinator extends DurableObject {
     for(const k of ['provider','category','language'])if(args[k]){filters.push(k+'=?');bindings.push(args[k]);}
     const dimensions=(args.view==='daily'?'day,':'')+'traffic,provider,category,language',sums=QUALITY_FIELDS.map(k=>'SUM('+k+') AS '+k).join(',');
     const rows=this.ctx.storage.sql.exec('SELECT '+dimensions+','+sums+' FROM search_quality_v2 WHERE '+filters.join(' AND ')+' GROUP BY '+dimensions+' ORDER BY '+(args.view==='daily'?'day DESC,':'')+'samples DESC,traffic,provider,category,language LIMIT ?',...bindings,limit+1).toArray();
-    return {schema:2,mode:'passive_only',days,retention_days:90,view:args.view||'summary',traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.','Rows carry a traffic class and are never summed across classes. The default view is this deployment\'s own class plus visibly labelled legacy_unclassified rows recorded before separation; synthetic and test traffic appear only when explicitly requested.']};
+    return {schema:2,mode:'passive_only',days,retention_days:90,view:args.view||'summary',traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,truncated:rows.length>limit,write_budget:TRAFFIC_CLASSES.map(t=>this.telemetryBudget.snapshot(t,day)),rows:rows.slice(0,limit).map(r=>qualityRates(args.view==='daily'?{...r,day:new Date(r.day*86400000).toISOString().slice(0,10)}:r)),notes:['Counts from ordinary normalized search results; cache hits and coalesced requests excluded.','Success rate excludes skipped/unconfigured/cooldown calls; partial results counted separately.','Domain and date coverage are heuristic signals, not verified authority, relevance or publication date.','Exclusive contribution compares only successful providers for the same aggregate query, before merge; no cross-query ranking or recall claim.','No raw queries, URLs, titles or content retained by this telemetry. No scheduled probes or inference. Aggregated reliability and latency may prioritize provider dispatch; not a relevance score.','Only supported normalized URL-list tools included; specialized numeric datasets are excluded. No data until ordinary searches occur.','Rows carry a traffic class and are never summed across classes. The default view is this deployment\'s own class plus visibly labelled legacy_unclassified rows recorded before separation; synthetic and test traffic appear only when explicitly requested.']};
   }
   // Owner-scoped numeric operational report: bounded latency histograms and
   // classified outcomes per tool, plus page extraction outcomes. Read-only.
@@ -320,7 +350,7 @@ export class SearchCoordinator extends DurableObject {
     }
     const rows=[...tools.values()].map(t=>({traffic:t.traffic,tool:t.tool,calls:t.calls,outcomes:t.outcomes,latency_histogram:Object.fromEntries(bucketLabels().map((l,i)=>[l,t.buckets[i]])),latency:histogramSummary(t.buckets),mean_latency_ms:t.calls?Math.round(t.total_ms/t.calls):null,low_sample_warning:t.calls<10}));
     const extraction=sql.exec('SELECT traffic,tool,outcome,SUM(pages) pages,SUM(truncated) truncated FROM extraction_outcomes'+where+' GROUP BY traffic,tool,outcome ORDER BY traffic,tool,outcome LIMIT 1000',...bindings).toArray();
-    return {schema:1,mode:'passive_only',days,retention_days:TELEMETRY_RETENTION_DAYS,traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,latency_bounds_ms:[...LATENCY_BOUNDS_MS],outcome_classes:[...OUTCOME_CLASSES],extraction_outcome_classes:[...EXTRACTION_OUTCOMES],rows,extraction,notes:['Latency is wall time measured inside the owner coordinator, including queueing; quantiles are histogram upper bounds (value is at or below the bound), null when in the overflow bucket.','Outcome classes come from typed error codes; uncoded failures are reported as unclassified_error rather than guessed.','Extraction outcomes count attempted pages only; cache hits, skipped and invalid requests are excluded. They describe extraction mechanics, not content accuracy or relevance.','No queries, URLs, hosts, titles or content are retained. The default view is this deployment\'s own traffic class only.']};
+    return {schema:1,mode:'passive_only',days,retention_days:TELEMETRY_RETENTION_DAYS,traffic:scope.label,generated_at:new Date(now).toISOString(),additional_provider_requests:0,additional_ai_requests:0,latency_bounds_ms:[...LATENCY_BOUNDS_MS],outcome_classes:[...OUTCOME_CLASSES],extraction_outcome_classes:[...EXTRACTION_OUTCOMES],rows,extraction,write_budget:TRAFFIC_CLASSES.map(t=>this.telemetryBudget.snapshot(t,day)),notes:['Latency is wall time measured inside the owner coordinator, including queueing; quantiles are histogram upper bounds (value is at or below the bound), null when in the overflow bucket.','Outcome classes come from typed error codes; uncoded failures are reported as unclassified_error rather than guessed.','Extraction outcomes count attempted pages only; cache hits, skipped and invalid requests are excluded. They describe extraction mechanics, not content accuracy or relevance.','No queries, URLs, hosts, titles or content are retained. The default view is this deployment\'s own traffic class only.']};
   }
   snapshot() {
     if(this.snapshotMemo&&Date.now()-this.snapshotMemo.observed_at<10000)return this.snapshotMemo;
@@ -337,6 +367,6 @@ export class SearchCoordinator extends DurableObject {
     providers.jina_rerank={configured:!!this.env.JINA_API_KEY,local_allowance_remaining:null,last_observed:observations.jina_rerank||null,circuit:circuits.jina_rerank||null};
     for(const name of new Set(Object.values(SPECIALIZED_HOSTS)))providers[name]={configured:name==='brave'?braveConfigured(this.env):true,last_observed:observations[name]||null,circuit:circuits[name]||null};
     const today=sql.exec('SELECT used FROM counters WHERE id=?','tool:day:'+Math.floor(now/86400000)).toArray()[0]?.used||0;
-    return this.snapshotMemo={schema:3,version:VERSION,source_commit:this.env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',this.trafficBase()).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),tool_metrics_legacy_unclassified:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',LEGACY_TRAFFIC).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),telemetry_traffic_class:this.trafficBase(),telemetry:(()=>{try{const r=this.telemetryReport({days:7},now);return {traffic:r.traffic,days:r.days,latency_bounds_ms:r.latency_bounds_ms,rows:r.rows.map(({tool,calls,outcomes,latency})=>({tool,calls,outcomes,latency})),extraction:r.extraction};}catch{return {unavailable:true};}})(),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:4,per_provider_concurrency:2,serialized_providers:["gdelt","gdelt_data","common_crawl","common_crawl_data","wayback","wayback_availability"],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
+    return this.snapshotMemo={schema:3,version:VERSION,source_commit:this.env.RELEASE_COMMIT||null,schema_sha256:SCHEMA_HASH,schema_version:SCHEMA_VERSION,tools:TOOL_NAMES,observed_at:now,snapshot_max_age_ms:10000,cache:meta,today_tool_admissions:today,tool_metrics:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',this.trafficBase()).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),tool_metrics_legacy_unclassified:sql.exec('SELECT tool,calls,errors,cache_hits,total_ms,max_ms FROM tool_metrics_v2 WHERE traffic=?',LEGACY_TRAFFIC).toArray().filter(r=>TOOL_NAMES.includes(r.tool)),telemetry_traffic_class:this.trafficBase(),telemetry:(()=>{try{const r=this.telemetryReport({days:7},now);return {traffic:r.traffic,days:r.days,latency_bounds_ms:r.latency_bounds_ms,rows:r.rows.map(({tool,calls,outcomes,latency})=>({tool,calls,outcomes,latency})),extraction:r.extraction,write_budget:r.write_budget};}catch{return {unavailable:true};}})(),providers,adaptive_networks:Object.fromEntries([...this.providerNetworks].map(([name,gate])=>[name,gate.snapshot()])),page_host_gates:this.pageHostNetworks.size,recovery_mode:'traffic_driven_half_open',standalone_only:['bright_data','olostep','groundcheck','serpapi'],limits:{concurrent_tools:4,long_running_tools:1,queued_tools:32,queue_wait_max_ms:20000,global_network_concurrency:8,per_provider_concurrency:2,per_page_host_concurrency:2,serialized_providers:[...SERIALIZED_PROVIDERS],daily_tool_limit:null,credit_limit:null,provider_usage_limits:null},kill_switch:this.env.GLOBAL_KILL_SWITCH==='1',upstream_probes_performed:false};
   }
 }

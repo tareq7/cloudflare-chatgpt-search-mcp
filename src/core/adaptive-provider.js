@@ -14,7 +14,7 @@ export function networkOutcome(status, metadata = {}) {
 // Additive increase, multiplicative decrease within the existing hard ceiling.
 // State is request-traffic driven: no polling or background probes.
 export class AdaptiveGate {
- constructor(max=2,maxQueue=32,{clock=Date.now}={}){this.max=max;this.limit=1;this.maxQueue=maxQueue;this.clock=clock;this.active=0;this.queue=[];this.good=0;this.latency=0;this.failures=0;this.recovered=0;}
+ constructor(max=2,maxQueue=32,{clock=Date.now,initialLimit=1}={}){this.max=max;this.limit=Math.max(1,Math.min(max,initialLimit));this.maxQueue=maxQueue;this.clock=clock;this.active=0;this.queue=[];this.good=0;this.latency=0;this.failures=0;this.recovered=0;}
  acquire(signal){
   if(signal.aborted)return Promise.reject(signal.reason);
   if(this.active<this.limit){this.active++;return Promise.resolve(this.token());}

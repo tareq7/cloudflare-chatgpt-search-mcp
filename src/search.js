@@ -1,7 +1,122 @@
 import { load } from "cheerio";
 import { httpText, publicUrl, failure } from "./core/http.js";
+import { utcDay } from "./core/search-quality.js";
+import { extractPageDates } from "./core/page-dates.js";
+import { assertNotChallenge, challengeFromMarkup } from "./providers/challenge-pages.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0";
+const PDF_DISPOSITION = /\bfilename\*?=(?:UTF-8''|")?[^;"\r\n]*\.pdf(?:["';\s]|$)/i;
+const DOI_RE = /\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)\b/;
+
+function isPdfResponse(headers) {
+  const type = (headers.get("content-type") || "").toLowerCase();
+  if (type.includes("application/pdf")) return true;
+  if (/(?:octet-stream|binary|download|^$)/.test(type) && PDF_DISPOSITION.test(headers.get("content-disposition") || "")) return true;
+  return false;
+}
+
+function validPastOrToday(raw) {
+  const day = utcDay(raw);
+  if (!day) return null;
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  return day <= tomorrow ? day : null;
+}
+
+function extractHtmlMetadata($, pageUrl) {
+  const meta = {};
+  const metaContent = selectors => {
+    for (const sel of selectors) {
+      const val = $(sel).first().attr("content")?.trim();
+      if (val) return val;
+    }
+    return "";
+  };
+  const canonicalRaw = $('link[rel="canonical"]').first().attr("href")?.trim();
+  if (canonicalRaw) {
+    try { meta.canonical_url = publicUrl(new URL(canonicalRaw, pageUrl).href); } catch {}
+  }
+  const lang = ($("html").first().attr("lang") || metaContent(['meta[http-equiv="content-language"]'])).trim().slice(0, 24);
+  if (/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(lang)) meta.language = lang;
+
+  const description = metaContent(['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']).replace(/\s+/g, " ").trim().slice(0, 400);
+  if (description) meta.description = description;
+
+  const authors = [];
+  const addAuthor = name => {
+    const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    if (clean && authors.length < 3 && !authors.includes(clean)) authors.push(clean);
+  };
+  for (const sel of ['meta[name="author"]', 'meta[name="citation_author"]', 'meta[property="article:author"]']) {
+    $(sel).slice(0, 3).each((_, el) => addAuthor($(el).attr("content")));
+  }
+
+  let pubRaw = metaContent([
+    'meta[property="article:published_time"]',
+    'meta[name="citation_publication_date"]',
+    'meta[name="citation_online_date"]',
+    'meta[name="pubdate"]',
+    'meta[name="DC.date.issued"]',
+    'meta[name="dcterms.issued"]',
+    'meta[name="publish-date"]',
+  ]);
+  let modRaw = metaContent([
+    'meta[property="article:modified_time"]',
+    'meta[property="og:updated_time"]',
+    'meta[name="last-modified"]',
+  ]);
+  let doiRaw = metaContent(['meta[name="citation_doi"]', 'meta[name="DC.Identifier"][scheme="doi"]', 'meta[name="dc.identifier"]']);
+
+  // Bounded JSON-LD inspection (max 4 script blocks, 32 KB each, 32 nodes total).
+  let visited = 0;
+  const walkLd = (node, depth = 0) => {
+    if (!node || typeof node !== "object" || depth > 3 || ++visited > 32) return;
+    if (Array.isArray(node)) { for (const item of node.slice(0, 12)) walkLd(item, depth + 1); return; }
+    if (!pubRaw && typeof node.datePublished === "string") pubRaw = node.datePublished;
+    if (!modRaw && typeof node.dateModified === "string") modRaw = node.dateModified;
+    if (!doiRaw && typeof node.sameAs === "string" && /doi\.org\//i.test(node.sameAs)) doiRaw = node.sameAs;
+    if (!doiRaw && typeof node.identifier === "string" && DOI_RE.test(node.identifier)) doiRaw = node.identifier;
+    if (node.author) {
+      const list = Array.isArray(node.author) ? node.author : [node.author];
+      for (const a of list.slice(0, 3)) addAuthor(typeof a === "string" ? a : a?.name);
+    }
+    if (Array.isArray(node["@graph"])) walkLd(node["@graph"], depth + 1);
+  };
+  $('script[type="application/ld+json"]').slice(0, 4).each((_, el) => {
+    const raw = $(el).text();
+    if (!raw || raw.length > 32768) return;
+    try { walkLd(JSON.parse(raw), 0); } catch {}
+  });
+
+  if (!pubRaw) {
+    const t = $("article time[datetime],main time[datetime]").first().attr("datetime")?.trim();
+    if (t) pubRaw = t;
+  }
+  const pubDay = validPastOrToday(pubRaw);
+  const modDay = validPastOrToday(modRaw);
+  if (pubDay) meta.published_date = pubDay;
+  if (modDay) meta.modified_date = modDay;
+  if (authors.length) meta.authors = authors;
+  const doiMatch = doiRaw ? DOI_RE.exec(doiRaw) : null;
+  if (doiMatch) meta.doi = doiMatch[1].replace(/[.,;)\]]+$/, "");
+
+  return Object.keys(meta).length ? meta : null;
+}
+
+// Publication and modification dates are reported independently: a page that
+// declares only one still reports it. The bundle's metadata parser keeps its
+// published_date (existing behaviour); page-dates adds modified_date and the
+// basis for each value.
+function mergeDates(metadata, dates) {
+  const published = metadata?.published_date || dates?.published_date || null;
+  const modified = dates?.modified_date || metadata?.modified_date || null;
+  if (!published && !modified) return {};
+  const evidence = dates?.date_evidence || { published: null, modified: null, note: "Dates are what the page or server declares; they are not independently verified." };
+  const basis = (day, own) => !day ? null : own?.date === day ? own : { date: day, basis: "html_metadata" };
+  const out = { ...evidence, published: basis(published, evidence.published), modified: basis(modified, evidence.modified) };
+  delete out.modified_before_published;
+  if (published && modified && modified < published) out.modified_before_published = true;
+  return { ...(published ? { published_date: published } : {}), ...(modified ? { modified_date: modified } : {}), date_evidence: out };
+}
 
 export async function fetchPage(env, {
   url,
@@ -10,13 +125,20 @@ export async function fetchPage(env, {
   const safe = publicUrl(url);
   const cap = Math.max(1000, Math.min(Number(max_chars) || 30000, 50000));
 
-  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw failure(t.includes("application/pdf")?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
-  if (!res.ok) throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
+  const res = await httpText(safe, { timeoutMs: options.timeoutMs || 12000, maxBytes: Math.min(options.maxBytes || 2_000_000,2_000_000), allowPartial:true, signal: options.signal, accept: r => { const t = (r.headers.get("content-type") || "").toLowerCase(); if (r.ok && !/(text|html|json|xml|javascript)/.test(t)) throw failure(isPdfResponse(r.headers)?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + t); }, headers: { "User-Agent": UA, "Accept": "text/html,text/plain,application/json,application/xml;q=0.9,*/*;q=0.5" } });
+  if (!res.ok) {
+    // A challenge served with a non-2xx status (Cloudflare uses 403 and 503) is an origin refusal, not a transient upstream error.
+    if (challengeFromMarkup(res.text, res.headers)) throw Object.assign(failure("SOURCE_BLOCKED","Source returned an access challenge; no alternate fetch is attempted."),{status:res.status});
+    throw Object.assign(failure("UPSTREAM_HTTP","HTTP " + res.status),{status:res.status,retryAfter:res.headers.get("retry-after")||undefined});
+  }
   const type = (res.headers.get("content-type") || "").toLowerCase();
-  if (!/(text|html|json|xml|javascript)/.test(type)) throw failure(type.includes("application/pdf")?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + type);
-  let text=res.text.trim(),title,extraction='text',tableRows=[];
+  if (!/(text|html|json|xml|javascript)/.test(type)) throw failure(isPdfResponse(res.headers)?"PDF_CONTENT":"UNSUPPORTED_CONTENT_TYPE","Unsupported content type: " + type);
+  let text=res.text.trim(),title,extraction='text',tableRows=[],metadata=null,dates=null;
   if(type.includes('html')){
     const $=load(res.text);title=$('title').first().text().replace(/\s+/g,' ').trim().slice(0,1000);
+    metadata=extractHtmlMetadata($,res.url);
+    // Declared dates are read before <script> (JSON-LD) is removed.
+    try{dates=extractPageDates($,res.headers);}catch{dates=null;}
     $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
     const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
@@ -32,8 +154,11 @@ export async function fetchPage(env, {
     root.find('h1,h2,h3,h4,p,li,tr,pre,blockquote,section,div').each((_,element)=>{$(element).append('\n');});
     text=root.text().replace(/[ \t\r]+/g,' ').replace(/ *\n */g,'\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  else{try{dates=extractPageDates(null,res.headers);}catch{dates=null;}}
+  // Reject bot walls before they can become evidence (HTML and plain text; JSON/XML payloads are data, not interstitials).
+  if(/html|text\/plain/.test(type)||res.headers.get("cf-mitigated"))assertNotChallenge({title:title??'',content:text},{headers:res.headers,status:res.status});
   if(!text)throw Object.assign(new Error('Page contains no readable source text.'),{code:'PAGE_EMPTY'});
-  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
+  return { url: res.url, renderer: "direct-fetch", content_type: type, title:title??'', extraction, content: text.slice(0, cap), truncated: text.length > cap || Boolean(res.clipped), source_truncated:Boolean(res.clipped),...mergeDates(metadata,dates),...(metadata?{metadata}:{}),...(options.includeTables&&tableRows.length?{table_rows:tableRows}:{}) };
 }
 
 export async function githubSearch(env, {

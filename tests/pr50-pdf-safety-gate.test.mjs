@@ -285,7 +285,7 @@ test('PDF_PAGE_LIMIT, PDF_BYTE_LIMIT, PDF_INVALID and PDF_NO_TEXT_LAYER keep the
  const src=await import('node:fs').then(fs=>fs.readFileSync(new URL('../src/research/pdf-pages.js',import.meta.url),'utf8'));
  assert.ok(!/failure\('PDF_DECODED_LIMIT'/.test(src),'nothing raises PDF_DECODED_LIMIT any more');
 });
-test('native extraction has a strict wall clock: a typed PDF_TIME_LIMIT, never an untyped abort, and the outer run abort keeps its reason',async()=>{
+test('native extraction has a strict wall clock: a typed PDF_TIME_LIMIT, never an untyped abort, and the outer run abort keeps its reason',async t=>{
  const dense=makePdf([Array.from({length:4000},(_,i)=>({text:'word'+i,x:72+(i%40)*10,y:780-Math.floor(i/40)*7}))]);
  const started=performance.now(),failed=await extractPdfBytes(dense.slice(),{timeLimitMs:1,maxChars:1e9}).catch(e=>e);
  assert.equal(failed.code,'PDF_TIME_LIMIT');assert.ok(performance.now()-started<2000);
@@ -295,6 +295,11 @@ test('native extraction has a strict wall clock: a typed PDF_TIME_LIMIT, never a
  // The default limit does not disturb ordinary extraction.
  assert.equal((await extractPdfBytes(makePdf(['fast one']))).content,'fast one');
  // An outer abort keeps its own reason even when the timer is also armed.
- const reason=new Error('outer run cancelled'),controller=new AbortController();setTimeout(()=>controller.abort(reason),0);
+ const reason=new Error('outer run cancelled'),controller=new AbortController();
+ const realSetTimeout=globalThis.setTimeout;let armed=false;
+ // A zero-delay timer can lose to a parser that finishes entirely in microtasks.
+ // Cancel as a microtask after the actual native time-limit timer is armed.
+ t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>{const timer=realSetTimeout(fn,ms,...args);if(ms===60_000&&!armed){armed=true;queueMicrotask(()=>controller.abort(reason));}return timer;});
  await assert.rejects(extractPdfBytes(dense.slice(),{signal:controller.signal,timeLimitMs:60_000,maxChars:1e9}),e=>e===reason);
+ assert.equal(armed,true,'native timer was armed before the outer abort');
 });

@@ -179,7 +179,7 @@ function mentions(text, phrase) {
 }
 // These are conservative lexical cues, not a natural-language inference model.
 // Keep qualified evidence for inspection, but do not count it as an assertion.
-const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas(?!\s+(?:seulement(?![\p{L}\p{N}])|(?:moins|plus)\s+de(?![\p{L}\p{N}])|(?:moins|plus)\s+d['\u2019]))|jamais|aucun|aucune|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
+const negationCue=/(?<![\p{L}\p{N}])(?:not(?!\s+only\b)|never|\p{L}*n['\u2019]t|no(?!\s+(?:less|more)\s+than\b)|cannot|pas(?!\s+(?:seulement(?![\p{L}\p{N}])|(?:moins|plus)\s+de(?![\p{L}\p{N}])|(?:moins|plus)\s+d['\u2019]))|nothing|none|neither|nor|nobody|jamais|aucun|aucune|rien|ni|(?:[\u0648\u0641])?(?:\u0644\u0645|\u0644\u0646|\u0644\u064a\u0633|\u0644\u064a\u0633\u062a|\u0644\u0627))(?![\p{L}\p{N}])/gu;
 // A determiner must start a word: the "a" ending "Tesla" or the "ill" ending "Bill" is not a determiner.
 // "this/that will" is the pronoun plus modal; "will of"/"will and testament" remains the noun.
 // "projects" after a bare name can be a verb or a noun; both are left uncertain rather than asserted.
@@ -190,7 +190,10 @@ const denialCue=/(?<![\p{L}\p{N}])(?:den(?:y|ies|ied|ying)|disput(?:e|es|ed|ing)
 // "missed target of 100": the number is a reference value, not a reported actual.
 const missedTargetCue=/(?<![\p{L}\p{N}])(?:(?:miss|beat|exceed)(?:s|ed|ing)?|(?:fell|falls|fall|falling)\s+short\s+of)\s+(?:(?:the|its|their|a|an|our|his|her)\s+)?(?:[\p{L}\p{N}.,%$-]+\s+){0,2}?(?:targets?|estimates?|forecasts?|expectations?|guidance|consensus|projections?|goals?|quotas?)(?![\p{L}\p{N}])|manqu\u00e9\p{L}*\s+(?:l['\u2019]|la\s+|le\s+)?(?:objectif|cible)|(?:\u0627\u062e\u0641\u0642|\u0641\u0634\u0644)\p{L}*\s+(?:\u0641\u064a\s+)?(?:\u062a\u062d\u0642\u064a\u0642\s+)?(?:\u0627\u0644\u0647\u062f\u0641|\u0627\u0644\u062a\u0648\u0642\u0639\u0627\u062a)/u;
 const upCue=/(?<![\p{L}\p{N}])(?:increas\p{L}*|rose|ris(?:e|es|en|ing)|grew|grow(?:s|n|th|ing)?|gain(?:s|ed|ing)?|jump(?:s|ed|ing)?|surg(?:e|es|ed|ing)|climb(?:s|ed|ing)?|improv(?:e|es|ed|ing)|up(?!\s+to(?![\p{L}\p{N}]))|higher|hausse|augment\p{L}*|progress\p{L}*|\u0627\u0631\u062a\u0641\u0639\p{L}*|\u0632\u0627\u062f\p{L}*|\u0632\u064a\u0627\u062f\p{L}*|\u0646\u0645\u0648|\u0646\u0645\u062a|\u0635\u0639\u062f\p{L}*)(?![\p{L}\p{N}])/gu;
-const downCue=/(?<![\p{L}\p{N}])(?:decreas\p{L}*|fell|fall(?:s|en|ing)?|drop(?:s|ped|ping)?|declin(?:e|es|ed|ing)|down|lower|dip(?:s|ped|ping)?|slump(?:s|ed|ing)?|shr(?:ank|unk|ink|inks|inking)|plung(?:e|es|ed|ing)|tumbl(?:e|es|ed|ing)|contract(?:s|ed|ing)?|baisse|diminu\p{L}*|chute|recul\p{L}*|\u0627\u0646\u062e\u0641\u0636\p{L}*|\u062a\u0631\u0627\u062c\u0639\p{L}*|\u0647\u0628\u0637\p{L}*|\u0646\u0632\u0644\p{L}*|\u0627\u0646\u062d\u062f\u0631\p{L}*)(?![\p{L}\p{N}])/gu;
+// noun "contract(s)" after a determiner/preposition and seasonal "fall" ("the fall of 2024", "last fall") are not movement; unmarked uses still count as movement (conservative).
+// A season word before "fall" ("early fall", "this fall") stays seasonal only when no movement complement follows: "fall in <noun>" and "fall of <non-year>" are movement; "fall 2024" is the season.
+// "contracts" directly followed by a magnitude ("contracts 12%", "contracts by 3%", "contracts to $2m") or a degree adverb ("contracts sharply") is the verb, even after a noun modifier ("supply contracts 12%").
+const downCue=/(?<![\p{L}\p{N}])(?:decreas\p{L}*|fell|fall(?:s|en|ing)|(?<!(?<![\p{L}\p{N}])(?:this|last|next|early|late|mid|(?:in|during|by|until|since|through)\s+the)[\s-])fall(?!\s+(?:19|20)\p{Nd}{2}(?![\p{L}\p{N}]))|(?<=(?<![\p{L}\p{N}])(?:this|last|next|early|late|mid|(?:in|during|by|until|since|through)\s+the)[\s-])fall(?=\s+(?:in|of)\s+(?!(?:(?:19|20)\p{Nd}{2}|(?:last|next|this|the)\s+(?:year|decade))(?![\p{L}\p{N}])))|drop(?:s|ped|ping)?|declin(?:e|es|ed|ing)|down|lower|dip(?:s|ped|ping)?|slump(?:s|ed|ing)?|shr(?:ank|unk|ink|inks|inking)|plung(?:e|es|ed|ing)|tumbl(?:e|es|ed|ing)|contract(?:ed|ing)|contracts(?=\s+(?:(?:by|to)\s+(?:(?:about|around|roughly|nearly|almost|approximately)\s+)?(?:[$\u20ac\u00a3]\s?)?\p{Nd}|(?:(?:about|around|roughly|nearly|almost|approximately)\s+)?(?:[$\u20ac\u00a3]\s?\p{Nd}|\p{Nd}[\p{Nd}.,]*\s?(?:%|percent|per\s?cent|points?|pp|bps)(?![\p{L}\p{N}])(?!\s+of(?![\p{L}\p{N}])))|(?:sharply|slightly|steeply|significantly|substantially|modestly|marginally|rapidly|moderately|dramatically|gradually|quickly|slowly)(?![\p{L}\p{N}])))|(?<!(?<![\p{L}\p{N}])(?:the|a|an|this|that|these|those|its|their|our|his|her|new|on|under|of|for|from|with|per|by|signed|won|awarded|government|federal|defen[cs]e|supply|service|employment|futures|\p{Nd}+)\s)contracts?(?!\s+(?:renewals?|worth|valued|value|awards?|with|for|from|to\s+(?:supply|build|provide|buy|deliver)|terms?|wins?)(?![\p{L}\p{N}]))|baisse|diminu\p{L}*|chute|recul\p{L}*|\u0627\u0646\u062e\u0641\u0636\p{L}*|\u062a\u0631\u0627\u062c\u0639\p{L}*|\u0647\u0628\u0637\p{L}*|\u0646\u0632\u0644\p{L}*|\u0627\u0646\u062d\u062f\u0631\p{L}*)(?![\p{L}\p{N}])/gu;
 // 'up' | 'down' | 'both' | null for the movement words of a clause.
 function directionOf(text){
  const up=new RegExp(upCue.source,'gu').test(text),down=new RegExp(downCue.source,'gu').test(text);
@@ -210,7 +213,7 @@ function modalMay(clause){
 // Brackets and quotation marks delimit a qualifier: a break inside them does not end the clause (see delimitedGroups).
 const clauseBreak=/[;\u061b]|\s+(?:but|mais|while|whereas|up from|down from|compared (?:with|to)|versus|alors que|contre|\u0628\u064a\u0646\u0645\u0627|\u0645\u0642\u0627\u0628\u0644|\u0648?\u0644\u0643\u0646)\s+|(?<=[.!?\u061f])\s+/giu;
 const sentenceBreak=/(?<=[.!?\u061f])\s+/gu;
-const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|not only|pas seulement|non seulement|over|under|about|around|approximately|between|up to|plus de|moins de|plus d['\u2019]|moins d['\u2019]|pas plus d['\u2019]|pas moins d['\u2019]|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
+const boundBefore=/(?:\b(?:more than|less than|at least|at most|no less than|no more than|not only|pas seulement|non seulement|over|under|above|below|beneath|exceed(?:s|ed|ing)?|in excess of|upwards of|nearly|almost|roughly|close to|as (?:much|many|high|low|few|little) as|about|around|approximately|between|up to|plus de|moins de|au-dessus d['\u2019e]\s*|au-del\u00e0 d['\u2019e]\s*|en dessous d['\u2019e]\s*|pr\u00e8s d['\u2019e]\s*|presque|d\u00e9pass\p{L}*|plus d['\u2019]|moins d['\u2019]|pas plus d['\u2019]|pas moins d['\u2019]|au moins|au plus|environ|entre)\s*|(?:\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0628\u064a\u0646|\u062a\u0642\u0631\u064a\u0628\u0627|\u0642\u0631\u0627\u0628\u0629|\u0645\u0627 \u064a\u0642\u0631\u0628 \u0645\u0646|\u064a\u062a\u062c\u0627\u0648\u0632|\u062a\u062c\u0627\u0648\u0632|\u0641\u0648\u0642|\u062a\u062d\u062a)\s*|[<>~\u2248\u2264\u2265]\s*)$/u;
 // Relative time expressions are reported, never resolved to calendar dates:
 // the reference point (publication, update or crawl time) is not established.
 const shiftCue=/(?<![\p{L}\p{N}])(?:(?:last|next|previous|prior|coming|past) (?:year|quarter|month|week|fiscal year)|(?:recent|past|last) (?:\p{Nd}+ |few |several )?(?:years|decades?)|ces (?:\p{Nd}+ |dix )?derni\u00e8res (?:ann\u00e9es|d\u00e9cennies)|la derni\u00e8re d\u00e9cennie|year[- ]to[- ]date|ytd|so far|to date|as of|since last|l'année (?:dernière|prochaine|passée)|l'an (?:dernier|prochain|passé)|jusqu'à présent|(?:العام|السنة|الشهر) (?:الماضي|الماضية|المقبل|القادم)|حتى الان)(?![\p{L}\p{N}])/gu;
@@ -264,11 +267,11 @@ function delimitedGroups(text){
   if(ch==='"'){
    const open=stack.findLastIndex(s=>s.close==='"');
    if(open>=0){pairs.push({start:stack[open].at,end:i});stack.length=open;}else stack.push({at:i,close:'"'});
-  }else if(closers[ch])stack.push({at:i,close:closers[ch]});
-  else if(closing.has(ch)){
+  }else if(closing.has(ch)&&stack.some(s=>s.close===ch)){
+   // Close an open delimiter before treating characters like “ (which closes „) as a new opener.
    const open=stack.findLastIndex(s=>s.close===ch);
-   if(open>=0){pairs.push({start:stack[open].at,end:i});stack.length=open;}
-  }
+   pairs.push({start:stack[open].at,end:i});stack.length=open;
+  }else if(closers[ch])stack.push({at:i,close:closers[ch]});
  }
  return pairs.map(p=>({...p,inner:text.slice(p.start+1,p.end)}));
 }
@@ -309,6 +312,8 @@ function splitQualifiers(clause,needle){
  for(const s of segments)if(!carrying.includes(s))qualifiers.push(s);
  return {main:carrying.join(' \u2014 '),time:segments.join(' '),qualifiers};
 }
+const qualifierBoundCue=/(?<![\p{L}\p{N}])(?:approximately|approx\.?|about|around|roughly|at least|at most|more than|less than|no less than|no more than|up to|over|under|environ|au moins|au plus|plus de|moins de|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u062a\u0642\u0631\u064a\u0628\u0627|\u0627\u0643\u062b\u0631 \u0645\u0646|\u0627\u0642\u0644 \u0645\u0646)(?![\p{L}\p{N}])|[<>~\u2248\u2264\u2265]/u;
+const contractedForecastCue=/(?<![\p{L}\p{N}])(?:won|shan)['\u2019]t(?![\p{L}\p{N}])/u;
 // Words that end a negation's scope before the value: a delimiter or coordinating or subordinating word
 // starts a new predicate, so a denial before it does not deny the value ("did not comment, and revenue rose 12%").
 // Arabic coordinators (و, أو, لكن, بل) are written attached to the next word and are not always conjunctions,
@@ -334,18 +339,21 @@ function analyzeAssertion(quote,value,time,{published_date}={}){
  const casedClauses=splitOutsideGroups(normalized,clauseBreak).filter(c=>mentions(c,needle));
  const flags=new Set();
  if(casedClauses.length!==1)flags.add('ambiguous_value_scope');
- const {main:casedMain,time:casedTime,qualifiers}=splitQualifiers(casedClauses[0]??normalized,needle);
- const clause=casedMain.toLowerCase(),timeText=(casedTime??casedMain).toLowerCase();
+ const selectedClause=casedClauses[0]??normalized;
+ const {main:casedMain,qualifiers}=splitQualifiers(selectedClause,needle);
+ const clause=casedMain.toLowerCase(),timeText=selectedClause.toLowerCase();
  const token=/^[-+]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:%)?$/u.test(needle),quantity=quantityNeedle.test(needle);
  const spans=valueSpans(clause,needle,token);
  const negative=[...clause.matchAll(negationCue)];
  if(negative.length)flags.add('negation_cue');
  if(negative.length>1||negative.some(cue=>!negationScopesValue(clause,cue,spans)))flags.add('ambiguous_negation_scope');
- if(hedgeCue.test(clause)||modalMay(casedMain))flags.add('hedging_or_forecast_cue');
+ if(hedgeCue.test(clause)||contractedForecastCue.test(clause)||modalMay(casedMain))flags.add('hedging_or_forecast_cue');
  for(const q of qualifiers){
+  const ql=q.toLowerCase();
   // Qualifier text cannot be tied to the value syntactically: a denial inside it is review-only, never a confirmed negation.
-  if([...q.toLowerCase().matchAll(negationCue)].length||denialCue.test(q.toLowerCase())){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
-  if(hedgeCue.test(q.toLowerCase())||modalMay(q))flags.add('hedging_or_forecast_cue');
+  if([...ql.matchAll(negationCue)].length||denialCue.test(ql)){flags.add('negation_cue');flags.add('ambiguous_negation_scope');}
+  if(hedgeCue.test(ql)||contractedForecastCue.test(ql)||modalMay(q))flags.add('hedging_or_forecast_cue');
+  if(qualifierBoundCue.test(ql))flags.add('comparison_or_approximation_cue');
  }
  // Denials of reporting, refusals to comment and declared falsehoods in the value's sentence cannot be assigned to the value.
  const sentences=splitOutsideGroups(normalized,sentenceBreak).filter(c=>mentions(c,needle));
@@ -362,7 +370,7 @@ function analyzeAssertion(quote,value,time,{published_date}={}){
  const years=new Set(timeText.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)||[]);
  if(years.size>1||time&&String(time)!=='unspecified'&&!mentions(timeText,time))flags.add('time_context_uncertain');
  // Temporal cues come from the whole clause, qualifiers included; temporalContext does its own lowercase normalization.
- const temporal=temporalContext(casedClauses[0]??normalized,{time,published_date});
+ const temporal=temporalContext(selectedClause,{time,published_date});
  for(const f of temporal.flags)flags.add(f);
  const all=[...flags];
  return {assertion:{plain_assertion:all.length===0,negation_candidate:all.length===1&&all[0]==='negation_cue',flags:all,temporal,method:'lexical_scope_review'},direction};

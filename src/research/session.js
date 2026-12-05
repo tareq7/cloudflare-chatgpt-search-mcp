@@ -3,6 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 import {sourcePriority} from '../core/source-kind.js';
+import {independenceUnit} from '../core/source-identity.js';
 const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
@@ -61,13 +62,13 @@ function planState(args,now,{legacy=false,callerFirst=true}={}){
  // Optional fields are added only when requested so existing schema-2 state,
  // stored identities and default planning remain byte-for-byte compatible.
  if(options.objectives.length)state.objectives=options.objectives;
- if(options.stop_when_sufficient)state.options={stop_when_sufficient:true};
+ if(options.stop_when_sufficient||options.batch_reads)state.options={...(options.stop_when_sufficient?{stop_when_sufficient:true}:{}),...(options.batch_reads?{batch_reads:true}:{})};
  return {state,provided,fullPlan,options};
 }
 // Caller objectives are user-authored coverage targets. They may generate one
 // bounded follow-up search each, never source-derived query text.
 function plannerOptions(args,{legacy=false}={}){
- if(legacy)return {objectives:[],stop_when_sufficient:false};
+ if(legacy)return {objectives:[],stop_when_sufficient:false,batch_reads:false};
  const raw=args.objectives===undefined?[]:args.objectives;
  if(!Array.isArray(raw)||raw.length>4)throw failure('INVALID_ARGUMENT','Supply at most four research objectives.');
  const seen=new Set(),objectives=[];
@@ -79,7 +80,8 @@ function plannerOptions(args,{legacy=false}={}){
   if(seen.has(text))continue;seen.add(text);objectives.push({objective:text,terms});
  }
  if(args.stop_when_sufficient!==undefined&&typeof args.stop_when_sufficient!=='boolean')throw failure('INVALID_ARGUMENT','stop_when_sufficient must be a boolean.');
- return {objectives,stop_when_sufficient:args.stop_when_sufficient===true};
+ if(args.batch_reads!==undefined&&typeof args.batch_reads!=='boolean')throw failure('INVALID_ARGUMENT','batch_reads must be a boolean.');
+ return {objectives,stop_when_sufficient:args.stop_when_sufficient===true,batch_reads:args.batch_reads===true};
 }
 export function initialState(args,now){return planState(args,now).state;}
 function startIdentity(args,plan){
@@ -88,7 +90,7 @@ function startIdentity(args,plan){
  // generated template tail. Future planner ordering cannot alias another request.
  // New optional inputs are included only when supplied, keeping identities of
  // previously stored requests stable while distinguishing new opt-in requests.
- return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[],...(plan.options.objectives.length?{objectives:plan.options.objectives.map(o=>o.objective)}:{}),...(plan.options.stop_when_sufficient?{stop_when_sufficient:true}:{})};
+ return {version:1,query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,angles:plan.provided,expansion_languages:args.expansion_languages||[],...(plan.options.objectives.length?{objectives:plan.options.objectives.map(o=>o.objective)}:{}),...(plan.options.stop_when_sufficient?{stop_when_sufficient:true}:{}),...(plan.options.batch_reads?{batch_reads:true}:{})};
 }
 const hashStart=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(enc(stable(value))))),x=>x.toString(16).padStart(2,'0')).join('');
 const legacyIdentity=s=>({query:s.query,language:s.language,max_rounds:s.max_rounds,max_sources:s.max_sources,min_domains:s.min_domains,planned_queries:s.planned_queries});
@@ -105,7 +107,7 @@ async function verifyExistingStart(row,args,now){
  // same-key replay and expose that ambiguity without rewriting the old plan.
  // Legacy rows predate objectives and early exit, so they cannot match them.
  const requested=plannerOptions(args);
- const conflicting=[...(requested.objectives.length?['objectives']:[]),...(requested.stop_when_sufficient?['stop_when_sufficient']:[])];
+ const conflicting=[...(requested.objectives.length?['objectives']:[]),...(requested.stop_when_sufficient?['stop_when_sufficient']:[]),...(requested.batch_reads?['batch_reads']:[])];
  if(conflicting.length)throw Object.assign(failure('IDEMPOTENCY_CONFLICT','Request key was already used for a legacy research plan created without: '+conflicting.join(', ')+'.'),{details:{conflicting_options:conflicting}});
  const candidates=[planState(args,now,{legacy:true,callerFirst:false}),planState(args,now,{legacy:true,callerFirst:true})];
  const matches=[];
@@ -117,7 +119,8 @@ async function verifyExistingStart(row,args,now){
  return 'legacy_plan_match_only';
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
-function domains(s){const hashes=new Set(),hosts=new Set();for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);if(x.verified_domain)hosts.add(x.verified_domain);}return [...hosts];}
+const candidateDomain=(state,x)=>optedIn(state)?independenceUnit(x.url)||x.domain:x.domain;
+function domains(s){const hashes=new Set(),hosts=new Set(),useUnit=optedIn(s);for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);const d=useUnit?(independenceUnit(x.verification?.url||x.url)||x.verified_domain):x.verified_domain;if(d)hosts.add(d);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
 // automatic search queries. Source text is never reinterpreted as instructions.
 // Match inflected forms only as an advisory lexical signal, not entailment.
@@ -191,6 +194,9 @@ export function evidenceGaps(state){
  const missing=terms.filter(t=>!has(t));
  const searchedQueries=new Set((state.searched||[]).map(x=>x.query));
  const searchedObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective').map(x=>x.objective));
+ // Relaxation of an objective rests only on a successful dedicated search; a failed
+ // attempt is still reported as searched but cannot relax anything.
+ const succeededObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective'&&!failedSearch(x)).map(x=>x.objective));
  // A term is advisory only when every condition holds: opted in; usable evidence
  // verified against a caller-declared other-language angle; every caller angle
  // searched; the original-language attempt to close the gap already ran; the
@@ -204,9 +210,21 @@ export function evidenceGaps(state){
  const queryIdentifiers=identifierTokens(state.query);
  const blocking=missing.filter(t=>!relaxable(t,conditions.original_language_gap_search,queryIdentifiers));
  const relaxed=new Set(missing.filter(t=>!blocking.includes(t)));
- const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
-  const blockers=miss.filter(t=>!relaxable(t,searched,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
-  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,...(credit?{search_credit:{query:credit.query,method:credit.method}}:{}),blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{})};});
+ // Relaxation of an objective is always recorded: the terms, the basis and, in an
+ // opt-in session, the reason a blocking term was not relaxed. Nothing is dropped.
+ const failedObjectives=new Set((state.searched||[]).filter(x=>x.method==='caller_objective'&&failedSearch(x)).map(x=>x.objective));
+ const withheldReason=(o,blockers,attempted,identifiers)=>{
+  if(failedObjectives.has(o.objective)&&!succeededObjectives.has(o.objective))return 'objective_search_failed';
+  if(!attempted)return 'objective_not_yet_searched';
+  if(!eligible)return 'cross_language_conditions_unmet';
+  return blockers.every(t=>languageNeutral(t)||identifiers.has(t))?'identifier_or_numeric_terms':'terms_present_in_caller_angle';
+ };
+ const objectives=(state.objectives||[]).map(o=>{const miss=o.terms.filter(t=>!has(t));const credit=searchedObjectives.has(o.objective)?null:objectiveCredit(state,o),searched=searchedObjectives.has(o.objective)||!!credit,attempted=succeededObjectives.has(o.objective)||!!credit,identifiers=identifierTokens(o.objective);
+  const blockers=miss.filter(t=>!relaxable(t,attempted,identifiers));for(const t of miss)if(!blockers.includes(t))relaxed.add(t);
+  const relaxedHere=miss.filter(t=>!blockers.includes(t));
+  return {objective:o.objective,covered_terms:o.terms.filter(t=>!miss.includes(t)),missing_terms:miss,lexically_covered:!miss.length,searched,...(credit?{search_credit:{query:credit.query,method:credit.method}}:{}),blocking:!!blockers.length,...(miss.length&&!blockers.length?{relaxed_terms:miss}:{}),
+   ...(relaxedHere.length?{relaxation:{terms:relaxedHere,basis:credit?'equivalent_search_credit':'objective_search_succeeded',requires:'cross_language_angle_evidence_and_original_language_gap_search'}}:{}),
+   ...(conditions.opt_in&&blockers.length?{relaxation_withheld:{terms:blockers,reason:withheldReason(o,blockers,attempted,identifiers)}}:{})};});
  return {query_terms:terms,covered_terms:terms.filter(t=>!missing.includes(t)),missing_terms:missing,blocking_missing_terms:blocking,advisory_missing_terms:missing.filter(t=>!blocking.includes(t)),lexical_gate:!missing.length?'none':blocking.length?'blocking':'advisory_cross_language',cross_language_sources,relaxed_terms:[...relaxed],relaxation_conditions:conditions,exact_covered_terms:terms.filter(t=>covered.has(t)),semantic_ranked_passages:semantic_passages,distinct_hosts:domains(state),target_hosts:state.min_domains,...(objectives.length?{objectives}:{}),lexical_coverage_only:true,coverage_method:'exact_and_conservative_morphological_aliases',semantic_signal_is_not_entailment:true};
 }
 const followupSuffix={en:['primary evidence data','independent evidence findings','original study methods','contradictory results limitations'],ar:['أدلة أولية وبيانات','أدلة مستقلة ونتائج','منهجية الدراسة الأصلية','نتائج متعارضة وقيود'],fr:['preuves primaires données','résultats sources indépendantes','méthodes étude originale','résultats contradictoires limites']};
@@ -279,6 +297,7 @@ export function stopCriteria(state){
  if(early&&state.searched.some(x=>x.method==='counter_evidence'&&x.truncated))advisories.push('The counter-evidence search result set was truncated; it cannot satisfy the counter-evidence gates.');
  if(state.searched.some(x=>x.rerank?.reason==='JINA_KEY_NOT_CONFIGURED'))advisories.push('Semantic result reranking was skipped because JINA_API_KEY is not configured; provider result order was used.');
  if(gaps.relaxed_terms.length)advisories.push('Cross-language relaxation applied to terms: '+gaps.relaxed_terms.join(', ')+'.');
+ for(const o of gaps.objectives||[])if(o.relaxation)advisories.push('Objective "'+o.objective+'" relaxed for terms '+o.relaxation.terms.join(', ')+' ('+o.relaxation.basis+').');
  return {mode:early?'stop_when_sufficient':'default',sufficient,unmet,...(gates?{early_stop_gates:gates}:{}),limits:{max_rounds:state.max_rounds,rounds_used:rounds,max_sources:state.max_sources,sources_checked:checked,round_budget_exhausted:roundsOut,source_budget_exhausted:sourcesOut},advisories,completion_confidence:sufficient?'gated':roundsOut||sourcesOut?'budget_exhausted':'not_sufficient',sufficiency_is_not_truth_verification:true};
 }
 // Opt-in sessions complete only when every gate passed; otherwise they ended on budget.
@@ -298,7 +317,7 @@ export function nextAction(state){
  if(state.schema!==2){
   if(verifiedDomains.size>=state.min_domains)return null;
   if(checked.length<state.max_sources){
-   const candidates=state.sources.filter(s=>!s.checked).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain)));
+   const candidates=state.sources.filter(s=>!s.checked).sort((a,b)=>Number(verifiedDomains.has(candidateDomain(state,a)))-Number(verifiedDomains.has(candidateDomain(state,b))));
    if(candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
   }
   if(checked.length<state.max_sources&&state.searched.length<state.planned_queries.length)return {type:'search',...state.planned_queries[state.searched.length]};
@@ -312,7 +331,7 @@ export function nextAction(state){
  // host-coverage group, until one usable counter read exists.
  const counterRead=checked.some(x=>counterMember(x)&&cleanRead(x)&&usable(x));
  const counterRank=x=>early&&!counterRead?Number(counterMember(x)):0;
- const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(a.domain))-Number(verifiedDomains.has(b.domain))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
+ const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(candidateDomain(state,a)))-Number(verifiedDomains.has(candidateDomain(state,b)))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
  const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
  const explicitAngle=state.planned_queries.find(x=>isCallerAngle(x)&&!state.searched.some(y=>y.query===x.query));
@@ -322,7 +341,14 @@ export function nextAction(state){
   const step=adaptiveSearch(state,gaps,{early});
   if(step)return step;
  }
- if(checked.length<state.max_sources&&candidates.length)return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+ if(checked.length<state.max_sources&&candidates.length){
+  if(state.options?.batch_reads&&checked.length+1<state.max_sources&&candidates.length>1){
+   const first=candidates[0],firstUnit=independenceUnit(first.url)||first.domain;
+   const second=candidates.slice(1).find(c=>(independenceUnit(c.url)||c.domain)!==firstUnit);
+   if(second)return {type:'batch_read',targets:[{url:first.url,verification_query:first.verification_query},{url:second.url,verification_query:second.verification_query}]};
+  }
+  return {type:'read',url:candidates[0].url,verification_query:candidates[0].verification_query};
+ }
  if(canSearch){const step=adaptiveSearch(state,gaps,{early});if(step)return step;}
  return null;
 }
@@ -343,14 +369,17 @@ export function addSources(state,results,step){
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;
     // Keep checked evidence and active leases intact. Refresh the bounded
-    // candidate pool on follow-up searches, prioritizing missing domains.
+    // candidate pool on follow-up searches, prioritizing missing domains and
+    // preserving counter-evidence candidates for opt-in sessions.
     const verified=new Set(domains(state));
-    const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked)
-      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(b.x.domain))-Number(verified.has(a.x.domain))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
+    const protectCounter=optedIn(state)&&!state.sources.some(x=>x.checked&&counterMember(x)&&cleanRead(x)&&usable(x));
+    const incomingCounter=protectCounter&&counterMember(source);
+    const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked&&!(protectCounter&&counterMember(x)))
+      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(candidateDomain(state,b.x)))-Number(verified.has(candidateDomain(state,a.x)))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
     const victim=replaceable[0];
     if(!victim)continue;
-    if(!victim.x.title_flags?.length){
-     const victimCovered=verified.has(victim.x.domain),sourceCovered=verified.has(source.domain);
+    if(!victim.x.title_flags?.length&&!incomingCounter){
+     const victimCovered=verified.has(candidateDomain(state,victim.x)),sourceCovered=verified.has(candidateDomain(state,source));
      if(!victimCovered&&sourceCovered)continue;
      if(victimCovered===sourceCovered&&source.search_rank_score<=(victim.x.search_rank_score||0))continue;
     }
@@ -408,29 +437,59 @@ export class ResearchSessions{
   if(action==='cancel')return this.storage.transactionSync(()=>{const row=this.read(id,now),s=JSON.parse(row.state);if(terminal.has(s.status))return view(id,s,args);s.status='cancelled';s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=? WHERE id=?',enc(s),s.revision,id);return {...view(id,s,args),in_flight:!!row.lease&&row.lease_until>now};});
   if(action!=='advance')throw failure('INVALID_ARGUMENT','Unknown research action.');
   if(!Number.isInteger(args.expected_revision))throw failure('INVALID_ARGUMENT','expected_revision from the latest status is required.');
+  // Adapted from PR69 (f2fe8c5). Optional max_steps (1 to 3, default 1) runs several
+  // sequential steps per call to cut round trips. At most one search runs per call,
+  // each step commits and fences on its own, and a step is never started past a
+  // terminal, stale, retryable, in-flight or changed-revision response. The default
+  // is the historical single step with unchanged output.
+  const maxSteps=Math.max(1,Math.min(3,Number.isInteger(args.max_steps)?args.max_steps:1)),started=this.clock();
+  let expected=args.expected_revision,response,steps=0,searches=0;
+  for(;;){
+   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0});
+   response=r.response;
+   if(!r.step)break;
+   steps++;if(r.step==='search')searches++;
+   if(steps>=maxSteps||terminal.has(response.status)||response.stale_step_discarded||response.retryable||response.in_flight||response.revision_changed||this.clock()-started>30000)break;
+   expected=response.revision;
+  }
+  return maxSteps>1?{...response,steps_run:steps}:response;
+ }
+ // One research step: claim it under a lease, run it, commit it.
+ async advanceOnce(id,args,{allowSearch=true}={}){
+  const now=this.clock();
   const claimed=this.storage.transactionSync(()=>{
    const row=this.read(id,now),s=JSON.parse(row.state);
    if(s.revision!==args.expected_revision||terminal.has(s.status))return {response:{...view(id,s,args),revision_changed:s.revision!==args.expected_revision}};
    if(row.lease&&row.lease_until>now)return {response:{...view(id,s,args),in_flight:true}};
    const step=nextAction(s);
+   if(step&&step.type==='search'&&!allowSearch)return {response:view(id,s,args)};
    if(!step){s.status=settledStatus(s);s.revision++;s.updated_at=now;this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=?',enc(s),s.revision,id);return {response:view(id,s,args)};}
    const lease=crypto.randomUUID();this.sql.exec('UPDATE research_sessions SET lease=?,lease_until=? WHERE id=?',lease,now+LEASE,id);
    return {step,s,lease};
   });
-  if(claimed.response)return claimed.response;
-  const {step,s,lease}=claimed;let result,error;
+  if(claimed.response)return {response:claimed.response,step:null};
+  const {step,s,lease}=claimed;let result,error,batchOutcomes;
   // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
    if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
-   else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2});
+   else if(step.type==='batch_read'){
+    batchOutcomes=await Promise.all(step.targets.map(async target=>{
+     try{return {target,value:await this.execute('verify_passages',{url:target.url,query:target.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank})};}
+     catch(e){return {target,error:safeError(e)};}
+    }));
+   }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
   }catch(e){error=safeError(e);}
   // A late result must never overwrite a cancelled, expired or newer step.
-  return this.storage.transactionSync(()=>{
+  const response=this.storage.transactionSync(()=>{
    const end=this.clock(),row=this.read(id,end),current=JSON.parse(row.state);
    if(row.lease!==lease||current.revision!==s.revision||terminal.has(current.status)){
     if(row.lease===lease)this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
     return {...view(id,current,args),stale_step_discarded:true};
+   }
+   if(step.type==='batch_read'&&batchOutcomes?.every(o=>o.error&&admissionErrors.has(o.error.code))){
+    this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
+    return {...view(id,current,args),retryable:true,step_error:batchOutcomes[0].error};
    }
    if(error&&admissionErrors.has(error.code)){
     this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);
@@ -441,6 +500,15 @@ export class ResearchSessions{
     current.searched.push(entry);
     const added=addSources(current,result?.results,step);
     if(current.schema===2)entry.new_sources=added;
+   }else if(step.type==='batch_read'){
+    for(const outcome of batchOutcomes||[]){
+     if(outcome.error&&admissionErrors.has(outcome.error.code))continue;
+     const source=current.sources.find(x=>x.url===outcome.target.url);
+     if(!source)continue;
+     source.checked=true;
+     if(outcome.error){source.error=outcome.error;current.errors.push({type:'read',...outcome.target,...outcome.error});}
+     else{source.verification={...outcome.value,passages:(outcome.value.passages||[]).slice(0,2)};source.verified_domain=host(outcome.value.url);}
+    }
    }else{
     const source=current.sources.find(x=>x.url===step.url);source.checked=true;
     if(error)source.error=error;else{source.verification={...result,passages:(result.passages||[]).slice(0,2)};source.verified_domain=host(result.url);}
@@ -451,5 +519,6 @@ export class ResearchSessions{
    this.sql.exec('UPDATE research_sessions SET state=?,revision=?,lease=NULL,lease_until=0 WHERE id=? AND lease=?',enc(current),current.revision,id,lease);
    return view(id,current,args);
   });
+  return {response,step:response.stale_step_discarded||response.retryable?null:step.type};
  }
 }

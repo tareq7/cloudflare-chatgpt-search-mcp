@@ -251,6 +251,66 @@
     "content": "Synthetic reader text",
     "truncated": false
    }
+  },
+  {
+   "tool": "batch_read",
+   "elapsed_ms": 55000,
+   "value": {
+    "provider": "direct",
+    "results": [
+     {
+      "url": "https://batch-fixture.example.org/4",
+      "content": "Synthetic four",
+      "extraction": "main"
+     }
+    ],
+    "errors": [
+     {
+      "url": "https://restricted-fixture.example.org/5",
+      "code": "SOURCE_ACCESS_RESTRICTED"
+     },
+     {
+      "url": "https://batch-fixture.example.org/6.pdf",
+      "code": "PDF_PAGE_LIMIT"
+     },
+     {
+      "code": "DEADLINE_EXCEEDED"
+     }
+    ],
+    "partial": true
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 410,
+   "error": {
+    "code": "SOURCE_ACCESS_RESTRICTED",
+    "status": 403
+   }
+  },
+  {
+   "tool": "fetch_page",
+   "elapsed_ms": 350,
+   "error": {
+    "code": "PDF_NO_TEXT_LAYER"
+   }
+  },
+  {
+   "tool": "tavily_search",
+   "elapsed_ms": 300,
+   "args": {},
+   "error": {
+    "code": "TAVILY_HTTP_432",
+    "status": 432
+   }
+  },
+  {
+   "tool": "tavily_extract",
+   "elapsed_ms": 310,
+   "error": {
+    "code": "TAVILY_HTTP_433",
+    "status": 433
+   }
   }
  ]
 }

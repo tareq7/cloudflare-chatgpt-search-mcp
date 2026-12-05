@@ -2,14 +2,15 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.11.1)
+## Current tools (v1.13.0 — 38 tools)
 
 | Tool | Purpose |
 | --- | --- |
-| web_search | Concurrently query configured Tavily/Jina indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist; keyless YOU.COM fallback for queries with no results; merge/deduplicate/rank evidence |
-| deep_search | Up to four query angles with the same routing as web_search, optional Jina reranking |
-| batch_read | Extract up to four public pages |
-| fetch_page | Direct public HTML/text/JSON/XML extraction |
+| web_search | Concurrently query configured Tavily/Jina indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist; supports `include_domains`, `exclude_domains`, `filetype`, `latency_budget_ms`, `diversify_by_site`, `suggested_tools` hints, and keyless YOU.COM fallback |
+| deep_search | Up to four query angles with the same routing/filtering as `web_search`, optional Jina reranking |
+| search_and_verify | One-call composite orchestrator: site-diverse search + concurrent `verify_passages` across top 1–3 distinct sites + optional `verify_claims` |
+| batch_read | Extract up to four public pages (`provider: "direct" \| "jina" \| "auto"`) |
+| fetch_page | Direct public HTML/text/JSON/XML extraction with structured JSON-LD/meta/canonical/DOI metadata |
 | github_search | Public repositories, issues and pull requests (owner-approved exception) |
 | jina_read | Public pages/PDFs, authenticated when key configured |
 | jina_search | Authenticated web search |
@@ -19,10 +20,15 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 | tavily_research / tavily_research_status | Start asynchronous research and retrieve status |
 | tavily_usage / tavily_logs | Provider usage and request metadata |
 | tavily_feedback | Submit explicit feedback |
-| you_free_search | Keyless YOU.COM fallback |
+| you_free_search | Keyless YOU.COM fallback (with MCP session reuse) |
 | archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata; official fallback coverage is explicit |
-| validate_citation | Exact quotation check |
-| research_session | Persistent owner-scoped research with resumable search and read steps |
+| scholarly_search | Keyless scholarly search across OpenAlex, arXiv, and Europe PMC |
+| sec_edgar_search | Keyless US SEC EDGAR full-text filings and GLEIF LEI entity/ownership lookup |
+| wiki_lookup | Keyless multilingual Wikipedia summaries, cross-lingual links, and Wikidata QID disambiguation |
+| tech_registry_search | Keyless OSV.dev vulnerabilities, npm, PyPI, and IETF Datatracker RFC metadata |
+| discover_site | Keyless bounded site discovery via `robots.txt`, 1-level sitemaps, and RSS/Atom feeds |
+| validate_citation | Hardened exact quotation check (PDF/JS-shell fallback, origin restriction refusal, injection flags) |
+| research_session | Persistent owner-scoped research with resumable search/read steps, optional `objectives`, `stop_when_sufficient`, and opt-in `batch_reads` |
 | verify_passages | Original-source passages, quotation presence and structured rows |
 | brave_search | Independent index; free-only verified configuration, no result retention |
 | world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |
@@ -34,7 +40,7 @@ Owner-authenticated Cloudflare Workers MCP for public web search, evidence extra
 
 Remote requests require owner authentication using OAuth 2.1, PKCE and owner credential verification. All remote tools use the shared Durable Object coordinator, bounded provider HTTP transport and concurrency gates. Provider secrets are supplied server-side; credentials are never accepted as tool arguments or sent to redirects. Local stdio trusts the local process, not remote callers; use a sandbox/isolated network for arbitrary URLs.
 
-The global kill switch disables upstream tool execution. Tavily is enabled whenever TAVILY_API_KEY is configured unless TAVILY_ENABLED is exactly "0". The checked-in Wrangler template sets it to "0"; change it in your private configuration to enable Tavily. No local credit, daily, hourly, monthly or rolling usage cap is imposed on any provider or tool. Credits may be used freely as needed. Actual provider and Cloudflare platform limits still apply; concurrency, bounded requests, authentication and emergency shutdown remain. Cached reads and searches have short TTLs; fresh=true bypasses supported caches. The returned cache status distinguishes reused results from current requests. Research creation and feedback are never automatically replayed or cached. MCP requests are limited to 32 KiB; research attachment data is limited to 20,000 Base64 characters total, and the entire encoded request must fit. Use external public source URLs or shorter excerpts for larger material.
+The global kill switch (`GLOBAL_KILL_SWITCH`, exactly "1" to disable or "0" to enable) disables upstream tool execution. A guarded release treats an explicit "1" as deliberate maintenance (not performed, exit status 3, never a readiness pass) and fails closed on a missing or malformed value; see docs/release-acceptance.md. Tavily is enabled whenever TAVILY_API_KEY is configured unless TAVILY_ENABLED is exactly "0". The checked-in Wrangler template sets it to "0"; change it in your private configuration to enable Tavily. No local credit, daily, hourly, monthly or rolling usage cap is imposed on any provider or tool. Credits may be used freely as needed. Actual provider and Cloudflare platform limits still apply; concurrency, bounded requests, authentication and emergency shutdown remain. Cached reads and searches have short TTLs; fresh=true bypasses supported caches. The returned cache status distinguishes reused results from current requests. Research creation and feedback are never automatically replayed or cached. MCP requests are limited to 32 KiB; research attachment data is limited to 20,000 Base64 characters total, and the entire encoded request must fit. Use external public source URLs or shorter excerpts for larger material.
 
 ## Development
 
@@ -80,7 +86,7 @@ Tool execution uses a bounded FIFO admission queue (four active, up to 32 queued
 
 ## Research and reliability improvements (1.9.0)
 
-The public catalog contains 32 tools. Standalone providers remain standalone; no daily usage or credit ceiling is added.
+The public catalog contains 38 tools. Standalone providers remain standalone; no daily usage or credit ceiling is added.
 
 - `gdelt_news(search_in="fast")`: opt-in lightweight mode: one 5-second DOC request (256 KiB cap), then at most one 3-second RSS title sample (256 KiB cap) for simple queries without a source-language constraint. Partial coverage and errors are explicit; no bulk datasets, external processing, or additional dependencies. Existing modes unchanged.
 - GDELT results use deterministic title-clause ranking (description overlap as a secondary signal only for GAL metadata), conservative URL/tracking and exact unclipped long-headline deduplication within the same observation day and known language, and bounded early stopping. These are heuristics over sampled candidates, not semantic relevance or verified syndication. Automatic sampling skips exact dataset URLs with confirmed 404s in a five-minute, 256-entry isolate-local cache; explicit batches always retry. Ranking is limited to candidates already sampled; stop fetching batches once enough unique results are available to preserve latency. No extra requests or raised file limits.
@@ -93,7 +99,7 @@ The public catalog contains 32 tools. Standalone providers remain standalone; no
 - `verify_claims:true` compares attributed quotation/context observations. Optional `claims` entries provide subject, metric, value, unit, time, source_url and quote. Conflicts and corroboration are review candidates; truth and source independence are never asserted from provider agreement.
 - Provider concurrency increases after successes and decreases after failures within existing hard ceilings. Expired circuits admit one traffic-driven recovery probe. Retry-After is never shortened; cancelled or undispatched admissions do not create outage circuits. No background polling is added.
 - Warm-owner circuit memoization and in-memory network admission remove repeated per-fetch SQL execution leases while retaining durable tool leases, rate-limit state and observations. This removes five SQL statements from a normal first upstream fetch and six on subsequent fetches to that warm resource, compared with 1.8.1. Actual billed resource reductions depend on workload.
-- `node --test tests/release-acceptance.test.mjs` checks all 32 registered tool contracts, error envelopes, owner dispatch and kill switches with synthetic providers. It never submits live feedback.
+- `node --test tests/release-acceptance.test.mjs` checks all 38 registered tool contracts, error envelopes, owner dispatch and kill switches with synthetic providers. It never submits live feedback.
 - `node scripts/relevance-benchmark.mjs --check` evaluates reproducible Arabic/English/French judged fixtures using nDCG, MRR and precision. These synthetic regression judgments do not establish production relevance gains. See [release acceptance](docs/release-acceptance.md) for live judged dataset comparisons.
 
 Per-call bounds prevent runaway bytes, memory and fan-out; they do not restrict daily usage. Failed or incomplete samples never establish that no matching coverage exists.
@@ -129,4 +135,4 @@ Release automation uses a dedicated readiness credential restricted to GET /rele
 
 ### v1.12.0 output contracts
 
-All 32 advertised tools now declare output schemas through the MCP SDK. The generated catalog includes both input and output schemas, and CI verifies coverage and drift. Contracts validate stable response fields while preserving provider-owned extensions and explicitly compacted responses. See [research and output contract acceptance targets](docs/research-output-targets.md).
+All 38 advertised tools now declare output schemas through the MCP SDK. The generated catalog includes both input and output schemas, and CI verifies coverage and drift. Contracts validate stable response fields while preserving provider-owned extensions and explicitly compacted responses. See [research and output contract acceptance targets](docs/research-output-targets.md).

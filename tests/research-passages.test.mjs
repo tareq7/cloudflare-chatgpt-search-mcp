@@ -58,13 +58,17 @@ test('weak single-term windows are excluded but a literal quotation is retained'
  const q=selectPassages('storage is common.','storage benchmark latency',{quote:'storage is common'});
  assert.equal(q.passages.length,1);assert.equal(q.quote_status,'present_in_extracted_text');
 });
-test('challenge detection attempts Reader fallback and rejects a repeated challenge',async()=>{
+test('a challenge page is refused without Reader fallback, while Reader still repairs an empty extraction',async()=>{
+ // Reconciliation (review findings 1 and 2): a bot wall is the origin refusing an automated reader, so it is no longer
+ // "repaired" through Reader. Ordinary extraction defects (empty text) still fall back.
  const challenge={url:'https://example.com/',title:'Just a moment...',content:'Checking your browser. Cloudflare security verification.'};
- const r=await verifyPassages({}, {url:'https://example.com/',query:'storage latency'},{
-  direct:async()=>challenge,reader:async()=>({url:'https://example.com/',title:'Official documentation',content:'Storage latency is measured in milliseconds.'})
- });
+ const clean={url:'https://example.com/',title:'Official documentation',content:'Storage latency is measured in milliseconds.'};
+ let readerCalls=0;
+ await assert.rejects(verifyPassages({}, {url:'https://example.com/',query:'storage latency'},{direct:async()=>challenge,reader:async()=>{readerCalls++;return clean;}}),{code:'SOURCE_BLOCKED'});
+ assert.equal(readerCalls,0,'Reader must not be asked for a page the origin challenged');
+ const r=await verifyPassages({}, {url:'https://example.com/',query:'storage latency'},{direct:async()=>({url:'https://example.com/',title:'',content:''}),reader:async()=>clean});
  assert.equal(r.extraction,'jina_reader');assert.ok(r.passages.length);
- await assert.rejects(verifyPassages({}, {url:'https://example.com/',query:'storage latency'},{direct:async()=>challenge,reader:async()=>challenge}),{code:'SOURCE_BLOCKED'});
+ await assert.rejects(verifyPassages({}, {url:'https://example.com/',query:'storage latency'},{direct:async()=>({url:'https://example.com/',title:'',content:''}),reader:async()=>challenge}),{code:'SOURCE_BLOCKED'});
 });
 
 test('adaptive follow-up uses observed term gaps but never source-controlled text',()=>{

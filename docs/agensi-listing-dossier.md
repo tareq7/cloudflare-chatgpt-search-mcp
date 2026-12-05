@@ -80,7 +80,7 @@ Provider stack (each is optional unless noted):
 - **`github_search`**: Public repositories, issues and pull requests (no code search).
 - **Official data and regulations**: `world_bank_indicator`, `eurostat_data`, `un_comtrade_preview`, `federal_register_search`.
 
-All 32 tools are listed in `SKILL.md` `allowed-tools`.
+All 38 tools are listed in `SKILL.md` `allowed-tools`.
 
 ### Installation
 

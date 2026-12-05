@@ -105,8 +105,20 @@ test('replay counts every event once, and classifies outcomes and extraction as 
  const web=r.tools.find(t=>t.tool==='web_search');assert.equal(web.latency.overflow,1);assert.equal(web.latency.p99_le_ms,null);
  const fetch=r.tools.find(t=>t.tool==='fetch_page');assert.equal(fetch.outcomes.unclassified_error,1);assert.equal(fetch.outcomes.invalid_request,1);
  assert.ok(!r.extraction.some(x=>x.tool==='fetch_page'&&x.pages>1&&x.outcome==='fetch_failed'));
- assert.equal(r.extraction.reduce((s,x)=>s+(x.tool==='fetch_page'?x.pages:0),0),6,'invalid request is not an extraction attempt');
+ assert.equal(r.extraction.reduce((s,x)=>s+(x.tool==='fetch_page'?x.pages:0),0),8,'invalid request is not an extraction attempt');
  const jinaFr=r.quality.find(q=>q.provider==='jina'&&q.language==='fr');assert.equal(jinaFr.samples,3,'cache hit excluded; direct + aggregate counted');
+});
+test('replay pins quota, origin-refusal, PDF and deadline-marker outcomes without counting the url-less marker',()=>{
+ const r=replay(replayFixture),tool=n=>r.tools.find(t=>t.tool===n),ext=(t,o)=>r.extraction.find(x=>x.tool===t&&x.outcome===o)?.pages||0;
+ assert.equal(tool('tavily_search').outcomes.auth_or_quota,1,'TAVILY_HTTP_432');assert.equal(tool('tavily_extract').outcomes.auth_or_quota,1,'TAVILY_HTTP_433');
+ assert.equal(tool('fetch_page').outcomes.upstream_error,5,'SOURCE_ACCESS_RESTRICTED (status 403) stays upstream_error: 3 earlier failures + it + PDF_NO_TEXT_LAYER');
+ assert.equal(tool('fetch_page').outcomes.auth_or_quota,0);
+ assert.equal(ext('tavily_extract','provider_failed'),0,'a whole-call failure is not attributed to pages');
+ assert.equal(ext('batch_read','timeout'),0,'the url-less deadline marker is not a timeout page');
+ assert.equal(r.extraction.filter(x=>x.tool==='batch_read').reduce((s,x)=>s+x.pages,0),6,'3 earlier pages + 1 success + 2 url-bearing page errors; the marker is excluded');
+ assert.equal(ext('batch_read','blocked_or_redirect'),1);assert.equal(ext('batch_read','too_large'),1);
+ assert.equal(tool('batch_read').outcomes.partial,2,'the marker still makes the call partial');
+ assert.equal(ext('fetch_page','blocked_or_redirect'),1);assert.equal(ext('fetch_page','no_readable_text'),2);
 });
 test('replay fixtures must be license-safe and record elapsed time instead of reading a clock',()=>{
  const bad=[f=>{f.license='proprietary';},f=>{delete f.license;},f=>{f.origin='production_capture';},f=>{f.origin='public_licensed';},f=>{f.clock='yesterday';},f=>{delete f.events[0].elapsed_ms;},f=>{f.events[0].error={code:'X'};},f=>{f.events=[];}];
@@ -233,4 +245,22 @@ test('assertFreshDisjoint demands both reserved samples and rejects ID or normal
  assert.throws(()=>assertFreshDisjoint({...fresh,split:'dev'},[dev,hold]),/Not a fresh split/);
  assert.throws(()=>assertFreshDisjoint(fresh,[dev,dev]),/distinct development and holdout/);
  assert.throws(()=>assertFreshDisjoint(fresh,[dev,{queries:[...hold.queries,dev.queries[0]]}]),/distinct development and holdout/);
+});
+test('committed fixtures keep the French fresh split isolated from every development fixture and the replay input',()=>{
+ const texts=(value,out=[])=>{
+  if(Array.isArray(value))value.forEach(v=>texts(v,out));
+  else if(value&&typeof value==='object'){for(const [k,v] of Object.entries(value)){if((k==='query'||k==='queries')&&typeof v==='string')out.push(v);else if(k==='queries'&&Array.isArray(v)&&v.every(x=>typeof x==='string'))out.push(...v);else texts(v,out);}}
+  return out;
+ };
+ const key=q=>normalizeQuery(q);
+ const fresh=pool.queries.filter(q=>q.split==='fresh'&&q.language==='fr');
+ assert.ok(fresh.length>=2,'the committed pool carries French fresh queries');
+ const development=new Map([['relevance-judgments',texts(read('./fixtures/relevance-judgments.json'))],['query-corpus',texts(read('./fixtures/query-corpus.json'))],['telemetry-replay',texts(replayFixture)],['pool dev/holdout',pool.queries.filter(q=>q.split!=='fresh').map(q=>q.query)]]);
+ for(const [name,list] of development){
+  const seen=new Set(list.map(key));
+  for(const q of fresh)assert.equal(seen.has(key(q.query)),false,q.id+' leaks into '+name);
+ }
+ // The guard itself detects an injected overlap, including casing/spacing variants.
+ const poisoned=new Set([...development.get('relevance-judgments'),'  Statut   AUTO-entrepreneur plafond '].map(key));
+ assert.equal(poisoned.has(key(fresh.find(q=>q.id==='fr-fresh-1').query)),true);
 });

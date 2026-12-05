@@ -364,3 +364,54 @@ test('end-to-end: a truncated or limit-hit counter-evidence search leaves an opt
  const d=await drive(plain.sessions,{action:'start',request_key:'remaining-trunc-default',query:'storage latency',min_domains:2});
  assert.ok(d.searches.every(x=>!('truncated' in x)));
 });
+
+// --- Objective relaxation requires a successful dedicated objective search ---
+const OBJECTIVE='fiabilité durabilité';
+const FR_ANGLE=[{query:'latence de stockage',language:'fr'}];
+function objectiveState(){
+ const s=initialState({query:'storage latency',min_domains:2,max_rounds:8,stop_when_sufficient:true,angles:FR_ANGLE,objectives:[OBJECTIVE]},0);
+ s.searched=run(s,['original','caller_supplied_angle','counter_evidence']);
+ s.sources=[verified('fr-one.example','storage latency la latence de stockage mesurée',{verification_query:'latence de stockage'}),verified('fr-two.example','storage latency latence du stockage',{verification_query:'latence de stockage'}),verified('critic.example','storage latency limites',{found_by:'counter_evidence',verification_query:'latence de stockage'})];
+ return s;
+}
+const objectiveEntry=(s,extra={})=>({query:s.query+' '+OBJECTIVE,language:s.language,method:'caller_objective',objective:OBJECTIVE,reason:'uncovered_objective',checked_sources_at_search:3,results:2,...extra});
+test('a failed dedicated objective search never relaxes the objective or satisfies the early-stop gate',()=>{
+ const failures={'non-admission provider error':{partial:true,error:{code:'UPSTREAM_HTTP',message:'x'}},'partial result with errors[]':{partial:true,errors:[{provider:'jina',code:'TIMEOUT'}]}};
+ for(const [label,failure] of Object.entries(failures)){
+  const s=objectiveState();s.searched.push(objectiveEntry(s,failure));
+  const o=evidenceGaps(s).objectives[0];
+  assert.equal(o.blocking,true,label);assert.equal('relaxed_terms' in o,false,label);
+  assert.equal(o.searched,true,label+': reported searched field is unchanged');assert.equal('search_credit' in o,false,label);
+  const c=stopCriteria(s);
+  assert.equal(c.sufficient,false,label);assert.ok(c.unmet.includes('caller_objectives'),label);
+ }
+ // Control: the same entry without a failure still relaxes.
+ const ok=objectiveState();ok.searched.push(objectiveEntry(ok));
+ const o=evidenceGaps(ok).objectives[0];
+ assert.equal(o.blocking,false);assert.deepEqual(o.relaxed_terms,o.missing_terms);assert.ok(o.relaxed_terms.length>0);
+ assert.equal(stopCriteria(ok).sufficient,true);assert.equal(nextAction(ok),null);
+});
+
+test('end-to-end: a failed caller_objective search leaves an opt-in session exhausted, not complete',async t=>{
+ const provider=failObjective=>(tool,args,calls)=>{
+  if(tool==='web_search'){
+   const n=calls.filter(c=>c.tool==='web_search').length;
+   const extra=failObjective&&args.query.includes(OBJECTIVE)?{partial:true,errors:[{provider:'jina',code:'TIMEOUT'}]}:{};
+   return {results:[{url:`https://h${n}a.example/r`,title:'Latence'},{url:`https://h${n}b.example/r`,title:'Latence'}],...extra};
+  }
+  return {url:args.url,extraction_sha256:args.url,source_flags:[],minimum_matching_terms:1,passages:[{matched_terms:2,untrusted_excerpt:'storage latency la latence de stockage mesurée'}]};
+ };
+ const start=key=>({action:'start',request_key:key,query:'storage latency',language:'en',min_domains:2,max_rounds:8,stop_when_sufficient:true,angles:FR_ANGLE,objectives:[OBJECTIVE]});
+ const failing=recorder(t,provider(true));
+ const v=await drive(failing.sessions,start('remaining-objfail-0001'));
+ const entry=v.searches.find(x=>x.method==='caller_objective');
+ assert.ok(entry?.partial&&entry.errors.length,'the objective search was recorded as failed');
+ assert.equal(v.searches.filter(x=>x.method==='caller_objective').length,1,'a failed objective search is not retried');
+ assert.equal(v.status,'exhausted');assert.equal(v.stop_criteria.sufficient,false);
+ assert.ok(v.stop_criteria.unmet.includes('caller_objectives'));
+ assert.equal(v.evidence_gaps.objectives[0].blocking,true);
+ // Control: the same session with a successful objective search completes.
+ const good=recorder(t,provider(false));
+ const ok=await drive(good.sessions,start('remaining-objfail-0002'));
+ assert.equal(ok.status,'complete');assert.equal(ok.stop_criteria.sufficient,true);
+});
