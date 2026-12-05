@@ -43,14 +43,20 @@ test('real verifyPassages results validate against the published schema (direct 
  const r=schema.safeParse(reader);assert.ok(r.success,JSON.stringify(r.error?.issues));
  assert.equal(r.data.extraction_provenance.content_origin,'third_party_rendering');assert.equal(r.data.fallback_reason,'LOW_EXTRACTION_QUALITY');
 });
-test('errorResult exposes retry semantics only for catalogued codes',()=>{
+test('every errorResult has retryable and a hint; error_class only for catalogued codes',()=>{
  const restricted=errorResult(Object.assign(new Error('Origin refused access (HTTP 451)'),{code:'SOURCE_ACCESS_RESTRICTED',status:451}));
  assert.equal(restricted.isError,true);
  assert.deepEqual([restricted.structuredContent.code,restricted.structuredContent.http_status,restricted.structuredContent.retryable,restricted.structuredContent.error_class],['SOURCE_ACCESS_RESTRICTED',451,false,'origin_restriction']);
+ assert.match(restricted.structuredContent.hint,/another source/);
  const busy=errorResult(Object.assign(new Error('busy'),{code:'BUSY'}));assert.equal(busy.structuredContent.retryable,true);
+ // An uncatalogued code falls back to the generic guide: retry once.
  const unknown=errorResult(Object.assign(new Error('x'),{code:'SOMETHING_ELSE',status:500}));
- assert.equal(unknown.structuredContent.code,'SOMETHING_ELSE');assert.equal('retryable' in unknown.structuredContent,false);assert.equal('error_class' in unknown.structuredContent,false);
- assert.equal('retryable' in errorResult(new Error('plain')).structuredContent,false);
+ assert.equal(unknown.structuredContent.code,'SOMETHING_ELSE');assert.equal(unknown.structuredContent.retryable,true);assert.equal('error_class' in unknown.structuredContent,false);
+ assert.equal(typeof unknown.structuredContent.hint,'string');
+ const plain=errorResult(new Error('plain')).structuredContent;
+ assert.deepEqual([plain.code,plain.retryable,'error_class' in plain],['TOOL_FAILED',true,false]);
+ // An explicit retryable on the error wins over the catalog and the guide.
+ assert.equal(errorResult(Object.assign(new Error('busy'),{code:'BUSY',retryable:false})).structuredContent.retryable,false);
 });
 test('only catalogued non-provider codes are excluded from tool health failures',()=>{
  assert.equal(countsAsToolHealthFailure({code:'SOURCE_ACCESS_RESTRICTED'}),false);

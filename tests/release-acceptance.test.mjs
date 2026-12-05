@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createServer} from '../src/server.js';
-import {TOOL_NAMES} from '../src/catalog.js';
+import {TOOL_NAMES,ALL_TOOL_NAMES,COORDINATOR_TOOL_FOR} from '../src/catalog.js';
 
 const samples=JSON.parse(readFileSync(new URL('./fixtures/tool-acceptance.json',import.meta.url),'utf8'));
-const env={PUBLIC_ORIGIN:'https://fixture.example.com',OWNER_ID:'fixture-owner',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-key',JINA_API_KEY:'fixture-key'};
+// TOOL_PROFILE=full with every provider configured registers every tool.
+const env={PUBLIC_ORIGIN:'https://fixture.example.com',OWNER_ID:'fixture-owner',TOOL_PROFILE:'full',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-key',JINA_API_KEY:'fixture-key',BRAVE_API_KEY:'fixture-key',BRAVE_FREE_ACCOUNT_CONFIRMED:'1'};
 function makeServer(execute, extra={}){
  return createServer({...env,LOCAL_COORDINATOR:{execute},...extra});
 }
@@ -15,11 +16,24 @@ function assertEnvelope(out){
  assert.ok(new TextEncoder().encode(JSON.stringify(out)).byteLength<=131072);
 }
 
-test('release acceptance fixtures cover exactly the thirty-eight public tools',()=>{
- assert.equal(TOOL_NAMES.length,38);
- assert.deepEqual(Object.keys(samples).sort(),[...TOOL_NAMES].sort());
- assert.deepEqual(Object.keys(makeServer(()=>{})._registeredTools).sort(),[...TOOL_NAMES].sort());
+test('release acceptance fixtures cover exactly the 25 core tools and the 44 registered with TOOL_PROFILE=full',()=>{
+ assert.equal(TOOL_NAMES.length,25);
+ assert.equal(ALL_TOOL_NAMES.length,44);
+ assert.deepEqual(Object.keys(samples).sort(),[...ALL_TOOL_NAMES].sort());
+ assert.deepEqual(Object.keys(makeServer(()=>{})._registeredTools).sort(),[...ALL_TOOL_NAMES].sort());
+ assert.deepEqual(Object.keys(makeServer(()=>{},{TOOL_PROFILE:'core'})._registeredTools).sort(),[...TOOL_NAMES].sort());
 });
+// research_* run research_session on the coordinator; research_next without
+// expected_revision reads the status first to learn the revision.
+const dispatchedFor=(name,parsed)=>{
+ const {detail,...args}=parsed;// detail shapes the reply at the server; it never reaches the coordinator
+ if(name==='research_start')return [{tool:'research_session',args:{...args,action:'start',request_key:'auto'}}];
+ // The fixture status has no revision, so research_next returns it without advancing.
+ if(name==='research_next')return [{tool:'research_session',args:{action:'status',job_id:args.job_id}}];
+ if(name==='research_status')return [{tool:'research_session',args:{...args,action:'status'}}];
+ if(name==='research_stop')return [{tool:'research_session',args:{action:'cancel',job_id:args.job_id}}];
+ return [{tool:name,args}];
+};
 
 for(const name of Object.keys(samples)){
  test('release contract: '+name,async()=>{
@@ -40,10 +54,14 @@ for(const name of Object.keys(samples)){
    }
    const out=await tool.handler(parsed);
    assert.equal(out.isError,undefined);
-   assert.equal(out.structuredContent.fixture_tool,name);
+   // search returns the {id,title,url,text} rows ChatGPT expects; the rest pass the coordinator value through.
+   if(name==='search')assert.equal(out.structuredContent.results[0].id,'https://example.com/evidence');
+   else assert.equal(out.structuredContent.fixture_tool,COORDINATOR_TOOL_FOR[name]||name);
    assert.deepEqual(JSON.parse(out.content[0].text),out.structuredContent);
    assertEnvelope(out);
-   assert.deepEqual(calls,[{tool:name,args:parsed}],'handler uses only the owner coordinator');
+   // The automatic research request_key is a hash of the arguments.
+   for(const call of calls)if(call.args.request_key?.startsWith('auto-')){assert.match(call.args.request_key,/^auto-[0-9a-f]{40}$/);call.args.request_key='auto';}
+   assert.deepEqual(calls,dispatchedFor(name,parsed),'handler uses only the owner coordinator');
 
    const failed=makeServer(async()=>({ok:false,code:'FIXTURE_THROTTLED',error:'Temporary fixture failure',status:429,retryAfter:'17'}));
    const failure=await failed._registeredTools[name].handler(parsed);
@@ -73,7 +91,13 @@ test('feedback remains a mutating contract and all acceptance execution is synth
  assert.equal(server._registeredTools.research_session.annotations.readOnlyHint,false);
  assert.equal(server._registeredTools.research_session.annotations.idempotentHint,false);
  assert.equal(server._registeredTools.research_session.annotations.destructiveHint,true);
- for(const name of TOOL_NAMES.filter(x=>!['tavily_feedback','tavily_research','research_session'].includes(x))){
+ assert.equal(server._registeredTools.research_next.annotations.idempotentHint,false);
+ assert.equal(server._registeredTools.research_stop.annotations.destructiveHint,true);
+ const writes=['tavily_feedback','tavily_research','research_session','research_start','research_next','research_stop'];
+ for(const name of writes)assert.equal(server._registeredTools[name].annotations.readOnlyHint,false,name);
+ // Every read-only tool is also marked safe to retry.
+ for(const name of ALL_TOOL_NAMES.filter(x=>!writes.includes(x))){
   assert.equal(server._registeredTools[name].annotations.readOnlyHint,true,name);
+  assert.equal(server._registeredTools[name].annotations.idempotentHint,true,name);
  }
 });

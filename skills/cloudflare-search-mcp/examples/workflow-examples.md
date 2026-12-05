@@ -11,4 +11,7 @@
 - deep_search: queries=["Cloudflare Workers limits", "Durable Objects limits"], providers=["tavily","jina"]
 - batch_read: urls=["https://developers.cloudflare.com/workers/"], provider="direct"
 - verify_passages: url="https://developers.cloudflare.com/workers/platform/limits/", query="CPU time limit"
-- jina_rerank: query="official API limits", documents=["Documentation excerpt", "Unrelated example"], top_n=1
+- search: query="Cloudflare Workers CPU limits", then fetch: id=<an id from the results>
+- research_start: query="Durable Objects storage pricing changes", then follow next_call until status is "complete"
+- scholarly_search: query="retrieval augmented generation evaluation", start_year=2023
+- jina_rerank (TOOL_PROFILE=extended): query="official API limits", documents=["Documentation excerpt", "Unrelated example"], top_n=1

@@ -133,4 +133,16 @@ const ORIGIN='https://search.example.com';
  q.recordQuality([mk('jina'),mk('tavily')],Date.now());assert.equal(count(),2,'within the cap');
  q.recordQuality([mk('github')],Date.now());assert.equal(count(),2,'over-cap quality rows are dropped');
 }
+// Arguments rejected at the MCP boundary are counted as invalid_request for the tool.
+{
+ const c=new SearchCoordinator(sqlContext().ctx,{PUBLIC_ORIGIN:ORIGIN,OWNER_ID:'o'});
+ assert.equal(c.recordInputRejection('web_search'),true);
+ assert.equal(c.recordInputRejection('research_start'),true);
+ assert.equal(c.recordInputRejection('not_a_tool'),false,'unknown names are not recorded');
+ assert.equal(c.recordInputRejection({}),false);
+ const rows=c.telemetryReport({}).rows;
+ assert.equal(rows.find(r=>r.tool==='web_search').outcomes.invalid_request,1);
+ assert.equal(rows.find(r=>r.tool==='research_start').outcomes.invalid_request,1);
+ assert.equal(rows.some(r=>r.tool==='not_a_tool'),false);
+}
 console.log('COORDINATOR_TELEMETRY_OK');

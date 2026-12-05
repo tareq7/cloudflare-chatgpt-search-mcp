@@ -122,7 +122,9 @@ function gdeltDoc(raw){
  }
  return json(raw);
 }
-export async function gdeltNews(env,{query,language,timespan='7d',limit=15,search_in='auto',batches}){
+// time_range (day|week|month|year) is the shared name used by the search tools; timespan stays the exact form.
+const GDELT_RANGE=Object.freeze({day:'24h',week:'7d',month:'31d',year:'52w'});
+export async function gdeltNews(env,{query,language,time_range,timespan=GDELT_RANGE[time_range]||'7d',limit=15,search_in='auto',batches}){
  if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');
  if(batches&&['doc','metadata','fast'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
  if(search_in==='body_ngrams'||batches)return gdeltNgrams(read,{query,language,timespan,limit,batches});

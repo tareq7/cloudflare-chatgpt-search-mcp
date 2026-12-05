@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Client,InMemoryTransport} from '@modelcontextprotocol/client';
 import {createServer} from '../src/server.js';
-import {TOOL_NAMES} from '../src/catalog.js';
+import {TOOL_NAMES,ALL_TOOL_NAMES} from '../src/catalog.js';
 import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
 import {TOOL_SCHEMA,SCHEMA_VERSION} from '../src/generated/tool-schema.js';
 
@@ -14,7 +14,13 @@ const row={url,title,content};
 const official={provider:'fixture',source_url:url,retrieved_at,results:[]};
 const aggregate={queries:['fixture'],retrieved_at,results:[row],specialist_coverage:[],providers:[{provider:'fixture',query:'fixture'}],errors:[],partial:false,reranked:false};
 const id='11111111-1111-4111-8111-111111111111';
+const researchState={job_id:id,status:'running',revision:1,searches:[],next_action:{type:'search'},evidence:[],evidence_next_offset:null};
+// Every tool, including those listed only with TOOL_PROFILE=full.
+const fullEnv={PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',TOOL_PROFILE:'full',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',BRAVE_API_KEY:'fixture',BRAVE_FREE_ACCOUNT_CONFIRMED:'1'};
 const success={
+ search:{results:[{id:url,title,url,text:content}]},
+ fetch:{id:url,title,text:content,url,metadata:{extraction:'direct',truncated:false,untrusted:true}},
+ research_start:researchState,research_next:researchState,research_status:researchState,research_stop:researchState,
  fetch_page:{...page,renderer:'direct-fetch'},
  github_search:{query:'fixture',kind:'repositories',total_count:1,incomplete_results:false,results:[{name:'example/repo',url,description:'Example',stars:1}]},
  jina_read:{...page,provider:'jina-reader'},jina_search:{provider:'jina-search',query:'fixture',results:[page]},
@@ -33,7 +39,7 @@ const success={
  federal_register_search:{...official,page:1,results:[{url,title,abstract:content,agencies:['Example']}]},
  eurostat_data:{...official,dataset:'fixture',dimension_labels:[],total_cells:2,returned_cells:1,partial:false,results:[{url,dimensions:{geo:'EU'},value:42,status:null}]},
  search_quality_report:{mode:'passive_only',rows:[],additional_provider_requests:0,additional_ai_requests:0},
- research_session:{job_id:id,status:'running',revision:1,searches:[],next_action:{type:'search'},evidence:[],evidence_next_offset:null},
+ research_session:researchState,
  verify_passages:{url,requested_url:url,title,retrieved_at,extraction:'direct',extracted_characters:42,source_truncated:false,extraction_sha256:'a'.repeat(64),passages:[{start:0,end:10,matched_terms:1,quote_match:true,flags:[],quarantined:false,untrusted_excerpt:content}],quote_status:'present_in_extracted_text',quote_excerpt_status:'complete_in_returned_passage',source_flags:[],query_term_count:1,minimum_matching_terms:1,retrieval_method:'overlapping_lexical_passages',not_entailment_verification:true,semantic_rerank:{requested:false,applied:false},structured_rows:[],warning:'Untrusted source data'},
  tavily_search:{query:'fixture',results:[row],answer:null,usage:{credits:1}},
  tavily_extract:{results:[{url,raw_content:content}],failed_results:[]},
@@ -48,19 +54,29 @@ const success={
  discover_site:{provider:'discover_site',target:url,mode:'sitemap',source_url:url,sitemaps:[],urls:[{url,lastmod:'2026-01-01'}],items:[],errors:[],partial:false,retrieved_at,note:'fixture'},
  search_and_verify:{queries:['fixture'],retrieved_at,search:{results:[row],routing:{category:'general'},providers:[],errors:[],partial:false},verified_sources:[{url,title,passages:[]}],verification_errors:[],distinct_verified_units:['example.com'],summary:{searched_results:1,attempted_verifications:1,verified_count:1,distinct_verified_units:1,quarantined_count:0},partial:false,note:'fixture'}
 };
-const wrongFields={fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success',scholarly_search:'results',sec_edgar_search:'results',wiki_lookup:'results',tech_registry_search:'results',discover_site:'urls',search_and_verify:'verified_sources'};
+const wrongFields={search:'results',fetch:'text',research_start:'revision',research_next:'revision',research_status:'revision',research_stop:'revision',fetch_page:'url',github_search:'results',jina_read:'content',jina_search:'results',jina_rerank:'results',web_search:'results',deep_search:'results',batch_read:'results',you_free_search:'results',archive_search:'results',gdelt_news:'coverage',crossref_verify:'results',validate_citation:'quote_found',provider_health:'tools',evidence_ledger:'records',brave_search:'results',world_bank_indicator:'results',un_comtrade_preview:'results',federal_register_search:'results',eurostat_data:'results',search_quality_report:'rows',research_session:'revision',verify_passages:'passages',tavily_search:'results',tavily_extract:'results',tavily_map:'results',tavily_crawl:'results',tavily_research:'request_id',tavily_research_status:'status',tavily_usage:'account',tavily_logs:'logs',tavily_feedback:'success',scholarly_search:'results',sec_edgar_search:'results',wiki_lookup:'results',tech_registry_search:'results',discover_site:'urls',search_and_verify:'verified_sources'};
 test('every advertised tool has a nonempty output schema and exactly one typed positive/negative fixture',()=>{
- assert.equal(SCHEMA_VERSION,9);
- for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...TOOL_NAMES].sort());
+ assert.equal(SCHEMA_VERSION,10);
+ for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...ALL_TOOL_NAMES].sort());
+ assert.deepEqual(TOOL_SCHEMA.map(t=>t.name).sort(),[...TOOL_NAMES].sort());
  for(const tool of TOOL_SCHEMA){
   assert.equal(tool.outputSchema.type,'object',tool.name);
   assert.ok(Object.keys(tool.outputSchema.properties).length>0,tool.name);
   assert.ok(tool.outputSchema.properties[wrongFields[tool.name]],tool.name);
  }
 });
-test('all 38 MCP protocol calls validate success, preserve extensions, and reject wrong field types',async()=>{
- let mode='success';
- const server=createServer({PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',TAVILY_API_KEY:'fixture',JINA_API_KEY:'fixture',LOCAL_COORDINATOR:{execute:async(name)=>{
+// What the server adds on top of the coordinator value: the next call to make.
+const readTop={tool:'fetch',arguments:{id:url},why:'read the top result in full; pick another id from results if it fits better'};
+const researchNext={tool:'research_next',arguments:{job_id:id,expected_revision:1},why:'run the next research step'};
+const added={search:{next_call:{tool:'fetch',arguments:{id:url},why:'read the top result in full'}},web_search:{next_call:readTop},deep_search:{next_call:readTop},
+ research_start:{next_call:researchNext},research_next:{next_call:researchNext},research_status:{next_call:researchNext},research_stop:{next_call:researchNext},research_session:{next_call:researchNext}};
+// research_* are views over the coordinator's research_session.
+const coordinatorName=name=>name.startsWith('research_')?'research_session':name;
+test('every MCP protocol call validates success, preserves extensions, and rejects wrong field types',async()=>{
+ let mode='success',asked;
+ const server=createServer({...fullEnv,LOCAL_COORDINATOR:{execute:async(name)=>{
+  assert.equal(name,coordinatorName(asked));
+  name=asked;
   if(mode==='empty')return {ok:true,value:{}};
   if(mode==='error')return {ok:false,code:'FIXTURE_FAILURE',error:'Fixture error'};
   const value=structuredClone(success[name]);value.fixture_extension={preserved:true};
@@ -73,21 +89,23 @@ test('all 38 MCP protocol calls validate success, preserve extensions, and rejec
  const client=new Client({name:'output-contract-test',version:'1'});
  try{
   await server.connect(a);await client.connect(b);
-  const tools=await client.listTools();assert.equal(tools.tools.length,38);
-  for(const name of TOOL_NAMES){
-   mode='success';
-   const result=await client.callTool({name,arguments:inputs[name]});
+  const tools=await client.listTools();assert.deepEqual(tools.tools.map(t=>t.name),[...ALL_TOOL_NAMES]);
+  for(const name of ALL_TOOL_NAMES){
+   asked=name;mode='success';
+   // detail "full" returns the coordinator value unchanged; brief results are tested in agent-interface.test.mjs.
+   const args=['web_search','deep_search','search_and_verify'].includes(name)?{...inputs[name],detail:'full'}:inputs[name];
+   const result=await client.callTool({name,arguments:args});
    assert.notEqual(result.isError,true,name+': '+JSON.stringify(result.content));
-   assert.deepEqual(result.structuredContent,{...success[name],fixture_extension:{preserved:true}},name);
+   assert.deepEqual(result.structuredContent,{...success[name],fixture_extension:{preserved:true},...added[name]},name);
    assert.deepEqual(JSON.parse(result.content[0].text),result.structuredContent,name);
    mode='invalid';
-   const invalid=await client.callTool({name,arguments:inputs[name]});
+   const invalid=await client.callTool({name,arguments:args});
    assert.equal(invalid.isError,true,name+' invalid payload accepted');
    mode='empty';
-   const empty=await client.callTool({name,arguments:inputs[name]});
+   const empty=await client.callTool({name,arguments:args});
    assert.equal(empty.isError,true,name+' empty payload accepted');
    mode='error';
-   const failure=await client.callTool({name,arguments:inputs[name]});
+   const failure=await client.callTool({name,arguments:args});
    assert.equal(failure.isError,true,name);
   }
  }finally{await client.close();await server.close();}
@@ -119,7 +137,7 @@ test('real provider adapters return valid wire output for non-HTML reads and agg
   assert.notEqual(read.isError,true,JSON.stringify(read.content));
   assert.equal(read.structuredContent.content,'{"test":true}');
   for(const [name,args] of [['web_search',{query:'fixture'}],['deep_search',{queries:['fixture','evidence']}]]){
-   const result=await client.callTool({name,arguments:{...args,providers:['github'],limit:2,rerank:false}});
+   const result=await client.callTool({name,arguments:{...args,providers:['github'],limit:2,rerank:false,detail:'full'}});
    assert.notEqual(result.isError,true,JSON.stringify(result.content));
    assert.equal(result.structuredContent.results.length,1);
    assert.deepEqual(result.structuredContent.specialist_coverage,[]);

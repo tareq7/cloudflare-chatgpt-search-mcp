@@ -1,24 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from '../src/server.js';
-import {TOOL_NAMES} from '../src/catalog.js';
+import {ALL_TOOL_NAMES} from '../src/catalog.js';
 import {jinaRerank,jinaSearch,jinaRead} from '../src/providers/jina.js';
 import {webSearch,deepSearch,batchRead,canonicalSource,mergeEvidence} from '../src/providers/aggregate.js';
 import * as tv from '../src/tavily/client.js';
 import {boundedMcpRequest} from '../src/core/request-body.js';
 
-const env={TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-tavily',JINA_API_KEY:'fixture-jina'};
+// TOOL_PROFILE=full registers the Tavily and Jina tools these tests call directly.
+const env={TOOL_PROFILE:'full',TAVILY_ENABLED:'1',TAVILY_API_KEY:'fixture-tavily',JINA_API_KEY:'fixture-jina'};
 const example={url:'https://example.com/',title:'Example',content:'source evidence'};
 const reply=(data,status=200)=>Response.json(data,{status});
-const tavilyTools=TOOL_NAMES.filter(x=>x.startsWith('tavily_'));
+const tavilyTools=ALL_TOOL_NAMES.filter(x=>x.startsWith('tavily_'));
 test('all 9 Tavily handlers dispatch through the owner coordinator, preserve status and never bypass global switch',async()=>{
  const calls=[],sample={tavily_search:{query:'fixture'},tavily_extract:{urls:['https://example.com/']},tavily_map:{url:'https://example.com/'},tavily_crawl:{url:'https://example.com/'},tavily_research:{input:'fixture'},tavily_research_status:{request_id:'11111111-1111-1111-1111-111111111111'},tavily_usage:{project_id:'fixture'},tavily_logs:{limit:1},tavily_feedback:{request_id:'fixture',agent_score:1}};
  const server=createServer({...env,PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',LOCAL_COORDINATOR:{async execute(name,args){calls.push({name,args});return{ok:true,value:{results:[]}}}}});
  for(const name of tavilyTools)assert.equal((await server._registeredTools[name].handler(sample[name])).isError,undefined,name);
  assert.deepEqual(calls,tavilyTools.map(name=>({name,args:sample[name]})));
  let disabledCalls=0;
- const disabled=createServer({...env,GLOBAL_KILL_SWITCH:'1',PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',LOCAL_COORDINATOR:{execute(){disabledCalls++;throw new Error('unexpected dispatch')}}});
- for(const name of TOOL_NAMES){const r=await disabled._registeredTools[name].handler({});assert.equal(r.isError,true,name);}
+ const disabled=createServer({...env,BRAVE_API_KEY:'fixture',BRAVE_FREE_ACCOUNT_CONFIRMED:'1',GLOBAL_KILL_SWITCH:'1',PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',LOCAL_COORDINATOR:{execute(){disabledCalls++;throw new Error('unexpected dispatch')}}});
+ for(const name of ALL_TOOL_NAMES){const r=await disabled._registeredTools[name].handler({});assert.equal(r.isError,true,name);}
  assert.equal(disabledCalls,0);
  const failed=createServer({...env,PUBLIC_ORIGIN:'https://fixture.example',OWNER_ID:'owner',LOCAL_COORDINATOR:{async execute(){return {ok:false,code:'TAVILY_HTTP_432',error:'quota',status:432}}}});
  const out=await failed._registeredTools.tavily_search.handler({query:'test'});assert.equal(out.structuredContent.tavily_http_status,432);assert.equal(out.structuredContent.code,'TAVILY_HTTP_432');

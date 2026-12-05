@@ -348,7 +348,7 @@ async function runSearch(env,queries,args){
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}
-async function autoReadPage(env,{url,max_chars}){
+export async function autoReadPage(env,{url,max_chars}){
  let degraded=null;
  try{
   const page=await fetchPage(env,{url,max_chars});
@@ -375,3 +375,8 @@ export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
  const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}).then(r=>assertNotChallenge(r)):provider==='auto'?autoReadPage(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
  return truncateOutput({provider,results:reads.filter(Boolean),errors,partial:errors.length>0},40000);
 }
+// The ChatGPT-style search and fetch tools. Their agent-facing shape is applied
+// at the MCP boundary (src/agent/results.js); these return the underlying data.
+export const SEARCH_TOOL_LIMIT=10,FETCH_MAX_CHARS=30000;
+export function searchForTool(env,{query}){return webSearch(env,{query,limit:SEARCH_TOOL_LIMIT,content_dedup:true,rerank:!!env.JINA_API_KEY});}
+export function fetchForTool(env,{id}){return autoReadPage(env,{url:publicUrl(String(id||'')),max_chars:FETCH_MAX_CHARS});}

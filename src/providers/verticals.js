@@ -237,8 +237,9 @@ async function europePmcQuery({query,limit,year_from,year_to,open_access_only}){
  return {source:'europe_pmc',source_url:url,total:Number.isInteger(data?.hitCount)?data.hitCount:null,results};
 }
 
-export async function scholarlySearch(env,{query,source='auto',limit=10,year_from,year_to,open_access_only=false}){
- if(year_from&&year_to&&year_from>year_to)throw failure('INVALID_ARGUMENT','year_from must not exceed year_to.');
+export async function scholarlySearch(env,{query,source='auto',limit=10,start_year,end_year,year_from=start_year,year_to=end_year,open_access_only=false}){
+ // start_year/end_year are the published names (same as world_bank_indicator); year_from/year_to stay accepted.
+ if(year_from&&year_to&&year_from>year_to)throw failure('INVALID_ARGUMENT','start_year must not exceed end_year.');
  const n=limitOf(limit,10,20);
  const selected=source==='auto'?['openalex','arxiv']:[source];
  const runOne=async name=>{

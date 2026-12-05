@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TOOL_NAMES} from '../src/catalog.js';
+import {TOOL_NAMES,ALL_TOOL_NAMES} from '../src/catalog.js';
 import {TOOL_SCHEMA} from '../src/generated/tool-schema.js';
 import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -12,8 +12,10 @@ const sorted=xs=>[...xs].sort();
 const catalogCounts=text=>[...text.matchAll(/\b(\d+)\s+(?:public\s+|registered\s+|advertised\s+)?tools?\b/g)].map(m=>Number(m[1]));
 test('catalog, generated schema and output schemas expose the same tool names',()=>{
  assert.deepEqual(sorted(TOOL_SCHEMA.map(t=>t.name)),sorted(TOOL_NAMES));
- assert.deepEqual(sorted(Object.keys(TOOL_OUTPUT_SCHEMAS)),sorted(TOOL_NAMES));
- assert.equal(new Set(TOOL_NAMES).size,TOOL_NAMES.length);
+ // The generated schema describes the default (core) list; output schemas cover every tool.
+ assert.deepEqual(sorted(Object.keys(TOOL_OUTPUT_SCHEMAS)),sorted(ALL_TOOL_NAMES));
+ assert.equal(new Set(ALL_TOOL_NAMES).size,ALL_TOOL_NAMES.length);
+ for(const name of TOOL_NAMES)assert.ok(ALL_TOOL_NAMES.includes(name),name);
  for(const t of TOOL_SCHEMA){assert.ok(t.inputSchema,t.name+' input schema');assert.ok(t.outputSchema,t.name+' output schema');}
 });
 test('documented public tool counts equal the catalog size',()=>{
@@ -25,7 +27,7 @@ test('documented public tool counts equal the catalog size',()=>{
 });
 test('README documents every catalog tool and the skill allows exactly the catalog',()=>{
  const readme=read('README.md');
- for(const name of TOOL_NAMES)assert.match(readme,new RegExp('\\b'+name+'\\b'),name+' is missing from README');
+ for(const name of ALL_TOOL_NAMES)assert.match(readme,new RegExp('\\b'+name+'\\b'),name+' is missing from README');
  const skill=read('skills/cloudflare-search-mcp/SKILL.md');
  const allowed=skill.match(/allowed-tools:\r?\n([\s\S]*?)\r?\n---/)[1].split(/\r?\n/).map(l=>l.replace(/^\s*-\s*/,'').trim()).filter(Boolean);
  assert.deepEqual(sorted(allowed),sorted(TOOL_NAMES));

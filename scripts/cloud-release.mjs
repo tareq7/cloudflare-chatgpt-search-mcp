@@ -84,11 +84,13 @@ export const ENVIRONMENT_MANAGED_BINDINGS=Object.freeze({
 //  - The others are intentionally present in production and absent from
 //    wrangler.jsonc. BRAVE_FREE_ACCOUNT_CONFIRMED and JINA_RERANK_MODEL are read
 //    by src/; the rest are legacy/operator markers no current code reads.
+//  - TOOL_PROFILE (core, extended or full) chooses which tools the server lists;
+//    absent means core. Production may hold one of the three values.
 // Fail-closed intent policy: a local value equal to the documented placeholder
 // is not an intent to change production. Any other local value (or a non-string
 // one) for a production-managed var is an unapplied intent and is drift, unless
 // it already equals production. Production must hold the allowed type (and, for
-// TAVILY_ENABLED, an allowed value) or the release fails closed.
+// TAVILY_ENABLED and TOOL_PROFILE, an allowed value) or the release fails closed.
 export const PRODUCTION_MANAGED_VARS=Object.freeze({
  TAVILY_ENABLED:Object.freeze({placeholder:'0',values:Object.freeze(['0','1'])}),
  ALLOW_PAID_WEBSEARCH:Object.freeze({}),
@@ -98,7 +100,8 @@ export const PRODUCTION_MANAGED_VARS=Object.freeze({
  SERPAPI_ENABLED:Object.freeze({}),
  TAVILY_FREE_ACCOUNT_CONFIRMED:Object.freeze({}),
  TAVILY_VERIFIED_ADDON_CREDITS:Object.freeze({}),
- WEBSEARCH_GATEWAY_ID:Object.freeze({})
+ WEBSEARCH_GATEWAY_ID:Object.freeze({}),
+ TOOL_PROFILE:Object.freeze({values:Object.freeze(['core','extended','full'])})
 });
 // Security-relevant vars that a code-only release cannot change. A local value
 // that differs from the production plain_text binding is drift (for example a
@@ -127,7 +130,7 @@ const varType=v=>typeof v==='string'?'plain_text':'json';
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 // Declared (local) values of non-managed bindings compared with the live
 // version. Anything that differs, is missing remotely, or cannot be determined
-// remotely is drift. The nine PRODUCTION_MANAGED_VARS and the
+// remotely is drift. The PRODUCTION_MANAGED_VARS and the
 // ENVIRONMENT_MANAGED_BINDINGS are exempt here: they are handled by the
 // production-managed policy and the environment-managed type check. Undeclared
 // extra remote bindings are reported by the 'bindings removed locally' check.

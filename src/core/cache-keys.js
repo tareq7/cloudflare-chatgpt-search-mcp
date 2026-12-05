@@ -10,3 +10,7 @@ export function canonicalCacheArgs(value,key){
  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalCacheArgs(value[k],k)]));
  return typeof value==='string'&&QUERY_KEYS.includes(key)?normalizeQueryForKey(value):value;
 }
+export async function sha256Hex(value){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value)));
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}

@@ -269,7 +269,7 @@ test('M5: committed wrangler.jsonc parses and matches a realistic production wit
 test('M5: environment-managed set is explicit and placeholder values never cause drift',()=>{
  assert.deepEqual(Object.keys(ENVIRONMENT_MANAGED_BINDINGS).sort(),['OAUTH_KV','OWNER_ID','PUBLIC_ORIGIN','RELEASE_COMMIT','RELEASE_READINESS_SHA256']);
  assert.deepEqual([...VALUE_VERIFIED_VARS],['AUTH_EPOCH','GLOBAL_KILL_SWITCH']);
- assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID']);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','TOOL_PROFILE','WEBSEARCH_GATEWAY_ID']);
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  const cfg=checkedIn();
  for(const [name,patch] of [['OWNER_ID',{text:'someone-else'}],['PUBLIC_ORIGIN',{text:'https://other.example.net'}],['OAUTH_KV',{namespace_id:'ffffffffffffffffffffffffffffffff'}]])
@@ -440,27 +440,34 @@ test('M5: stripJsonc removes trailing commas only outside strings',()=>{
 // ---- PR52 P1: declared config, production migration tag gate, rollbackProbe fencing ----
 import {verifyMigrationTag,migrationTagReader,formatError} from '../scripts/cloud-release.mjs';
 import {spawnSync} from 'node:child_process';
-const NINE_MANAGED=['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID'];
+// The nine vars from PR55 plus TOOL_PROFILE (v1.14.0).
+const MANAGED=['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','TOOL_PROFILE','WEBSEARCH_GATEWAY_ID'];
 const withVar=(name,value)=>({...checkedIn(),vars:{...checkedIn().vars,[name]:value}});
 const withBindings=(extra,names=[])=>[...prodBindings().filter(b=>!names.includes(b.name)),...extra];
 // Counts uploads (POST /versions) and activations so a gate can be proven to run first.
 function counted(f){const calls={uploads:0,posts:0};const inner=f.args.api;f.args.api=async(m,p,b)=>{if(m==='POST'&&p.startsWith('/versions?'))calls.uploads++;if(m==='POST')calls.posts++;return inner(m,p,b);};return calls;}
-test('PR52-1: the nine production-managed vars from PR55 are unchanged',()=>{
- assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,9);
- assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),NINE_MANAGED);
+test('PR52-1: the production-managed vars from PR55 are unchanged and TOOL_PROFILE is added',()=>{
+ assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,10);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),MANAGED);
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  assert.deepEqual(PRODUCTION_MANAGED_VARS.TAVILY_ENABLED,{placeholder:'0',values:['0','1']});
- for(const n of NINE_MANAGED.filter(n=>n!=='TAVILY_ENABLED'))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.TOOL_PROFILE,{values:['core','extended','full']});
+ for(const n of MANAGED.filter(n=>n!=='TAVILY_ENABLED'&&n!=='TOOL_PROFILE'))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
 });
 test('PR52-1: managed vars stay exempt from the declared-vs-remote comparison',()=>{
  // TAVILY_ENABLED differs from production by value (placeholder '0' vs live '1'): still no drift.
  assert.deepEqual(configDrift(checkedIn(),prod(withBindings([],[]).map(b=>b.name==='TAVILY_ENABLED'?{...b,text:'1'}:b))),[]);
  // Every managed name declared with its production value is accepted; none is value-compared.
- const bindings=[...prodBindings().filter(b=>!NINE_MANAGED.includes(b.name)),...NINE_MANAGED.map(name=>({name,type:'plain_text',text:name==='TAVILY_ENABLED'?'1':'live-'+name}))];
- const vars={...checkedIn().vars};for(const n of NINE_MANAGED)vars[n]=n==='TAVILY_ENABLED'?'1':'live-'+n;
+ const live=n=>n==='TAVILY_ENABLED'?'1':n==='TOOL_PROFILE'?'full':'live-'+n;
+ const bindings=[...prodBindings().filter(b=>!MANAGED.includes(b.name)),...MANAGED.map(name=>({name,type:'plain_text',text:live(name)}))];
+ const vars={...checkedIn().vars};for(const n of MANAGED)vars[n]=live(n);
  assert.deepEqual(configDrift({...checkedIn(),vars},prod(bindings)),[]);
  // They keep their PR55 meaning: a non-placeholder local value that production does not hold is still unapplied intent.
  assert.match(configDrift(withVar('SERPAPI_ENABLED','1'),prod(withBindings([{name:'SERPAPI_ENABLED',type:'plain_text',text:'0'}]))).join(),/production-managed var SERPAPI_ENABLED declares a non-placeholder local value/);
+ // TOOL_PROFILE set only in production is inherited; a value outside core/extended/full fails closed without printing it.
+ for(const value of ['core','extended','full'])assert.deepEqual(configDrift(checkedIn(),prod(withBindings([{name:'TOOL_PROFILE',type:'plain_text',text:value}]))),[],value);
+ const bad=configDrift(checkedIn(),prod(withBindings([{name:'TOOL_PROFILE',type:'plain_text',text:'everything'}]))).join();
+ assert.match(bad,/production-managed var TOOL_PROFILE has a value outside the allowed set \(value not shown\)/);assert.doesNotMatch(bad,/everything/);
 });
 test('PR52-1: a non-managed var value mismatch is drift (value never printed)',()=>{
  const d=configDrift(withVar('CUSTOM_FLAG','local-secretish'),prod(withBindings([{name:'CUSTOM_FLAG',type:'plain_text',text:'remote-value'}]))).join();

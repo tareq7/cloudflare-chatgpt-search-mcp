@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
-import {TOOL_NAMES} from "../src/catalog.js";
-import { createServer, jsonResult, errorResult } from "../src/server.js";
+import {TOOL_NAMES,ALL_TOOL_NAMES,PROVIDER_TOOL_NAMES,ADMIN_TOOL_NAMES} from "../src/catalog.js";
+import { createServer, jsonResult, errorResult, listedToolNames, SERVER_INSTRUCTIONS } from "../src/server.js";
 
 test("createServer instantiates McpServer with all required agent tools", () => {
   const server = createServer({});
   assert.ok(server, "server instance created");
   assert.equal(server.server._serverInfo.name, "Tareq Search MCP");
-  assert.equal(server.server._serverInfo.version, "1.13.0");
+  assert.equal(server.server._serverInfo.version, "1.14.0");
 
   // Verify jsonResult helper
   const jsonOut = jsonResult({ status: "ok" });
@@ -22,50 +22,55 @@ test("createServer instantiates McpServer with all required agent tools", () => 
   assert.ok(errOut.content[0].text.includes("Test failure"));
 });
 
-test("createServer registers all thirty-eight production tools", () => {
+test("createServer registers the 25 core tools by default, main tools first", () => {
   const server = createServer({});
-  const toolNames = Object.keys(server._registeredTools).sort();
-  assert.deepEqual(toolNames,[...TOOL_NAMES].sort());
-  assert.deepEqual(toolNames, [
+  const toolNames = Object.keys(server._registeredTools);
+  assert.deepEqual(toolNames,[...TOOL_NAMES]);
+  assert.deepEqual([...toolNames].sort(), [
     "archive_search",
     "batch_read",
-    "brave_search",
     "crossref_verify",
     "deep_search",
     "discover_site",
     "eurostat_data",
-    "evidence_ledger",
     "federal_register_search",
+    "fetch",
     "fetch_page",
     "gdelt_news",
     "github_search",
-    "jina_read",
-    "jina_rerank",
-    "jina_search",
-    "provider_health",
-    "research_session",
+    "research_next",
+    "research_start",
+    "research_status",
+    "research_stop",
     "scholarly_search",
+    "search",
     "search_and_verify",
-    "search_quality_report",
     "sec_edgar_search",
-    "tavily_crawl",
-    "tavily_extract",
-    "tavily_feedback",
-    "tavily_logs",
-    "tavily_map",
-    "tavily_research",
-    "tavily_research_status",
-    "tavily_search",
-    "tavily_usage",
     "tech_registry_search",
     "un_comtrade_preview",
-    "validate_citation",
     "verify_passages",
     "web_search",
     "wiki_lookup",
     "world_bank_indicator",
-    "you_free_search",
   ]);
+  assert.match(server.server._instructions||"", /web_search \(default\)/);
+  assert.equal(server.server._instructions, SERVER_INSTRUCTIONS);
+});
+
+test("TOOL_PROFILE extended adds configured provider tools; full adds admin tools", () => {
+  const keys={TAVILY_API_KEY:"k",JINA_API_KEY:"k",BRAVE_API_KEY:"k",BRAVE_FREE_ACCOUNT_CONFIRMED:"1"};
+  assert.deepEqual(Object.keys(createServer({...keys,TOOL_PROFILE:"extended"})._registeredTools),[...TOOL_NAMES,...PROVIDER_TOOL_NAMES]);
+  assert.deepEqual(Object.keys(createServer({...keys,TOOL_PROFILE:"full"})._registeredTools),[...ALL_TOOL_NAMES]);
+  // Unknown profile values fall back to core.
+  assert.deepEqual(listedToolNames({...keys,TOOL_PROFILE:"everything"}),[...TOOL_NAMES]);
+  // Unconfigured providers stay hidden: no keys means no Tavily, Jina search/rerank or Brave tools.
+  const bare=listedToolNames({TOOL_PROFILE:"full"});
+  for(const name of ["tavily_search","tavily_usage","jina_search","jina_rerank","brave_search"])assert.equal(bare.includes(name),false,name);
+  for(const name of ["jina_read","you_free_search","research_session","validate_citation","provider_health","evidence_ledger","search_quality_report"])assert.equal(bare.includes(name),true,name);
+  // TAVILY_ENABLED=0 hides Tavily even with a key; Brave needs the free-account confirmation.
+  assert.equal(listedToolNames({...keys,TOOL_PROFILE:"full",TAVILY_ENABLED:"0"}).some(n=>n.startsWith("tavily_")),false);
+  assert.equal(listedToolNames({TOOL_PROFILE:"extended",BRAVE_API_KEY:"k"}).includes("brave_search"),false);
+  assert.equal(ADMIN_TOOL_NAMES.some(n=>listedToolNames({...keys,TOOL_PROFILE:"extended"}).includes(n)),false);
 });
 
 test("SKILL.md frontmatter matches registered tools in createServer", () => {
@@ -143,7 +148,7 @@ test('production tools use the owner coordinator and preserve response byte reje
 });
 
 test('reduced tool schemas exclude unavailable modes', () => {
- const tools=createServer({})._registeredTools;
- for(const name of ['bright_data_search','olostep_search','groundcheck_claim','search','multi_search','serpapi_search'])assert.equal(name in tools,false);
+ const tools=createServer({TOOL_PROFILE:'full'})._registeredTools;
+ for(const name of ['bright_data_search','olostep_search','groundcheck_claim','multi_search','serpapi_search'])assert.equal(name in tools,false);
  assert.equal('render_js' in tools.fetch_page.inputSchema.shape,false);
 });

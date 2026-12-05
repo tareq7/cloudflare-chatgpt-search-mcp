@@ -1,6 +1,6 @@
 # Release acceptance and relevance benchmarks
 
-The release contract suite has one fixture for each of the 38 public tools. It validates input schemas, successful MCP envelopes, owner-coordinator dispatch, typed upstream failures, Retry-After propagation, response size bounds and the global kill switch. It compares fixture names with the actual catalog so additions/removals require an explicit fixture change.
+The release contract suite has one fixture for each tool: the 25 tools listed by default and every tool added by `TOOL_PROFILE=extended` or `full` (44 in total). It validates input schemas, successful MCP envelopes, owner-coordinator dispatch, typed upstream failures, Retry-After propagation, response size bounds and the global kill switch. It compares fixture names with the actual catalog so additions/removals require an explicit fixture change.
 
 `tavily_feedback` is exercised only against an in-memory coordinator fixture. No provider feedback is submitted. All tests fail if a handler tries to make a real fetch. These checks verify the MCP boundary; they do not claim upstream availability. Existing provider tests and Miniflare coordinator/auth runtime tests remain required.
 
@@ -42,7 +42,7 @@ The guarded release uploads code only: runtime settings and bindings are inherit
 - Durable Object bindings: binding name, `class_name`, and `script_name` (a `script_name` equal to the worker's own name is the same-script default).
 - Service bindings: binding name, target `service`, `environment` (undeclared means `production`) and `entrypoint`.
 - A declared binding with no remote counterpart, a remote binding the config does not declare (secrets excepted), and remote state that is missing, unparseable or lacks the compared field (type, value, `class_name`, `service`, the binding list, runtime settings) all abort the release.
-- Exempt by design: the nine production-managed vars (`ALLOW_PAID_WEBSEARCH`, `BRAVE_FREE_ACCOUNT_CONFIRMED`, `ENABLE_BING_RSS`, `JINA_RERANK_MODEL`, `SERPAPI_ENABLED`, `TAVILY_ENABLED`, `TAVILY_FREE_ACCOUNT_CONFIRMED`, `TAVILY_VERIFIED_ADDON_CREDITS`, `WEBSEARCH_GATEWAY_ID`), which keep their placeholder/intent policy, and the environment-managed bindings (`OWNER_ID`, `PUBLIC_ORIGIN`, `OAUTH_KV`, `RELEASE_COMMIT`, `RELEASE_READINESS_SHA256`), which are checked for type only.
+- Exempt by design: the ten production-managed vars (`ALLOW_PAID_WEBSEARCH`, `BRAVE_FREE_ACCOUNT_CONFIRMED`, `ENABLE_BING_RSS`, `JINA_RERANK_MODEL`, `SERPAPI_ENABLED`, `TAVILY_ENABLED`, `TAVILY_FREE_ACCOUNT_CONFIRMED`, `TAVILY_VERIFIED_ADDON_CREDITS`, `TOOL_PROFILE`, `WEBSEARCH_GATEWAY_ID`), which keep their placeholder/intent policy (`TOOL_PROFILE` must be `core`, `extended` or `full` when set), and the environment-managed bindings (`OWNER_ID`, `PUBLIC_ORIGIN`, `OAUTH_KV`, `RELEASE_COMMIT`, `RELEASE_READINESS_SHA256`), which are checked for type only.
 - The local configuration is required; a call without it aborts.
 
 **Kill switch (`GLOBAL_KILL_SWITCH`) readiness.** The Worker disables tools only when the binding is exactly `"1"`; any other value, or no binding, runs the service. The release therefore classifies the production binding before drift or upload and never reads "not 1" as "off":
