@@ -22,4 +22,8 @@ jobs:
         env:
           CLOUDFLARE_ORIGIN: ${{ vars.CLOUDFLARE_ORIGIN }}
           MCP_RELEASE_READINESS_TOKEN: ${{ secrets.MCP_RELEASE_READINESS_TOKEN }}
+          # Optional: core, extended or full. When set, readiness fails unless production lists that profile.
+          EXPECTED_TOOL_PROFILE: ${{ vars.EXPECTED_TOOL_PROFILE }}
+          # Optional: 1 requires SEC_CONTACT_EMAIL in production (sec_edgar_search filings).
+          REQUIRE_SEC_CONTACT: ${{ vars.REQUIRE_SEC_CONTACT }}
         run: node scripts/check-release-readiness.mjs

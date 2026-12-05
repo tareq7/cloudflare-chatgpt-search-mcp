@@ -28,7 +28,7 @@ test('actual Worker: /release/readiness distinguishes deliberate maintenance fro
     };
     const off = await probe('0');
     assert.equal(off.status, 200);assert.equal(off.body.ok, true);
-    assert.deepEqual(Object.keys(off.body).sort(), ['ok', 'schema_sha256', 'source_commit', 'tool_count', 'version']);
+    assert.deepEqual(Object.keys(off.body).sort(), ['listed_tools', 'ok', 'schema_sha256', 'sec_contact_configured', 'source_commit', 'tool_count', 'tool_profile', 'tool_providers', 'version']);
 
     const engaged = await probe('1');
     assert.equal(engaged.status, 503, 'deliberate maintenance is never release-ready');

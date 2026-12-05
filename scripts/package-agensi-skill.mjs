@@ -15,8 +15,9 @@ import zlib from "node:zlib";
 const SKILL_DIR = resolve("skills/cloudflare-search-mcp");
 const DIST_DIR = resolve("dist");
 const OUTPUT_ZIP = join(DIST_DIR, "cloudflare-search-mcp-skill.zip");
-import {TOOL_NAMES} from "../src/catalog.js";
-const EXPECTED_TOOLS = TOOL_NAMES;
+import {ALL_TOOL_NAMES} from "../src/catalog.js";
+// Every catalog tool: production may run TOOL_PROFILE=full, and a server lists only its profile's tools.
+const EXPECTED_TOOLS = ALL_TOOL_NAMES;
 
 console.log("==> Validating Agensi.io Skill Package...");
 

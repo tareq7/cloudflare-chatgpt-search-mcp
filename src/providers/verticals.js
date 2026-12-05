@@ -1,6 +1,8 @@
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {utcDay} from '../core/search-quality.js';
 import {registrableDomain} from '../core/source-identity.js';
+import {currentRun,remainingMs} from '../core/deadline.js';
+import {VERSION} from '../catalog.js';
 // Network admission uses the real destination host, never an embedded archive/reader origin.
 const siteKey=url=>{const d=registrableDomain(new URL(url).hostname);return d.registrable_domain||d.hostname;};
 const sameSite=(a,b)=>siteKey(a)===siteKey(b);
@@ -9,13 +11,30 @@ const clip=(s,n=1000)=>String(s??'').replace(/\s+/g,' ').trim().slice(0,n);
 const limitOf=(n,d=10,max=20)=>Math.max(1,Math.min(max,n??d));
 const urlFor=(base,params)=>{const u=new URL(base);for(const [k,v] of Object.entries(params))if(v!=null&&v!=='')u.searchParams.set(k,String(v));return u.href;};
 const now=()=>new Date().toISOString();
-const SEC_UA='TareqSearchMCP/1.13 (public-research-client; contact@example.invalid)';
-const DEFAULT_UA='TareqSearchMCP/1.13 (public-research-client)';
+const DEFAULT_UA='TareqSearchMCP/'+VERSION+' (public-research-client)';
+// SEC fair-access rules ask automated clients to declare who they are with a
+// contact email in the User-Agent, and to stay under 10 requests per second:
+// https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data
+// The owner sets SEC_CONTACT_EMAIL (a Worker secret or var). Placeholder
+// domains are refused, so the server never sends a made-up contact.
+const PLACEHOLDER_DOMAIN=/(?:^|\.)(?:example\.(?:com|org|net)|example|invalid|test|localhost|local)$/i;
+export function secContactEmail(env){
+ const value=String(env?.SEC_CONTACT_EMAIL??'').trim();
+ const m=/^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+)$/.exec(value);
+ return m&&value.length<=254&&!PLACEHOLDER_DOMAIN.test(m[1])?value:null;
+}
+export const secConfigured=env=>secContactEmail(env)!==null;
+const secUserAgent=email=>'TareqSearchMCP/'+VERSION+' '+email;
+// SEC server errors are retried once after a short pause, only when the tool
+// deadline leaves room for another request. 429 and other 4xx are never retried.
+const SEC_RETRY_STATUSES=Object.freeze([500,502,503,504]);
+export const SEC_RETRY=Object.freeze({attempts:2,delay_ms:1000,min_remaining_ms:8000});
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 const WIKI_LANGS=Object.freeze(['en','ar','fr','de','es','zh','ja','ru','tr','pt','it','ko','nl','id','fa','he']);
 
 async function getJson(url,opts={}){
- const res=await httpText(url,{headers:{Accept:'application/json','User-Agent':DEFAULT_UA,...opts.headers},pinnedOrigin:new URL(url).origin,timeoutMs:opts.timeoutMs||15000,maxBytes:opts.maxBytes||800000,method:opts.method,body:opts.body});
+ const res=await httpText(url,{headers:{Accept:'application/json','User-Agent':DEFAULT_UA,...opts.headers},pinnedOrigin:new URL(url).origin,timeoutMs:opts.timeoutMs||15000,maxBytes:opts.maxBytes||800000,method:opts.method,body:opts.body,...(opts.retryOnStatus?{retryOnStatus:opts.retryOnStatus}:{})});
  if(!res.ok)throw Object.assign(failure('UPSTREAM_HTTP','Upstream API returned HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('retry-after')||undefined});
  try{return JSON.parse(res.text);}catch{throw failure('INVALID_RESPONSE','Expected valid JSON from upstream API.');}
 }
@@ -237,8 +256,9 @@ async function europePmcQuery({query,limit,year_from,year_to,open_access_only}){
  return {source:'europe_pmc',source_url:url,total:Number.isInteger(data?.hitCount)?data.hitCount:null,results};
 }
 
-export async function scholarlySearch(env,{query,source='auto',limit=10,year_from,year_to,open_access_only=false}){
- if(year_from&&year_to&&year_from>year_to)throw failure('INVALID_ARGUMENT','year_from must not exceed year_to.');
+export async function scholarlySearch(env,{query,source='auto',limit=10,start_year,end_year,year_from=start_year,year_to=end_year,open_access_only=false}){
+ // start_year/end_year are the published names (same as world_bank_indicator); year_from/year_to stay accepted.
+ if(year_from&&year_to&&year_from>year_to)throw failure('INVALID_ARGUMENT','start_year must not exceed end_year.');
  const n=limitOf(limit,10,20);
  const selected=source==='auto'?['openalex','arxiv']:[source];
  const runOne=async name=>{
@@ -293,7 +313,26 @@ function secFilingUrl(hit){
  return cik?`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(cik)}`:'https://www.sec.gov/edgar/search/';
 }
 
-export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,end_date,entity,limit=10}){
+async function getSecJson(url,headers,sleep){
+ for(let attempt=1;;attempt++){
+  // Decided before the request: the network layer is told the failure will be retried.
+  const canRetry=attempt<SEC_RETRY.attempts&&remainingMs()>=SEC_RETRY.min_remaining_ms+SEC_RETRY.delay_ms;
+  try{return await getJson(url,{headers,...(canRetry?{retryOnStatus:SEC_RETRY_STATUSES}:{})});}
+  catch(e){
+   const retry=canRetry&&SEC_RETRY_STATUSES.includes(e?.status)&&!e?.retryAfter;
+   if(!retry){
+    if(SEC_RETRY_STATUSES.includes(e?.status))throw Object.assign(failure('UPSTREAM_HTTP','SEC EDGAR full-text search returned HTTP '+e.status+' (an SEC server error)'+(attempt>1?' on both attempts.':'.')),{status:e.status,retryAfter:e.retryAfter,attempts:attempt,hint:'SEC\'s search service failed. Retry in a minute or narrow forms and dates; mode "entity" (GLEIF) does not use SEC.'});
+    // SEC answers 403 to undeclared clients and above its request rate: not retryable now.
+    if(e?.status===403)throw Object.assign(failure('UPSTREAM_HTTP','SEC EDGAR refused the request (HTTP 403).'),{status:403,retryable:false,hint:'SEC refuses clients without a real contact in the User-Agent or above 10 requests per second. Check SEC_CONTACT_EMAIL and wait several minutes before trying again.'});
+    throw e;
+   }
+   currentRun()?.signal.throwIfAborted();
+   await sleep(SEC_RETRY.delay_ms);
+  }
+ }
+}
+
+export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,end_date,entity,limit=10},deps={}){
  if(start_date&&end_date&&start_date>end_date)throw failure('INVALID_ARGUMENT','start_date must not exceed end_date.');
  const n=limitOf(limit,10,20);
  const errors=[],results=[],entities=[],sourceUrls={};
@@ -305,7 +344,9 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
   if(entity)params.entityName=entity;
   const url=urlFor('https://efts.sec.gov/LATEST/search-index',params);
   sourceUrls.sec_edgar=url;
-  const data=await getJson(url,{headers:{'User-Agent':SEC_UA,Accept:'application/json'}});
+  const contact=secContactEmail(env);
+  if(!contact)throw Object.assign(failure('PROVIDER_NOT_CONFIGURED','SEC EDGAR full-text search needs SEC_CONTACT_EMAIL: SEC asks automated clients to give a real contact email.'),{hint:'The server owner must set SEC_CONTACT_EMAIL. mode "entity" (GLEIF) works without it.'});
+  const data=await getSecJson(url,{'User-Agent':secUserAgent(contact),Accept:'application/json'},deps.sleep||pause);
   const hits=data?.hits?.hits;
   if(!Array.isArray(hits))throw failure('INVALID_RESPONSE','SEC EDGAR search-index missing hits.');
   for(const hit of hits.slice(0,n)){
@@ -353,8 +394,15 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
  const tasks=[];
  if(mode==='filings'||mode==='both')tasks.push(['sec_edgar',fetchFilings()]);
  if(mode==='entity'||mode==='both')tasks.push(['gleif',fetchEntities()]);
- await Promise.all(tasks.map(async([name,p])=>{try{await p;}catch(e){errors.push({provider:name,...safeError(e)});}}));
- if(errors.length===tasks.length)throw Object.assign(failure(errors[0].code||'UPSTREAM_HTTP','SEC EDGAR / GLEIF lookup failed.'),{status:errors[0].http_status});
+ const causes={};
+ await Promise.all(tasks.map(async([name,p])=>{try{await p;}catch(e){errors.push({provider:name,...safeError(e)});causes[name]=e;}}));
+ // Every requested source failed: report what failed, not a generic message.
+ if(errors.length===tasks.length){
+  const first=errors[0],label={sec_edgar:'SEC EDGAR',gleif:'GLEIF'};
+  const message=errors.length===1?first.message:errors.map(e=>label[e.provider]+': '+e.message).join(' ');
+  const cause=causes[first.provider]||{};
+  throw Object.assign(failure(first.code||'UPSTREAM_HTTP',message),{status:first.http_status,retryAfter:first.retry_after,...(typeof cause.hint==='string'?{hint:cause.hint}:{}),...(typeof cause.retryable==='boolean'?{retryable:cause.retryable}:{})});
+ }
 
  return {provider:'sec_edgar_search',mode,query,source_urls:sourceUrls,results,entities,errors,partial:errors.length>0,retrieved_at:now(),note:'Official US SEC EDGAR filings and global GLEIF LEI registry records. Discovery metadata only; inspect linked filing documents before citing figures.'};
 }

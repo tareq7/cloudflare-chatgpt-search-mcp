@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {VERSION,TOOL_NAMES} from '../src/catalog.js';
+import {catalogProblems} from './lib/catalog-check.mjs';
 import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
 import {KILL_SWITCH_VAR,MaintenanceModeError,assertKillSwitchReleasable,exitCodeFor} from './lib/kill-switch.mjs';
 export {KILL_SWITCH_VAR,MaintenanceModeError,assertKillSwitchReleasable,exitCodeFor};
@@ -84,11 +85,15 @@ export const ENVIRONMENT_MANAGED_BINDINGS=Object.freeze({
 //  - The others are intentionally present in production and absent from
 //    wrangler.jsonc. BRAVE_FREE_ACCOUNT_CONFIRMED and JINA_RERANK_MODEL are read
 //    by src/; the rest are legacy/operator markers no current code reads.
+//  - TOOL_PROFILE (core, extended or full) chooses which tools the server lists;
+//    absent means core. Production may hold one of the three values.
+//  - SEC_CONTACT_EMAIL is the contact SEC EDGAR requires in the User-Agent. It
+//    may be a plain var or a secret (policy `types`); its value is never compared or printed.
 // Fail-closed intent policy: a local value equal to the documented placeholder
 // is not an intent to change production. Any other local value (or a non-string
 // one) for a production-managed var is an unapplied intent and is drift, unless
 // it already equals production. Production must hold the allowed type (and, for
-// TAVILY_ENABLED, an allowed value) or the release fails closed.
+// TAVILY_ENABLED and TOOL_PROFILE, an allowed value) or the release fails closed.
 export const PRODUCTION_MANAGED_VARS=Object.freeze({
  TAVILY_ENABLED:Object.freeze({placeholder:'0',values:Object.freeze(['0','1'])}),
  ALLOW_PAID_WEBSEARCH:Object.freeze({}),
@@ -98,7 +103,9 @@ export const PRODUCTION_MANAGED_VARS=Object.freeze({
  SERPAPI_ENABLED:Object.freeze({}),
  TAVILY_FREE_ACCOUNT_CONFIRMED:Object.freeze({}),
  TAVILY_VERIFIED_ADDON_CREDITS:Object.freeze({}),
- WEBSEARCH_GATEWAY_ID:Object.freeze({})
+ WEBSEARCH_GATEWAY_ID:Object.freeze({}),
+ TOOL_PROFILE:Object.freeze({values:Object.freeze(['core','extended','full'])}),
+ SEC_CONTACT_EMAIL:Object.freeze({types:Object.freeze(['plain_text','secret_text'])})
 });
 // Security-relevant vars that a code-only release cannot change. A local value
 // that differs from the production plain_text binding is drift (for example a
@@ -127,7 +134,7 @@ const varType=v=>typeof v==='string'?'plain_text':'json';
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 // Declared (local) values of non-managed bindings compared with the live
 // version. Anything that differs, is missing remotely, or cannot be determined
-// remotely is drift. The nine PRODUCTION_MANAGED_VARS and the
+// remotely is drift. The PRODUCTION_MANAGED_VARS and the
 // ENVIRONMENT_MANAGED_BINDINGS are exempt here: they are handled by the
 // production-managed policy and the environment-managed type check. Undeclared
 // extra remote bindings are reported by the 'bindings removed locally' check.
@@ -228,10 +235,12 @@ export function configDrift(config,before,{productionMigrationTag}={}){
   const allowed=ENVIRONMENT_MANAGED_BINDINGS[b.name]||[b.type];
   if(!allowed.includes(p.type))mismatched.push(b.name+' local='+allowed.join('|')+' production='+p.type);
  }
- // Production-managed vars must be plain_text in production whether or not declared locally.
+ // Production-managed vars must hold an allowed type in production (plain_text unless the
+ // policy lists `types`) whether or not declared locally.
  for(const name of Object.keys(PRODUCTION_MANAGED_VARS)){
   const p=prod.get(name);if(!p||names.has(name))continue;
-  if(p.type!=='plain_text')mismatched.push(name+' local=(production-managed) plain_text production='+p.type);
+  const types=PRODUCTION_MANAGED_VARS[name].types||['plain_text'];
+  if(!types.includes(p.type))mismatched.push(name+' local=(production-managed) '+types.join('|')+' production='+p.type);
  }
  if(mismatched.length)drift.push('binding type mismatch: '+mismatched.sort().join('; '));
  const vars=isObject(config.vars)?config.vars:{};
@@ -264,6 +273,17 @@ export async function verifyMigrationTag({localConfig,readMigrationTag}){
  if(typeof live!=='string'||!live)throw Error('Live Durable Object migration tag is missing. No production changes made.');
  if(live!==local)throw Error('Live Durable Object migration tag differs from wrangler.jsonc (local='+local+' live='+live+'); apply the migration through a reviewed wrangler deploy first. No production changes made.');
  return live;
+}
+// Readiness verdict for one probe of /health and /release/readiness.
+// A disabled service is reported with its own body so maintenance is not
+// mistaken for a plain outage; it is never ready. The candidate's advertised
+// catalog must match its profile and providers (scripts/lib/catalog-check.mjs).
+// The same probe checks a rolled-back version (rollbackProbe), which is judged
+// by its own contract: an earlier version may not report a catalog at all.
+export function probeVerdict({health:a={},readiness:b={},readyOk,expectedProfile,requireSecContact=false}){
+ const maintenance=!readyOk&&b.status==='maintenance'&&b.code==='SERVICE_DISABLED';
+ const catalog=readyOk&&b.version===VERSION?catalogProblems(a,b,expectedProfile,{requireSecContact}):[];
+ return {maintenance,...(catalog.length?{catalog_problems:catalog}:{}),release_ready:!!readyOk&&b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length&&catalog.length===0};
 }
 export async function runRelease({api,probe,bytes,commit,exclusiveWriter=false,wait=sleep,now=Date.now,report=()=>{},rollbackProbe,localConfig,readMigrationTag,activationSettleMs=60000}){
  if(!exclusiveWriter)throw Error('Exclusive deployment writer required: Cloudflare activation has no compare-and-swap API');
@@ -443,7 +463,7 @@ export function buildChildEnv(env=process.env){
  return out;
 }
 export async function main(){
- const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN;
+ const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN,expectedProfile=env.EXPECTED_TOOL_PROFILE||undefined,requireSecContact=env.REQUIRE_SEC_CONTACT==='1';
  if(env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER!=='1')throw Error('Exclusive writer policy not confirmed; no production changes made.');
  if(!token||!account||!worker||!origin||!readiness)throw Error('Missing release credential or target configuration. No production changes made.');
  if(!/^[a-f0-9]{32}$/i.test(account)||!/^[a-z0-9-]+$/.test(worker)||!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw Error('Invalid release target');
@@ -463,9 +483,7 @@ export async function main(){
   const [h,anon,ready,denied,scoped]=await Promise.all([fetch(origin+'/health',opts),fetch(origin+'/mcp/readiness',opts),fetch(origin+'/release/readiness',{...opts,headers:{Authorization:'Bearer '+readiness}}),fetch(origin+'/release/readiness',opts),fetch(origin+'/mcp/schema',{...opts,headers:{Authorization:'Bearer '+readiness}})]);
   const statuses={health:h.status,readiness:ready.status,anonymous_mcp:anon.status,anonymous_release:denied.status,scoped_schema:scoped.status};
   const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok||ready.status===503?await ready.json().catch(()=>({})): {};
-  // A disabled service is reported with its own body so maintenance is not mistaken for a plain outage. It is never ready.
-  const maintenance=!ready.ok&&b.status==='maintenance'&&b.code==='SERVICE_DISABLED';
-  return {...a,statuses,maintenance,release_ready:ready.ok&&b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
+  return {...a,statuses,...probeVerdict({health:a,readiness:b,readyOk:ready.ok,expectedProfile,requireSecContact}),anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
  // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');

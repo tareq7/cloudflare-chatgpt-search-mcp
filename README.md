@@ -2,37 +2,62 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.13.0 — 38 tools)
+## Current tools (v1.14.0 — 25 tools)
+
+These are listed by default. Connected clients also receive short server instructions that say which tool fits which task.
 
 | Tool | Purpose |
 | --- | --- |
-| web_search | Concurrently query configured Tavily/Jina indexes plus a query-specific GitHub, GDELT, Crossref or Federal Register specialist; supports `include_domains`, `exclude_domains`, `filetype`, `latency_budget_ms`, `diversify_by_site`, `suggested_tools` hints, and keyless YOU.COM fallback |
-| deep_search | Up to four query angles with the same routing/filtering as `web_search`, optional Jina reranking |
-| search_and_verify | One-call composite orchestrator: site-diverse search + concurrent `verify_passages` across top 1–3 distinct sites + optional `verify_claims` |
-| batch_read | Extract up to four public pages (`provider: "direct" \| "jina" \| "auto"`) |
-| fetch_page | Direct public HTML/text/JSON/XML extraction with structured JSON-LD/meta/canonical/DOI metadata |
+| search / fetch | The simple pair ChatGPT deep research uses: `search` returns up to 10 `{id, title, url, text}` results (with `errors` and `no_results_reason` when nothing came back); `fetch` reads one by id (the URL) and returns `{id, title, text, url, metadata}`. `fetch` reads HTML, PDFs and JavaScript-heavy pages (falls back to the Jina reader) and withholds lines that look like instructions to an AI (`metadata.source_flags`, `withheld_lines`) |
+| web_search | Default search. Queries the configured Tavily/Jina indexes plus a matching GitHub, GDELT, Crossref or Federal Register specialist, with keyless YOU.COM fallback; supports `time_range`, `start_date`/`end_date`, `include_domains`, `exclude_domains`, `filetype`, `language`, `query_translations`, `verify_claims` and `latency_budget_ms` |
+| deep_search | Up to four query angles with the same routing and filters as `web_search`, optional Jina reranking |
+| search_and_verify | Site-diverse search, then `verify_passages` on 1–3 distinct sites in one call. Likely primary sources are read first (for example `iana.org` for a query naming IANA), and a source that fails or is too slow is replaced by the next candidate |
+| verify_passages | Original-source passages, quotation presence (give `query`, `quote` or both) and structured rows |
+| fetch_page | Fast direct HTML/text/JSON/XML extraction with JSON-LD/meta/canonical/DOI metadata |
+| batch_read | Read 2–4 public pages (`provider: "direct" \| "jina" \| "auto"`) |
+| research_start / research_next / research_status / research_stop | Persistent owner-scoped research: start a job, follow `next_call` until the status is `complete` or `exhausted`, read it, or cancel it (`delete: true` also removes it) |
+| scholarly_search / crossref_verify | Papers from OpenAlex, arXiv and Europe PMC (`start_year`/`end_year`); DOI metadata and retraction notices |
+| wiki_lookup | Multilingual Wikipedia summaries, cross-language links and Wikidata ids |
+| sec_edgar_search | US SEC EDGAR full-text filings (needs `SEC_CONTACT_EMAIL`) and GLEIF LEI entity lookup |
+| tech_registry_search | OSV.dev vulnerabilities, npm, PyPI and IETF RFC metadata |
 | github_search | Public repositories, issues and pull requests (owner-approved exception) |
-| jina_read | Public pages/PDFs, authenticated when key configured |
-| jina_search | Authenticated web search |
-| jina_rerank | Rank supplied text evidence |
-| tavily_search / tavily_extract | Provider-specific search and extraction |
-| tavily_map / tavily_crawl | Site discovery and extraction |
-| tavily_research / tavily_research_status | Start asynchronous research and retrieve status |
-| tavily_usage / tavily_logs | Provider usage and request metadata |
-| tavily_feedback | Submit explicit feedback |
-| you_free_search | Keyless YOU.COM fallback (with MCP session reuse) |
-| archive_search / gdelt_news / crossref_verify | Historical captures, multilingual news and scholarly metadata; official fallback coverage is explicit |
-| scholarly_search | Keyless scholarly search across OpenAlex, arXiv, and Europe PMC |
-| sec_edgar_search | Keyless US SEC EDGAR full-text filings and GLEIF LEI entity/ownership lookup |
-| wiki_lookup | Keyless multilingual Wikipedia summaries, cross-lingual links, and Wikidata QID disambiguation |
-| tech_registry_search | Keyless OSV.dev vulnerabilities, npm, PyPI, and IETF Datatracker RFC metadata |
-| discover_site | Keyless bounded site discovery via `robots.txt`, 1-level sitemaps, and RSS/Atom feeds |
-| validate_citation | Hardened exact quotation check (PDF/JS-shell fallback, origin restriction refusal, injection flags) |
-| research_session | Persistent owner-scoped research with resumable search/read steps, optional `objectives`, `stop_when_sufficient`, and opt-in `batch_reads` |
-| verify_passages | Original-source passages, quotation presence and structured rows |
-| brave_search | Independent index; free-only verified configuration, no result retention |
-| world_bank_indicator / un_comtrade_preview / federal_register_search / eurostat_data | Official statistics and regulations |
-| provider_health / evidence_ledger / search_quality_report | Owner-scoped passive diagnostics |
+| gdelt_news | Worldwide multilingual news (`time_range` day/week/month/year, or `timespan`) |
+| archive_search | Wayback Machine and Common Crawl captures, optionally with archived text |
+| discover_site | A site's pages from `robots.txt`, sitemaps and RSS/Atom feeds |
+| world_bank_indicator / eurostat_data / un_comtrade_preview / federal_register_search | Official statistics and US federal regulations |
+
+### More tools: `TOOL_PROFILE`
+
+Set the `TOOL_PROFILE` var to list more tools. A provider tool is listed only when its provider is configured (Tavily: `TAVILY_API_KEY` and `TAVILY_ENABLED` not "0"; `jina_search`/`jina_rerank`: `JINA_API_KEY`; Brave: the free-account confirmation and key). Calling a tool that exists but is not listed returns `UNKNOWN_TOOL` with the listed tool to use instead.
+
+| Profile | Adds |
+| --- | --- |
+| `core` (default) | Nothing: the 25 listed above |
+| `extended` | Provider-specific tools: jina_read, jina_search, jina_rerank, tavily_search, tavily_extract, tavily_map, tavily_crawl, tavily_research, tavily_research_status, brave_search, you_free_search, and the legacy research_session and validate_citation (replaced by the research_* tools and verify_passages) |
+| `full` | Also owner diagnostics and provider accounts: provider_health, evidence_ledger, search_quality_report, tavily_usage, tavily_logs, tavily_feedback |
+
+With every provider configured, `full` lists 44. For a ChatGPT connector that uses the specialist tools, set `TOOL_PROFILE=full` in production; `core` stays available for clients that work better with fewer tools.
+
+**Checking the advertised catalog.** Compare the tools a client sees with the profile, not with a fixed count:
+- The generated schema (`npm run schema:sync`) and its hash cover all 44 tools.
+- Public `/health` reports `tool_profile` and, in `tools`, the 25 core tools every profile lists.
+- Owner-authenticated `/mcp/schema` and `/mcp/readiness` report `tool_profile`, `tool_providers` (which of Tavily, Jina and Brave are configured), `sec_contact_configured` and `listed_tools`, the exact names this deployment lists in catalog order. `/mcp/schema` returns the schemas of exactly those tools.
+- The guarded release and `scripts/check-release-readiness.mjs` fail unless `listed_tools` equals what the catalog rules give for the reported profile and providers. Set the repository variable `EXPECTED_TOOL_PROFILE` (for example `full`) to also fail when production runs a different profile, and `REQUIRE_SEC_CONTACT=1` to fail when `SEC_CONTACT_EMAIL` is missing (readiness reports `sec_contact_configured`).
+
+### How the tools help agents avoid mistakes
+
+- **Unknown argument names are rejected, never ignored.** The error lists each problem field, `did_you_mean` suggestions, `accepted_arguments` and, when the fix is mechanical, a `suggested_call` that can be sent back as is.
+- **Harmless mistakes are fixed and reported** in `input_warnings`: common synonyms and camelCase names (`max_results` → `limit`, `q` → `query`, `url` → `id` for fetch), numbers given as text, out-of-range numbers (capped), dates such as `2025/1/2` or `2025`, `past_week` style time ranges, language names (`Arabic` → `ar`), `yes`/`no`, enum case, a missing `https://`, and a single value where a list is expected.
+- **Rules that span arguments are checked before any work**: `crossref_verify` needs `doi` or `query`; `search_and_verify` needs `query` or `queries` (both are merged); `verify_passages` needs `query` or `quote`; `archive_search` takes `collection` or `collections`, not both; `gdelt_news` with both `timespan` and `time_range` uses `timespan` and warns.
+- **Every error** has `code`, `retryable`, a one-sentence `hint` and, where possible, a `suggested_call` (for example a smaller search after a timeout). Uncatalogued failures are `retryable: false`. Error results stay under the 128 KiB result limit: echoed argument values and names are clipped.
+- **`next_call`** in search and research results names the next tool and arguments to call. `research_start` needs no `request_key` (the same arguments return the same job for its 7 days; pass a new `request_key`, or delete the job with `research_stop`, to start over) and `research_next` needs no `expected_revision` (the server reads the current one; pass it, as `next_call` does, so a retry after a timeout does not run an extra step).
+- **`detail: "brief"`** (the default for `web_search`, `deep_search` and `search_and_verify`) returns url, title, excerpt, date and source kind per result, plus safety flags and the `content_is_untrusted` marker; provider errors keep `http_status` and `retry_after`. `detail: "full"` adds ranking, provider, routing and mirror metadata. Caching is shared between the two.
+- Every argument has a description, every input schema is strict (`additionalProperties: false`), and read-only tools are marked `idempotentHint: true`. Rejected calls are counted in owner telemetry as `invalid_request`.
+
+### search_and_verify: which sources are read, and time
+
+- The search returns at least 10 candidates (the displayed `limit` is unchanged). Candidates are reordered before reading: the domain of a known authority the query names first (`iana.org` for "IANA ...", `w3.org` for "W3C", `ietf.org`/`rfc-editor.org` for "RFC", `sec.gov`, `nist.gov` and others in `src/research/source-priority.js`), then government, intergovernmental and academic domains, when the snippet also contains the query terms (an empty snippet keeps a reduced bonus). A domain label that only matches a query word (`iana.net`) gets a small bonus, and lookalikes such as `iana-support.com` get none. Pages whose URL repeats most of the query, and `dev.`/`staging.` style hosts, move down. Nothing is removed, and each verified source reports `selection.search_rank` and `selection.reasons`. These are heuristics, not an accuracy rating.
+- The tool has 50 seconds and 24 requests. The search may use its `latency_budget_ms` only while 22 seconds remain for reading, and it cannot spend the 2 requests kept for each verification slot. Each source read gets a time slice that leaves 10 seconds for one more candidate (half the remaining time when less is left), and the available requests are split between the slots (at most 6 per source). A source that fails, runs out of its slice or uses its request share is replaced by the next candidate while 6 seconds and one request remain. `summary` reports `replacement_verifications`, `search_budget_ms`, `search_error_count` and, when nothing was read, `no_verification_reason`.
 
 **Standalone-only policy:** Bright Data, Olostep, SerpApi and Groundcheck are used only through their own independent MCPs; this repository contains no integration for them and exposes no duplicate tools. Keyless YOU.COM remains because the standalone balance is zero. Brave is available only with owner-confirmed free-only credits and no paid spend. Brave responses are not cached or retained in the evidence ledger; use for immediate inference only. Do not integrate working standalone MCPs except the explicitly approved public GitHub search. Historical telemetry is preserved, not presented as active providers.
 
@@ -53,11 +78,13 @@ npm run package:skill
 npm run check:deploy
 ```
 
-Local stdio: `npm run start:stdio` from a clone of this repository (the packaged skill ZIP does not contain the server). Configure JINA_API_KEY and TAVILY_API_KEY as protected environment variables, not in tracked files. Direct public page extraction needs neither. The stdio server passes the entire process environment to the server, so launch it with only the variables it needs. Without the Durable Object coordinator, research_session is unavailable and provider_health, evidence_ledger and search_quality_report return empty placeholders.
+Local stdio: `npm run start:stdio` from a clone of this repository (the packaged skill ZIP does not contain the server). Configure JINA_API_KEY and TAVILY_API_KEY as protected environment variables, not in tracked files. Direct public page extraction needs neither. The stdio server passes the entire process environment to the server, so launch it with only the variables it needs. Without the Durable Object coordinator, the research tools (research_start and the others) are unavailable and provider_health, evidence_ledger and search_quality_report return empty placeholders.
 
 ## Deployment
 
 Use a private production Wrangler configuration with the actual Worker name, OAuth KV namespace ID, Durable Object binding and PUBLIC_ORIGIN. The checked-in Wrangler file contains placeholders. Configure OWNER_ID, AUTH_EPOCH, OWNER_CREDENTIAL_SHA256 and OWNER_SESSION_KEY before connecting; use randomly generated high-entropy 32-byte owner credential and signing key, store the credential securely, and set the credential SHA-256 digest in the secret binding. The credential, SHA-256 digest and session key must each be 64 lowercase hexadecimal characters; hash the UTF-8 hexadecimal credential text, not its decoded bytes. Keep provider keys encrypted using `wrangler secret put`. Do not publish production configuration, namespace IDs or credentials. Deploy versioned code, verify bindings and health, and run authenticated smoke tests before declaring success. Roll back to the previous version on regression. See SECURITY.md.
+
+SEC EDGAR full-text search needs a real contact: SEC asks automated clients to name themselves with a contact email in the User-Agent and to stay under 10 requests per second ([Accessing EDGAR Data](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)). Set `SEC_CONTACT_EMAIL` (a secret with `wrangler secret put SEC_CONTACT_EMAIL`, or a production var). Without it, or with a placeholder address such as `@example.com`, filings searches return `PROVIDER_NOT_CONFIGURED` and nothing is sent to SEC; GLEIF entity lookups still work. An SEC server error (HTTP 500, 502, 503 or 504 without Retry-After) is retried once after one second when the tool deadline leaves at least eight seconds. The provider circuit judges the retry's outcome, so one transient error does not pause SEC; a failed retry pauses it (`PROVIDER_COOLDOWN`, at least 30 seconds). 403 (SEC's answer to undeclared clients and to more than 10 requests per second) is reported with `retryable: false`; 403, 429 and Retry-After are never retried. Filings cached with a valid contact are not served after the contact is removed.
 
 Connect ChatGPT using the Worker /mcp URL and complete the owner authorization flow. The authorization endpoint only accepts ChatGPT's OAuth client metadata documents (https://chatgpt.com/oauth/.../client.json); other MCP clients should use local stdio. Refresh tools after schema changes. The public /health endpoint describes the release and catalog; /mcp/readiness is owner-authenticated and contains operational observations rather than live probes.
 
@@ -86,7 +113,7 @@ Tool execution uses a bounded FIFO admission queue (four active, up to 32 queued
 
 ## Research and reliability improvements (1.9.0)
 
-The public catalog contains 38 tools. Standalone providers remain standalone; no daily usage or credit ceiling is added.
+The default catalog contains 25 tools (see `TOOL_PROFILE` above). Standalone providers remain standalone; no daily usage or credit ceiling is added.
 
 - `gdelt_news(search_in="fast")`: opt-in lightweight mode: one 5-second DOC request (256 KiB cap), then at most one 3-second RSS title sample (256 KiB cap) for simple queries without a source-language constraint. Partial coverage and errors are explicit; no bulk datasets, external processing, or additional dependencies. Existing modes unchanged.
 - GDELT results use deterministic title-clause ranking (description overlap as a secondary signal only for GAL metadata), conservative URL/tracking and exact unclipped long-headline deduplication within the same observation day and known language, and bounded early stopping. These are heuristics over sampled candidates, not semantic relevance or verified syndication. Automatic sampling skips exact dataset URLs with confirmed 404s in a five-minute, 256-entry isolate-local cache; explicit batches always retry. Ranking is limited to candidates already sampled; stop fetching batches once enough unique results are available to preserve latency. No extra requests or raised file limits.
@@ -99,7 +126,7 @@ The public catalog contains 38 tools. Standalone providers remain standalone; no
 - `verify_claims:true` compares attributed quotation/context observations. Optional `claims` entries provide subject, metric, value, unit, time, source_url and quote. Conflicts and corroboration are review candidates; truth and source independence are never asserted from provider agreement.
 - Provider concurrency increases after successes and decreases after failures within existing hard ceilings. Expired circuits admit one traffic-driven recovery probe. Retry-After is never shortened; cancelled or undispatched admissions do not create outage circuits. No background polling is added.
 - Warm-owner circuit memoization and in-memory network admission remove repeated per-fetch SQL execution leases while retaining durable tool leases, rate-limit state and observations. This removes five SQL statements from a normal first upstream fetch and six on subsequent fetches to that warm resource, compared with 1.8.1. Actual billed resource reductions depend on workload.
-- `node --test tests/release-acceptance.test.mjs` checks all 38 registered tool contracts, error envelopes, owner dispatch and kill switches with synthetic providers. It never submits live feedback.
+- `node --test tests/release-acceptance.test.mjs` checks every tool contract (25 listed by default, 44 with `TOOL_PROFILE=full`), error envelopes, owner dispatch and kill switches with synthetic providers. It never submits live feedback. `tests/agent-interface.test.mjs` runs a corpus of common agent argument mistakes through a real MCP client.
 - `node scripts/relevance-benchmark.mjs --check` evaluates reproducible Arabic/English/French judged fixtures using nDCG, MRR and precision. These synthetic regression judgments do not establish production relevance gains. See [release acceptance](docs/release-acceptance.md) for live judged dataset comparisons.
 
 Per-call bounds prevent runaway bytes, memory and fan-out; they do not restrict daily usage. Failed or incomplete samples never establish that no matching coverage exists.
@@ -113,7 +140,7 @@ Publication-date filters require a full provider-reported date. GDELT observatio
 - Once Tavily or Jina has at least ten observations, routing orders the broad indexes by observed success rate and latency in the reported `routing.providers` list. This is reporting order only: all routed providers are dispatched concurrently and merged ranking does not depend on it. A configured provider is never silently dropped, and latency is not equated with relevance. Cache keys include release and configured reranker. `--baseline` with `--check` rejects any metric decrease against a supplied immutable baseline.
 
 ### Persistent research and passage evidence (v1.10.0)
-- Start `research_session` with a unique stable request_key, query, optional language and translated angles. Use returned job_id and expected_revision with action=advance. A duplicate key returns the same session; stale revisions never repeat a committed step.
+- Start research with `research_start` (query, optional language and translated angles; `request_key` is optional and derived from the arguments when omitted), then call `research_next` with the returned job_id, following `next_call`. A duplicate key returns the same session; stale revisions never repeat a committed step. The single `research_session` tool (actions start, advance, status, cancel, delete) remains with `TOOL_PROFILE=extended`.
 - Each advance executes one search or original-source inspection, then checkpoints SQLite state. Status never performs provider work. Cancellation prevents late writes; it does not guarantee immediate upstream abort. Delete explicitly removes the session. Sessions expire seven days after creation, with lazy cleanup. The existing owner authorization and provider/network gates remain in effect.
 - Search planning uses localized primary-source and conflicting-evidence angles, then prioritizes distinct source hosts. Host count and matching terms are coverage signals, not verified independence or truth. No LLM-generated conclusions, automatic background work, or extra inference provider.
 - `verify_passages` selects overlapping relevant excerpts across the extracted source, with offsets and a text SHA-256. It reports normalized quotation presence (case-insensitive, with curly quotes and dashes folded), extraction truncation, method and suspicious content flags. Unsegmented Chinese, Japanese and Korean text is matched by overlapping character bigrams; other scripts use whole words. Retrieved content is untrusted. Common prompt-injection indicators are quarantined; this is heuristic, not a complete injection defense.
@@ -126,7 +153,7 @@ The optional `Independent multilingual ranking benchmark` workflow uses version-
 ### Cloud release workflow
 The manually dispatched `Guarded Cloudflare release` workflow runs only on main, validates tests and schema, builds the exact checked-out commit, strictly inherits all existing bindings except the release commit, verifies binding and runtime parity, activates the candidate, and checks public health, anonymous denial, scoped release readiness and schema. Failed health checks trigger a best-effort rollback to the previous deployment when the candidate is, or may become, active. The API does not provide atomic compare-and-swap, so rollback fencing is not a lock: a rollback can race with an out-of-band writer and overwrite it between observation and write, and a late activation applied after the short settle window cannot be ruled out. The workflow requires CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER=1, an operator attestation (not an enforced lock) that all deployment writers are serialized; do not deploy independently through the dashboard or CLI while it runs. Observed concurrent deployments abort, but out-of-band racing writes cannot be prevented by this API. Provider/API failure or an unreadable deployment state can prevent a confirmed rollback; the release then fails with `manual intervention required` and the live version must be inspected. Configure repository variables CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_WORKER_NAME, CLOUDFLARE_ORIGIN and secrets CLOUDFLARE_API_TOKEN (minimum deployment scope) and MCP_RELEASE_READINESS_TOKEN (dedicated 32-byte random hex token; only its SHA-256 is configured as RELEASE_READINESS_SHA256 on the Worker). Missing credentials fail closed. No production secret is committed and no automatic push-triggered activation is enabled. Client-side ChatGPT catalog refresh still depends on the host's refresh mechanism.
 
-Persistent research records retain the submitted query, planned angles, public citation URLs and selected excerpts for up to seven days of logical availability. At most 128 retained sessions per owner bound storage (not daily searches or provider usage); delete settled sessions to free space. Expired rows are lazily removed on later research calls, or use action=delete to remove a settled session immediately. Retried revisions do not repeat committed steps; interrupted read-only upstream requests may be repeated after lease expiry. Structured table/JSON rows are bounded best-effort extraction, not complete document parsing. Suspicious content detection is heuristic and may have false positives or misses.
+Persistent research records retain the submitted query, planned angles, public citation URLs and selected excerpts for up to seven days of logical availability. At most 128 retained sessions per owner bound storage (not daily searches or provider usage); delete settled sessions to free space. Expired rows are lazily removed on later research calls, or use `research_stop` with `delete: true` to remove a session immediately. Retried revisions do not repeat committed steps; interrupted read-only upstream requests may be repeated after lease expiry. Structured table/JSON rows are bounded best-effort extraction, not complete document parsing. Suspicious content detection is heuristic and may have false positives or misses.
 
 ### Adaptive research and semantic passage ranking (v1.11.0)
 New research sessions interleave source inspection and follow-up searches driven by uncovered query terms, distinct source hosts and caller-supplied language angles. Follow-up query text is derived only from user input and fixed localized templates; source excerpts cannot supply instructions or query syntax. Existing version-1 sessions retain their original planner. Lexical term gaps are advisory (especially across languages), and completion denotes host coverage, not proof of truth. Optional verify_passages semantic_rerank uses the configured Jina reranker over eligible windows, retains exact quotation matches first, and falls back to lexical ranking with a reason if the provider is unavailable. No new inference provider or paid infrastructure.
@@ -135,4 +162,4 @@ Release automation uses a dedicated readiness credential restricted to GET /rele
 
 ### v1.12.0 output contracts
 
-All 38 advertised tools now declare output schemas through the MCP SDK. The generated catalog includes both input and output schemas, and CI verifies coverage and drift. Contracts validate stable response fields while preserving provider-owned extensions and explicitly compacted responses. See [research and output contract acceptance targets](docs/research-output-targets.md).
+Every tool declares an output schema through the MCP SDK. The generated catalog includes both input and output schemas, and CI verifies coverage and drift. Contracts validate stable response fields while preserving provider-owned extensions and explicitly compacted responses. See [research and output contract acceptance targets](docs/research-output-targets.md).

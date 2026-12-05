@@ -86,9 +86,9 @@ test('sec_edgar_search retrieves EDGAR filings with compliant UA and GLEIF LEI r
   }
   throw new Error('Unexpected '+url);
  },async()=>{
-  const res=await secEdgarSearch({},{query:'Apple revenue',mode:'both',forms:['10-K'],start_date:'2025-01-01',end_date:'2026-01-01'});
+  const res=await secEdgarSearch({SEC_CONTACT_EMAIL:'research@search-owner.dev'},{query:'Apple revenue',mode:'both',forms:['10-K'],start_date:'2025-01-01',end_date:'2026-01-01'});
   assert.ok(TOOL_OUTPUT_SCHEMAS.sec_edgar_search.safeParse(res).success);
-  assert.match(sawSecUa,/TareqSearchMCP/);
+  assert.match(sawSecUa,/^TareqSearchMCP\/\d+\.\d+\.\d+ research@search-owner\.dev$/,'SEC receives the configured contact');
   assert.equal(res.results.length,1);
   assert.equal(res.results[0].url,'https://www.sec.gov/Archives/edgar/data/320193/000032019326000010/aapl-20250927.htm');
   assert.equal(res.entities.length,1);
@@ -277,8 +277,8 @@ test('SearchCoordinator caches new verticals and records them in evidence_ledger
   assert.equal(ledger.value.records.length,2);
   assert.ok(ledger.value.records[0].sources.includes('https://www.npmjs.com/package/cheerio'));
   const snap=await call('snapshot');
-  assert.equal(snap.version,'1.13.0');
-  assert.equal(snap.tools.length,38);
+  assert.equal(snap.version,'1.14.0');
+  assert.equal(snap.tools.length,25);
   assert.ok(snap.providers.npm_registry&&snap.providers.openalex&&snap.providers.sec_edgar&&snap.providers.wikipedia);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });

@@ -269,7 +269,7 @@ test('M5: committed wrangler.jsonc parses and matches a realistic production wit
 test('M5: environment-managed set is explicit and placeholder values never cause drift',()=>{
  assert.deepEqual(Object.keys(ENVIRONMENT_MANAGED_BINDINGS).sort(),['OAUTH_KV','OWNER_ID','PUBLIC_ORIGIN','RELEASE_COMMIT','RELEASE_READINESS_SHA256']);
  assert.deepEqual([...VALUE_VERIFIED_VARS],['AUTH_EPOCH','GLOBAL_KILL_SWITCH']);
- assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID']);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SEC_CONTACT_EMAIL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','TOOL_PROFILE','WEBSEARCH_GATEWAY_ID']);
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  const cfg=checkedIn();
  for(const [name,patch] of [['OWNER_ID',{text:'someone-else'}],['PUBLIC_ORIGIN',{text:'https://other.example.net'}],['OAUTH_KV',{namespace_id:'ffffffffffffffffffffffffffffffff'}]])
@@ -440,27 +440,35 @@ test('M5: stripJsonc removes trailing commas only outside strings',()=>{
 // ---- PR52 P1: declared config, production migration tag gate, rollbackProbe fencing ----
 import {verifyMigrationTag,migrationTagReader,formatError} from '../scripts/cloud-release.mjs';
 import {spawnSync} from 'node:child_process';
-const NINE_MANAGED=['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','WEBSEARCH_GATEWAY_ID'];
+// The nine vars from PR55 plus TOOL_PROFILE and SEC_CONTACT_EMAIL (v1.14.0).
+const MANAGED=['ALLOW_PAID_WEBSEARCH','BRAVE_FREE_ACCOUNT_CONFIRMED','ENABLE_BING_RSS','JINA_RERANK_MODEL','SEC_CONTACT_EMAIL','SERPAPI_ENABLED','TAVILY_ENABLED','TAVILY_FREE_ACCOUNT_CONFIRMED','TAVILY_VERIFIED_ADDON_CREDITS','TOOL_PROFILE','WEBSEARCH_GATEWAY_ID'];
 const withVar=(name,value)=>({...checkedIn(),vars:{...checkedIn().vars,[name]:value}});
 const withBindings=(extra,names=[])=>[...prodBindings().filter(b=>!names.includes(b.name)),...extra];
 // Counts uploads (POST /versions) and activations so a gate can be proven to run first.
 function counted(f){const calls={uploads:0,posts:0};const inner=f.args.api;f.args.api=async(m,p,b)=>{if(m==='POST'&&p.startsWith('/versions?'))calls.uploads++;if(m==='POST')calls.posts++;return inner(m,p,b);};return calls;}
-test('PR52-1: the nine production-managed vars from PR55 are unchanged',()=>{
- assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,9);
- assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),NINE_MANAGED);
+test('PR52-1: the production-managed vars from PR55 are unchanged; TOOL_PROFILE and SEC_CONTACT_EMAIL are added',()=>{
+ assert.equal(Object.keys(PRODUCTION_MANAGED_VARS).length,11);
+ assert.deepEqual(Object.keys(PRODUCTION_MANAGED_VARS).sort(),MANAGED);
  assert.ok(Object.isFrozen(PRODUCTION_MANAGED_VARS));
  assert.deepEqual(PRODUCTION_MANAGED_VARS.TAVILY_ENABLED,{placeholder:'0',values:['0','1']});
- for(const n of NINE_MANAGED.filter(n=>n!=='TAVILY_ENABLED'))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.TOOL_PROFILE,{values:['core','extended','full']});
+ assert.deepEqual(PRODUCTION_MANAGED_VARS.SEC_CONTACT_EMAIL,{types:['plain_text','secret_text']});
+ for(const n of MANAGED.filter(n=>!['TAVILY_ENABLED','TOOL_PROFILE','SEC_CONTACT_EMAIL'].includes(n)))assert.deepEqual(PRODUCTION_MANAGED_VARS[n],{});
 });
 test('PR52-1: managed vars stay exempt from the declared-vs-remote comparison',()=>{
  // TAVILY_ENABLED differs from production by value (placeholder '0' vs live '1'): still no drift.
  assert.deepEqual(configDrift(checkedIn(),prod(withBindings([],[]).map(b=>b.name==='TAVILY_ENABLED'?{...b,text:'1'}:b))),[]);
  // Every managed name declared with its production value is accepted; none is value-compared.
- const bindings=[...prodBindings().filter(b=>!NINE_MANAGED.includes(b.name)),...NINE_MANAGED.map(name=>({name,type:'plain_text',text:name==='TAVILY_ENABLED'?'1':'live-'+name}))];
- const vars={...checkedIn().vars};for(const n of NINE_MANAGED)vars[n]=n==='TAVILY_ENABLED'?'1':'live-'+n;
+ const live=n=>n==='TAVILY_ENABLED'?'1':n==='TOOL_PROFILE'?'full':'live-'+n;
+ const bindings=[...prodBindings().filter(b=>!MANAGED.includes(b.name)),...MANAGED.map(name=>({name,type:'plain_text',text:live(name)}))];
+ const vars={...checkedIn().vars};for(const n of MANAGED)vars[n]=live(n);
  assert.deepEqual(configDrift({...checkedIn(),vars},prod(bindings)),[]);
  // They keep their PR55 meaning: a non-placeholder local value that production does not hold is still unapplied intent.
  assert.match(configDrift(withVar('SERPAPI_ENABLED','1'),prod(withBindings([{name:'SERPAPI_ENABLED',type:'plain_text',text:'0'}]))).join(),/production-managed var SERPAPI_ENABLED declares a non-placeholder local value/);
+ // TOOL_PROFILE set only in production is inherited; a value outside core/extended/full fails closed without printing it.
+ for(const value of ['core','extended','full'])assert.deepEqual(configDrift(checkedIn(),prod(withBindings([{name:'TOOL_PROFILE',type:'plain_text',text:value}]))),[],value);
+ const bad=configDrift(checkedIn(),prod(withBindings([{name:'TOOL_PROFILE',type:'plain_text',text:'everything'}]))).join();
+ assert.match(bad,/production-managed var TOOL_PROFILE has a value outside the allowed set \(value not shown\)/);assert.doesNotMatch(bad,/everything/);
 });
 test('PR52-1: a non-managed var value mismatch is drift (value never printed)',()=>{
  const d=configDrift(withVar('CUSTOM_FLAG','local-secretish'),prod(withBindings([{name:'CUSTOM_FLAG',type:'plain_text',text:'remote-value'}]))).join();
@@ -636,4 +644,32 @@ test('PR52-3: the CLI exits non-zero and prints the failure',()=>{
  const env={PATH:process.env.PATH,HOME:process.env.HOME};
  const r=spawnSync(process.execPath,['scripts/cloud-release.mjs'],{cwd:new URL('..',import.meta.url),env,encoding:'utf8'});
  assert.equal(r.status,1);assert.match(r.stderr,/Release failed: Exclusive writer policy not confirmed/);
+});
+
+// ---- v1.14.0 review fixes ----
+import {probeVerdict} from '../scripts/cloud-release.mjs';
+import {expectedToolNames} from '../src/tool-profiles.js';
+test('v1.14: SEC_CONTACT_EMAIL may be a production secret or var; other managed vars stay plain_text',()=>{
+ const withSec=binding=>prod([...prodBindings().filter(b=>b.name!=='SEC_CONTACT_EMAIL'),{name:'SEC_CONTACT_EMAIL',...binding}]);
+ assert.deepEqual(configDrift(checkedIn(),withSec({type:'secret_text'})),[],'the documented wrangler secret put path');
+ assert.deepEqual(configDrift(checkedIn(),withSec({type:'plain_text',text:'research@search-owner.dev'})),[]);
+ const json=configDrift(checkedIn(),withSec({type:'json',json:{}})).join();
+ assert.match(json,/binding type mismatch: SEC_CONTACT_EMAIL local=\(production-managed\) plain_text\|secret_text production=json/);
+ assert.doesNotMatch(json,/search-owner/);
+ assert.match(configDrift(checkedIn(),prod([...prodBindings().filter(b=>b.name!=='TOOL_PROFILE'),{name:'TOOL_PROFILE',type:'secret_text'}])).join(),/binding type mismatch: TOOL_PROFILE local=\(production-managed\) plain_text production=secret_text/);
+});
+test('v1.14: the release probe checks the candidate catalog, and judges a rolled-back version by its own contract',()=>{
+ const providers={tavily:true,jina:true,brave:false};
+ const health={version:VERSION,source_commit:'c'.repeat(40),schema_sha256:SCHEMA_HASH,tools:TOOL_NAMES,tool_profile:'full'};
+ const ready={ok:true,version:VERSION,source_commit:'c'.repeat(40),schema_sha256:SCHEMA_HASH,tool_count:TOOL_NAMES.length,tool_profile:'full',tool_providers:providers,listed_tools:expectedToolNames('full',providers)};
+ assert.deepEqual(probeVerdict({health,readiness:ready,readyOk:true,expectedProfile:'full'}),{maintenance:false,release_ready:true});
+ const missing=probeVerdict({health,readiness:{...ready,listed_tools:ready.listed_tools.slice(1)},readyOk:true});
+ assert.equal(missing.release_ready,false);assert.match(missing.catalog_problems.join(),/missing search/);
+ assert.equal(probeVerdict({health,readiness:ready,readyOk:true,expectedProfile:'core'}).release_ready,false);
+ assert.match(probeVerdict({health,readiness:{...ready,sec_contact_configured:false},readyOk:true,requireSecContact:true}).catalog_problems.join(),/SEC_CONTACT_EMAIL is not configured/);
+ assert.equal(probeVerdict({health,readiness:{...ready,sec_contact_configured:true},readyOk:true,requireSecContact:true}).release_ready,true);
+ // v1.13.0 after a rollback: no catalog fields, still healthy.
+ const old={version:'1.13.0',source_commit:'b'.repeat(40),schema_sha256:'d'.repeat(64),tools:['fetch_page']};
+ assert.deepEqual(probeVerdict({health:old,readiness:{ok:true,...old,tool_count:1},readyOk:true,expectedProfile:'full'}),{maintenance:false,release_ready:true});
+ assert.deepEqual(probeVerdict({health:old,readiness:{ok:false,status:'maintenance',code:'SERVICE_DISABLED'},readyOk:false}),{maintenance:true,release_ready:false});
 });
