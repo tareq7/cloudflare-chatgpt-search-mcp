@@ -1,6 +1,6 @@
 import test,{mock} from 'node:test';
 import assert from 'node:assert/strict';
-import {searchAndVerify} from '../src/research/orchestrate.js';
+import {searchAndVerify,VERIFY_BUDGET} from '../src/research/orchestrate.js';
 import {withDeadline,currentRun} from '../src/core/deadline.js';
 import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
 
@@ -140,7 +140,7 @@ test('search_and_verify leaves no stale deadline callback after it resolves',asy
  });
 });
 
-test('nested search keeps the caller run budget, attempts, cache and telemetry hooks',async()=>{
+test('nested search keeps the caller deadline, cache and telemetry hooks, and leaves requests for verification',async()=>{
  const providerCache={get:()=>null,set:()=>true},observeQuality=()=>{},beforeFetch=async()=>{},routingObservations={tavily:{samples:1}};
  let seen;
  const parent=await withDeadline(5000,async()=>{
@@ -149,7 +149,8 @@ test('nested search keeps the caller run budget, attempts, cache and telemetry h
   return run;
  },6,{forceNew:true,observeQuality,beforeFetch,routingObservations});
  assert.ok(seen.deadlineAt<=parent.deadlineAt);
- assert.equal(seen.maxAttempts,6);
+ // v1.14: two requests per verification slot (verify_top defaults to 2) are kept for reading sources.
+ assert.equal(seen.maxAttempts,6-2*VERIFY_BUDGET.reserved_requests_per_source);
  assert.equal(seen.cache,providerCache);
  assert.equal(seen.observeQuality,observeQuality);
  assert.equal(seen.beforeFetch,beforeFetch);

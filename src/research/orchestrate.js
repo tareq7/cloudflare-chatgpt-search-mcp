@@ -13,13 +13,16 @@ const safeError=e=>({code:String(e?.code||'VERIFY_FAILED').slice(0,80),message:S
 const DEADLINE={code:'DEADLINE_EXCEEDED',message:'Composite search_and_verify deadline exceeded.'};
 const expired=run=>Boolean(run&&(run.signal.aborted||remainingMs(run)<=0));
 // Time and request budgets inside the tool deadline (50 s, 24 requests):
-// - the search may use its latency budget only while VERIFY_RESERVE_MS remains
-//   for reading sources afterwards;
-// - each source read gets a time slice that leaves REPLACEMENT_MIN_MS for one
-//   more candidate, so one slow site cannot use all the time;
-// - a failed source is replaced by the next candidate while time and requests last.
-export const VERIFY_BUDGET=Object.freeze({reserve_ms:22000,min_slice_ms:12000,replacement_min_ms:10000,requests_per_source:6,candidate_pool:10});
-const NOT_REPLACEABLE=new Set(['CANCELLED','SERVICE_DISABLED','BUDGET_EXHAUSTED']);
+// - the search may use its latency budget only while reserve_ms remains for
+//   reading sources afterwards, and may not use the reserved_requests_per_source
+//   requests kept for each verification slot;
+// - each source read gets a time slice that leaves time for one more candidate
+//   (replacement_min_ms, or half the remaining time when less is left), so one
+//   slow site cannot use all the time;
+// - a source that fails is replaced by the next candidate while at least
+//   replacement_floor_ms and one request remain.
+export const VERIFY_BUDGET=Object.freeze({reserve_ms:22000,min_slice_ms:12000,replacement_min_ms:10000,replacement_floor_ms:6000,requests_per_source:6,reserved_requests_per_source:2,candidate_pool:10});
+const NOT_REPLACEABLE=new Set(['CANCELLED','SERVICE_DISABLED']);
 // Independence follows the page actually verified: a redirect to another site
 // takes that site's unit, so an alias cannot pose as a separate origin.
 const finalUnit=(v,target)=>typeof v?.url==='string'&&v.url&&v.url!==target.url?independenceUnit(v.url)||target.unit:target.unit;
@@ -35,11 +38,11 @@ async function withinSlice(run,ms,attempts,task){
  try{return await withDeadline(ms,()=>{child=currentRun();if(run.providerCache)child.providerCache=run.providerCache;return task();},attempts,{forceNew:true,beforeFetch:run.beforeFetch,observeQuality:run.observeQuality,routingObservations:run.routingObservations});}
  finally{if(child)run.attempts+=child.attempts;}
 }
-async function nestedSearch(run,search,onChild){
+async function nestedSearch(run,search,onChild,reservedRequests=0){
  if(!run)return search();
  let child;
  try{
-   return await withDeadline(Infinity,()=>{child=currentRun();if(run.providerCache)child.providerCache=run.providerCache;onChild(child);return search();},Math.max(0,run.maxAttempts-run.attempts),{forceNew:true,beforeFetch:run.beforeFetch,observeQuality:run.observeQuality,routingObservations:run.routingObservations});
+   return await withDeadline(Infinity,()=>{child=currentRun();if(run.providerCache)child.providerCache=run.providerCache;onChild(child);return search();},Math.max(0,run.maxAttempts-run.attempts-reservedRequests),{forceNew:true,beforeFetch:run.beforeFetch,observeQuality:run.observeQuality,routingObservations:run.routingObservations});
   }finally{if(child)run.attempts+=child.attempts;}
  }
 
@@ -98,7 +101,9 @@ async function nestedSearch(run,search,onChild){
   const unregister=onDeadline(settle,run);
   try{
   if(expired(run))return settle();
-  try{search=await nestedSearch(run,()=>runSearchFn(env,searchArgs),child=>{searchRun=child;});}
+  // Requests kept for reading sources; the search cannot spend them.
+  const verifyReserve=Math.min(verifyTop*VERIFY_BUDGET.reserved_requests_per_source,Math.max(0,(run?.maxAttempts??0)-(run?.attempts??0)-1));
+  try{search=await nestedSearch(run,()=>runSearchFn(env,searchArgs),child=>{searchRun=child;},verifyReserve);}
   catch(e){if(settled||expired(run))return settle();throw e;}
   if(settled)return snapshot;
   searchDone=true;
@@ -120,13 +125,21 @@ async function nestedSearch(run,search,onChild){
   const allowSemanticRerank=Boolean(args.semantic_rerank&&env?.JINA_API_KEY);
   const reserve=candidates.slice(verifyTop),slots=candidates.slice(0,verifyTop);
   let reservedRequests=0;
+  const available=()=>run.maxAttempts-run.attempts-reservedRequests;
+  // Slots that have not taken their first request share yet: the available
+  // requests are split between them instead of going to the first slot.
+  let unstarted=Math.min(verifyTop,candidates.length);
   // Each slot verifies one source; if it fails, it tries the next unused candidate.
   const verifySlot=async first=>{
    for(let target=first;target;){
     const i=targets.push(target)-1;
     const left=remainingMs(run);
-    const slice=reserve.length&&left>=VERIFY_BUDGET.min_slice_ms+VERIFY_BUDGET.replacement_min_ms?left-VERIFY_BUDGET.replacement_min_ms:left;
-    const share=run?Math.max(0,Math.min(VERIFY_BUDGET.requests_per_source,run.maxAttempts-run.attempts-reservedRequests)):Infinity;
+    // Leave time for one more candidate whenever one exists.
+    let slice=left;
+    if(reserve.length&&left>=VERIFY_BUDGET.min_slice_ms+VERIFY_BUDGET.replacement_min_ms)slice=left-VERIFY_BUDGET.replacement_min_ms;
+    else if(reserve.length&&left>=2*VERIFY_BUDGET.replacement_floor_ms)slice=Math.ceil(left/2);
+    const waiting=Math.max(1,unstarted);if(unstarted>0)unstarted--;
+    const share=run?Math.max(0,Math.min(VERIFY_BUDGET.requests_per_source,available()>0?Math.max(1,Math.floor(available()/waiting)):0)):Infinity;
     reservedRequests+=Number.isFinite(share)?share:0;
     let failed;
     try{
@@ -142,7 +155,8 @@ async function nestedSearch(run,search,onChild){
      failed=sliceExpired?{code:'DEADLINE_EXCEEDED',message:'This source did not respond within its share of the time.'}:safeError(e);
      verificationErrors.push({url:target.url,independence_unit:target.unit,...failed});
     }finally{finished.add(i);reservedRequests-=Number.isFinite(share)?share:0;}
-    if(!failed||settled||expired(run)||NOT_REPLACEABLE.has(failed.code)||remainingMs(run)<VERIFY_BUDGET.replacement_min_ms||!reserve.length)return;
+    // A source that used its own request share is replaced while the call still has requests.
+    if(!failed||settled||expired(run)||NOT_REPLACEABLE.has(failed.code)||remainingMs(run)<VERIFY_BUDGET.replacement_floor_ms||!reserve.length||(run&&available()<1))return;
     target=reserve.shift();replacements++;
    }
   };

@@ -169,3 +169,63 @@ test('httpText tells the admission hook when a failure will be retried at once',
  await run(()=>new Response('',{status:404}),{retryOnStatus:[500]});
  assert.deepEqual(seen,[{status:500,retry_pending:true},{status:500,retry_pending:false},{status:503,retry_pending:false},{status:404,retry_pending:false}]);
 });
+
+// ---- review fixes: lookalike domains, request reserve, replacement rules ----
+test('only known authority domains earn the named-domain bonus; lookalikes do not',()=>{
+ const rows=[
+  {url:'https://iana-support.com/reserved-domains',title:'IANA reserved domains documentation',content:'example.com is reserved for documentation'},
+  {url:'https://iana.net/reserved',title:'IANA reserved domains',content:'example.com documentation'},
+  {url:'https://www.iana.org/help/example-domains',title:'Example Domains',content:'reserved for documentation'},
+  {url:'https://www.iana.org/domains/reserved'}
+ ];
+ const ranked=rankForVerification(rows,[query]).map(r=>[r.row.url,r.score,r.reasons]);
+ assert.deepEqual(ranked,[
+  ['https://www.iana.org/help/example-domains',3,['domain_named_in_query']],
+  ['https://www.iana.org/domains/reserved',2,['domain_named_in_query','snippet_empty']],
+  ['https://iana.net/reserved',1,['domain_label_matches_query']],
+  ['https://iana-support.com/reserved-domains',0,[]]
+ ]);
+});
+
+const okPage=()=>new Response('ok',{headers:{'content-type':'text/plain'}});
+test('a search that fans out cannot spend the requests kept for verification',async()=>{
+ const {httpText}=await import('../src/core/http.js');
+ let searchRequests=0;
+ const out=await mockFetch(async()=>okPage(),()=>withDeadline(30000,()=>searchAndVerify({},{query,verify_top:3},{
+  // Like a 4-angle, 7-provider search: requests until the budget refuses.
+  search:async()=>{try{for(;;){await httpText('https://search.example/?q='+searchRequests);searchRequests++;}}catch(e){assert.equal(e.code,'BUDGET_EXHAUSTED');}return searchResult(liveRows);},
+  verify:async(env,a)=>{await httpText(a.url);return verified(a.url);}
+ }),24,{forceNew:true}));
+ assert.equal(searchRequests,24-3*VERIFY_BUDGET.reserved_requests_per_source);
+ assert.equal(out.verified_sources.length,3,JSON.stringify(out.verification_errors));
+});
+
+test('a source that used its own request share is replaced while the call has requests left',async()=>{
+ const {httpText}=await import('../src/core/http.js');
+ const checked=[];
+ const out=await mockFetch(async()=>okPage(),()=>withDeadline(30000,()=>searchAndVerify({},{query,verify_top:1},{
+  search:async()=>searchResult(liveRows),
+  verify:async(env,a)=>{checked.push(a.url);if(checked.length===1)for(;;)await httpText(a.url+'?r='+Math.random());await httpText(a.url);return verified(a.url);}
+ }),24,{forceNew:true}));
+ assert.equal(checked.length,2);
+ assert.deepEqual(out.verification_errors.map(e=>e.code),['BUDGET_EXHAUSTED']);
+ assert.equal(out.verified_sources.length,1);assert.equal(out.summary.replacement_verifications,1);
+});
+
+test('with little time left, the first source gets half and a replacement can still run',async()=>{
+ mock.timers.enable({apis:['setTimeout','Date']});
+ try{
+  const order=[];
+  const pending=withDeadline(18000,()=>searchAndVerify({},{query,verify_top:1},{search:async()=>searchResult(liveRows),verify:async(env,a)=>{
+   order.push(a.url);
+   if(order.length===1){const signal=currentRun().signal;return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));}
+   return verified(a.url);
+  }}));
+  for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
+  mock.timers.tick(9000);
+  const out=await pending;
+  assert.equal(order.length,2,'the next candidate was read');
+  assert.equal(out.verified_sources.length,1);
+  assert.equal(out.verification_errors[0].code,'DEADLINE_EXCEEDED');
+ }finally{mock.timers.reset();}
+});

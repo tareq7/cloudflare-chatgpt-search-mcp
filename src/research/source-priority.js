@@ -6,8 +6,16 @@ import {sourceKind} from '../core/source-kind.js';
 import {registrableDomain} from '../core/source-identity.js';
 
 const STOP_WORDS=new Set(['the','and','for','with','from','that','this','what','how','are','was','were','who','why','when','www','com','org','net','html','htm','php','aspx','les','des','une','pour','dans','sur','avec','est']);
-// Organisations whose official domain is not their name or acronym.
-const NAMED_DOMAINS=Object.freeze({w3c:['w3.org'],rfc:['ietf.org','rfc-editor.org']});
+// Known authorities and their registrable domains. Only these earn the
+// "domain_named_in_query" bonus: a label that merely matches a query word
+// (iana-support.com, iana.net) proves nothing about who owns the domain.
+const NAMED_DOMAINS=Object.freeze({
+ iana:['iana.org'],ietf:['ietf.org','rfc-editor.org'],rfc:['rfc-editor.org','ietf.org'],w3c:['w3.org'],whatwg:['whatwg.org'],icann:['icann.org'],
+ ecma:['ecma-international.org'],ecmascript:['ecma-international.org','tc39.es'],tc39:['tc39.es'],unicode:['unicode.org'],iso:['iso.org'],
+ nist:['nist.gov'],nvd:['nist.gov'],cve:['cve.org','mitre.org','nist.gov'],osv:['osv.dev'],sec:['sec.gov'],edgar:['sec.gov'],gleif:['gleif.org'],
+ oecd:['oecd.org'],imf:['imf.org'],wto:['wto.org'],eurostat:['europa.eu'],npm:['npmjs.com'],pypi:['pypi.org'],python:['python.org'],
+ mdn:['mozilla.org'],cloudflare:['cloudflare.com'],arxiv:['arxiv.org'],pubmed:['nih.gov'],crossref:['crossref.org'],doi:['doi.org']
+});
 const KIND_SCORE=Object.freeze({government_domain:2,intergovernmental_domain:2,academic_domain:1,scholarly_metadata_domain:1});
 const NON_PRODUCTION_HOST=/^(?:dev|develop|staging|stage|test|testing|beta|preview|demo|sandbox|qa)\d*$/;
 // Folds a simple plural so "domains" matches "domain".
@@ -28,16 +36,21 @@ export function verificationPriority(row,terms){
  const suffix=identity.public_suffix?'.'+identity.public_suffix:'';
  const label=registrable.endsWith(suffix)?registrable.slice(0,registrable.length-suffix.length).split('.').pop():registrable.split('.')[0];
  const reasons=[];let score=0;
- // The query names the organisation that owns the domain (IANA -> iana.org).
- const named=[...terms].some(t=>label===t||label.split('-')[0]===t||(NAMED_DOMAINS[t]||[]).includes(registrable));
+ // The query names a known authority that owns this domain (IANA -> iana.org).
+ const named=[...terms].some(t=>(NAMED_DOMAINS[t]||[]).includes(registrable));
  if(named){score+=3;reasons.push('domain_named_in_query');}
+ // A domain label equal to a query word is a weak hint only.
+ else if([...terms].includes(label)){score+=1;reasons.push('domain_label_matches_query');}
  const kind=sourceKind(host);
  if(KIND_SCORE[kind]){score+=KIND_SCORE[kind];reasons.push(kind);}
- // A primary-source bonus needs the page to be about the query.
+ // A primary-source bonus needs the page to be about the query. An empty
+ // snippet cannot show that, so the bonus is reduced rather than removed.
  if(score>0){
-  const text=new Set(words((row.title||'')+' '+(row.content||'')).map(fold));
+  const snippet=((row.title||'')+' '+(row.content||'')).trim();
+  const text=new Set(words(snippet).map(fold));
   const matched=[...terms].filter(t=>text.has(t)).length;
-  if(matched<Math.min(2,terms.size)){score=0;reasons.length=0;reasons.push('primary_signal_without_query_terms');}
+  if(!snippet){score=Math.max(1,score-1);reasons.push('snippet_empty');}
+  else if(matched<Math.min(2,terms.size)){score=0;reasons.length=0;reasons.push('primary_signal_without_query_terms');}
  }
  // A URL that repeats most of the query is often a generated copy of other pages.
  const pathTerms=new Set(words(path).map(fold));

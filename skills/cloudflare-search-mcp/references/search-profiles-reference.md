@@ -18,7 +18,7 @@ Broad indexes are Tavily (when `TAVILY_API_KEY` is set and `TAVILY_ENABLED` is n
 
 ## web_search, deep_search, and search_and_verify parameters
 
-`web_search` takes `query` (1-500 characters); `deep_search` takes `queries` (1-4 distinct angles); `search_and_verify` takes `query` or `queries` plus `verify_top` (1-3, default 2), `max_passages` (1-5), optional `quote` and `semantic_rerank`. It searches at least 10 candidates, reads likely primary sources first (a domain the query names, then government, intergovernmental and academic domains) and replaces a source that fails or is too slow with the next candidate; each verified source reports `selection.reasons`. All other parameters below are shared and optional.
+`web_search` takes `query` (1-500 characters); `deep_search` takes `queries` (1-4 distinct angles); `search_and_verify` takes `query` or `queries` plus `verify_top` (1-3, default 2), `max_passages` (1-5), optional `quote` and `semantic_rerank`. It searches at least 10 candidates, reads likely primary sources first (the domain of a known authority the query names, such as iana.org or sec.gov, then government, intergovernmental and academic domains) and replaces a source that fails or is too slow with the next candidate; each verified source reports `selection.reasons`. All other parameters below are shared and optional.
 
 | Parameter | Values | Effect |
 | --- | --- | --- |
