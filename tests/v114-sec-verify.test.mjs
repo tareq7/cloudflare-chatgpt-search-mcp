@@ -65,6 +65,8 @@ test('SEC errors: two server errors give a specific retryable error; 429, Retry-
  assert.equal((await run(()=>new Response('',{status:503,headers:{'retry-after':'5'}}))).calls,1,'Retry-After is respected, not shortened');
  const refused=await run(()=>new Response('',{status:403}));
  assert.equal(refused.calls,1);assert.match(refused.error.hint,/SEC_CONTACT_EMAIL/);
+ assert.equal(refused.error.retryable,false);
+ assert.deepEqual([errorResult(refused.error,{tool:'sec_edgar_search'}).structuredContent.retryable,errorResult(refused.error).structuredContent.http_status],[false,403],'a refusal is not shown as retryable');
  // In mode "both" the GLEIF rows survive an SEC failure.
  let error,res;
  await mockFetch(async url=>new URL(url).hostname==='api.gleif.org'?j(gleif):new Response('',{status:500}),async()=>{try{res=await secEdgarSearch(contact,{...live,mode:'both'},{sleep:noSleep});}catch(e){error=e;}});
@@ -154,4 +156,16 @@ test('the search leaves time to read sources, and empty searches say why nothing
  const out=await searchAndVerify({},{query,latency_budget_ms:20000},{search:async(env,a)=>{budget=a.latency_budget_ms;return {...searchResult([]),errors:[{provider:'you_free',code:'UPSTREAM_HTTP'}],partial:true};}});
  assert.equal(budget,20000);
  assert.equal(out.summary.search_error_count,1);assert.equal(out.summary.no_verification_reason,'no_search_results');
+});
+
+test('httpText tells the admission hook when a failure will be retried at once',async()=>{
+ const {httpText}=await import('../src/core/http.js');
+ const seen=[];
+ const hook=async()=>(status,headers,outcome)=>{seen.push({status,retry_pending:!!outcome?.retry_pending});};
+ const run=async(response,opts)=>{await mockFetch(async()=>response(),()=>withDeadline(5000,()=>httpText('https://efts.sec.gov/LATEST/search-index?q=x',{pinnedOrigin:'https://efts.sec.gov',...opts}).catch(()=>{}),Infinity,{forceNew:true,beforeFetch:hook}));};
+ await run(()=>new Response('',{status:500}),{retryOnStatus:[500]});
+ await run(()=>new Response('',{status:500}),{});
+ await run(()=>new Response('',{status:503,headers:{'retry-after':'5'}}),{retryOnStatus:[503]});
+ await run(()=>new Response('',{status:404}),{retryOnStatus:[500]});
+ assert.deepEqual(seen,[{status:500,retry_pending:true},{status:500,retry_pending:false},{status:503,retry_pending:false},{status:404,retry_pending:false}]);
 });

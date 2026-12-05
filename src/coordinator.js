@@ -172,7 +172,7 @@ export class SearchCoordinator extends DurableObject {
           const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
         }catch{value={...value,evidence_ledger_unavailable:true};}
       }return{ok:true,value};}
-    catch(error){failed=countsAsToolHealthFailure(error)?1:0;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(errorMetadata(error?.code)?.retryable===false?{retryable:false}:{}),...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{}),...(typeof error?.hint==='string'?{hint:error.hint.slice(0,300)}:{})};}
+    catch(error){failed=countsAsToolHealthFailure(error)?1:0;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(typeof error?.retryable==='boolean'?{retryable:error.retryable}:errorMetadata(error?.code)?.retryable===false?{retryable:false}:{}),...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{}),...(typeof error?.hint==='string'?{hint:error.hint.slice(0,300)}:{})};}
     finally{if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&ALL_TOOL_NAMES.includes(tool)){
       const measured=Math.max(0,Date.now()-started),elapsed=Math.min(60000,measured),cacheHit=['hit','hit_partial','coalesced'].includes(value?.cache?.status)?1:0;
       let extraction=[];try{extraction=extractionOutcomes(tool,value,qualityError);}catch{/* Telemetry is best-effort. */}
@@ -231,7 +231,9 @@ export class SearchCoordinator extends DurableObject {
     const {fresh,...cacheArgs}=args;
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     // Search text is normalized for the key only (spacing); the request keeps the caller's text.
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',tool,canonicalCacheArgs(cacheArgs)])));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',
+      // SEC filings depend on a valid SEC_CONTACT_EMAIL: results cached with one are not served without one.
+      tool==='sec_edgar_search'?(secConfigured(this.env)?'sec-contact':'sec-no-contact'):'',tool,canonicalCacheArgs(cacheArgs)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=!fresh&&this.readCache(key);if(hit&&!((tool==='fetch_page'||tool==='jina_read')?challengeReason(hit.value):tool==='batch_read'&&(hit.value?.results||[]).some(r=>challengeReason(r))))return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -286,7 +288,11 @@ export class SearchCoordinator extends DurableObject {
           const effectiveStatus=observed.status;
           this.lastProviderAttempt.set(resource,Date.now());
           gate.observe(effectiveStatus,Date.now()-attemptStarted);
-          if(resource!=='page'){
+          // The caller retries this failure at once (httpText retryOnStatus): the retry's
+          // outcome decides the circuit, so one transient error does not pause the provider
+          // before its own bounded retry. A failed retry still opens the circuit.
+          if(outcome.retry_pending&&resource!=='page'){this.recovery.abandon(resource,recoveryTicket);}
+          else if(resource!=='page'){
             const outcome=this.recovery.observe(resource,effectiveStatus,cooldownUntil(effectiveStatus,headers?.get('retry-after')),recoveryTicket);
             if(outcome.until){const state={blocked_until:outcome.until,reason:outcome.reason};this.circuitMemo.set(resource,state);this.ctx.storage.sql.exec('INSERT INTO provider_state VALUES(?,?,?) ON CONFLICT(resource) DO UPDATE SET blocked_until=MIN(MAX(blocked_until,excluded.blocked_until),?),reason=excluded.reason',resource,state.blocked_until,state.reason,Date.now()+MAX_COOLDOWN_MS);}
             else if(outcome.clear&&this.circuitMemo.get(resource)){this.ctx.storage.sql.exec('DELETE FROM provider_state WHERE resource=?',resource);this.circuitMemo.set(resource,null);}

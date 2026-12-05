@@ -34,7 +34,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const WIKI_LANGS=Object.freeze(['en','ar','fr','de','es','zh','ja','ru','tr','pt','it','ko','nl','id','fa','he']);
 
 async function getJson(url,opts={}){
- const res=await httpText(url,{headers:{Accept:'application/json','User-Agent':DEFAULT_UA,...opts.headers},pinnedOrigin:new URL(url).origin,timeoutMs:opts.timeoutMs||15000,maxBytes:opts.maxBytes||800000,method:opts.method,body:opts.body});
+ const res=await httpText(url,{headers:{Accept:'application/json','User-Agent':DEFAULT_UA,...opts.headers},pinnedOrigin:new URL(url).origin,timeoutMs:opts.timeoutMs||15000,maxBytes:opts.maxBytes||800000,method:opts.method,body:opts.body,...(opts.retryOnStatus?{retryOnStatus:opts.retryOnStatus}:{})});
  if(!res.ok)throw Object.assign(failure('UPSTREAM_HTTP','Upstream API returned HTTP '+res.status),{status:res.status,retryAfter:res.headers.get('retry-after')||undefined});
  try{return JSON.parse(res.text);}catch{throw failure('INVALID_RESPONSE','Expected valid JSON from upstream API.');}
 }
@@ -315,12 +315,15 @@ function secFilingUrl(hit){
 
 async function getSecJson(url,headers,sleep){
  for(let attempt=1;;attempt++){
-  try{return await getJson(url,{headers});}
+  // Decided before the request: the network layer is told the failure will be retried.
+  const canRetry=attempt<SEC_RETRY.attempts&&remainingMs()>=SEC_RETRY.min_remaining_ms+SEC_RETRY.delay_ms;
+  try{return await getJson(url,{headers,...(canRetry?{retryOnStatus:SEC_RETRY_STATUSES}:{})});}
   catch(e){
-   const retry=attempt<SEC_RETRY.attempts&&SEC_RETRY_STATUSES.includes(e?.status)&&!e?.retryAfter&&remainingMs()>=SEC_RETRY.min_remaining_ms+SEC_RETRY.delay_ms;
+   const retry=canRetry&&SEC_RETRY_STATUSES.includes(e?.status)&&!e?.retryAfter;
    if(!retry){
     if(SEC_RETRY_STATUSES.includes(e?.status))throw Object.assign(failure('UPSTREAM_HTTP','SEC EDGAR full-text search returned HTTP '+e.status+' (an SEC server error)'+(attempt>1?' on both attempts.':'.')),{status:e.status,retryAfter:e.retryAfter,attempts:attempt,hint:'SEC\'s search service failed. Retry in a minute or narrow forms and dates; mode "entity" (GLEIF) does not use SEC.'});
-    if(e?.status===403)throw Object.assign(failure('UPSTREAM_HTTP','SEC EDGAR refused the request (HTTP 403).'),{status:403,hint:'SEC blocks clients without a real contact in the User-Agent or above 10 requests per second. Check SEC_CONTACT_EMAIL; do not retry immediately.'});
+    // SEC answers 403 to undeclared clients and above its request rate: not retryable now.
+    if(e?.status===403)throw Object.assign(failure('UPSTREAM_HTTP','SEC EDGAR refused the request (HTTP 403).'),{status:403,retryable:false,hint:'SEC refuses clients without a real contact in the User-Agent or above 10 requests per second. Check SEC_CONTACT_EMAIL and wait several minutes before trying again.'});
     throw e;
    }
    currentRun()?.signal.throwIfAborted();
@@ -391,13 +394,14 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
  const tasks=[];
  if(mode==='filings'||mode==='both')tasks.push(['sec_edgar',fetchFilings()]);
  if(mode==='entity'||mode==='both')tasks.push(['gleif',fetchEntities()]);
- const hints={};
- await Promise.all(tasks.map(async([name,p])=>{try{await p;}catch(e){errors.push({provider:name,...safeError(e)});if(typeof e?.hint==='string')hints[name]=e.hint;}}));
+ const causes={};
+ await Promise.all(tasks.map(async([name,p])=>{try{await p;}catch(e){errors.push({provider:name,...safeError(e)});causes[name]=e;}}));
  // Every requested source failed: report what failed, not a generic message.
  if(errors.length===tasks.length){
   const first=errors[0],label={sec_edgar:'SEC EDGAR',gleif:'GLEIF'};
   const message=errors.length===1?first.message:errors.map(e=>label[e.provider]+': '+e.message).join(' ');
-  throw Object.assign(failure(first.code||'UPSTREAM_HTTP',message),{status:first.http_status,retryAfter:first.retry_after,...(hints[first.provider]?{hint:hints[first.provider]}:{})});
+  const cause=causes[first.provider]||{};
+  throw Object.assign(failure(first.code||'UPSTREAM_HTTP',message),{status:first.http_status,retryAfter:first.retry_after,...(typeof cause.hint==='string'?{hint:cause.hint}:{}),...(typeof cause.retryable==='boolean'?{retryable:cause.retryable}:{})});
  }
 
  return {provider:'sec_edgar_search',mode,query,source_urls:sourceUrls,results,entities,errors,partial:errors.length>0,retrieved_at:now(),note:'Official US SEC EDGAR filings and global GLEIF LEI registry records. Discovery metadata only; inspect linked filing documents before citing figures.'};
