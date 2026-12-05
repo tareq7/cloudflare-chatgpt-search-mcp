@@ -18,7 +18,7 @@ Broad indexes are Tavily (when `TAVILY_API_KEY` is set and `TAVILY_ENABLED` is n
 
 ## web_search, deep_search, and search_and_verify parameters
 
-`web_search` takes `query` (1-500 characters); `deep_search` takes `queries` (1-4 distinct angles); `search_and_verify` takes `query` or `queries` plus `verify_top` (1-3, default 2), `max_passages` (1-5), optional `quote` and `semantic_rerank`. All other parameters below are shared and optional.
+`web_search` takes `query` (1-500 characters); `deep_search` takes `queries` (1-4 distinct angles); `search_and_verify` takes `query` or `queries` plus `verify_top` (1-3, default 2), `max_passages` (1-5), optional `quote` and `semantic_rerank`. It searches at least 10 candidates, reads likely primary sources first (a domain the query names, then government, intergovernmental and academic domains) and replaces a source that fails or is too slow with the next candidate; each verified source reports `selection.reasons`. All other parameters below are shared and optional.
 
 | Parameter | Values | Effect |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ Publication dates are provider-reported, not verified. GDELT observation times a
 ## Specialist & keyless vertical controls
 
 - `scholarly_search`: `source` (`auto`, `openalex`, `arxiv`, `europe_pmc`), `start_year`, `end_year` (`year_from`/`year_to` are accepted as synonyms), `open_access_only`, `limit` (1-20). Keyless.
-- `sec_edgar_search`: `mode` (`filings`, `entity`, `both`), `forms` (up to 6 e.g. `10-K`, `10-Q`, `8-K`), `start_date`/`end_date`, `entity`, `limit` (1-20). Keyless SEC EDGAR + GLEIF LEI.
+- `sec_edgar_search` (filings need the owner's `SEC_CONTACT_EMAIL`; SEC server errors are retried once): `mode` (`filings`, `entity`, `both`), `forms` (up to 6 e.g. `10-K`, `10-Q`, `8-K`), `start_date`/`end_date`, `entity`, `limit` (1-20). Keyless SEC EDGAR + GLEIF LEI.
 - `wiki_lookup`: `language` (16 supported languages incl. `en`, `ar`, `fr`), `include_wikidata` (default true), `limit` (1-10). Keyless.
 - `tech_registry_search`: `registry` (`auto`, `osv`, `npm`, `pypi`, `rfc`), `ecosystem`, `version`, `limit` (1-20). Keyless.
 - `discover_site`: `url`, `mode` (`auto`, `robots`, `sitemap`, `feed`), optional `query` keyword filter, `limit` (1-50). Keyless bounded site discovery.

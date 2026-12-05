@@ -49,8 +49,9 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     assert.equal((await invoke('/release/readiness',{headers:{Authorization:'Bearer '+'d'.repeat(64)}})).status,401);
     const scoped=await invoke('/release/readiness',{headers:{Authorization:'Bearer '+releaseToken}});
     assert.equal(scoped.status,200);const scopedBody=await scoped.json();
-    assert.deepEqual(Object.keys(scopedBody).sort(),['ok','schema_sha256','source_commit','tool_count','version']);
+    assert.deepEqual(Object.keys(scopedBody).sort(),['listed_tools','ok','schema_sha256','source_commit','tool_count','tool_profile','tool_providers','version']);
     assert.equal(scopedBody.tool_count,25);assert.equal(scopedBody.source_commit,'fixture-release');
+    assert.equal(scopedBody.tool_profile,'core');assert.equal(scopedBody.listed_tools.length,25);assert.deepEqual(scopedBody.tool_providers,{tavily:true,jina:true,brave:false});
     assert.equal((await toolList(releaseToken)).status,401);
     assert.equal((await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+releaseToken}})).status,401);
     assert.equal((await invoke('/mcp/readiness')).status,401,'readiness must require owner OAuth');
@@ -90,7 +91,7 @@ test('actual Workers OAuth: owner login, nonce race, token refresh, audience and
     for(const [name,args,replacement] of [['jina_read',{url:'https://example.com/'},'fetch'],['jina_search',{query:'example'},'web_search']]){const hidden=await invokeTool(name,args);assert.equal(hidden.isError,true,name);assert.equal(hidden.structuredContent.code,'UNKNOWN_TOOL',name);assert.deepEqual(hidden.structuredContent.did_you_mean,[replacement],name);}
     assert.equal(externalCalls,callsBeforeHidden,'hidden tools cannot dispatch');
     const authenticatedSchema=await invoke('/mcp/schema',{headers:{Authorization:'Bearer '+credentials.access_token}});
-    assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,25);assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
+    assert.equal(authenticatedSchema.status,200);const schema=await authenticatedSchema.json();assert.equal(schema.tools.length,25);assert.equal(schema.tool_profile,'core');assert.deepEqual(schema.tools.map(t=>t.name),schema.listed_tools,'schemas of exactly the listed tools, in order');assert.ok(schema.tools.find(t=>t.name==='verify_passages').inputSchema.properties.semantic_rerank);
     const passages=await invokeTool('verify_passages',{url:'https://example.com/',query:'storage latency',quote:'Storage latency measurements under load.'});
     assert.equal(passages.isError,undefined);assert.equal(passages.structuredContent.quote_status,'present_in_extracted_text');assert.ok(passages.structuredContent.passages.length);
     const pdf=await invokeTool('verify_passages',{url:'https://example.com/source.pdf',query:'storage latency',quote:'Storage latency measured at 23 milliseconds.'});

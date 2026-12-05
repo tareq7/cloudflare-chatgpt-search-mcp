@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import {TOOL_NAMES,ALL_TOOL_NAMES,PROVIDER_TOOL_NAMES,ADMIN_TOOL_NAMES} from "../src/catalog.js";
 import { createServer, jsonResult, errorResult, listedToolNames, SERVER_INSTRUCTIONS } from "../src/server.js";
+import {catalogState,expectedToolNames} from "../src/tool-profiles.js";
 
 test("createServer instantiates McpServer with all required agent tools", () => {
   const server = createServer({});
@@ -71,6 +72,18 @@ test("TOOL_PROFILE extended adds configured provider tools; full adds admin tool
   assert.equal(listedToolNames({...keys,TOOL_PROFILE:"full",TAVILY_ENABLED:"0"}).some(n=>n.startsWith("tavily_")),false);
   assert.equal(listedToolNames({TOOL_PROFILE:"extended",BRAVE_API_KEY:"k"}).includes("brave_search"),false);
   assert.equal(ADMIN_TOOL_NAMES.some(n=>listedToolNames({...keys,TOOL_PROFILE:"extended"}).includes(n)),false);
+});
+
+test("for every profile and provider combination, createServer registers exactly the listed tools", () => {
+  const providerEnv={tavily:{TAVILY_API_KEY:"k"},jina:{JINA_API_KEY:"k"},brave:{BRAVE_API_KEY:"k",BRAVE_FREE_ACCOUNT_CONFIRMED:"1"}};
+  for(const profile of [undefined,"core","extended","full"])for(let mask=0;mask<8;mask++){
+    const flags={tavily:!!(mask&1),jina:!!(mask&2),brave:!!(mask&4)};
+    const env={...(profile?{TOOL_PROFILE:profile}:{}),...Object.entries(flags).reduce((a,[k,on])=>on?{...a,...providerEnv[k]}:a,{})};
+    const registered=Object.keys(createServer(env)._registeredTools);
+    assert.deepEqual(registered,listedToolNames(env),JSON.stringify(env));
+    assert.deepEqual(catalogState(env),{tool_profile:profile||"core",tool_providers:flags,listed_tools:registered,listed_tool_count:registered.length});
+    assert.deepEqual(expectedToolNames(profile||"core",flags),registered);
+  }
 });
 
 test("SKILL.md frontmatter matches registered tools in createServer", () => {

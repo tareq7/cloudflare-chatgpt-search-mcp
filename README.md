@@ -11,14 +11,14 @@ These are listed by default. Connected clients also receive short server instruc
 | search / fetch | The simple pair ChatGPT deep research uses: `search` returns up to 10 `{id, title, url, text}` results; `fetch` reads one by id (the URL) and returns `{id, title, text, url, metadata}`. `fetch` reads HTML, PDFs and JavaScript-heavy pages (falls back to the Jina reader) |
 | web_search | Default search. Queries the configured Tavily/Jina indexes plus a matching GitHub, GDELT, Crossref or Federal Register specialist, with keyless YOU.COM fallback; supports `time_range`, `start_date`/`end_date`, `include_domains`, `exclude_domains`, `filetype`, `language`, `query_translations`, `verify_claims` and `latency_budget_ms` |
 | deep_search | Up to four query angles with the same routing and filters as `web_search`, optional Jina reranking |
-| search_and_verify | Site-diverse search, then `verify_passages` on the top 1–3 distinct sites, in one call |
+| search_and_verify | Site-diverse search, then `verify_passages` on 1–3 distinct sites in one call. Likely primary sources are read first (for example `iana.org` for a query naming IANA), and a source that fails or is too slow is replaced by the next candidate |
 | verify_passages | Original-source passages, quotation presence (give `query`, `quote` or both) and structured rows |
 | fetch_page | Fast direct HTML/text/JSON/XML extraction with JSON-LD/meta/canonical/DOI metadata |
 | batch_read | Read 2–4 public pages (`provider: "direct" \| "jina" \| "auto"`) |
 | research_start / research_next / research_status / research_stop | Persistent owner-scoped research: start a job, follow `next_call` until the status is `complete` or `exhausted`, read it, or cancel it (`delete: true` also removes it) |
 | scholarly_search / crossref_verify | Papers from OpenAlex, arXiv and Europe PMC (`start_year`/`end_year`); DOI metadata and retraction notices |
 | wiki_lookup | Multilingual Wikipedia summaries, cross-language links and Wikidata ids |
-| sec_edgar_search | US SEC EDGAR full-text filings and GLEIF LEI entity lookup |
+| sec_edgar_search | US SEC EDGAR full-text filings (needs `SEC_CONTACT_EMAIL`) and GLEIF LEI entity lookup |
 | tech_registry_search | OSV.dev vulnerabilities, npm, PyPI and IETF RFC metadata |
 | github_search | Public repositories, issues and pull requests (owner-approved exception) |
 | gdelt_news | Worldwide multilingual news (`time_range` day/week/month/year, or `timespan`) |
@@ -36,7 +36,13 @@ Set the `TOOL_PROFILE` var to list more tools. A provider tool is listed only wh
 | `extended` | Provider-specific tools: jina_read, jina_search, jina_rerank, tavily_search, tavily_extract, tavily_map, tavily_crawl, tavily_research, tavily_research_status, brave_search, you_free_search, and the legacy research_session and validate_citation (replaced by the research_* tools and verify_passages) |
 | `full` | Also owner diagnostics and provider accounts: provider_health, evidence_ledger, search_quality_report, tavily_usage, tavily_logs, tavily_feedback |
 
-With every provider configured, `full` lists 44. The schema hash, `/health` and `/mcp/schema` describe the default list.
+With every provider configured, `full` lists 44. For a ChatGPT connector that uses the specialist tools, set `TOOL_PROFILE=full` in production; `core` stays available for clients that work better with fewer tools.
+
+**Checking the advertised catalog.** Compare the tools a client sees with the profile, not with a fixed count:
+- The generated schema (`npm run schema:sync`) and its hash cover all 44 tools.
+- Public `/health` reports `tool_profile` and, in `tools`, the 25 core tools every profile lists.
+- Owner-authenticated `/mcp/schema` and `/mcp/readiness` report `tool_profile`, `tool_providers` (which of Tavily, Jina and Brave are configured) and `listed_tools`, the exact names this deployment lists in catalog order. `/mcp/schema` returns the schemas of exactly those tools.
+- The guarded release and `scripts/check-release-readiness.mjs` fail unless `listed_tools` equals what the catalog rules give for the reported profile and providers. Set the repository variable `EXPECTED_TOOL_PROFILE` (for example `full`) to also fail when production runs a different profile.
 
 ### How the tools help agents avoid mistakes
 
@@ -47,6 +53,11 @@ With every provider configured, `full` lists 44. The schema hash, `/health` and 
 - **`next_call`** in search and research results names the next tool and arguments to call. `research_start` needs no `request_key` (the same arguments return the same job) and `research_next` needs no `expected_revision` (the server reads the current one).
 - **`detail: "brief"`** (the default for `web_search`, `deep_search` and `search_and_verify`) returns url, title, excerpt, date and source kind per result, plus safety flags. `detail: "full"` adds ranking, provider, routing and mirror metadata. Caching is shared between the two.
 - Every argument has a description, every input schema is strict (`additionalProperties: false`), and read-only tools are marked `idempotentHint: true`. Rejected calls are counted in owner telemetry as `invalid_request`.
+
+### search_and_verify: which sources are read, and time
+
+- The search returns at least 10 candidates (the displayed `limit` is unchanged). Candidates are reordered before reading: a domain the query names (`iana.org` for "IANA ...", `w3.org` for "W3C", `ietf.org`/`rfc-editor.org` for "RFC") first, then government, intergovernmental and academic domains, when the page also contains the query terms. Pages whose URL repeats most of the query, and `dev.`/`staging.` style hosts, move down. Nothing is removed, and each verified source reports `selection.search_rank` and `selection.reasons`. These are heuristics, not an accuracy rating.
+- The tool has 50 seconds. The search may use its `latency_budget_ms` only while 22 seconds remain for reading. Each source read gets a time slice that leaves 10 seconds for one more candidate; a source that fails or runs out of its slice is replaced by the next candidate while time and the request budget (24 requests per call, at most 6 per source) last. `summary` reports `replacement_verifications`, `search_budget_ms`, `search_error_count` and, when nothing was read, `no_verification_reason`.
 
 **Standalone-only policy:** Bright Data, Olostep, SerpApi and Groundcheck are used only through their own independent MCPs; this repository contains no integration for them and exposes no duplicate tools. Keyless YOU.COM remains because the standalone balance is zero. Brave is available only with owner-confirmed free-only credits and no paid spend. Brave responses are not cached or retained in the evidence ledger; use for immediate inference only. Do not integrate working standalone MCPs except the explicitly approved public GitHub search. Historical telemetry is preserved, not presented as active providers.
 
@@ -72,6 +83,8 @@ Local stdio: `npm run start:stdio` from a clone of this repository (the packaged
 ## Deployment
 
 Use a private production Wrangler configuration with the actual Worker name, OAuth KV namespace ID, Durable Object binding and PUBLIC_ORIGIN. The checked-in Wrangler file contains placeholders. Configure OWNER_ID, AUTH_EPOCH, OWNER_CREDENTIAL_SHA256 and OWNER_SESSION_KEY before connecting; use randomly generated high-entropy 32-byte owner credential and signing key, store the credential securely, and set the credential SHA-256 digest in the secret binding. The credential, SHA-256 digest and session key must each be 64 lowercase hexadecimal characters; hash the UTF-8 hexadecimal credential text, not its decoded bytes. Keep provider keys encrypted using `wrangler secret put`. Do not publish production configuration, namespace IDs or credentials. Deploy versioned code, verify bindings and health, and run authenticated smoke tests before declaring success. Roll back to the previous version on regression. See SECURITY.md.
+
+SEC EDGAR full-text search needs a real contact: SEC asks automated clients to name themselves with a contact email in the User-Agent and to stay under 10 requests per second ([Accessing EDGAR Data](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)). Set `SEC_CONTACT_EMAIL` (a secret with `wrangler secret put SEC_CONTACT_EMAIL`, or a production var). Without it, or with a placeholder address such as `@example.com`, filings searches return `PROVIDER_NOT_CONFIGURED` and nothing is sent to SEC; GLEIF entity lookups still work. An SEC server error (HTTP 500, 502, 503 or 504 without Retry-After) is retried once after one second when the tool deadline leaves at least eight seconds; 403, 429 and Retry-After are not retried.
 
 Connect ChatGPT using the Worker /mcp URL and complete the owner authorization flow. The authorization endpoint only accepts ChatGPT's OAuth client metadata documents (https://chatgpt.com/oauth/.../client.json); other MCP clients should use local stdio. Refresh tools after schema changes. The public /health endpoint describes the release and catalog; /mcp/readiness is owner-authenticated and contains operational observations rather than live probes.
 

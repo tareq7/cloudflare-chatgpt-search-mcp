@@ -36,5 +36,7 @@ jobs:
           CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
           CLOUDFLARE_ORIGIN: ${{ vars.CLOUDFLARE_ORIGIN }}
           MCP_RELEASE_READINESS_TOKEN: ${{ secrets.MCP_RELEASE_READINESS_TOKEN }}
+          # Optional: core, extended or full. When set, readiness fails unless production lists that profile.
+          EXPECTED_TOOL_PROFILE: ${{ vars.EXPECTED_TOOL_PROFILE }}
           RELEASE_PREFLIGHT_ONLY: ${{ inputs.preflight_only && '1' || '0' }}
         run: node scripts/cloud-release.mjs

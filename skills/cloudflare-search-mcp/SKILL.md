@@ -41,7 +41,7 @@ This skill describes the tools; it does not contain the server. Connect either t
 - Find and check in one call: `search_and_verify`. Check what one source says, or whether a quote appears: `verify_passages` (give `query`, `quote` or both).
 - Read pages: `fetch` (one URL, any type, including PDFs), `fetch_page` (fast plain HTML), `batch_read` (2-4 URLs).
 - Long research across many sources: `research_start`, then follow `next_call` (`research_next`) until the status is "complete" or "exhausted". `research_status` shows a job; `research_stop` cancels it.
-- Specialist sources: `scholarly_search` and `crossref_verify` (papers, DOIs, retractions), `wiki_lookup` (background and entity disambiguation), `sec_edgar_search` (US company filings, LEI entities), `tech_registry_search` (CVEs, npm, PyPI, RFCs), `github_search`, `gdelt_news` (worldwide news), `archive_search` (old versions of a page), `discover_site` (a site's pages).
+- Specialist sources: `scholarly_search` and `crossref_verify` (papers, DOIs, retractions), `wiki_lookup` (background and entity disambiguation), `sec_edgar_search` (US company filings, which need the owner's `SEC_CONTACT_EMAIL`; LEI entities with mode "entity"), `tech_registry_search` (CVEs, npm, PyPI, RFCs), `github_search`, `gdelt_news` (worldwide news), `archive_search` (old versions of a page), `discover_site` (a site's pages).
 - Official statistics: `world_bank_indicator`, `eurostat_data`, `un_comtrade_preview`, `federal_register_search`. Cite the original dataset or document and keep dates, units, estimates and nulls.
 
 ## Arguments, results and errors

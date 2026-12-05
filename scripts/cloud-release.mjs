@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {VERSION,TOOL_NAMES} from '../src/catalog.js';
+import {catalogProblems} from './lib/catalog-check.mjs';
 import {SCHEMA_HASH} from '../src/generated/tool-schema.js';
 import {KILL_SWITCH_VAR,MaintenanceModeError,assertKillSwitchReleasable,exitCodeFor} from './lib/kill-switch.mjs';
 export {KILL_SWITCH_VAR,MaintenanceModeError,assertKillSwitchReleasable,exitCodeFor};
@@ -86,6 +87,8 @@ export const ENVIRONMENT_MANAGED_BINDINGS=Object.freeze({
 //    by src/; the rest are legacy/operator markers no current code reads.
 //  - TOOL_PROFILE (core, extended or full) chooses which tools the server lists;
 //    absent means core. Production may hold one of the three values.
+//  - SEC_CONTACT_EMAIL is the contact SEC EDGAR requires in the User-Agent. It
+//    may be a plain var or a secret; its value is never compared or printed.
 // Fail-closed intent policy: a local value equal to the documented placeholder
 // is not an intent to change production. Any other local value (or a non-string
 // one) for a production-managed var is an unapplied intent and is drift, unless
@@ -101,7 +104,8 @@ export const PRODUCTION_MANAGED_VARS=Object.freeze({
  TAVILY_FREE_ACCOUNT_CONFIRMED:Object.freeze({}),
  TAVILY_VERIFIED_ADDON_CREDITS:Object.freeze({}),
  WEBSEARCH_GATEWAY_ID:Object.freeze({}),
- TOOL_PROFILE:Object.freeze({values:Object.freeze(['core','extended','full'])})
+ TOOL_PROFILE:Object.freeze({values:Object.freeze(['core','extended','full'])}),
+ SEC_CONTACT_EMAIL:Object.freeze({})
 });
 // Security-relevant vars that a code-only release cannot change. A local value
 // that differs from the production plain_text binding is drift (for example a
@@ -446,7 +450,7 @@ export function buildChildEnv(env=process.env){
  return out;
 }
 export async function main(){
- const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN;
+ const env=process.env,token=env.CLOUDFLARE_API_TOKEN,account=env.CLOUDFLARE_ACCOUNT_ID,worker=env.CLOUDFLARE_WORKER_NAME,origin=env.CLOUDFLARE_ORIGIN,readiness=env.MCP_RELEASE_READINESS_TOKEN,expectedProfile=env.EXPECTED_TOOL_PROFILE||undefined;
  if(env.CLOUDFLARE_EXCLUSIVE_DEPLOYMENT_WRITER!=='1')throw Error('Exclusive writer policy not confirmed; no production changes made.');
  if(!token||!account||!worker||!origin||!readiness)throw Error('Missing release credential or target configuration. No production changes made.');
  if(!/^[a-f0-9]{32}$/i.test(account)||!/^[a-z0-9-]+$/.test(worker)||!/^https:\/\/[a-z0-9.-]+$/.test(origin))throw Error('Invalid release target');
@@ -468,7 +472,9 @@ export async function main(){
   const a=h.ok?await h.json().catch(()=>({})): {},b=ready.ok||ready.status===503?await ready.json().catch(()=>({})): {};
   // A disabled service is reported with its own body so maintenance is not mistaken for a plain outage. It is never ready.
   const maintenance=!ready.ok&&b.status==='maintenance'&&b.code==='SERVICE_DISABLED';
-  return {...a,statuses,maintenance,release_ready:ready.ok&&b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
+  // The advertised catalog must match its profile and providers (scripts/lib/catalog-check.mjs).
+  const catalog=ready.ok?catalogProblems(a,b,expectedProfile):[];
+  return {...a,statuses,maintenance,...(catalog.length?{catalog_problems:catalog}:{}),release_ready:ready.ok&&b.ok===true&&b.version===a.version&&b.source_commit===a.source_commit&&b.schema_sha256===a.schema_sha256&&b.tool_count===a.tools?.length&&catalog.length===0,anonymous_blocked:[anon,denied,scoped].every(x=>[401,403].includes(x.status))};
  };
  // Match the trusted production binding before sending the scoped readiness bearer.
  const current=await api('GET','/deployments');

@@ -86,9 +86,9 @@ test('sec_edgar_search retrieves EDGAR filings with compliant UA and GLEIF LEI r
   }
   throw new Error('Unexpected '+url);
  },async()=>{
-  const res=await secEdgarSearch({},{query:'Apple revenue',mode:'both',forms:['10-K'],start_date:'2025-01-01',end_date:'2026-01-01'});
+  const res=await secEdgarSearch({SEC_CONTACT_EMAIL:'research@search-owner.dev'},{query:'Apple revenue',mode:'both',forms:['10-K'],start_date:'2025-01-01',end_date:'2026-01-01'});
   assert.ok(TOOL_OUTPUT_SCHEMAS.sec_edgar_search.safeParse(res).success);
-  assert.match(sawSecUa,/TareqSearchMCP/);
+  assert.match(sawSecUa,/^TareqSearchMCP\/\d+\.\d+\.\d+ research@search-owner\.dev$/,'SEC receives the configured contact');
   assert.equal(res.results.length,1);
   assert.equal(res.results[0].url,'https://www.sec.gov/Archives/edgar/data/320193/000032019326000010/aapl-20250927.htm');
   assert.equal(res.entities.length,1);

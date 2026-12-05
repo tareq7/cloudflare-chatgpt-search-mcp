@@ -58,7 +58,7 @@ const wrongFields={search:'results',fetch:'text',research_start:'revision',resea
 test('every advertised tool has a nonempty output schema and exactly one typed positive/negative fixture',()=>{
  assert.equal(SCHEMA_VERSION,10);
  for(const collection of [TOOL_OUTPUT_SCHEMAS,success,wrongFields])assert.deepEqual(Object.keys(collection).sort(),[...ALL_TOOL_NAMES].sort());
- assert.deepEqual(TOOL_SCHEMA.map(t=>t.name).sort(),[...TOOL_NAMES].sort());
+ assert.deepEqual(TOOL_SCHEMA.map(t=>t.name).sort(),[...ALL_TOOL_NAMES].sort());
  for(const tool of TOOL_SCHEMA){
   assert.equal(tool.outputSchema.type,'object',tool.name);
   assert.ok(Object.keys(tool.outputSchema.properties).length>0,tool.name);

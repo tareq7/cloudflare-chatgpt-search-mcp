@@ -11,19 +11,23 @@ const sorted=xs=>[...xs].sort();
 // queue depths never match because a tool noun must follow the number.
 const catalogCounts=text=>[...text.matchAll(/\b(\d+)\s+(?:public\s+|registered\s+|advertised\s+)?tools?\b/g)].map(m=>Number(m[1]));
 test('catalog, generated schema and output schemas expose the same tool names',()=>{
- assert.deepEqual(sorted(TOOL_SCHEMA.map(t=>t.name)),sorted(TOOL_NAMES));
- // The generated schema describes the default (core) list; output schemas cover every tool.
+ // The generated schema covers every tool; /mcp/schema returns the subset a deployment lists.
+ assert.deepEqual(sorted(TOOL_SCHEMA.map(t=>t.name)),sorted(ALL_TOOL_NAMES));
  assert.deepEqual(sorted(Object.keys(TOOL_OUTPUT_SCHEMAS)),sorted(ALL_TOOL_NAMES));
  assert.equal(new Set(ALL_TOOL_NAMES).size,ALL_TOOL_NAMES.length);
  for(const name of TOOL_NAMES)assert.ok(ALL_TOOL_NAMES.includes(name),name);
  for(const t of TOOL_SCHEMA){assert.ok(t.inputSchema,t.name+' input schema');assert.ok(t.outputSchema,t.name+' output schema');}
 });
-test('documented public tool counts equal the catalog size',()=>{
+// A documented count is either the core list (TOOL_PROFILE core, the default)
+// or every tool (TOOL_PROFILE full with every provider configured).
+test('documented tool counts match a profile size',()=>{
+ const sizes=[TOOL_NAMES.length,ALL_TOOL_NAMES.length];
  for(const file of ['README.md','docs/release-acceptance.md']){
   const counts=catalogCounts(read(file));
   assert.ok(counts.length>0,file+' states the tool count');
-  for(const n of counts)assert.equal(n,TOOL_NAMES.length,file+' says '+n+' tools but the catalog has '+TOOL_NAMES.length);
+  for(const n of counts)assert.ok(sizes.includes(n),file+' says '+n+' tools; the profiles list '+sizes.join(' or '));
  }
+ assert.ok(catalogCounts(read('README.md')).includes(TOOL_NAMES.length),'README states the default count');
 });
 test('README documents every catalog tool and the skill allows exactly the catalog',()=>{
  const readme=read('README.md');

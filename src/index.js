@@ -3,7 +3,8 @@ import { authorizeOwner, isOwnerContext, withOwnerGuard } from './auth/owner-aut
 
 export { SearchCoordinator } from './coordinator.js';
 
-import {VERSION,TOOL_NAMES} from './catalog.js';
+import {VERSION,TOOL_NAMES,toolProfile} from './catalog.js';
+import {catalogState} from './tool-profiles.js';
 import {releaseReadiness} from './release-readiness.js';
 import {SCHEMA_HASH,SCHEMA_VERSION,TOOL_SCHEMA} from './generated/tool-schema.js';
 export {VERSION};
@@ -11,7 +12,11 @@ export function createProvider(origin) {
   const resource = origin + '/mcp';
   const host = new URL(origin).hostname;
   const apiHandler = { fetch: withOwnerGuard(async (request, env, ctx) => {
-    if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/schema')return Response.json({version:VERSION,schema_sha256:SCHEMA_HASH,tools:TOOL_SCHEMA},{headers:{'Cache-Control':'no-store'}});
+    // The schemas of the tools this deployment lists (TOOL_PROFILE and configured providers).
+    if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/schema'){
+      const catalog=catalogState(env);
+      return Response.json({version:VERSION,schema_sha256:SCHEMA_HASH,...catalog,tools:catalog.listed_tools.map(name=>TOOL_SCHEMA.find(t=>t.name===name)).filter(Boolean)},{headers:{'Cache-Control':'no-store'}});
+    }
     if(request.method==='GET'&&new URL(request.url).pathname==='/mcp/readiness'){
       try{const snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();return Response.json({...snapshot,worker_version:VERSION,worker_source_commit:env.RELEASE_COMMIT||null},{headers:{'Cache-Control':'no-store'}});}
       catch{return Response.json({status:'unavailable',code:'READINESS_UNAVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});}
@@ -38,13 +43,16 @@ export function createProvider(origin) {
         if(different)return new Response(null,{status:401,headers});
         let snapshot;
         try{snapshot=await env.SEARCH_COORDINATOR.getByName(env.OWNER_ID).snapshot();}catch{return new Response(null,{status:503,headers});}
-        const {status,body}=releaseReadiness({snapshot,env,version:VERSION,schemaHash:SCHEMA_HASH,toolCount:TOOL_NAMES.length});
+        const {status,body}=releaseReadiness({snapshot,env,version:VERSION,schemaHash:SCHEMA_HASH,toolCount:TOOL_NAMES.length,catalog:catalogState(env)});
         return body?Response.json(body,{status,headers}):new Response(null,{status,headers});
       }
       if (request.method === 'GET' && (path === '/' || path === '/health')) return Response.json({
         ok: true, service: 'Search MCP', version: VERSION, source_commit:env.RELEASE_COMMIT||null, schema_version:SCHEMA_VERSION,schema_sha256:SCHEMA_HASH, mcp: '/mcp',
         authentication: 'Owner credential + OAuth 2.1 + PKCE',
+        // tools: the core tools every profile lists. The exact list for this
+        // deployment is in the owner-authenticated /mcp/schema and /mcp/readiness.
         tools: TOOL_NAMES,
+        tool_profile: toolProfile(env),
         integration_revision:'v'+VERSION,
       }, { headers: { 'Cache-Control': 'no-store' } });
       return new Response('Not found', { status: 404 });

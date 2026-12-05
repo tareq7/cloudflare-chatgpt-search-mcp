@@ -43,7 +43,8 @@ test('research_start and research_session list the objectives and stop_when_suff
  assert.match(start.description,/not truth verification/);
  const published=TOOL_SCHEMA.find(x=>x.name==='research_start');
  assert.deepEqual(published.inputSchema.properties.objectives,start.inputSchema.properties.objectives,'generated schema is synchronized');
- assert.equal(TOOL_SCHEMA.some(x=>x.name==='research_session'),false,'the legacy tool is not in the default schema');
+ const legacy=tools.find(x=>x.name==='research_session');
+ assert.deepEqual(TOOL_SCHEMA.find(x=>x.name==='research_session').inputSchema,legacy.inputSchema,'the legacy tool schema is synchronized too');
 });
 
 test('research_session start accepts the new options and its output validates',async t=>{
