@@ -1,7 +1,7 @@
 import {createGunzip,constants as zlibConstants} from 'node:zlib';
 import {Readable} from 'node:stream';
 import {publicUrl,failure} from '../core/http.js';
-import {currentRun} from '../core/deadline.js';
+import {currentRun,endCode} from '../core/deadline.js';
 import {newsCollector,knownMissing,rememberMissing,forgetMissing} from './gdelt-local.js';
 
 // GDELT's non-consumptive quadgram histograms contain body terms, not article
@@ -195,7 +195,7 @@ export async function gdeltNgrams(read,args){
   coverage:{mode:'article_body_ngrams',complete:false,requested_timespan:timespan,requested_batches:times.map(stamp),files_read:[...files],missing_batches:[...missing],cached_missing_batches:[...cachedMissing],ranking:"title_clause_overlap",duplicates_suppressed:files.reduce((sum,f)=>sum+(f.duplicates_suppressed||0),0),
    sampling_strategy:args.batches?'explicit_batches':'recent_then_stratified',matched_fields:['article_body_quadgrams'],language_filter:args.language||null,limit_reached:collector.enough,sampled_prefix:files.some(f=>f.ngrams_scan?.sampled_prefix||f.toc_scan?.sampled_prefix)},
   retrieved_at:new Date().toISOString(),note:'Sampled official non-consumptive GDELT quadgram histograms. All query clauses must match in the same document and batch; quoted phrases match within one quadgram. No full article text or full-window coverage. Files may be sampled as bounded gzip prefixes; coverage records scan bytes, stop reason and whether gzip integrity was verified. Zero sampled matches does not establish no coverage. seen_at is the dataset batch time; article_date_unverified is not a confirmed publication date.'});
- const ownDeadline=()=>{const value=snapshot();value.errors.push({provider:'gdelt',endpoint:'ngrams',code:'DEADLINE_EXCEEDED'});return value;};
+ const ownDeadline=()=>{const value=snapshot();value.errors.push({provider:'gdelt',endpoint:'ngrams',code:endCode(run)});return value;};
  if(run&&!previousDeadline)run.onDeadline=ownDeadline;
  try{
  for(const time of times){

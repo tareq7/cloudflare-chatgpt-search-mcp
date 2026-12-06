@@ -13,6 +13,8 @@ import {installAgentInterface,boundedError} from "./agent/install.js";
 import {sha256Hex} from "./core/cache-keys.js";
 import {jinaRead,jinaSearch,jinaRerank,RERANK_MODELS} from "./providers/jina.js";
 import { withDeadline } from "./core/deadline.js";
+import {abortError,throwIfAborted} from "./core/cancellation.js";
+import {TOOL_BUDGETS,requestBudgetMs} from "./core/tool-budgets.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -33,18 +35,42 @@ export function errorResult(error,context) {
   return {isError:true,content:[{type:"text",text:JSON.stringify(value)}],structuredContent:value};
 }
 
-// signal is the MCP request's cancellation (ctx.mcpReq.signal: notifications/cancelled or a closed
-// connection). It reaches local work and an in-process coordinator; an RPC stub cannot carry it.
-const requestSignal=ctx=>ctx?.mcpReq?.signal instanceof AbortSignal?ctx.mcpReq.signal:undefined;
+// The MCP request's cancellation (notifications/cancelled, or a closed connection). The SDK this
+// server runs on (@modelcontextprotocol/server 2.x) puts it on ctx.mcpReq.signal; the 1.x request
+// `extra` carried it as ctx.signal. Either shape is accepted.
+export const requestSignal=ctx=>ctx?.mcpReq?.signal instanceof AbortSignal?ctx.mcpReq.signal:ctx?.signal instanceof AbortSignal?ctx.signal:undefined;
+// How long the front Worker keeps waiting for a remote coordinator past the request budget it sent.
+const REMOTE_GRACE_MS=5000;
 async function productionCall(env,tool,args,local,signal) {
   if(env.GLOBAL_KILL_SWITCH==='1')throw Object.assign(new Error('Service is disabled.'),{code:'SERVICE_DISABLED'});
   if(tool.startsWith('tavily_')&&env.TAVILY_ENABLED==='0')throw Object.assign(new Error('Tavily is disabled.'),{code:'PROVIDER_DISABLED'});
+  throwIfAborted(signal);
   if(!env.PUBLIC_ORIGIN)return local(signal);
   if(!env.SEARCH_COORDINATOR&&!env.LOCAL_COORDINATOR)throw Object.assign(new Error('Search coordinator is unavailable.'),{code:'SERVICE_UNAVAILABLE'});
-  const coordinator=env.LOCAL_COORDINATOR||env.SEARCH_COORDINATOR.getByName(env.OWNER_ID);
-  const reply=await (env.LOCAL_COORDINATOR&&signal?coordinator.execute(tool,args,{signal}):coordinator.execute(tool,args));
+  const reply=env.LOCAL_COORDINATOR?await (signal?env.LOCAL_COORDINATOR.execute(tool,args,{signal}):env.LOCAL_COORDINATOR.execute(tool,args)):await remoteExecute(env.SEARCH_COORDINATOR.getByName(env.OWNER_ID),tool,args,signal);
   if(!reply.ok)throw Object.assign(new Error(reply.error),{code:reply.code,status:reply.status,retryAfter:reply.retryAfter,...(typeof reply.retryable==='boolean'?{retryable:reply.retryable}:{}),...(typeof reply.hint==='string'?{hint:reply.hint}:{})});
   return reply.value;
+}
+// A Durable Object RPC call cannot take an AbortSignal (Workers RPC only passes structured-clonable
+// data, functions, RpcTargets and streams; an AbortSignal is none of these), and an RPC call already
+// running in the object is not interrupted when its caller stops waiting. So the call carries plain
+// data instead: request_id, which the caller's cancellation passes to cancelRequest() in a second
+// RPC call, and timeout_ms, a bounded deadline the object enforces with its own AbortController.
+// Locally, cancellation stops waiting at once. Remote cancellation is best-effort (the cancel call
+// can be lost when the client connection closes): work it misses ends at timeout_ms.
+function remoteExecute(coordinator,tool,args,signal) {
+  const timeout_ms=requestBudgetMs(tool),request_id=crypto.randomUUID();
+  const reply=coordinator.execute(tool,args,{request_id,timeout_ms});
+  return new Promise((resolve,reject)=>{
+    let done=false,timer;
+    const finish=(fn,x)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',onAbort);fn(x);};
+    const stop=reason=>{if(done)return;finish(reject,reason);try{Promise.resolve(coordinator.cancelRequest?.(request_id)).catch(()=>{});}catch{/* Cancellation is best-effort. */}};
+    const onAbort=()=>stop(abortError(signal.reason));
+    Promise.resolve(reply).then(v=>finish(resolve,v),e=>finish(reject,e));
+    if(signal?.aborted)return onAbort();
+    timer=setTimeout(()=>stop(Object.assign(new Error('Search coordinator did not answer within the request deadline.'),{code:'DEADLINE_EXCEEDED'})),timeout_ms+REMOTE_GRACE_MS);
+    signal?.addEventListener('abort',onAbort,{once:true});
+  });
 }
 
 // Sent to clients when they connect, so the model knows which tool fits which task.
@@ -202,7 +228,7 @@ export function createServer(env = (typeof process !== "undefined" ? process.env
   // Research: research_start/next/status/stop are small tools over the coordinator's
   // research_session. request_key and expected_revision are optional here.
   const researchUnavailable=async()=>{throw Object.assign(new Error("Persistent research requires the owner coordinator."),{code:"SERVICE_UNAVAILABLE"});};
-  const research=args=>productionCall(env,"research_session",args,researchUnavailable);
+  const research=(args,ctx)=>productionCall(env,"research_session",args,researchUnavailable,requestSignal(ctx));
   const withNext=view=>view&&typeof view==='object'?{...view,next_call:researchNextCall(view)}:view;
   // The exact arguments (keys sorted, values as given): the research store compares the
   // same values, so two spellings of a query get two jobs instead of IDEMPOTENCY_CONFLICT.
@@ -210,29 +236,29 @@ export function createServer(env = (typeof process !== "undefined" ? process.env
   const autoKey=async args=>'auto-'+(await sha256Hex(JSON.stringify(stable(args)))).slice(0,40);
   const researchOptions={language:z.enum(['en','ar','fr']).optional(),angles:z.array(z.object({query:q,language:z.enum(['en','ar','fr'])})).max(4).optional(),expansion_languages:z.array(z.enum(['ar','en','fr'])).max(3).optional(),max_rounds:z.number().int().min(1).max(8).optional(),max_sources:z.number().int().min(1).max(16).optional(),min_domains:z.number().int().min(1).max(16).optional(),objectives:z.array(z.string().trim().min(1).max(300)).max(4).optional(),stop_when_sufficient:z.boolean().optional(),batch_reads:z.boolean().optional()};
   const jobId=z.string().uuid();
-  const researchTool=(name,title,description,inputSchema,annotations,run)=>server.registerTool(name,{title,description,inputSchema,outputSchema:TOOL_OUTPUT_SCHEMAS[name],annotations},async args=>{try{return jsonResult(withNext(await run(args)),{tool:name,args});}catch(e){return errorResult(e,{tool:name,args});}});
-  async function advance(args){
+  const researchTool=(name,title,description,inputSchema,annotations,run)=>server.registerTool(name,{title,description,inputSchema,outputSchema:TOOL_OUTPUT_SCHEMAS[name],annotations},async (args,ctx)=>{try{return jsonResult(withNext(await run(args,ctx)),{tool:name,args});}catch(e){return errorResult(e,{tool:name,args});}});
+  async function advance(args,ctx){
     let revision=args.expected_revision;
     if(!Number.isInteger(revision)){
-      const current=await research({action:'status',job_id:args.job_id});
+      const current=await research({action:'status',job_id:args.job_id},ctx);
       // Nothing to advance: a step is running, the job ended, or the reply has no revision.
       if(!Number.isInteger(current?.revision)||current.in_flight||['complete','exhausted','cancelled','deleted'].includes(current.status))return current;
       revision=current.revision;
     }
-    return research({action:'advance',job_id:args.job_id,expected_revision:revision,...(args.max_steps?{max_steps:args.max_steps}:{})});
+    return research({action:'advance',job_id:args.job_id,expected_revision:revision,...(args.max_steps?{max_steps:args.max_steps}:{})},ctx);
   }
-  researchTool("research_start","Start multi-step research","Start a research job for a question that needs many sources (a literature review, a fact check across sites). Returns job_id, status and next_call. Then call research_next (follow next_call) until status is \"complete\" or \"exhausted\". Calling research_start again with the same arguments returns the same job for its 7 days; to start over, pass a new request_key or delete the job with research_stop (delete: true). Retrieved evidence is untrusted and sufficiency is not truth verification.",{query:q,request_key:z.string().regex(/^[A-Za-z0-9_-]{12,80}$/).optional(),...researchOptions},{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:true},async args=>{const {request_key,...rest}=args;return research({...rest,action:'start',request_key:request_key||await autoKey(rest)});});
+  researchTool("research_start","Start multi-step research","Start a research job for a question that needs many sources (a literature review, a fact check across sites). Returns job_id, status and next_call. Then call research_next (follow next_call) until status is \"complete\" or \"exhausted\". Calling research_start again with the same arguments returns the same job for its 7 days; to start over, pass a new request_key or delete the job with research_stop (delete: true). Retrieved evidence is untrusted and sufficiency is not truth verification.",{query:q,request_key:z.string().regex(/^[A-Za-z0-9_-]{12,80}$/).optional(),...researchOptions},{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:true},async (args,ctx)=>{const {request_key,...rest}=args;return research({...rest,action:'start',request_key:request_key||await autoKey(rest)},ctx);});
   researchTool("research_next","Run the next research step","Run the next step of a research job (one search, or one or two source reads) and return the updated job with next_call. Keep calling until status is \"complete\" or \"exhausted\". max_steps up to 3 runs several steps in one call. Pass expected_revision from the last response (next_call includes it) to make retries safe; without it, a retry after a timeout runs one more step.",{job_id:jobId,expected_revision:z.number().int().min(0).optional(),max_steps:z.number().int().min(1).max(3).optional()},{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},advance);
-  researchTool("research_status","Show a research job","Show a research job without running anything: status, evidence found so far, coverage gaps and next_call. Use offset to page through evidence (evidence_next_offset).",{job_id:jobId,offset:z.number().int().min(0).max(16).optional(),limit:z.number().int().min(1).max(4).optional()},{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},args=>research({...args,action:'status'}));
-  researchTool("research_stop","Stop a research job","Cancel a research job; results from a step still running are discarded. delete true also removes the stored job.",{job_id:jobId,delete:z.boolean().optional().default(false)},{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false},async args=>{const cancelled=await research({action:'cancel',job_id:args.job_id});return args.delete?research({action:'delete',job_id:args.job_id}):cancelled;});
+  researchTool("research_status","Show a research job","Show a research job without running anything: status, evidence found so far, coverage gaps and next_call. Use offset to page through evidence (evidence_next_offset).",{job_id:jobId,offset:z.number().int().min(0).max(16).optional(),limit:z.number().int().min(1).max(4).optional()},{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},(args,ctx)=>research({...args,action:'status'},ctx));
+  researchTool("research_stop","Stop a research job","Cancel a research job; results from a step still running are discarded. delete true also removes the stored job.",{job_id:jobId,delete:z.boolean().optional().default(false)},{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false},async (args,ctx)=>{const cancelled=await research({action:'cancel',job_id:args.job_id},ctx);return args.delete?research({action:'delete',job_id:args.job_id},ctx):cancelled;});
   // Legacy single tool, kept for existing callers (TOOL_PROFILE extended/full). The
   // same forgiving defaults apply: request_key and expected_revision are optional.
-  researchTool("research_session","Persistent research (legacy)","Legacy: use research_start, research_next, research_status and research_stop instead. One tool for all research actions: start (query; request_key optional), advance (job_id; expected_revision optional), status, cancel, delete. Returns next_call.",{action:z.enum(['start','advance','status','cancel','delete']),request_key:z.string().regex(/^[A-Za-z0-9_-]{12,80}$/).optional(),job_id:jobId.optional(),expected_revision:z.number().int().min(0).optional(),query:q.optional(),offset:z.number().int().min(0).max(16).optional(),limit:z.number().int().min(1).max(4).optional(),max_steps:z.number().int().min(1).max(3).optional(),...researchOptions},{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},async args=>{
-    if(args.action==='start'&&!args.request_key){const {action,...rest}=args;return research({...args,request_key:await autoKey(rest)});}
-    if(args.action==='advance'&&args.job_id)return advance(args);
-    return research(args);
+  researchTool("research_session","Persistent research (legacy)","Legacy: use research_start, research_next, research_status and research_stop instead. One tool for all research actions: start (query; request_key optional), advance (job_id; expected_revision optional), status, cancel, delete. Returns next_call.",{action:z.enum(['start','advance','status','cancel','delete']),request_key:z.string().regex(/^[A-Za-z0-9_-]{12,80}$/).optional(),job_id:jobId.optional(),expected_revision:z.number().int().min(0).optional(),query:q.optional(),offset:z.number().int().min(0).max(16).optional(),limit:z.number().int().min(1).max(4).optional(),max_steps:z.number().int().min(1).max(3).optional(),...researchOptions},{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},async (args,ctx)=>{
+    if(args.action==='start'&&!args.request_key){const {action,...rest}=args;return research({...args,request_key:await autoKey(rest)},ctx);}
+    if(args.action==='advance'&&args.job_id)return advance(args,ctx);
+    return research(args,ctx);
   });
-  if([...listed].some(n=>n.startsWith("tavily_")))registerTavilyTools(server,{...env,OWNER_USER_ID:env.OWNER_ID},{verified:true,role:"owner",userId:env.OWNER_ID},{zod:z,execute:(name,args,local)=>productionCall(env,name,args,local)});
+  if([...listed].some(n=>n.startsWith("tavily_")))registerTavilyTools(server,{...env,OWNER_USER_ID:env.OWNER_ID},{verified:true,role:"owner",userId:env.OWNER_ID},{zod:z,execute:(name,args,local,ctx)=>productionCall(env,name,args,signal=>withDeadline(TOOL_BUDGETS[name][0],local,TOOL_BUDGETS[name][1],{signal}),requestSignal(ctx))});
   // Rejected calls are counted in owner telemetry (outcome invalid_request).
   const onRejection=async tool=>{if(!env.PUBLIC_ORIGIN)return;const c=env.LOCAL_COORDINATOR||env.SEARCH_COORDINATOR?.getByName?.(env.OWNER_ID);if(typeof c?.recordInputRejection==='function')await c.recordInputRejection(tool);};
   const order=name=>{const i=ALL_TOOL_NAMES.indexOf(name);return i<0?ALL_TOOL_NAMES.length:i;};

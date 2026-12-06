@@ -1,17 +1,30 @@
 import {httpText,publicUrl,failure} from '../core/http.js';
+import {currentRun,abortError,isCancellation} from '../core/deadline.js';
 
 // Admission, capacity and budget signals must reach the coordinator and telemetry unchanged.
 const PASS_THROUGH_CODES=['QUOTA_EXHAUSTED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','BUSY','DEADLINE_EXCEEDED','CANCELLED','BUDGET_EXHAUSTED','SERVICE_DISABLED'];
+// A transport failure keeps its admission/budget code; any abort (whatever reason the caller
+// used) is normalized to CANCELLED or DEADLINE_EXCEEDED instead of becoming JINA_UNAVAILABLE.
+function requestFailure(e,message){
+ if(PASS_THROUGH_CODES.includes(e?.code))return e;
+ const run=currentRun();
+ if(isCancellation(e)||run?.signal.aborted)return abortError(run?.signal.aborted?run.signal.reason:e);
+ return failure('JINA_UNAVAILABLE',message);
+}
+// Every non-2xx answer keeps its HTTP status, so telemetry can tell 5xx outages (unavailable) from other failures.
+function httpFailure(res,unavailable){
+ if(res.status===401||res.status===403)return Object.assign(failure('JINA_AUTH_FAILED','Jina authentication or access failed.'),{status:res.status});
+ if(res.status===402)return Object.assign(failure('JINA_CREDITS_EXHAUSTED','Jina token allowance exhausted.'),{status:402});
+ if(res.status===429)return Object.assign(failure('JINA_RATE_LIMITED','Jina rate limit reached.'),{status:429,retryAfter:res.headers?.get('retry-after')||undefined});
+ return Object.assign(failure('JINA_UNAVAILABLE',unavailable),{status:res.status});
+}
 async function jinaRequest(origin,path,key,fetcher,options={}) {
  const headers={Accept:'application/json','X-Timeout':'10','X-Retain-Images':'none'};
  if(key)headers.Authorization='Bearer '+key;
  let res;
  try {res=await httpText(origin+path,{fetcher,pinnedOrigin:origin,timeoutMs:15000,maxBytes:1500000,...options,headers:{...headers,...options.headers}});}
- catch(e){if(PASS_THROUGH_CODES.includes(e?.code))throw e;throw failure('JINA_UNAVAILABLE','Jina request failed.');}
- if(res.status===401||res.status===403)throw failure('JINA_AUTH_FAILED','Jina authentication or access failed.');
- if(res.status===402)throw Object.assign(failure('JINA_CREDITS_EXHAUSTED','Jina token allowance exhausted.'),{status:402});
- if(res.status===429)throw Object.assign(failure('JINA_RATE_LIMITED','Jina rate limit reached.'),{status:429,retryAfter:res.headers?.get('retry-after')||undefined});
- if(!res.ok)throw failure('JINA_UNAVAILABLE','Jina returned an unsuccessful response.');
+ catch(e){throw requestFailure(e,'Jina request failed.');}
+ if(!res.ok)throw httpFailure(res,'Jina returned an unsuccessful response.');
  try{const parsed=JSON.parse(res.text);if(parsed.code!==200||parsed.data==null)throw Error();return parsed.data;}catch{throw failure('JINA_INVALID_RESPONSE','Jina returned an invalid response.');}
 }
 function item(data,maxChars){
@@ -44,11 +57,8 @@ export const DEFAULT_RERANK_MODEL='jina-reranker-v2-base-multilingual';
 export async function jinaRerank(env,{query,documents,top_n=documents.length,model=env.JINA_RERANK_MODEL||DEFAULT_RERANK_MODEL},fetcher=globalThis.fetch){
  if(!env.JINA_API_KEY)throw failure('JINA_KEY_REQUIRED','Configure the JINA_API_KEY Worker secret.');
  if(!RERANK_MODELS.includes(model))throw failure('INVALID_RERANK_MODEL','Unsupported reranking model.');
- let res;try{res=await httpText('https://api.jina.ai/v1/rerank',{fetcher,pinnedOrigin:'https://api.jina.ai',timeoutMs:15000,maxBytes:200000,method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+env.JINA_API_KEY},body:JSON.stringify({model,query,documents,top_n:Math.min(top_n,documents.length),return_documents:false})});}catch(e){if(PASS_THROUGH_CODES.includes(e?.code))throw e;throw failure('JINA_UNAVAILABLE','Jina rerank request failed.');}
- if(res.status===401||res.status===403)throw failure('JINA_AUTH_FAILED','Jina authentication or access failed.');
- if(res.status===402)throw Object.assign(failure('JINA_CREDITS_EXHAUSTED','Jina token allowance exhausted.'),{status:402});
- if(res.status===429)throw Object.assign(failure('JINA_RATE_LIMITED','Jina rate limit reached.'),{status:429,retryAfter:res.headers?.get('retry-after')||undefined});
- if(!res.ok)throw Object.assign(failure('JINA_UNAVAILABLE','Jina rerank request failed.'),{status:res.status});
+ let res;try{res=await httpText('https://api.jina.ai/v1/rerank',{fetcher,pinnedOrigin:'https://api.jina.ai',timeoutMs:15000,maxBytes:200000,method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+env.JINA_API_KEY},body:JSON.stringify({model,query,documents,top_n:Math.min(top_n,documents.length),return_documents:false})});}catch(e){throw requestFailure(e,'Jina rerank request failed.');}
+ if(!res.ok)throw httpFailure(res,'Jina rerank request failed.');
  let parsed;try{parsed=JSON.parse(res.text);}catch{throw failure('JINA_INVALID_RESPONSE','Jina rerank returned invalid JSON.');}
  if(!Array.isArray(parsed?.results))throw failure('JINA_INVALID_RESPONSE','Jina rerank results missing.');
  const seen=new Set(),results=[];

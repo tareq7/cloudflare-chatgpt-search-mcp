@@ -16,7 +16,8 @@ import {SCHEMA_HASH,SCHEMA_VERSION} from './generated/tool-schema.js';
 import {createTransport} from './transport.js';
 import { DurableObject } from 'cloudflare:workers';
 import {fetchPage,githubSearch} from './search.js';
-import {withDeadline,currentRun} from './core/deadline.js';
+import {withDeadline,currentRun,abortError,throwIfAborted} from './core/deadline.js';
+import {TOOL_BUDGETS,RESEARCH_REQUEST_MS} from './core/tool-budgets.js';
 import {NetworkGate} from './core/network-gate.js';
 import {failure} from './core/http.js';
 import {countsAsToolHealthFailure,errorMetadata} from './core/error-catalog.js';
@@ -24,20 +25,27 @@ import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-afte
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {registrableDomain} from './core/source-identity.js';
 import {canonicalCacheArgs,cacheNamespace,cacheToolTag} from './core/cache-keys.js';
-import {TelemetryWriteBudget,TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES,RequestTelemetry,requestOutcome,fetchOutcome} from './core/telemetry.js';
+import {TelemetryWriteBudget,TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES,RequestTelemetry,requestOutcome,fetchOutcome,providerAttemptOutcomes} from './core/telemetry.js';
 
 // Traffic class of the outermost owner request. Nested research steps inherit it.
 const trafficContext=new AsyncLocalStorage();
 const TELEMETRY_RETENTION_DAYS=30;
 const SERIALIZED_PROVIDERS=new Set(['gdelt','gdelt_data','common_crawl','common_crawl_data','wayback','wayback_availability']);
 const MAX_PAGE_HOST_GATES=64;
+// Remote (Durable Object RPC) requests: bounded registries for cancelRequest().
+const MAX_REMOTE_REQUESTS=64,MAX_REMOTE_TIMEOUT_MS=180000,REMOTE_CANCEL_TOMBSTONE_MS=60000;
+const REQUEST_ID=/^[A-Za-z0-9_-]{8,64}$/;
+// Tools answered from coordinator storage, without admission or upstream requests.
+const DIRECT_TOOLS=new Set(['research_session','provider_health','search_quality_report','evidence_ledger']);
+// A result with no partial or failed part: the run finished before any abort.
+const completeValue=value=>!!value&&typeof value==='object'&&!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length;
 
 // One consistency boundary per configured owner. Never expose this binding publicly.
 export class SearchCoordinator extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.inFlight=new Map();this.telemetryBudget=new TelemetryWriteBudget({load:(traffic,day)=>this.ctx.storage.sql.exec('SELECT used FROM counters WHERE id=?','telemetry_writes:'+traffic+':'+day).toArray()[0]?.used||0,save:(traffic,day,used)=>this.ctx.storage.sql.exec('INSERT INTO counters VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET used=excluded.used','telemetry_writes:'+traffic+':'+day,used,(day+2)*86400000)});this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(8,32);this.providerNetworks=new Map();this.pageHostNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();this.requestTelemetry=new RequestTelemetry();
-    this.research=new ResearchSessions(ctx.storage,(tool,args)=>this.executeValue(tool,args),Date.now,{rerankAvailable:()=>!!this.env.JINA_API_KEY});
+    this.inFlight=new Map();this.telemetryBudget=new TelemetryWriteBudget({load:(traffic,day)=>this.ctx.storage.sql.exec('SELECT used FROM counters WHERE id=?','telemetry_writes:'+traffic+':'+day).toArray()[0]?.used||0,save:(traffic,day,used)=>this.ctx.storage.sql.exec('INSERT INTO counters VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET used=excluded.used','telemetry_writes:'+traffic+':'+day,used,(day+2)*86400000)});this.toolQueue=new NetworkGate(4,32);this.longToolQueue=new NetworkGate(1,32);this.network=new NetworkGate(8,32);this.providerNetworks=new Map();this.pageHostNetworks=new Map();this.recovery=new ProviderRecovery();this.circuitMemo=new Map();this.lastProviderAttempt=new Map();this.requestTelemetry=new RequestTelemetry();this.remoteRequests=new Map();this.remoteCancels=new Map();
+    this.research=new ResearchSessions(ctx.storage,(tool,args,options)=>this.executeValue(tool,args,options?.signal,{deadlineAt:options?.deadlineAt}),Date.now,{rerankAvailable:()=>!!this.env.JINA_API_KEY});
     ctx.blockConcurrencyWhile(async () => {
       initializeResearch(ctx.storage.sql);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS consent_nonces (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
@@ -156,17 +164,52 @@ export class SearchCoordinator extends DurableObject {
   // may only downgrade itself to synthetic (see core/telemetry.js).
   trafficBase(){return baseTraffic(this.env);}
   currentTraffic(){return trafficContext.getStore()||this.trafficBase();}
-  // meta.signal is the caller's cancellation (in-process only): it aborts the queue wait and the run.
+  // meta.signal is an in-process caller's cancellation: it aborts the queue wait and the run.
+  // Workers RPC cannot carry an AbortSignal, so a remote caller (src/server.js) sends plain data
+  // instead: meta.request_id, which cancelRequest() aborts, and meta.timeout_ms, a deadline this
+  // object enforces with its own timer. Both end the request like a local cancellation.
   async execute(tool,args,meta={}) {
     const traffic=requestTraffic(this.trafficBase(),meta?.traffic??trafficContext.getStore());
+    const request=this.openRequest(meta);
+    try{return await trafficContext.run(traffic,()=>this.executeClassified(tool,args,traffic,request.signal));}
+    finally{request.close();}
+  }
+  openRequest(meta) {
     const signal=meta?.signal instanceof AbortSignal?meta.signal:undefined;
-    return trafficContext.run(traffic,()=>this.executeClassified(tool,args,traffic,signal));
+    const id=typeof meta?.request_id==='string'&&REQUEST_ID.test(meta.request_id)?meta.request_id:undefined;
+    const timeout=Number.isSafeInteger(meta?.timeout_ms)&&meta.timeout_ms>0?Math.min(meta.timeout_ms,MAX_REMOTE_TIMEOUT_MS):undefined;
+    if(!id&&!timeout)return {signal,close(){}};
+    const controller=new AbortController(),abort=reason=>{if(!controller.signal.aborted)controller.abort(reason);};
+    const onAbort=()=>abort(abortError(signal.reason));
+    if(signal?.aborted)onAbort();else signal?.addEventListener('abort',onAbort,{once:true});
+    const timer=timeout?setTimeout(()=>abort(failure('DEADLINE_EXCEEDED','Remote request deadline exceeded.')),timeout):undefined;
+    if(id){
+      this.pruneRemoteCancels();
+      // A cancel that arrived before its request (separate RPC calls) is applied at once.
+      if(this.remoteCancels.delete(id))abort(failure('CANCELLED','Request cancelled.'));
+      else if(this.remoteRequests.size<MAX_REMOTE_REQUESTS&&!this.remoteRequests.has(id))this.remoteRequests.set(id,abort);
+    }
+    return {signal:controller.signal,close:()=>{clearTimeout(timer);signal?.removeEventListener('abort',onAbort);if(id&&this.remoteRequests.get(id)===abort)this.remoteRequests.delete(id);}};
+  }
+  pruneRemoteCancels(now=Date.now()) {for(const [id,expires] of this.remoteCancels)if(expires<=now)this.remoteCancels.delete(id);}
+  // RPC: the front Worker's cancellation of a remote request it no longer awaits (plain data only).
+  // Returns whether a running request was aborted. Best-effort: work admitted before the cancel is
+  // still bounded by its own deadline (meta.timeout_ms and the tool budget).
+  cancelRequest(id) {
+    if(typeof id!=='string'||!REQUEST_ID.test(id))return false;
+    const abort=this.remoteRequests.get(id);
+    if(abort){this.remoteRequests.delete(id);abort(failure('CANCELLED','Request cancelled.'));return true;}
+    this.pruneRemoteCancels();
+    if(this.remoteCancels.size<MAX_REMOTE_REQUESTS)this.remoteCancels.set(id,Date.now()+REMOTE_CANCEL_TOMBSTONE_MS);
+    return false;
   }
   // Passive request telemetry: recording can never change a result or the control flow.
   observeRequest(section,key,outcome,timings){try{this.requestTelemetry.record(section,key,outcome,timings);}catch{/* Telemetry is best-effort. */}}
   async executeClassified(tool,args,traffic,signal) {
-    const started=Date.now();let value,failed=0,qualityError;
-    try{value=await this.executeValue(tool,args,signal);
+    // state.cancelled: the caller cancelled and at most a partial snapshot came back. That value is
+    // still returned, but stored telemetry records the cancellation (skipped), not a partial result.
+    const started=Date.now(),state={};let value,failed=0,qualityError;
+    try{value=await this.executeValue(tool,args,signal,{state});
       // Brave Search plan permits inference but not retaining response-derived provenance.
       if(tool!=='brave_search'&&['web_search','deep_search','batch_read','search_and_verify',...Object.keys(SPECIALIZED)].includes(tool)){
         try{const id=crypto.randomUUID(),sources=[];
@@ -176,8 +219,9 @@ export class SearchCoordinator extends DurableObject {
           const sql=this.ctx.storage.sql;sql.exec('INSERT INTO evidence_ledger VALUES(?,?,?,?)',id,Date.now(),tool,JSON.stringify(record));sql.exec('DELETE FROM evidence_ledger WHERE id IN (SELECT id FROM evidence_ledger ORDER BY created DESC LIMIT -1 OFFSET 256)');value={...value,evidence_id:id};
         }catch{value={...value,evidence_ledger_unavailable:true};}
       }return{ok:true,value};}
-    catch(error){failed=countsAsToolHealthFailure(error)?1:0;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(typeof error?.retryable==='boolean'?{retryable:error.retryable}:errorMetadata(error?.code)?.retryable===false?{retryable:false}:{}),...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{}),...(typeof error?.hint==='string'?{hint:error.hint.slice(0,300)}:{})};}
-    finally{if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&ALL_TOOL_NAMES.includes(tool)){
+    catch(caught){const error=signal?.aborted&&!caught?.code?abortError(signal.reason):caught;failed=countsAsToolHealthFailure(error)?1:0;qualityError=error;return{ok:false,error:String(error?.message||'Tool failed.').slice(0,500),code:error?.code||'TOOL_FAILED',...(typeof error?.retryable==='boolean'?{retryable:error.retryable}:errorMetadata(error?.code)?.retryable===false?{retryable:false}:{}),...(Number.isInteger(error?.status)?{status:error.status}:{}),...(error?.retryAfter?{retryAfter:error.retryAfter}:{}),...(typeof error?.hint==='string'?{hint:error.hint.slice(0,300)}:{})};}
+    finally{if(!qualityError&&state.cancelled)qualityError=state.cancelled;
+      if(tool!=='search_quality_report'){try{this.recordQuality(directQuality(tool,args,value,qualityError,Date.now()-started));}catch{/* Telemetry is best-effort. */}}this.snapshotMemo=null;if(tool!=='search_quality_report'&&ALL_TOOL_NAMES.includes(tool)){
       const measured=Math.max(0,Date.now()-started),elapsed=Math.min(60000,measured),cacheHit=['hit','hit_partial','coalesced'].includes(value?.cache?.status)?1:0;
       let extraction=[];try{extraction=extractionOutcomes(tool,value,qualityError);}catch{/* Telemetry is best-effort. */}
       // One admission covers this call's tool_metrics_v2 and tool_latency rows plus its extraction rows (Workers Free write budget).
@@ -203,20 +247,22 @@ export class SearchCoordinator extends DurableObject {
     sql.exec('INSERT INTO tool_latency(day,traffic,tool,outcome,calls,total_ms,'+BUCKET_COLUMNS.join(',')+') VALUES(?,?,?,?,1,?,'+BUCKET_COLUMNS.map(()=>'?').join(',')+') ON CONFLICT(day,traffic,tool,outcome) DO UPDATE SET calls=calls+1,total_ms=total_ms+excluded.total_ms,'+BUCKET_COLUMNS.map(k=>k+'='+k+'+excluded.'+k).join(','),day,traffic,tool,outcome,bounded,...BUCKET_COLUMNS.map((_,i)=>Number(i===bucket)));
     for(const row of extraction)if(EXTRACTION_OUTCOMES.includes(row.outcome))sql.exec('INSERT INTO extraction_outcomes VALUES(?,?,?,?,?,?) ON CONFLICT(day,traffic,tool,outcome) DO UPDATE SET pages=pages+excluded.pages,truncated=truncated+excluded.truncated',day,traffic,row.tool,row.outcome,row.pages,row.truncated);
   }
-  async executeValue(tool,args,signal) {
+  // options.deadlineAt caps the tool budget (nested research calls share their request's deadline);
+  // options.state receives the cancellation outcome for executeClassified.
+  async executeValue(tool,args,signal,options={}) {
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
     // The coordinator accepts every catalog tool; which ones a client sees is TOOL_PROFILE's job (src/server.js).
     if(!ALL_TOOL_NAMES.includes(tool))throw failure('UNKNOWN_TOOL','Tool is not exposed in this release.');
-    if(tool==='research_session')return this.research.run(args);
-    if(tool==='provider_health')return this.snapshot();
-    if(tool==='search_quality_report')return this.qualityReport(args);
-    if(tool==='evidence_ledger')return {records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
-    const timing={...Object.fromEntries(Object.keys(SPECIALIZED).map(n=>[n,[45000,12]])),discover_site:[30000,8],search:[55000,32],fetch:[45000,8],archive_search:[55000,24],gdelt_news:[50000,24],fetch_page:[12000,6],github_search:[10000,1],jina_read:[18000,1],jina_search:[18000,1],jina_rerank:[18000,1],web_search:[55000,32],deep_search:[55000,48],batch_read:[55000,24],verify_passages:[45000,8],search_and_verify:[50000,24],tavily_search:[65000,1],tavily_extract:[65000,1],tavily_map:[160000,1],tavily_crawl:[160000,1],tavily_research:[20000,1],tavily_research_status:[20000,1],tavily_usage:[12000,1],tavily_logs:[20000,1],tavily_feedback:[20000,1]}[tool];
-    if(!timing)throw failure('UNKNOWN_TOOL','Unknown tool.');
+    if(DIRECT_TOOLS.has(tool))return this.executeDirect(tool,args,signal,options);
+    const budget=TOOL_BUDGETS[tool];
+    if(!budget)throw failure('UNKNOWN_TOOL','Unknown tool.');
     if(this.env.GLOBAL_KILL_SWITCH==='1')throw failure('SERVICE_DISABLED','Service is disabled.');
-    const enqueued=Date.now(),queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
+    const enqueued=Date.now(),cap=Number.isFinite(options.deadlineAt)?options.deadlineAt-enqueued:Infinity;
+    if(cap<=0)throw failure('DEADLINE_EXCEEDED','Request deadline exceeded.');
+    const timing=[Math.min(budget[0],cap),budget[1]];
+    const queueBudget=Math.min(20000,Math.floor(timing[0]/2)),controller=new AbortController();
     // The caller's cancellation removes a queued entry at once and aborts an admitted run.
-    const cancellation=new AbortController(),cancel=()=>{const reason=failure('CANCELLED','Request cancelled.');cancellation.abort(reason);controller.abort(reason);};
+    const cancellation=new AbortController(),cancel=()=>{const reason=abortError(signal.reason);cancellation.abort(reason);controller.abort(reason);};
     if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
     const timer=setTimeout(()=>controller.abort(failure('ADMISSION_TIMEOUT','Tool queue wait expired; retry when capacity is available.')),queueBudget);
     let release,releaseLong,admittedAt,value,error;
@@ -235,22 +281,63 @@ export class SearchCoordinator extends DurableObject {
     }catch(e){error=e;throw e;}
     finally{
       release?.();releaseLong?.();signal?.removeEventListener('abort',cancel);
-      const ended=Date.now();
-      this.observeRequest('tools',tool,cancellation.signal.aborted?'cancelled':requestOutcome(value,error),{queue_ms:(admittedAt??ended)-enqueued,...(admittedAt===undefined?{}:{run_ms:ended-admittedAt})});
+      const ended=Date.now(),stopped=this.abortOutcome(cancellation.signal,value,error,options.state);
+      this.observeRequest('tools',tool,requestOutcome(stopped?undefined:value,stopped||error),{queue_ms:(admittedAt??ended)-enqueued,...(admittedAt===undefined?{}:{run_ms:ended-admittedAt})});
     }
   }
-  // A coalesced waiter shares the leader's work but keeps its own deadline and cancellation.
-  awaitShared(work,deadline,signal) {
+  // An aborted request that returned no complete result ended by its abort reason (CANCELLED or
+  // DEADLINE_EXCEEDED): that is its outcome, never success or partial. A caller cancellation is
+  // reported to executeClassified so stored telemetry records it as skipped.
+  abortOutcome(signal,value,error,state) {
+    if(!signal?.aborted||(error===undefined&&completeValue(value)))return undefined;
+    const reason=abortError(signal.reason);
+    if(error!==undefined&&error?.code!==reason.code)return undefined;
+    if(state&&reason.code==='CANCELLED')state.cancelled=reason;
+    return reason;
+  }
+  // Storage-backed tools have no admission queue; research_session is still one request: one
+  // deadline and the caller's cancellation bound all of its nested tool calls.
+  async executeDirect(tool,args,signal,options={}) {
+    const started=Date.now();let value,error;
+    try{
+      throwIfAborted(signal);
+      if(tool==='research_session'){
+        const deadlineAt=Math.min(started+RESEARCH_REQUEST_MS,Number.isFinite(options.deadlineAt)?options.deadlineAt:Infinity);
+        return value=await this.research.run(args,{signal,deadlineAt});
+      }
+      if(tool==='provider_health')return value=this.snapshot();
+      if(tool==='search_quality_report')return value=this.qualityReport(args);
+      return value={records:this.ctx.storage.sql.exec('SELECT payload FROM evidence_ledger ORDER BY created DESC LIMIT ?',Math.min(100,Math.max(1,args.limit||20))).toArray().map(x=>JSON.parse(x.payload))};
+    }catch(e){error=signal?.aborted&&!e?.code?abortError(signal.reason):e;throw error;}
+    finally{
+      this.observeRequest('tools',tool,requestOutcome(value,error),{run_ms:Date.now()-started});
+    }
+  }
+  // Coalesced work is shared by every subscriber (the first caller included) and runs on its own
+  // controller, not on any one caller's signal. A subscriber whose cancellation or deadline ends
+  // while others still wait leaves at once with its own reason and the work continues for them;
+  // the last subscriber to leave aborts the shared run with its reason and receives the run's
+  // partial snapshot (or its error), so a lone caller sees the same result as before sharing.
+  subscribe(entry,deadline,signal) {
+    entry.subscribers++;
     return new Promise((resolve,reject)=>{
-      let timer;const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);};
-      const cancel=()=>{done();reject(signal.reason);};
-      if(signal?.aborted)return cancel();
-      timer=setTimeout(()=>{done();reject(failure('DEADLINE_EXCEEDED','Tool deadline exceeded.'));},Math.max(0,deadline-Date.now()));
-      signal?.addEventListener('abort',cancel,{once:true});
-      work.then(v=>{done();resolve(v);},e=>{done();reject(e);});
+      let timer,left=false,done=false;
+      const detach=()=>{clearTimeout(timer);signal?.removeEventListener('abort',onAbort);};
+      const settle=(fn,x)=>{if(done)return;done=true;detach();fn(x);};
+      const leave=reason=>{
+        if(left||done)return;left=true;detach();
+        if(--entry.subscribers>0)return settle(reject,reason);
+        entry.controller.abort(reason);
+      };
+      const onAbort=()=>leave(abortError(signal.reason));
+      entry.promise.then(v=>{if(!left)entry.subscribers--;settle(resolve,v);},e=>{if(!left)entry.subscribers--;settle(reject,e);});
+      if(signal?.aborted)return onAbort();
+      if(Number.isFinite(deadline))timer=setTimeout(()=>leave(failure('DEADLINE_EXCEEDED','Tool deadline exceeded.')),Math.max(0,deadline-Date.now()));
+      signal?.addEventListener('abort',onAbort,{once:true});
     });
   }
   async executeAdmitted(tool,args,timing,deadline,cancellation) {
+    throwIfAborted(cancellation);
     const cacheable=['search','fetch','fetch_page','github_search','jina_read','jina_search','web_search','deep_search','batch_read','tavily_search','tavily_extract','tavily_usage','gdelt_news','archive_search','scholarly_search','sec_edgar_search','wiki_lookup','tech_registry_search','discover_site','search_and_verify'].includes(tool);
     const partialCache=tool==='gdelt_news'||tool==='archive_search';
     const {fresh,...cacheArgs}=args;
@@ -261,7 +348,9 @@ export class SearchCoordinator extends DurableObject {
       // cacheToolTag adds a per-tool shape version (core/cache-keys.js) without touching the shared namespace.
       tool==='sec_edgar_search'?(secConfigured(this.env)?'sec-contact':'sec-no-contact'):'',cacheToolTag(tool),canonicalCacheArgs(cacheArgs)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
-    if(cacheable){const hit=!fresh&&this.readCache(key);if(hit&&!((tool==='fetch_page'||tool==='jina_read')?challengeReason(hit.value):tool==='batch_read'&&(hit.value?.results||[]).some(r=>challengeReason(r))))return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.awaitShared(this.inFlight.get(key),deadline,cancellation);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
+    // A caller that cancelled while the key was digested gets its cancellation, never a cache hit.
+    throwIfAborted(cancellation);
+    if(cacheable){const hit=!fresh&&this.readCache(key);if(hit&&!((tool==='fetch_page'||tool==='jina_read')?challengeReason(hit.value):tool==='batch_read'&&(hit.value?.results||[]).some(r=>challengeReason(r))))return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};const entry=this.inFlight.get(key);if(entry&&!entry.controller.signal.aborted){const shared=await this.subscribe(entry,deadline,cancellation);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
     if(cacheable){
       this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key IN (SELECT key FROM operation_claims WHERE expires<=? ORDER BY expires LIMIT 8)',now);
@@ -335,10 +424,11 @@ export class SearchCoordinator extends DurableObject {
     if(['web_search','deep_search','search_and_verify'].includes(tool)){try{
       for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality_v2 WHERE day>=? AND traffic IN (?,?) AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6,this.trafficBase(),LEGACY_TRAFFIC).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
     }catch{/* Existing routing remains available. */}}
-    const work=withDeadline(timing[0],async()=>{
+    const entry={controller:new AbortController(),subscribers:0};
+    entry.promise=withDeadline(timing[0],async()=>{
       const tasks={...SPECIALIZED,search:searchForTool,fetch:fetchForTool,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,search_and_verify:searchAndVerify,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
-      const complete=!value.partial&&!value.incomplete_results&&!value.errors?.length&&!value.failed_results?.length;
+      const complete=completeValue(value);
       // A run that already expired or was cancelled returned its partial snapshot; whatever its
       // abandoned continuation produces later is incomplete (late failures are dropped) and never cached.
       if(cacheable&&!currentRun()?.signal.aborted&&(complete||partialCache&&value.partial&&value.results?.length>0)){
@@ -346,11 +436,13 @@ export class SearchCoordinator extends DurableObject {
         this.writeCache(key,value,Date.now(),ttl);
       }
       return cacheable?{...value,cache:{status:'miss',age_ms:0}}:value;
-    },timing[1],{forceNew:true,signal:cancellation,beforeFetch,routingObservations,observeQuality:(groups,errors)=>{try{this.recordQuality(aggregateQuality(tool,args,groups,errors));}catch{/* Telemetry is best-effort. */}
-      try{for(const g of groups)this.observeRequest('provider_results',g.provider,requestOutcome(g));for(const e of errors)this.observeRequest('provider_results',e.provider,requestOutcome(undefined,e));}catch{/* Telemetry is best-effort. */}}}).finally(()=>{
-      if(cacheable){this.inFlight.delete(key);this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key=?',key);}
+    },timing[1],{forceNew:true,signal:entry.controller.signal,beforeFetch,routingObservations,observeQuality:(groups,errors)=>{try{this.recordQuality(aggregateQuality(tool,args,groups,errors));}catch{/* Telemetry is best-effort. */}
+      // One outcome per provider attempt: an attempt's own errors are folded into its group.
+      try{for(const [provider,outcome] of providerAttemptOutcomes(groups,errors))this.observeRequest('provider_results',provider,outcome);}catch{/* Telemetry is best-effort. */}}}).finally(()=>{
+      if(cacheable){if(this.inFlight.get(key)===entry)this.inFlight.delete(key);this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key=?',key);}
     });
-    if(cacheable)this.inFlight.set(key,work);return work;
+    if(cacheable)this.inFlight.set(key,entry);
+    return this.subscribe(entry,deadline,cancellation);
   }
   recordQuality(rows,now=Date.now()) {
     if(!rows.length)return;

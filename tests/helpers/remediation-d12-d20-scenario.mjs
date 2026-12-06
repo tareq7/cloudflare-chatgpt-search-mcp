@@ -165,7 +165,11 @@ test('[fails-on-base] an aggregate cancelled mid-flight returns a partial result
  const r=await within(pending,1500);
  assert.ok(!r.timedOut,'cancellation settles promptly');
  assert.ok(Date.now()-started<500);
- assert.ok(r.ok?r.value.partial===true:r.code==='CANCELLED',JSON.stringify(r));
+ // PR #97 review: the promised partial snapshot, not a CANCELLED error, must come back.
+ assert.equal(r.ok,true,JSON.stringify(r));
+ assert.equal(r.value.partial,true);
+ assert.deepEqual(r.value.results.map(x=>x.url),['https://wave1.example/doc'],'the completed provider results are retained');
+ assert.ok(r.value.errors.some(e=>e.provider==='jina'&&e.code==='CANCELLED'),JSON.stringify(r.value.errors));
  assert.equal(jinaSignal.aborted,true);
  await settled(c,before);
  assert.deepEqual(cacheRows(c),[]);
