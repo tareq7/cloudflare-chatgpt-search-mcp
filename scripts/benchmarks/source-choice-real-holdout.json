@@ -1,0 +1,2929 @@
+{
+ "benchmark": "source-choice",
+ "split": "real-holdout",
+ "reserved": "Holdout: score it once, to confirm a finished source-selection change (docs/benchmarks.md). Do not tune against it.",
+ "judgment_origin": "Mechanical, from Wikidata: a result is primary when its registrable domain (Public Suffix List, commit e371ced15b1b762f8665f8c7e966cf57f8eb9819) equals the registrable domain of one of the entity's official websites (P856); every other result is secondary. No result is labeled copy. Candidate lists are real web search results in the order returned.",
+ "limitations": [
+  "Labels come from the registrable domain alone: a page on the official site counts as primary even when it does not answer the query, and an official source on another domain (for example a government portal) counts as secondary.",
+  "Wikidata P856 values can be outdated or wrong; they were used as retrieved on the date in entities.json.",
+  "Cases where the search returned no result on the official site are excluded, so the set only covers queries where a primary source was available.",
+  "Snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals."
+ ],
+ "source": {
+  "search": "agent environment web search tool",
+  "search_dates": [
+   "2026-12-06"
+  ],
+  "entities": "Wikidata (scripts/benchmarks/source-choice-real/entities.json)",
+  "provenance": "scripts/benchmarks/source-choice-real/provenance.json"
+ },
+ "cases": [
+  {
+   "id": "Q10829131-en",
+   "language": "en",
+   "category": "university",
+   "qid": "Q10829131",
+   "query": "Ho Chi Minh City University of Technology and Engineering admission requirements",
+   "candidates": [
+    {
+     "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/12_FIE_CNKT_XD_150TC_English_10_10_2025.pdf",
+     "title": "Bộ…………",
+     "content": "High school graduates (Vietnamese Upper Secondary Education Diploma or equivalent)",
+     "label": "primary"
+    },
+    {
+     "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/8_FIE_CNCHETAOMAY__150TC_English_10_10_2025.pdf",
+     "title": "UNDERGRADUATE PROGRAM Major of MACHINE MANUFACTURING TECHNOLOGY",
+     "content": "Admission Requirements: High School Graduate 3.",
+     "label": "primary"
+    },
+    {
+     "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/11_FIE_CNKT_NHIET_150TC_English_10_10_2025.pdf",
+     "title": "THERMAL ENGINEERING TECHNOLOGY",
+     "content": "ADMISSION REQUIREMENTS: High-school Graduation 3.",
+     "label": "primary"
+    },
+    {
+     "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/16_FIE_CNKTHOAHOC_150TC_English_10_10_2025.pdf",
+     "title": "Bộ…………",
+     "content": "Admission Requirements: High school Graduates 3.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-civil-engineering",
+     "title": "Ho Chi Minh City University of Technology Bachelor in Civil Engineering",
+     "content": "The programme prepares engineers to tackle diverse problems across infrastructure, structural engineering, geotechnical, transportation and water-resources systems, emphasizing design, construction an",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-chemical-engineering",
+     "title": "Ho Chi Minh City University of Technology Bachelor in Chemical Engineering",
+     "content": "About: The Bachelor in Chemical Engineering at Ho Chi Minh City University of Technology (HCMUT), ranked among the top 170 universities in Asia",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-biomedical-engineering",
+     "title": "Ho Chi Minh City University of Technology Bachelor in Biomedical Engineering",
+     "content": "Ho Chi Minh City University of Technology offers this Bachelor in Biomedical Engineering within its engineering and management portfolio. Students learn to develop",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-computer-engineering",
+     "title": "Ho Chi Minh City University of Technology Bachelor in Computer Engineering",
+     "content": "- Training duration: 4 years at HCMUT, Vietnam.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q1138941-en",
+   "language": "en",
+   "category": "standards_body",
+   "qid": "Q1138941",
+   "query": "Khronos Group list of standards",
+   "candidates": [
+    {
+     "url": "https://www.khronos.org/about",
+     "title": "The Khronos Group",
+     "content": "Our portfolio of industry standards includes: 3D Commerce, ANARI, glTF, Kamaros, KTX, NNEF, OpenCL, OpenGL, OpenGL ES, OpenVG, OpenVX, OpenXR, SPIR, SYCL, Vulkan,",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Khronos_Group",
+     "title": "Khronos Group",
+     "content": "The Khronos Group, Inc. is an open standards organization that is driven by over 180 member companies developing, publishing and maintaining royalty-free",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.khronos.org/?ref=shadercat.com",
+     "title": "The Khronos Group",
+     "content": "Researchers, developers, and industry practitioners are invited to submit technical presentations, short and full research papers, and posters covering HPC, AI/ML, compilers,",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.khronos.org/members/ip-framework/list",
+     "title": "The Khronos Group",
+     "content": ".",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.khronos.org/developers/reference-cards",
+     "title": "The Khronos Group",
+     "content": "The Khronos Group Reference Guides are available as downloadable PDFs, online viewable format using Slideshare and a hardcopy format from LuLu.",
+     "label": "primary"
+    },
+    {
+     "url": "https://registry.khronos.org/",
+     "title": "The Khronos Group Inc",
+     "content": "The Khronos API Implementers Guide, available in HTML and PDF versions, provides guidelines for implementers of OpenGL ES, OpenVG and other API standards",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.khronos.org/developers",
+     "title": "The Khronos Group",
+     "content": "Any company, institution, or individual may use the specifications and development resources to implement these standards in their products without royalties or",
+     "label": "primary"
+    },
+    {
+     "url": "https://github.khronos.org/",
+     "title": "Khronos Group on GitHub",
+     "content": "The public open source repositories behind the Khronos open standards, grouped by standard. The same repositories in GitHub's own listing are on",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q1155740-fr",
+   "language": "fr",
+   "category": "statistics_office",
+   "qid": "Q1155740",
+   "query": "Statistique Canada résultats du recensement de la population",
+   "candidates": [
+    {
+     "url": "https://www.canada.ca/fr/statistique-canada/nouvelles/2026/09/statistique-canada-remercie-les-canadiens-et-les-canadiennes-pour-leur-participation-exceptionnelle-au-recensement-de-2026.html",
+     "title": "Statistique Canada remercie les Canadiens et les Canadiennes pour leur participation exceptionnelle au Recensement de 2026",
+     "content": "Ce chiffre est supérieur au taux de 98 % observé en 2021 et équivalent à celui enregistré en 2016. Le taux de réponse en",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www12.statcan.gc.ca/census-recensement/index-fra.cfm",
+     "title": "Recensement de la population",
+     "content": "Programme du recensement - Recensement de la population Indicateurs clés Nouvelles du recensement Voir toutes les diffusionsVoir les diffusions à venir - Oct 2025",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.statcan.gc.ca/fr/node?;=&page=17&wbdisable=false",
+     "title": "Projet à source ouverte collaboratif dirigé par le Gouvernement du Canada",
+     "content": "Tous les cinq ans, le Recensement de la population et le Recensement de l'agriculture permettent de brosser le portrait le plus complet et le",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.statcan.gc.ca/fr/a-propos/annonces-statistiques/2026-09-14-participation-exceptionnelle-recensement-2026",
+     "title": "Statistique Canada remercie les Canadiens et les Canadiennes pour leur participation exceptionnelle au Recensement de 2026",
+     "content": "Le taux de réponse global au Recensement de la population de 2026 a atteint 98,4 % à l'échelle nationale. Ce chiffre est supérieur",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.statcan.gc.ca/fr/node?URL=0&page=44&wbdisable=true",
+     "title": "Projet à source ouverte collaboratif dirigé par le Gouvernement du Canada",
+     "content": "Une présentation sur le deuxième ensemble de résultats du Recensement de la population de 2021. Cette présentation donne un survol des concepts d'âge,",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.statcan.gc.ca/fr/node?URL=1&page=12&wbdisable=true",
+     "title": "Projet à source ouverte collaboratif dirigé par le Gouvernement du Canada",
+     "content": "Les Canadiens et les Canadiennes comptent sur les données du recensement pour connaître l'évolution du pays. Les décisions importantes qui touchent nos familles,",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.statcan.gc.ca/fr/node?page=13",
+     "title": "Projet à source ouverte collaboratif dirigé par le Gouvernement du Canada",
+     "content": "Tous les cinq ans, Statistique Canada mène le Recensement de la population à l'échelle nationale ainsi que le Recensement de l'agriculture. La collecte",
+     "label": "primary"
+    },
+    {
+     "url": "https://www12.statcan.gc.ca/census-recensement/2021/dp-pd/index-fra.cfm",
+     "title": "Recensement de la population de 2021 – Produits de données",
+     "content": "Les résultats comprennent des données sur la langue parlée à la maison, la langue utilisée au travail, la langue maternelle et la connaissance",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q12188930-ar",
+   "language": "ar",
+   "category": "listed_company",
+   "qid": "Q12188930",
+   "query": "الشركة الوطنية السعودية للنقل البحري علاقات المستثمرين",
+   "candidates": [
+    {
+     "url": "https://www.pif.gov.sa/ar/our-investments/our-portfolio/the-national-shipping-company-of-saudi-arabia/",
+     "title": "الشركة الوطنية السعودية للنقل البحري (بحري)",
+     "content": "�ركة الوطنية السعودية للنقل البحري (بحري)",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bahri.sa/ar/about-bahri/about-us/",
+     "title": "الشركة الرائدة عالمياً في قطاع النقل والخدمات اللوجستية بالمملكة العربية السعودية",
+     "content": "شركة أرامكو السعودية للتطوير (SADCO) قيمة 20% من أسهمها، و57.45% من الأسهم مُدرَجة في سوق الأسهم السعودية (تداول).",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.bahri.sa/ar/",
+     "title": "البحري",
+     "content": "ونحن ندعم \"رؤية المملكة 2030\" بأن تصبح مركزاً إقليمياً إستراتيجياً أساسياً وبوابةً لوجستية رئيسية عبر ثلاث قارات.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.bahri.sa/ar/news-insights/news-insight/2025/bahri-reports-strong-first-half-results-with-q2-2025-revenue-up-14-qoq/",
+     "title": "البحري تعلن عن نتائج قوية للنصف الأول من العام 2025 بزيادة في إيرادات الربع الثاني بنسبة 14% على أساس ربع سنوي",
+     "content": "الشركة تحقق 940 مليون ريال صافي أرباح في النصف الأول من العام الجاري وتوسّع أسطولها المملوك إلى 103 ناقلات.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.bahri.sa/ar/news-insights/news-insight/2026/bahri-reports-first-quarter-2026-results-with-net-profit-of-sar-2-15-billion/",
+     "title": "البحري تعلن نتائجها المالية للربع الأول من عام 2026م بتسجيل صافي ربح بلغ 2.15 مليار ريال سعودي",
+     "content": "2.15 مليار ريال سعودي 30 إبريل 2026 البحري تسجّل إيرادات تبلغ 4.96 مليار ريال سعودي في الربع الأول 2026م، بزيادةٍ قدرها 129% على أساس سنوي،",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.mubasher.info/markets/TDWL/stocks/4030/profile",
+     "title": "بيانات شركة الشركة الوطنية السعودية للنقل البحري",
+     "content": "مجال عمل الشركة الوطنية السعودية للنقل البحري (المعروفة باسم: البحري) هي شركة عامة مدرجة في تداول السعودية (تداول) منذ يناير 1993.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bahri.sa/ar/news-insights/news-insight/2025/saudi-national-shipping-company-bahri-and-international-maritime-industries-imi-announce-first-saudi-built-ocean-going-vessels/",
+     "title": "الشركة الوطنية السعودية للنقل البحري (البحري) والشركة العالمية للصناعات البحرية تكشفان عن أولى السفن التجارية سعودية الصنع",
+     "content": "أعلنت الشركة الوطنية السعودية للنقل البحري \"البحري\"،",
+     "label": "primary"
+    },
+    {
+     "url": "https://sa.investing.com/equities/nat-shipping-co",
+     "title": "سعر سهم البحري (سهم 4030) مباشر",
+     "content": "(4030) الشركة الوطنية السعودية للنقل البحري المعلومات المالية حول سهم الشركة الوطنية السعودية للنقل البحري بما في ذلك سعر سهم 4030 اليوم في الوقت الفعلي.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q124691781-ar",
+   "language": "ar",
+   "category": "university",
+   "qid": "Q124691781",
+   "query": "المركز الجامعي مغنية، الجزائر شروط القبول",
+   "candidates": [
+    {
+     "url": "https://eddirasa.com/university/institution/university-center-of-maghnia/",
+     "title": "التخصصات ومعدلات القبول",
+     "content": "المتاحة الخاصة بـالمركز الجامعي مغنية.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.cu-maghnia.dz/blog/",
+     "title": "Blog – المركز الجامعي مغنية",
+     "content": "![](https://www.cu-maghnia.dz/wp-content/uploads/2026/06/Bourse-930x620.png) إعلان عن فتح باب التسجيل في الجامعات البيلاروسية للعام الدّراسي 2027/ 2028 نوفمبر 24, 2026نوفمبر 24, 2026 أعلنت مديرية التع",
+     "label": "primary"
+    },
+    {
+     "url": "https://eddirasa.com/ens-uni/",
+     "title": "دليل التخصصات الجامعية وشروط القبول 2026",
+     "content": "ابحث في التخصصات والمؤسسات وشروط الالتحاق، واعرف الأولوية الموافقة لشعبة بكالوريتك ومعدلات القبول السابقة.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://ma.placedigger.com/---ucm187527891.html",
+     "title": "المركز الجامعي مغنية UCM in Lalla Maghnia",
+     "content": "المركز الجامعي مغنية UCM is one of the popular Community College located in rue de zouia maghnia,Lalla Maghnia listed under University in Lalla",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ency-education.net/univ-websites/1",
+     "title": "المواقع الالكترونية للجامعات والمدارس العليا الجزائرية",
+     "content": "المراكز الجامعية",
+     "label": "secondary"
+    },
+    {
+     "url": "https://eddirasa.com/university/program/h01lal01/",
+     "title": "شروط القبول ومعدلات السنوات السابقة",
+     "content": "اختر المؤسسة وتحقق من الرمز المقابل لها.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.waze.com/fr/live-map/directions/dz/wilaya-de-tlemcen/maghnia/%D8%A7%D9%84%D9%85%D8%B1%D9%83%D8%B2-%D8%A7%D9%84%D8%AC%D8%A7%D9%85%D8%B9%D9%8A-%D9%85%D8%BA%D9%86%D9%8A%D8%A9?to=place.ChIJHUlgKsSMeA0RLcVCTTjf6y8",
+     "title": "Informations routières pour vous rendre à المركز الجامعي مغنية, Maghnia",
+     "content": "cu-maghnia.edu.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://embdamascus.mfa.gov.dz/ar/news-and-press-releases/study-in-algeria",
+     "title": "سفارة الجزائر بدمشق",
+     "content": "المتاحة سنويا، مع دفع الرسوم الدراسية.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q1342374-en",
+   "language": "en",
+   "category": "open_source_project",
+   "qid": "Q1342374",
+   "query": "PSPad release notes",
+   "candidates": [
+    {
+     "url": "https://wiki.licenseware.io/vendors/pspad/lifecycle/",
+     "title": "PSPad product lifecycle",
+     "content": "Release dates, version history and support and end-of-life dates as published by PSPad. Dates within the next 12 months are highlighted; past dates",
+     "label": "secondary"
+    },
+    {
+     "url": "http://www.pspad.com/es",
+     "title": "editor gratuito HTML, editor gratis, editor PHP, XHTML, JavaScript, ASP, Perl, C, editor HEX, editor HEXA",
+     "content": "El editor PSPad es un Microsoft Windows editor gratuito para programadores que... utilizan varios entornos de programación desean utilizar resaltado sintáctico (syntax highlighting) necesitan",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.pspad.com/fr/",
+     "title": "freeware HTML editor, PHP editor, XHTML, JavaScript, ASP, Perl, C , HEX editor",
+     "content": "Version actuelle de PSPad: 5.5.",
+     "label": "primary"
+    },
+    {
+     "url": "http://www.pspad.com/en/download.htm",
+     "title": "freeware text editor",
+     "content": "PSPad does not require installation, it can be simply unpacked into any directory. The archive contains subdirectories and must be unpacked with subdirectory",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.pspad.com/",
+     "title": "Freeware Universal Text Editor for Developers with HTML, PHP, Python, JavaScript, and Unicode Support",
+     "content": "With no complicated setup required, PSPad is ready to use straight out of the box. It supports a wide variety of file types",
+     "label": "primary"
+    },
+    {
+     "url": "https://windowsforum.com/news/pspad-5-5-3-adds-sftp-markdown-preview-and-powershell-support-for-windows.450870/",
+     "title": "PSPad 5.5.3 Adds SFTP, Markdown Preview and PowerShell Support for Windows",
+     "content": "PSPad 5.5.3 (build 895) is out, and the headline addition is SFTP. The long-running Windows programmer's editor has also gained Markdown, PowerShell and",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.fosshub.com/PSPad.html",
+     "title": "PSPad Text Editor Review",
+     "content": "3 (895) (November 2, 2026)",
+     "label": "secondary"
+    },
+    {
+     "url": "https://github.com/pspad-text-editor/pspad-editor",
+     "title": "https://github.com/pspad-text-editor/pspad-editor",
+     "content": "PSPad is a Windows text and source code editor for programmers and web developers. It combines syntax highlighting, file tools, code navigation, and",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q1416161-en",
+   "language": "en",
+   "category": "standards_body",
+   "qid": "Q1416161",
+   "query": "Financial Accounting Standards Board list of standards",
+   "candidates": [
+    {
+     "url": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/epub-issued-a4-one-pager.pdf",
+     "title": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/epub-issued-a4-one-pager.pdf",
+     "content": "https://www.ifrs.org/issued-standards/list-of-standards/.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ifrs.org/content/dam/ifrs/shop/annotatedbb2026-changesinthisedition.pdf",
+     "title": "changesinthisedition – 2026 Required IFRS Standards",
+     "content": "Accounting Standards—Volume 11, and Contracts referencing Nature-dependent Electricity.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/printed-annotated-issued-a4-one-pager.pdf",
+     "title": "IFRS ® Accounting Standards 2026",
+     "content": "IFRS 17, IAS 7, IAS 29, IAS 37 and IAS 38.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ifrs.org/content/dam/ifrs/shop/main/2025/ifrs-issued-leaflet-2025.pdf",
+     "title": "IFRS ® Accounting Standards 2025",
+     "content": "IFRS® Accounting Standards—Standards Required at 1 January 2025.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.wikiwand.com/en/List_of_International_Financial_Reporting_Standards",
+     "title": "List of International Financial Reporting Standards",
+     "content": "The International Accounting Standards (IAS) and the International Financial Reporting Standards (IFRS) —developed by the International Accounting Standards Committee (IASC) and adopted by",
+     "label": "secondary"
+    },
+    {
+     "url": "https://asc.fasb.org/home",
+     "title": "FASB Accounting Standards Codification®",
+     "content": "Professional View Basic View By clicking on Access the Basic View below, you agree to our terms and conditions.",
+     "label": "primary"
+    },
+    {
+     "url": "https://copylists.com/business-standards-lists/financial-accounting-standards-board-standards/",
+     "title": "List of financial accounting standards board (fasb) standards",
+     "content": "The standard that provides guidance on accounting for income taxes, including recognition, measurement, presentation, and disclosure.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/List_of_International_Financial_Reporting_Standards",
+     "title": "List of International Financial Reporting Standards",
+     "content": "- The International Accounting Standards (IAS) and the International Financial Reporting Standards (IFRS) —developed by the International Accounting Standards Committee (IASC) and adopted",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q1537378-fr",
+   "language": "fr",
+   "category": "listed_company",
+   "qid": "Q1537378",
+   "query": "Publicis Groupe relations investisseurs",
+   "candidates": [
+    {
+     "url": "https://www.publicisgroupe.com/en/investors/shareholders/become-a-shareholder",
+     "title": "Publicis Groupe",
+     "content": "Registered shareholders automatically receive information published by the company (convocation to shareholders meeting, annual report…). In addition, registered shares will get double voting",
+     "label": "primary"
+    },
+    {
+     "url": "https://publicis-groupe.publispeak.com/document-enregistrement-universel-2020/article/164/",
+     "title": "4.3 Les citoyens-consommateurs, la Société - Page 164",
+     "content": "La Direction des relations Investisseurs (voir chapitre 8.4.2 du présent document) assure le suivi au quotidien des relations avec les investisseurs et",
+     "label": "secondary"
+    },
+    {
+     "url": "https://fr.finance.yahoo.com/actualites/assembl%C3%A9e-g%C3%A9n%C3%A9rale-publicis-groupe-s-174100373.html",
+     "title": "ASSEMBLÉE GÉNÉRALE DE PUBLICIS GROUPE S.A. DU 27 MAI 2026",
+     "content": "Paris, le 27 mai 2026 – L'Assemblée Générale Mixte de Publicis Groupe S.A. [Euronext Paris FR0000130577, CAC 40] s'est tenue ce jour à",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.prnewswire.com/news/publicis-groupe-investor-relations/",
+     "title": "Publicis Groupe Investor Relations News and Press Releases",
+     "content": "A wide array of domestic and global news stories; news topics include politics/government, business, technology, religion, sports/entertainment, science/nature, and health/lifestyle.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.globenewswire.com/de/news-release/2026/05/27/3302315/0/fr/assembl%C3%A9e-g%C3%A9n%C3%A9rale-de-publicis-groupe-s-a-du-27-mai-2026.html",
+     "title": "ASSEMBLÉE GÉNÉRALE DE PUBLICIS GROUPE S.A. DU 27 MAI 2026",
+     "content": "https://www.publicisgroupe.com/fr/investisseurs/actionnaires/assemblee-generale. La diffusion en différé sera disponible à cette même adresse.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.businesswire.com/news/home/20190210005046/fr/",
+     "title": "Publicis Groupe Annonce La Nomination D’alessandra Girolami Au Poste De VP, Relations Investisseurs & Planification Financière Stratégique",
+     "content": "Rattaché à Alessandra Girolami, Chi-Chung Lo, Investor Relations Officer, continuera d'assurer les relations avec les actionnaires, les investisseurs et les analystes financiers.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.zonebourse.com/cours/action/PUBLICIS-GROUPE-S-A-4685/societe/",
+     "title": "Publicis Groupe S.A.: Actionnaires Dirigeants et Profil Société",
+     "content": "Publicis Groupe SA est un leader mondial de la communication. Le groupe est présent sur l'ensemble de la chaîne de valeur, du conseil",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Publicis",
+     "title": "Publicis",
+     "content": "Publicis Groupe S.A. is a French multinational advertising and public relations company. As of 2024, the company is the largest advertising company",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q156616-fr",
+   "language": "fr",
+   "category": "statistics_office",
+   "qid": "Q156616",
+   "query": "Institut national de la statistique et des études économiques résultats du recensement de la population",
+   "candidates": [
+    {
+     "url": "https://www.insee.fr/fr/information/2008354",
+     "title": "Les résultats des recensements de la population",
+     "content": "Les résultats des recensements de la population L'Insee et la statistique publique Dernière mise à jour le : 25/06/2026 Information sur le recensement",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.data.gouv.fr/datasets/bases-de-donnees-et-fichiers-details-du-recensement-de-la-population",
+     "title": "Jeu de données - Bases de données et fichiers détails du recensement de la population",
+     "content": "L'Insee fournit ainsi des statistiques sur les habitants et les logements, leur nombre et leurs caractéristiques : répartition par sexe et âge, professions,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.insee.fr/fr/information/2409270",
+     "title": "Résultats statistiques des collectivités d'outre-mer",
+     "content": "Les COM de Saint-Barthélemy, Saint-Martin et Saint-Pierre-et-Miquelon, procèdent à un recensement annuel (article 156). Des résultats statistiques sont donc diffusés chaque année.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.data.gouv.fr/en/datasets/population/informations/",
+     "title": "Population",
+     "content": "Ce jeu de données permet d'accéder aux résultats des recensements de la population, à des séries chronologiques de la Banque de Données Macro-économiques",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www12.statcan.gc.ca/census-recensement/index-fra.cfm",
+     "title": "Recensement de la population",
+     "content": "Une collection de courtes vidéos afin d'aider les utilisateurs des produits du recensement à mieux comprendre les divers concepts du Recensement de",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.insee.fr/fr/information/2415617",
+     "title": "Insee Île‑de‑France actualités",
+     "content": "Ce rendez-vous de 30 minutes aura lieu le vendredi 11 décembre 2026, de 13h30 à 14h. La participation est libre, sans inscription préalable.",
+     "label": "primary"
+    },
+    {
+     "url": "https://dev.data.gouv.fr/organizations/institut-national-de-la-statistique-et-des-etudes-economiques-insee/datasets",
+     "title": "Organisation - Institut national de la statistique et des études économiques (Insee)",
+     "content": "Ce jeu de données permet d'accéder aux résultats des recensements de la population, à des séries chronologiques de la Banque de Données Macro-économiques",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.insee.fr/fr/information/4289009",
+     "title": "L’Insee lance la campagne de recensement 2020 et annonce les résultats du bilan démographique 2019",
+     "content": "Cette enquête permet de compter toutes les personnes qui habitent sur le territoire français.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q1595286-en",
+   "language": "en",
+   "category": "central_bank",
+   "qid": "Q1595286",
+   "query": "Hong Kong Monetary Authority inflation rate",
+   "candidates": [
+    {
+     "url": "https://es.tradingeconomics.com/hong-kong/inflation-cpi",
+     "title": "Tasa de inflación en Hong Kong",
+     "content": "La tasa de inflación interanual de Hong Kong subió al 2,2% en octubre de 2026, frente al 1,9% del mes anterior. Fue la",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/hong-kong/inflation-cpi",
+     "title": "Hong Kong Inflation Rate",
+     "content": "Inflation Rate in Hong Kong increased to 2.20 percent in October from 1.90 percent in September of 2026. Inflation Rate in Hong Kong",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/hong-kong/inflation-cpi/news/586043",
+     "title": "Hong Kong Inflation Rate Holds Steady",
+     "content": "Price growth remained steady for housing, at 0.1%, while inflation accelerated slightly for food (0.6% vs 0.5%) and electricity, gas and water (11.5%",
+     "label": "secondary"
+    },
+    {
+     "url": "https://jp.tradingeconomics.com/hong-kong/inflation-rate-mom",
+     "title": "香港インフレ率MoM",
+     "content": "0.3% | 0.1%",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/hong-kong/inflation-rate-mom",
+     "title": "Hong Kong Inflation Rate MoM",
+     "content": "In the long-term, the Hong Kong Inflation Rate MoM is projected to trend around 0.30 percent in 2027 and 0.20 percent in 2028,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.hkma.gov.hk/media/eng/doc/about-the-hkma/legislative-council-issues/20261106e2.pdf",
+     "title": "Briefing to the Legislative Council Panel on Financial Affairs",
+     "content": "In line with market practice, for SG, (2%) is used as the inflation target; for MY, the inflation target is calculated as the",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.hkma.gov.hk/media/eng/doc/about-the-hkma/legislative-council-issues/20260202e1.pdf",
+     "title": "Briefing to the Legislative CouncilPanel on Financial Affairs",
+     "content": "Latest forecast by the HKSAR Government on 14 November 2025.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.hkma.gov.hk/media/eng/publication-and-research/annual-report/2025/13_Economic_and_Financial_Environment.pdf",
+     "title": "HONG KONG MONETARY AUTHORITY",
+     "content": "2.6% growth of 2024 (Table 1 and Chart 1).",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q1778674-ar",
+   "language": "ar",
+   "category": "central_bank",
+   "qid": "Q1778674",
+   "query": "البنك المركزي العراقي معدل التضخم",
+   "candidates": [
+    {
+     "url": "https://ar.tradingeconomics.com/iraq/inflation-cpi",
+     "title": "معدل التضخم في العراق",
+     "content": "ارتفع معدل التضخم السنوي في العراق بنسبة 6.2% في أكتوبر 2026، متسارعًا من زيادة بنسبة 3.8% في الشهر السابق، مسجلًا أعلى قراءة منذ فبراير 2023.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://cbi.iq/static/uploads/up/file-176241224083775.pdf",
+     "title": "التقرير االقتصادي 2025 االول للفصل",
+     "content": "مبادرات البنك المركزي",
+     "label": "primary"
+    },
+    {
+     "url": "https://ar.tradingeconomics.com/iraq/core-inflation-rate",
+     "title": "معدل التضخم الأساسي في العراق",
+     "content": "بلغ متوسط معدل التضخم الأساسي في العراق 6.69 بالمئة من عام 2000 حتى عام 2026، وبلغ أعلى مستوى له على الإطلاق 107.04 بالمئة في يوليو",
+     "label": "secondary"
+    },
+    {
+     "url": "https://cbi.iq/static/uploads/up/file-176302356862303.pdf",
+     "title": "التقرير االقتصادي السنوي للبنك المركزي العراقي2024",
+     "content": "العنوان البردي ص. ب 64. بغداد—the عراق cbi@cbi.iq: 班爾德· elektronoi: cbi@cbiraq.org www.cbi.iq يتوفر هذا التقرير على شبكة الإنتاجت outreach عنوان رقم الإبداع في دار الكتب",
+     "label": "primary"
+    },
+    {
+     "url": "https://cbi.iq/static/uploads/up/file-170677541137592.pdf",
+     "title": "التقرير االقتصادي 2023 الث للفصل الث",
+     "content": "البنك المركزي العراقي دائرة الإحصاء والأبحاث قسم الاقتصاد الكلي التقرير الاقتصادي للفصل الثالث 2023 Central Bank of Iraq Statistics & Research Department www.cbi.iq [PAGE BREAK][2",
+     "label": "primary"
+    },
+    {
+     "url": "https://cbi.iq/static/uploads/up/file-169996100591206.pdf",
+     "title": "التقرير االقتصادي 2023 للفصل االول",
+     "content": "البنك المركزي العراقي دائرة الإحصاء والأبحاث قسم الاقتصاد الكلي التقرير الاقتصادي للفصل الأول 2023 Central Bank of Iraq Statistics & Research Department www.cbi.iq [PAGE BREAK][2",
+     "label": "primary"
+    },
+    {
+     "url": "https://cbi.iq/static/uploads/up/file-170315578551947.pdf",
+     "title": "التقرير االقتصادي 2023 للفصل الثاني",
+     "content": "البنك المركزي العراقي دائرة الإحصاء والأبحاث قسم الاقتصاد الكلي التقرير الاقتصادي للفصل الثاني 2023 Central Bank of Iraq Statistics & Research Department www.cbi.iq [PAGE BREAK][2",
+     "label": "primary"
+    },
+    {
+     "url": "https://cbi.iq/static/uploads/up/file-167505928485706.pdf",
+     "title": "التقرير االقتصادي الفصلي 2022 ثاني للفصل ال",
+     "content": "البنك المركز زَعَلَهُمْ دائرة الاحصاء والابحاث قسم الاقتصاد الكلي التقرير الاقتصادي الفصلي للفصل الثاني 2022 Statistics & Research Department www.cbi.iq [PAGE BREAK][2 of 32] المحتويات",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q188104-en",
+   "language": "en",
+   "category": "open_source_project",
+   "qid": "Q188104",
+   "query": "phpMyAdmin release notes",
+   "candidates": [
+    {
+     "url": "https://web.phpmyadmin.net/news/",
+     "title": "News · phpMyAdmin",
+     "content": "Please note that we are working towards the release of phpMyAdmin 6, which is expected to require PHP 8.2.0 or newer and MySQL",
+     "label": "primary"
+    },
+    {
+     "url": "https://web.phpmyadmin.net/files/5.2.2/",
+     "title": "5.2.2 · phpMyAdmin",
+     "content": "Welcome to the release of phpMyAdmin version 5.2.2, the \"I should have released this sooner\" release. This is primarily a bugfix release but",
+     "label": "primary"
+    },
+    {
+     "url": "https://docs.phpmyadmin.net/_/downloads/en/latest/pdf/",
+     "title": "phpMyAdmin Documentation",
+     "content": "........................................... 3 1.2 Shortcut keys............................................... 4 1.3 A word about users............................................",
+     "label": "primary"
+    },
+    {
+     "url": "https://web.phpmyadmin.net/about/",
+     "title": "About · phpMyAdmin",
+     "content": "In order to coordinate the growing number of patches, a group of three developers, Olivier Müller, Marc Delisle and Loïc Chapeaux, registered the",
+     "label": "primary"
+    },
+    {
+     "url": "https://web.phpmyadmin.net/news/2/",
+     "title": "News · phpMyAdmin",
+     "content": "The phpMyAdmin team announces the release of both phpMyAdmin versions 4.9.6 and 5.0.3.",
+     "label": "primary"
+    },
+    {
+     "url": "https://web.phpmyadmin.net/files/5.2.1/",
+     "title": "5.2.1 · phpMyAdmin",
+     "content": "Welcome to the release of phpMyAdmin version 5.2.1. This is a bugfix release that also contains a security fix for an XSS vulnerability",
+     "label": "primary"
+    },
+    {
+     "url": "https://sourceforge.net/p/phpmyadmin/news/",
+     "title": "phpMyAdmin / News",
+     "content": "Welcome to the release of phpMyAdmin 5.2.3, a bugfix release.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://web.phpmyadmin.net/files/5.1.2/",
+     "title": "5.1.2 · phpMyAdmin",
+     "content": "Welcome to the release of phpMyAdmin version 5.1.2. This is a bug fix and security release to address several issues and also",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q200863-en",
+   "language": "en",
+   "category": "standards_body",
+   "qid": "Q200863",
+   "query": "Recording Industry Association of America list of standards",
+   "candidates": [
+    {
+     "url": "https://www.riaa.com/resources-learning/technical-standards/?:~:text=ISRC%20_the_International_Standard_Recording%20of_any_changes_in_ownership.",
+     "title": "Technical Standards",
+     "content": "- ISRC, the International Standard Recording Code, is the internationally recognized identification tool for sound and music video recordings. An ISRC uniquely and",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Recording_Industry_Association_of_America",
+     "title": "Recording Industry Association of America",
+     "content": "Early RIAA standards included the RIAA equalization curve,[6] the format of the stereophonic record groove and the dimensions of 33 1/3, 45,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/List_of_music_recording_certifications",
+     "title": "List of music recording certifications",
+     "content": "Though all certifying bodies give awards for album sales or shipments, many also certify singles, paid digital downloads, streaming media, music videos, music",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/RIAA_equalization",
+     "title": "RIAA equalization",
+     "content": "over 100 combinations of turnover and rolloff frequencies were in use, the main ones being Columbia-78, Decca-U.S., European (various), Victor-78 (various), Associated,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://web.archive.org/web/20251112133126/https:/en.wikipedia.org/wiki/Recording_Industry_Association_of_America",
+     "title": "Recording Industry Association of America",
+     "content": "RIAA also participates in the collective rights management of sound recordings, and it is responsible for certifying gold and platinum albums and singles",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Music_recording_certification",
+     "title": "Music recording certification",
+     "content": "Music recording certification is a system of certifying that a music recording has shipped, sold, or streamed a certain number of units.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.hhscott.fr/standards-audio-naissance-histoire-haute-fidelite.html",
+     "title": "Comment sont nés les principaux standards audio dans l’histoire de la haute fidélité ?",
+     "content": "La Recording Industry Association of America (RIAA) a œuvré pour une courbe de correction unique et universelle.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://simple.wikipedia.org/wiki/Recording_Industry_Association_of_America",
+     "title": "Recording Industry Association of America",
+     "content": "The RIAA was created in 1952 to create technical standards for vinyl records so any record could play on any record player without",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q20423308-ar",
+   "language": "ar",
+   "category": "statistics_office",
+   "qid": "Q20423308",
+   "query": "الهيئة العامة للإحصاء نتائج التعداد السكاني",
+   "candidates": [
+    {
+     "url": "https://www.stats.gov.sa/ar",
+     "title": "الهيئة العامة للإحصاء",
+     "content": "الهيئة العامة للإحصاء المرجع الرسمي الوحيد لتنفيذ العمل الإحصائي والمشرف الفني والمنظم له في المملكة العربية السعودية.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.stats.gov.sa/faq",
+     "title": "الهيئة العامة للإحصاء",
+     "content": "الأفراد والأسر، والقطاع الخاص، والجهات الحكومية، والمنظمات الدولية، والباحثون الأكاديميون، ووسائل الإعلام، وممثلو الهيئة.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.stats.gov.sa/ar/w/pcs",
+     "title": "الخصائص السكانية",
+     "content": "للتعــدادات السكانية لدراســة التغيرات الديموغرافيــة والاقتصادية والاجتماعية والتنوع الاجتماعي على مستوى المملكة والمناطق الإدارية لخدمة راسمي السياسات ومتخذي القرار والباحثين.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.stats.gov.sa/ar/information-board",
+     "title": "لوحات المعلومات",
+     "content": "حصل خطأ عند معالجة القالب.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/article/articledetail/id/1647809",
+     "title": "عدد السكان 32.2 مليون نسمة",
+     "content": "أعلن الدكتور فهد الدوسري رئيس الهيئة العامة للإحصاء نتائج تعداد السعودية 2022، حيث بلغ إجمالي عدد السكان 32.2 مليون نسمة، حيث شكل عدد السعوديين",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.stats.gov.sa/65years",
+     "title": "65 عاماً",
+     "content": "تحتفل الهيئة العامة للإحصاء بمرور 65 عامًا على تأسيس الهيئة العامة للإحصاء في هذا العام، والتي شكّلت منذ انطلاقتها عام 1960م حجر الأساس",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.stats.gov.sa/ar/organization-of-the-general-authority-for-statistics",
+     "title": "تنظيم الهيئة العامة للإحصاء",
+     "content": "- الوزارات والهيئات والمؤسسات والمصالح العامة، ويشمل ذلك الشركات المملوكة بالكامل للدولة.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.stats.gov.sa/business-statistics",
+     "title": "مركز الأعمال(الخدمات الاحصائية)",
+     "content": "تقديم مجموعة متكاملة من الخدمات المتخصصة في المجال الإحصائي، من خلال تنفيذ المشاريع الإحصائية، مع ضمان تحقيق نتائج دقيقة وموثوقة.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q217082-en",
+   "language": "en",
+   "category": "standards_body",
+   "qid": "Q217082",
+   "query": "Internet Engineering Task Force list of standards",
+   "candidates": [
+    {
+     "url": "https://en.wikipedia.org/wiki/Internet_Engineering_Task_Force",
+     "title": "Internet Engineering Task Force",
+     "content": "The Internet Engineering Task Force (IETF) is a standards organization for the Internet responsible for the technical standards of the Internet protocol suite",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ietf.org/",
+     "title": "Internet Engineering Task Force",
+     "content": "Livestreams of selected sessions from 14-20 November and recordings of and materials from all sessions, including working groups, Birds of a Feather gatherings,",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Internet_Standard",
+     "title": "Internet Standard",
+     "content": "The Internet Standards Process is defined in a series of IETF Best Current Practice documents, including RFC 2026 and RFC 6410.[",
+     "label": "secondary"
+    },
+    {
+     "url": "https://web.archive.org/web/20250427195332/https:/en.wikipedia.org/wiki/Internet_Engineering_Task_Force",
+     "title": "Internet Engineering Task Force",
+     "content": "Creating voluntary standards to maintain and improve the usability and interoperability of the",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ietf.org/process/informal/",
+     "title": "Informal guide to IETF process documents",
+     "content": "The IETF standards process, related processes, and the groups that guide and oversee them are also defined in RFCs — many of which",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.ietf.org/proceedings/21.pdf",
+     "title": "Engineering Task Force BellSouth- Atlanta July 29 - August 2, 1991",
+     "content": "!nitiatives 0 O O O O O O O O O O ¯ ¯ O ¯ ¯ O O O O o O O O",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.ietf.org/proceedings/interim-2025-ietfieee-03/slides/slides-interim-2025-ietfieee-03-sessa-internet-engineering-task-force-standards-process-overview-00.pdf",
+     "title": "IETF-Standards-Process-Overview-2025",
+     "content": "and manage the Internet.",
+     "label": "primary"
+    },
+    {
+     "url": "https://web.archive.org/web/20251114132823/https:/en.wikipedia.org/wiki/Internet_Engineering_Task_Force",
+     "title": "Internet Engineering Task Force",
+     "content": "Creating voluntary standards to maintain and improve the usability and interoperability of the Internet Parent organization | Internet Society Website | ietf.org Internet",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q2605574-ar",
+   "language": "ar",
+   "category": "central_bank",
+   "qid": "Q2605574",
+   "query": "البنك المركزي السعودي معدل التضخم",
+   "candidates": [
+    {
+     "url": "https://ar.tradingeconomics.com/saudi-arabia/inflation-cpi",
+     "title": "معدل التضخم في المملكة العربية السعودية",
+     "content": "تباطأ معدل التضخم السنوي في السعودية إلى 1.7% في أكتوبر 2026، منخفضًا من أعلى مستوى له في تسعة أشهر في سبتمبر عند 1.9%.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/reports/inflation-report/61577",
+     "title": "استقرار معدل التضخم في المملكة عند 1.8% في أغسطس 2026",
+     "content": "بلغ معدل التضخم في المملكة العربية السعودية 1.8% خلال شهر أغسطس 2026، ليستقر عند نفس المستوى مقارنة بشهر يوليو 2026.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/reports/inflation-report/61040",
+     "title": "استقرار معدل التضخم في المملكة عند 1.8% في يوليو 2026",
+     "content": "بلغ معدل التضخم في المملكة العربية السعودية 1.8% خلال شهر يوليو 2026، ليستقر عند نفس المستوى مقارنة بشهر يونيو 2026.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://ar.tradingeconomics.com/saudi-arabia/inflation-rate-mom",
+     "title": "معدل التضخم الشهري في المملكة العربية السعودية",
+     "content": "زاد مؤشر أسعار المستهلك في المملكة العربية السعودية بنسبة 0.10 في المئة في أكتوبر 2026 مقارنة بالشهر السابق.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://mep.gov.sa/ar/knowledge-base/cyclic-indicators",
+     "title": "المؤشرات الدورية",
+     "content": "(التغير السنوي في سلة أسعار المستهلك)",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/reports/inflation-report/62514",
+     "title": "ارتفاع معدل التضخم في المملكة إلى 1.9% في سبتمبر",
+     "content": "بلغ معدل التضخم في المملكة العربية السعودية 1.9% خلال شهر سبتمبر 2026، مقارنة بـ 1.8% في شهر أغسطس 2026.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.sama.gov.sa/ar-sa/Publications/EconomicReports/pages/inflationreport.aspx",
+     "title": "تقرير التضخم",
+     "content": "نظرة عامة ترصد تقارير التضخم بشكل ربعي التطورات المحلية في مستويات الأرقام القياسية للأسعار، كما تقدم تحليلات عن أهم العوامل المؤثرة على معدل التضخم",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/article/articledetail/id/1905728",
+     "title": "انخفاض معدل التضخم في المملكة إلى 1.7% في أبريل 2026",
+     "content": "بلغ معدل التضخم في المملكة العربية السعودية 1.7% خلال شهر أبريل 2026، مسجلاً انخفاضاً مقارنة بشهر مارس 2026.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q2895680-ar",
+   "language": "ar",
+   "category": "statistics_office",
+   "qid": "Q2895680",
+   "query": "الجهاز المركزي للإحصاء الفلسطيني نتائج التعداد السكاني",
+   "candidates": [
+    {
+     "url": "https://pcbs.gov.ps/",
+     "title": "PCBS",
+     "content": "Ramallah – Palestine.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.pcbs.gov.ps/media/1sod5hia/book2736.pdf",
+     "title": "Population",
+     "content": "including Jerusalem and Gaza Strip) unless otherwise stated.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.pcbs.gov.ps/portals/_pcbs/PressRelease/Press_En_Preliminary_Results_Report-en.pdf",
+     "title": "https://www.pcbs.gov.ps/portals/_pcbs/PressRelease/Press_En_Preliminary_Results_Report-en.pdf",
+     "content": "Palestinian Central Bureau of statistics (PCBS)",
+     "label": "primary"
+    },
+    {
+     "url": "https://microdata.pcbs.gov.ps/Downloads/book2576.pdf",
+     "title": "https://microdata.pcbs.gov.ps/Downloads/book2576.pdf",
+     "content": "Palestinian Central Bureau of Statistics, 2020. A Tale of the Statistical Number.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.pcbs.gov.ps/ar/post-details/?postId=20446",
+     "title": "PCBS",
+     "content": "أوضاع السكان في فلسطين بمناسبة اليوم العالمي للسكان، 11/07/2023.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.worldometers.info/ar/%D8%B3%D9%83%D8%A7%D9%86-%D8%A7%D9%84%D8%B9%D8%A7%D9%84%D9%85/%D8%B3%D9%83%D8%A7%D9%86-%D8%AF%D9%88%D9%84%D8%A9-%D9%81%D9%84%D8%B3%D8%B7%D9%8A%D9%86/",
+     "title": "عدد سكان دولة فلسطين (2026)",
+     "content": "يبلغ عدد السكان الحالي لـ دولة فلسطين 5,710,099 نسمة حتى تاريخ الأحد، 18 أكتوبر 2026، بناءً على تفصيلات Worldometer لأحدث بيانات الأمم المتحدة1.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Demographics_of_Palestine",
+     "title": "Demographics of Palestine",
+     "content": "According to a commonly used definition as relating to an application of the 1949 Armistice Agreement green line, the Palestinian territories have contributory",
+     "label": "secondary"
+    },
+    {
+     "url": "https://info.wafa.ps/files/pdf/bd42b7d8-bbb6-419b-8717-c981cd1ce17d.pdf",
+     "title": "book2742",
+     "content": "The provided image is a QR code. It does not contain any text, mathematical formulas, tables, or figures that can be processed according",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q30282287-en",
+   "language": "en",
+   "category": "health_authority",
+   "qid": "Q30282287",
+   "query": "Ministry of Health of Nicaragua vaccination schedule",
+   "candidates": [
+    {
+     "url": "https://es.scribd.com/document/716700360/Normativa-121-y-Manual-de-procedimientos-de-inmunizaciones-feb02-final-1",
+     "title": "Norma Técnica de Inmunizaciones 2023",
+     "content": "Managua. Julio 2023.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.who.int/news-room/feature-stories/detail/vaccination-three-women-in-nicaragua-take-a-different-journey-towards-a-common-goal",
+     "title": "three women in Nicaragua take a different journey towards a common goal",
+     "content": "Now, with three children of her own, Karla never misses a \"Jornada de Vacunación del Poder Ciudadano\" organized by the Ministry of Health",
+     "label": "secondary"
+    },
+    {
+     "url": "https://fr.scribd.com/doc/267169033/Esquema-de-vacunacion",
+     "title": "Esquema de Vacunación",
+     "content": "El esquema cubre vacunas como BCG, poliomielitis oral, pentavalente, rotavirus, neumococo conjugada, MMR, difteria-tétanos-tos ferina, tétanos, influenza estacional pediátrica e influenza estacional",
+     "label": "secondary"
+    },
+    {
+     "url": "https://es.scribd.com/presentation/683473883/Esquema-Nacional-de-vacunacion",
+     "title": "Esquema Nacional de Vacunación",
+     "content": "Este documento presenta el esquema nacional de vacunación de Nicaragua. Describe las vacunas incluidas en el esquema como la BCG, antipolio, pentavalente, rotavirus,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.minsa.gob.ni/centro-de-medios/noticias/asi-avanza-la-campana-nacional-de-vacunacion-2024-en-nicaragua",
+     "title": "Así avanza la Campaña Nacional de Vacunación 2024 en Nicaragua",
+     "content": "El 02 de abril inició la Campaña Nacional de Vacunación 2024. Nuestra meta al 28 de abril es aplicar 2,453,193 dosis de vacunas;",
+     "label": "primary"
+    },
+    {
+     "url": "https://immunizationdata.who.int/dashboard/regions/region-of-the-americas/NIC",
+     "title": "WHO Immunization Data portal -",
+     "content": "Here you will find country trends and total numbers in reported cases of selected vaccine-preventable disease (VPD) up to 2025 for Nicaragua. These",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.paho.org/es/noticias/1-5-2025-ministerio-salud-inicia-gran-jornada-nacional-vacunacion-para-proteger",
+     "title": "Ministerio de Salud inicia gran Jornada Nacional de Vacunación para proteger a los nicaragüenses contra las enfermedades - OPS/OMS",
+     "content": "Esta jornada de vacunación tiene como meta aplicar 2,456,110 dosis de vacunas del esquema nacional, proteger con 1,223,128 dosis de vitamina “A” a",
+     "label": "secondary"
+    },
+    {
+     "url": "https://spanish.xinhuanet.com/20260426/0e69f929463b42058743077241bf2292/c.html",
+     "title": "Nicaragua desarrolla Campaña Nacional de Vacunación 2026 para prevenir 18 enfermedades",
+     "content": "MANAGUA, 25 abr (Xinhua) -- El Ministerio de Salud de Nicaragua desarrolla hoy sábado y mañana domingo la primera Campaña Nacional de Vacunación",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q3036584-ar",
+   "language": "ar",
+   "category": "university",
+   "qid": "Q3036584",
+   "query": "جامعة الحاج لخضر–باتنة شروط القبول",
+   "candidates": [
+    {
+     "url": "https://www.univ-batna.dz/",
+     "title": "جامعة باتنة 1",
+     "content": "جديــــــــــد مسابقة الالتحاق بالتكوين في الطور الثالث من أجل الحصول على شهادة الدكتوراه 2026/2027.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.univ-batna.dz/8187/",
+     "title": "إعلان عن توظيف و / أو مسابقة على أساس الشهادات للإلتحاق بسلك الأساتذة المساعدين ، رتبة : أستاذ مساعد (الدورة الثانية)",
+     "content": "تعلن جامعة باتنة 1 ـ الحاج لخضر عن توظيف و/ أو مسابقة على أساس الشهادات بعنوان سنة 2025 (الدورة الثانية) للإلتحاق بسلك الأساتذة المساعدين،",
+     "label": "primary"
+    },
+    {
+     "url": "https://sc-st.univ-batna2.dz/sites/default/files/sc_st/files/3_ln_shb_kshf_lnqt_.pdf?m=1570910275",
+     "title": "جامعة الحاج لخضر باتنة",
+     "content": "][1 of 1]",
+     "label": "secondary"
+    },
+    {
+     "url": "https://sc-st.univ-batna2.dz/sites/default/files/sc_st/files/5_mlf_tl_kdym_.pdf?m=1570910286",
+     "title": "جامعة الحاج لخضر باتنة",
+     "content": "1. ( \\left| {x - 2}\\right| = \\left| {x - 4}\\right| ) gikill gglg 1 05 « BLOCAGE DE DOSSIER » CONGE ACADEMIQUE",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.unirank.org/dz/uni/universite-hadj-lakhder-de-batna-1/",
+     "title": "Université Hadj Lakhder de Batna 1 UB1 2026 Rankings, Courses, Tuition & Admissions",
+     "content": "Université Hadj Lakhder de Batna 1 (University of Batna 1, جامعة الحاج لخضر باتنة) is a non-profit public higher education institution located in the medium",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.univ-batna.dz/diplome-final/",
+     "title": "الشهادة النهائية",
+     "content": "![](https://www.univ-batna.dz/wp-content/uploads/2023/06/diplome-final.jpg) ليكن في علم الطلبة المتخرجين قبل سنة 2020 والراغبين في الحصول على الشهادة النهائية، ان جامعة باتنة 1",
+     "label": "primary"
+    },
+    {
+     "url": "https://montada.echoroukonline.com/showthread.php?t=111993",
+     "title": "منتديات الشروق أونلاين",
+     "content": ">",
+     "label": "secondary"
+    },
+    {
+     "url": "https://elearning.univ-batna.dz/",
+     "title": "أرشيف التعليم عن بعد",
+     "content": "المنصات الرقمية للسنوات السابقة (2020 - 2022)",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q3152040-fr",
+   "language": "fr",
+   "category": "statistics_office",
+   "qid": "Q3152040",
+   "query": "Institut de la statistique du Québec résultats du recensement de la population",
+   "candidates": [
+    {
+     "url": "https://statistique.quebec.ca/en/communique/births-deaths-migration-quebec-population-change-2025",
+     "title": "how did the Québec population change in 2025?",
+     "content": "According to preliminary data, after exceptionally strong growth from 2022 to 2024, the population decreased slightly by -9,600 people (-0.1%) in 2025.",
+     "label": "primary"
+    },
+    {
+     "url": "https://statistique.quebec.ca/en/enquetes/utilisees/census-of-population-statistics-canada",
+     "title": "Census of Population, Statistics Canada",
+     "content": "The Institut de la statistique du Québec largely relies on these data to produce specific portraits of the population and analyze the demographic,",
+     "label": "primary"
+    },
+    {
+     "url": "https://statistique.quebec.ca/fr/enquetes/utilisees/recensement-population-statistique-canada",
+     "title": "Recensement de la population, Statistique Canada",
+     "content": "Le Recensement de la population est mené tous les cinq ans par Statistique Canada.",
+     "label": "primary"
+    },
+    {
+     "url": "https://statistique.quebec.ca/fr/fichier/le-quebec-chiffres-en-main-edition-2026.pdf",
+     "title": "Le Québec chiffres en main 2026",
+     "content": "Chaque année, l'Institut de la statistique du Québec (ISQ) publie Le Québec chiffres en main, une brochure de référence qui rassemble les données",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.quebec.ca/nouvelles/actualites/details/naissances-deces-migrations-comment-la-population-du-quebec-a-t-elle-evolue-en-2025-70376",
+     "title": "Détails Gouvernement du Québec",
+     "content": "QUÉBEC, le 13 mai 2026 /CNW/ - La population du Québec est estimée à 9,03 millions de personnes au 1er janvier 2026.",
+     "label": "primary"
+    },
+    {
+     "url": "https://statistique.quebec.ca/en/produit/publication/le-compte-de-la-population-explication-des-chiffres-disponibles",
+     "title": "explication des chiffres disponibles (in French only)",
+     "content": "Les estimations de population ont comme point de départ les comptes du plus récent recensement disponible, rajustés pour le sous-dénombrement net et les réserves",
+     "label": "primary"
+    },
+    {
+     "url": "https://statistique.quebec.ca/fr",
+     "title": "La statistique au service de la société",
+     "content": "9,07 M (2026ᵖ)",
+     "label": "primary"
+    },
+    {
+     "url": "https://statistique.quebec.ca/en/produit/tableau/population-of-quebec",
+     "title": "Population estimates as of January 1 and July 1 and growth indicators, Québec, 1971‑2026 (in French only)",
+     "content": "Population estimates as of January 1 and July 1 and growth indicators, Québec, 1971‑2026 (in French only)",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q3359554-en",
+   "language": "en",
+   "category": "central_bank",
+   "qid": "Q3359554",
+   "query": "Bank of South Sudan inflation rate",
+   "candidates": [
+    {
+     "url": "https://nbs.gov.ss/",
+     "title": "National Bureau of Statistics, South Sudan",
+     "content": "58.21%",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/south-sudan/inflation-cpi",
+     "title": "South Sudan Inflation Rate",
+     "content": "Inflation Rate in South Sudan decreased to 58.20 percent in May from 187.80 percent in December of 2024. Inflation Rate in South Sudan averaged",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.afdb.org/en/countries/east-africa/south-sudan/south-sudan-economic-outlook",
+     "title": "South Sudan Economic Outlook",
+     "content": "Inflation is projected to decline to 21.8% in 2025/26 and 16.8% in 2026/27 as domestic food production improves.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.statista.com/statistics/727347/inflation-rate-in-south-sudan/",
+     "title": "Average inflation rate South Sudan 2031",
+     "content": "The average inflation rate in South Sudan was 97.59 percent in 2025. Between 2012 and 2025, the inflation rose by 55.23 percentage points,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://br.tradingview.com/symbols/ECONOMICS-SSIRYY/",
+     "title": "Dados Econômicos e Gráfico — South Sudan Inflation Rate YoY — TradingView",
+     "content": "Mês passado South Sudan Inflation Rate YoY foi 41,60%, e o mês anterior ele atingiu 51,30%.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/south-sudan/rating",
+     "title": "Credit Rating",
+     "content": "South Sudan Inflation Rate at 58.21 percent",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/south-sudan/inflation-rate-mom",
+     "title": "South Sudan Inflation Rate MoM",
+     "content": "Inflation Rate MoM in South Sudan averaged 3.95 percent from 2007 until 2025, reaching an all time high of 83.06 percent in July",
+     "label": "secondary"
+    },
+    {
+     "url": "https://boss.gov.ss/",
+     "title": "BoSS Bank of South Sudan",
+     "content": "While government-owned, it operates independently to achieve its primary goal of price stability and low inflation.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q352742-en",
+   "language": "en",
+   "category": "open_source_project",
+   "qid": "Q352742",
+   "query": "Adblock Plus release notes",
+   "candidates": [
+    {
+     "url": "https://blog.adblockplus.org/releases",
+     "title": "Adblock Plus and (a little) more",
+     "content": "The highlights of this release is that the popup allowlisting button now does 7 day smart allowlisting. It also contains a potential fix",
+     "label": "primary"
+    },
+    {
+     "url": "https://addons.mozilla.org/en-US/firefox/addon/adblock-plus/versions/",
+     "title": "25 versions – Add-ons for Firefox (en-US)",
+     "content": "These versions are displayed for testing and reference purposes.You should always use the latest version of an add-on.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://addons.mozilla.org/en-CA/android/addon/adblock-plus/versions/",
+     "title": "25 versions – Add-ons for Firefox Android (en-CA)",
+     "content": "Added support for experimental filters delivered via experiment flags. When an experiment flag whose ID ends in :filters is active, the filters it",
+     "label": "secondary"
+    },
+    {
+     "url": "https://blog.adblockplus.org/releases/adblock-plus-324-for-chrome-firefox-microsoft-edge-and-opera",
+     "title": "Adblock Plus 3.24 for Chrome, Microsoft Edge and Opera",
+     "content": "This release includes various improvements to the out-of-the-box ad-filtering experience and it enhances the Premium cookie wall blocking feature.",
+     "label": "primary"
+    },
+    {
+     "url": "https://new.adblockplus.org/update?s=ipmnt",
+     "title": "Adblock Plus has been updated",
+     "content": "Adblock Plus helps you to browse the web faster, safer, and with more control over your internet experience.",
+     "label": "primary"
+    },
+    {
+     "url": "https://new.adblockplus.org/update",
+     "title": "Adblock Plus has been updated",
+     "content": "You can now block cookie banners, auto-play videos, newsletter pop-ups, and other annoyances in fewer clicks when you have Adblock Plus Premium. (For",
+     "label": "primary"
+    },
+    {
+     "url": "http://malwaretips.com/threads/adblock-plus-updates.128315/latest",
+     "title": "Adblock Plus updates",
+     "content": "- Added a banner on the desktop options page to notify users on unsupported browser versions that they will no longer receive extension updates",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Adblock_Plus",
+     "title": "Adblock Plus",
+     "content": "It is developed by Eyeo GmbH, a German software company.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q3551442-ar",
+   "language": "ar",
+   "category": "university",
+   "qid": "Q3551442",
+   "query": "جامعة قسنطينة 1 شروط القبول",
+   "candidates": [
+    {
+     "url": "https://eddirasa.com/university/institution/univ-constantine-1/",
+     "title": "التخصصات ومعدلات القبول",
+     "content": "University of Constantine 1 التخصصات المتاحة في المؤسسة 24 تخصصات علوم وتكنولوجيا · A16FPN01 تخصص إلكتروتقني تسجيل وطني معدلات قبول 4 سنوات علوم وتكنولوجيا ·",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.umc.edu.dz/index.php/ar/",
+     "title": "Université Frères Mentouri",
+     "content": "يسرّ جامعة قسنطينة 1 الإخوة منتوري، بالتعاون مع نيابة الجامعة لما بعد التدرج والبحث العلمي ودار الذكاء الاصطناعي، دعوتكم للمشاركة…",
+     "label": "primary"
+    },
+    {
+     "url": "https://apps.umc.edu.dz/bac2024/indexAr.html",
+     "title": "الزيارات الافتراضية  لجامعة قسنطينة 1",
+     "content": "تعرف على جامعة منتوري قسطنطينة 1، جامعة موجهة نحو المستقبل تحصلت على شهادة البكالوريا أريد التسجيل في مؤسسة للتعليم العالي بكالوريا 2023 متحصل على شهادة",
+     "label": "primary"
+    },
+    {
+     "url": "https://eddirasa.com/university/institution/univ-constantine-1-i-s-t-a/",
+     "title": "جامعة قسنطينة 1- معهد العلوم والتقنيات التطبيقية",
+     "content": "CONSTANTINE 1 I.S.T.A 2 تخصصات 3 رموز تكوين معدلات قبول 10 سنوات نبذة سريعة دليل أكاديمي يجمع التخصصات ورموز التكوين ومعدلات القبول المتاحة الخاصة بـجامعة",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.umc.edu.dz/index.php/fr/reglementation/item/5193-appel-a-candidature-au-1ere-annee-master-80",
+     "title": "appel à candidature au 1ère année Master 80%",
+     "content": "تعلم جامعة قسنطينة 1 الاخوة منتوري جميع الطلبة فئة 80% الراغبين في الترشح للسنة الأولى ماستر في جميع التخصصات أن عملية انشاء الحسابات و تسجيل",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.umc.edu.dz/fr/component/k2/item/5204-20",
+     "title": "الترشح للسنة الأولى ماستر فئة  %20",
+     "content": "تعلم جامعة قسنطينة 1 الاخوة منتوري جميع الطلبة الراغبين في الترشح للسنة الأولى ماستر فئة 20 % في التخصصات المتاحة أن عملية انشاء الحسابات و",
+     "label": "primary"
+    },
+    {
+     "url": "https://eddirasa.com/university/program/a00tcl01/",
+     "title": "شروط القبول ومعدلات السنوات السابقة",
+     "content": "جامعة قسنطينة 1الولايات: 04،43،",
+     "label": "secondary"
+    },
+    {
+     "url": "https://fac.umc.edu.dz/droit",
+     "title": "كلية الحقوق __جامعة قسنطينة1 الاخوة منتوري",
+     "content": "تتويج مستحق لخريج كلية الحقوق بوحمدون صابر :الفوز بجائزة le prix d'honneur في الصالون الافريقي للاختراعات و المؤسسة المبتكرة في نسخته العاشرة بدولة النيجر حيث",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q3551667-fr",
+   "language": "fr",
+   "category": "university",
+   "qid": "Q3551667",
+   "query": "Université de Saint-Boniface conditions d'admission",
+   "candidates": [
+    {
+     "url": "https://ustboniface.ca/exigences-admission",
+     "title": "Université de Saint-Boniface",
+     "content": "Sélectionne, parmi les catégories ci-dessous, celle qui correspond le mieux à ton parcours.",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/demande-admission",
+     "title": "Université de Saint-Boniface",
+     "content": "Voici ce dont tu auras besoin pour assurer un processus fluide.",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/admissions",
+     "title": "Université de Saint-Boniface",
+     "content": "Le premier pas vers tes études.",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/",
+     "title": "Université de Saint-Boniface",
+     "content": "Tu as jusqu'au 1er décembre pour faire ta demande d'admission.",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/admission-tardive",
+     "title": "Université de Saint-Boniface",
+     "content": "L'Université de Saint-Boniface se réserve le droit de modifier sans préavis les dates limites pour soumettre une demande d'admission tardive et de fermer",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/admission/formulaire-inscription-universitaire-um",
+     "title": "Formulaire inscription universitaire UM 2025-2026",
+     "content": "- L'inscription est possible à condition que vos frais de scolarité soient acquittés. Si vous êtes en suspension financière, contactez la direction des",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/programmes/universite-1",
+     "title": "Université de Saint-Boniface",
+     "content": "Les cours suivis en U1 feront partie intégrante du baccalauréat que tu choisiras.",
+     "label": "primary"
+    },
+    {
+     "url": "https://ustboniface.ca/bourses-et-aide-financiere",
+     "title": "Université de Saint-Boniface",
+     "content": "![Récipiendaires de bourses rassemblés lors de la Soirée d’excellence.](/sites/default/files/styles/hero_banner_x1_2xl/public/2025-03/etudiants-soiree-dexcellence_0.jpg?h=b15b2a90&itok=zKIV2vsT) Les é",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q3551694-fr",
+   "language": "fr",
+   "category": "university",
+   "qid": "Q3551694",
+   "query": "Université Assane-Seck de Ziguinchor conditions d'admission",
+   "candidates": [
+    {
+     "url": "https://amicale-dianki.e-monsite.com/accueil/condition-d-admission-a-l-universite-de-ziguinchor.html",
+     "title": "admission à l'université de Ziguinchor",
+     "content": "Vers la première moitié du mois de juillet de chaque année, la liste des nouvelles filières à ouvrir est établie. Les nouveaux bacheliers",
+     "label": "secondary"
+    },
+    {
+     "url": "https://uasz.sn/appel-a-candidatures-doctorat-2026-2027-ed-esh-uasz/",
+     "title": "Appel à candidatures doctorat 2026-2027 – ED-ESH",
+     "content": "![Logo de l’Université Assane Seck de Ziguinchor – appel à candidatures doctorat 2026-2027](https://uasz.sn/wp-content/uploads/2026/02/Logo-et-slogan.png) Université Assane Seck de Ziguinchor · École",
+     "label": "primary"
+    },
+    {
+     "url": "https://samabac.sn/campusen-admission-a-luasz-des-titulaires-de-baccalaureats-etrangers-guide-de-depot-et-de-suivi-de-la-candidature-en-ligne",
+     "title": "Admission à l’UASZ des titulaires de baccalauréats étrangers: Guide de dépôt et de suivi de la candidature en ligne",
+     "content": "![Campusen - Admission à l’UASZ des titulaires de baccalauréats étrangers: Guide de dépôt et de suivi de la candidature en ligne](https://samabac.sn/images/app/blog_default.png)",
+     "label": "secondary"
+    },
+    {
+     "url": "https://uasz.sn/",
+     "title": "Université Assane Seck de Ziguinchor",
+     "content": "![casamansun-2026-colloque-uasz-ziguinchor](//uasz.sn/wp-content/plugins/revslider/public/assets/assets/dummy.png) ![Séminaire Frontières, sources de paix : affiche](https://uasz.sn/wp-content/uploads",
+     "label": "primary"
+    },
+    {
+     "url": "https://uasz.sn/ufr-sciences-de-la-sante/",
+     "title": "Université Assane Seck de Ziguinchor",
+     "content": "En effet, elle permet de relever le plateau médical de la région dont les structures sanitaires sont de plus en plus sollicitées par",
+     "label": "primary"
+    },
+    {
+     "url": "https://sites.google.com/univ-zig.sn/inscriptions-2021-2022/%C3%A9tudiants-internationaux",
+     "title": "Inscriptions administratives",
+     "content": "Ainsi, les candidats non francophones doivent fournir un document certifiant leur niveau de compétence en français.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://sites.google.com/univ-zig.sn/inscriptions-2021-2022/premi%C3%A8re-inscription",
+     "title": "Inscriptions administratives",
+     "content": "ce lien pour commencer votre pré-inscription en ligne en suivant les consignes jusqu'à la fin.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://uasz.sn/category/rentree-universitaire/",
+     "title": "Université Assane Seck de Ziguinchor",
+     "content": "![",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q374677-fr",
+   "language": "fr",
+   "category": "standards_body",
+   "qid": "Q374677",
+   "query": "Commission internationale de l'éclairage liste des normes",
+   "candidates": [
+    {
+     "url": "https://en.wikipedia.org/wiki/International_Commission_on_Illumination",
+     "title": "International Commission on Illumination",
+     "content": "The International Commission on Illumination (abbreviated CIE for its French name, Commission internationale de l'éclairage, but historically abbreviated ICI in English[citation needed]) is",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.iso.org/fr/organization/8928.html",
+     "title": "Commission internationale de l'éclairage",
+     "content": "Tél: +43 1 714 31 870 / +43 1 714 318 70 Fax: +43 1 714 31 87 18 E-mail: ciecb@cie.co.at Site web:",
+     "label": "secondary"
+    },
+    {
+     "url": "https://cie.co.at/",
+     "title": "International Commission on Illumination / Comission internationale de l'Eclairage / Internationale Beleuchtungskommission",
+     "content": "As a leading international authority on light and lighting, the CIE advances scientific knowledge, develops international standards and connects expertise worldwide. Its work",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.iso.org/fr/news/ref2394.html",
+     "title": "Des normes pour mettre en lumière la Journée internationale de la lumière",
+     "content": "-",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.wikiwand.com/fr/articles/Commission_Internationale_de_l'%C3%89clairage",
+     "title": "Commission internationale de l'éclairage",
+     "content": "La Commission internationale de l'éclairage (CIE) est une organisation internationale dédiée à la lumière, l'éclairage, la couleur et les espaces de couleur.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.weblio.jp/content/%E5%9C%8B%E9%9A%9B%E7%85%A7%E6%98%8E%E5%A7%94%E5%93%A1%E6%9C%83",
+     "title": "「國際照明委員會」の意味や使い方 わかりやすく解説 Weblio辞書",
+     "content": "国際照明委員会（こくさいしょうめいいいんかい, 仏: Commission internationale de l'éclairage, 略称：CIE）は、光、照明、色、色空間などを規定する国際標準化団体。",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.iso.org/committee/55238.html",
+     "title": "International Commission on Illumination",
+     "content": "The International Commission on Illumination (abbreviated as CIE from its French title) is an organization devoted to international cooperation and exchange of information",
+     "label": "secondary"
+    },
+    {
+     "url": "https://files.cie.co.at/CIEResearchStrategy2023.pdf",
+     "title": "CIE Research Strategy",
+     "content": "The International Commission on Illumination (CIE) is a global non-profit organization, with the purpose to advance the science, technology and art in",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q3817709-ar",
+   "language": "ar",
+   "category": "listed_company",
+   "qid": "Q3817709",
+   "query": "شركة ينبع الوطنية للبتروكيماويات علاقات المستثمرين",
+   "candidates": [
+    {
+     "url": "https://www.yansab.com.sa/ar/our-company",
+     "title": "Yansab",
+     "content": "شركة ينبع الوطنية للبتروكيماويات (ينساب)",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.yansab.com.sa/ar",
+     "title": "الصفحة الرئيسية",
+     "content": "شركة ينبع الوطنية للبتروكيماويات (ينساب) شركة مساهمة سعودية مؤسسة بموجب أنظمة المملكة العربية السعودية تحت سجل تجاري رقم 4700009432 صادر بتاريخ 12 محرم 1427هـ",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.mubasher.info/markets/TDWL/stocks/2290/profile",
+     "title": "بيانات شركة شركة ينبع الوطنية للبتروكيماويات (ينساب)",
+     "content": "هي شركة عامة مدرجة في السوق المالية السعودية (تداول) منذ فبراير 2006.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://sa.investing.com/equities/yansab-company-profile",
+     "title": "الملف التعريفي لـشركة ينبع الوطنية للبتروكيماويات (2290)",
+     "content": "شركة ينبع الوطنية للبتروكيماويات، بما في ذلك نظرة عامة على الشركة (الصناعة والقطاع والموظفين ونوع الأسهم) ومعلومات الاتصال ومفاتيح الإدارة. تعمل شركة ينبع الوطنية للبتروكيماويات",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.yansab.com.sa/ar/news/9884-yansab",
+     "title": "Yansab",
+     "content": "تعلن شركة ينساب عن تعيين رئيس تنفيذي جديد للشركة 1/07/2018 تعلن شركة ينبع الوطنية للبتروكيماويات (ينساب) عن قرار مجلس إدارتها بتاريخ 03 يناير 2018م",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/company/companyoverview/marketid/3/companyid/88",
+     "title": "أرقام : معلومات الشركة",
+     "content": "أرقام : معلومات الشركة - ينساب شركة ينبع الوطنية للبتروكيماويات عنوان التقرير | مرحلي | سنة أرباح ينساب 507.3 مليون ريال (+283%) بنهاية",
+     "label": "secondary"
+    },
+    {
+     "url": "https://sa.investing.com/equities/yansab",
+     "title": "سعر سهم ينساب (سهم 2290) مباشر",
+     "content": "شركة ينبع الوطنية للبتروكيماويات بما في ذلك سعر سهم 2290 اليوم في الوقت الفعلي.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://sa.investing.com/equities/yansab-commentary",
+     "title": "منتديات سهم شركة ينبع الوطنية للبتروكيماويات تعليقات ومناقشات حول الشركة",
+     "content": "شركة شركة ينبع الوطنية للبتروكيماويات احصل على آخر الأسعار والشؤون الجارية والمالية للشركة.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q392739-ar",
+   "language": "ar",
+   "category": "intergovernmental_organisation",
+   "qid": "Q392739",
+   "query": "الوكالة الدولية للطاقة المتجددة التقرير السنوي",
+   "candidates": [
+    {
+     "url": "https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2026/Jul/IRENA_DAT_RE_Statistics_2026.pdf",
+     "title": "Renewable Energy Statistics 2026",
+     "content": "IRENA promotes the widespread adoption and sustainable use of all forms of renewable energy, including bioenergy, geothermal, hydropower, ocean, solar and wind energy,",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/News/pressreleases/2024/Oct/Highest-Annual-Growth-of-Renewables-Jobs-in-2023-Reaching-16-point-2-Million-AR",
+     "title": "عام 2023 يسجل أعلى معدل نمو سنوي في الوظائف في قطاعات الطاقة المتجددة بواقع 16.2 مليون وظيفة",
+     "content": "\"آيرينا\": عام 2023 يسجل أعلى معدل نمو سنوي في الوظائف في قطاعات الطاقة المتجددة بواقع 16.2 مليون وظيفة 1. Home > 2. News >",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/News/pressreleases/2026/Jan/Renewables-Jobs-See-First-Slowdown-Amid-Global-Deployment-Growth-AR",
+     "title": "وظائف الطاقة المتجددة تشهد أول تباطؤ رغم التوسّع العالمي في نشرها",
+     "content": "Press Releases > 4. 2026 > 5. Jan > Available translations - Chinese (中文) - English - French (Français) - Portuguese (Português) -",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/News/pressreleases/2025/Mar/Record-Breaking-Annual-Growth-in-Renewable-Power-Capacity-AR",
+     "title": "نمو سنوي قياسي لقدرات إنتاج الطاقة المتجددة",
+     "content": "نمو سنوي قياسي لقدرات إنتاج الطاقة المتجددة 1. Home > 2. News > 3. Press Releases > 4. 2025 > 5. Mar >",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/News/pressreleases/2025/Jul/Renewables-Boom-Highlights-Growing-Regional-Divide-AR",
+     "title": "\"آيرينا\" تكشف عن تفاوت كبير في نمو القدرات الإنتاجية للطاقة المتجددة بين مناطق العالم",
+     "content": "\"آيرينا\"",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/News/pressreleases/2026/May/24-7-Renewables-Outcompete-Fossil-Fuels-on-Costs-AR",
+     "title": "الطاقة المتجددة على مدار الساعة تتفوق على الوقود الأحفوري من حيث التكلفة",
+     "content": "تقرير جديد صادر عن الوكالة الدولية للطاقة المتجددة (آيرينا) يؤكد أن حلول الطاقة الهجينة، التي تجمع بين الطاقة الشمسية وطاقة الرياح مع تخزين الطاقة",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/Publications/2024/Nov/World-Energy-Transitions-Outlook-2024-AR",
+     "title": "مسار وقف ارتفاع درجة الحرارة عند 1.5 درجة مئوية",
+     "content": "- الوكالة الدولية للطاقة المتجددة ) 2024 (، آفاق التحولات العالمية للطاقة 2024 : مسار وقف ارتفاع درجة الحرارة عند 1.5 درجة",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.irena.org/News/pressreleases/2024/Mar/Record-Growth-in-Renewables-but-Progress-Needs-to-be-Equitable-AR",
+     "title": "نمو قياسي لقدرات إنتاج الطاقة المتجددة وتوزعها بشكل غير متوازن حول العالم",
+     "content": "القدرة الإنتاجية الجديدة للطاقة المتجددة في عام 2023 بلغت 473 جيجاواط، ولكن العديد من دول العالم تخلفت عن ركب هذا التقدم أبوظبي، الإمارات العربية",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q4118306-ar",
+   "language": "ar",
+   "category": "university",
+   "qid": "Q4118306",
+   "query": "جامعة الخليج العربي شروط القبول",
+   "candidates": [
+    {
+     "url": "https://www.dirasaabroad.com/arabian-gulf-university/",
+     "title": "جامعة الخليج العربي: شروط القبول، الرسوم الدراسية، التخصصات، وكيفية التقديم",
+     "content": "جامعة الخليج العربي هي واحدة من جامعات البحرين الحكومية. تأسست في 30 مارس من عام 1980م، لذلك فهي واحدة من أقدم الجامعات.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.dirasaabroad.com/arabian-gulf-university-in-bahrain-specializations/",
+     "title": "تخصصات جامعة الخليج العربي في البحرين والشروط والرسوم",
+     "content": "هذا المقال يستعرض تخصصات جامعة الخليج العربي في البحرين، مميزاتها، شروط القبول، كيفية التقديم، فرص التوظيف بعد التخرّج، ونصائح حول اختيار التخصص.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.dirasaabroad.com/college-of-medicine-arabian-gulf-university/",
+     "title": "جامعة الخليج العربي كلية الطب: التخصصات، شروط القبول، الرسوم، والتقديم",
+     "content": "جامعة الخليج العربي كلية الطب : التخصصات، شروط القبول، الرسوم الدراسية، وكيفية التقديم بواسطةعماد 29 أغسطس، 202323 أغسطس، 2026 تم التحديث في23 أغسطس، 2026",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.agu.edu.bh/",
+     "title": "جامعة الخليج العربي",
+     "content": "جامعة على مستوى العالم.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.satsphere.com/ja/resource/university/arabian-gulf-university",
+     "title": "アラビアン・ガルフ大学の概要と入学条件・研究分野",
+     "content": "大学の使命と学生支援体制を理解し、最適な進路選択に役立ててください。",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.alayam.com/online/local/1125638/News.html",
+     "title": "جامعة الخليج العربي تعلن فتح باب القبول لبرامج الدراسات العليا للعام الأكاديمي 2026-2027",
+     "content": "أعلنت جامعة الخليج العربي فتح باب التقديم لبرامج الدراسات العليا للعام الأكاديمي 2026-2027، مشيرةً إلى أن التسجيل سيستمر عبر الموقع الإلكتروني للجامعة حتى 2",
+     "label": "secondary"
+    },
+    {
+     "url": "https://saudiaguer.wordpress.com/%D8%A7%D9%84%D9%82%D8%A8%D9%88%D9%84-%D9%88%D8%A7%D9%84%D9%85%D9%82%D8%A7%D8%A8%D9%84%D8%A9/",
+     "title": "القبول والمقابلة – نادي الطلبة السعوديين بجامعة الخليج العربي",
+     "content": "القبول والمقابلة 13 Votes امتحان القبول : بعد ظهور نتائج المقبولين في بعثاتِ برنامج خادم الحرميّن الشريفيّن ، يتبقى اختبارات القبول والمقابلة الشخصية ،",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.unirank.org/bh/uni/arabian-gulf-university/",
+     "title": "Arabian Gulf University AGU 2026 Rankings, Courses, Tuition & Admissions",
+     "content": "Arabian Gulf University (جامعة الخليج العربي) is a non-profit private higher education institution located in the suburban setting of the medium city of",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q472311-fr",
+   "language": "fr",
+   "category": "intergovernmental_organisation",
+   "qid": "Q472311",
+   "query": "Organisation internationale pour les migrations rapport annuel",
+   "candidates": [
+    {
+     "url": "https://worldmigrationreport.iom.int/fr",
+     "title": "OIM, Organisation Internationale pour les Migrations",
+     "content": "- État de la migration dans le monde 2026",
+     "label": "primary"
+    },
+    {
+     "url": "https://worldmigrationreport.iom.int/fr/news/rapport-de-loim-la-migration-soutient-les-economies-et-stimule-le-developpement-mais-les-progres-realises-sont-menaces",
+     "title": "Rapport de l’OIM : la migration soutient les économies et stimule",
+     "content": "Les flux financiers provenant des migrants restent une source de soutien essentielle. En 2024, les rapatriements de fonds ont été estimés à 905",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.iom.int/fr/news/loim-apporte-son-soutien-178-millions-de-personnes-dans-le-monde-dans-un-contexte-de-deplacements-records-en-2025",
+     "title": "L’OIM a apporté son soutien à 17,8 millions de personnes dans le monde dans un contexte de déplacements records en 2025",
+     "content": "Genève, 25 juin 2026 – L’Organisation internationale pour les migrations (OIM) a soutenu 17,8 millions de personnes dans 170 pays et territoires en",
+     "label": "primary"
+    },
+    {
+     "url": "https://worldmigrationreport.iom.int/es",
+     "title": "OIM, Organización Internacional Para Las Migraciones",
+     "content": "![",
+     "label": "primary"
+    },
+    {
+     "url": "https://publications.iom.int/books/etat-de-la-migration-dans-le-monde-2026",
+     "title": "État de la migration dans le monde 2026",
+     "content": "Rapport État de la migration dans le monde 2026. Organisation internationale pour les migrations (OIM), Genève.",
+     "label": "primary"
+    },
+    {
+     "url": "https://niger.iom.int/fr/news/au-niger-loim-presente-les-resultats-dune-annee-daction-aux-cotes-du-gouvernement-et-des-communautes",
+     "title": "Au Niger, l'OIM présente les résultats d'une année d'action aux",
+     "content": "Présenté le 9 juillet 2026 à Niamey aux partenaires techniques et financiers, le rapport met en lumière les résultats obtenus en appui aux",
+     "label": "primary"
+    },
+    {
+     "url": "https://worldmigrationreport.iom.int/fr/propos",
+     "title": "Rapport État de la migration dans le monde",
+     "content": "Le Rapport État de la migration dans le monde 2026 est le treizième de la série.",
+     "label": "primary"
+    },
+    {
+     "url": "https://worldmigrationreport.iom.int/fr/news/le-rapport-sur-letat-des-migrations-dans-le-monde-2024-revele-les-dernieres-tendances-et-les-defis-mondiaux-en-matiere-de-mobilite-humaine",
+     "title": "Le rapport sur l’état des migrations dans le monde 2024 révèle",
+     "content": "Ce rapport révèle des changements importants dans les schémas migratoires mondiaux, notamment un nombre record de personnes déplacées et une augmentation importante des",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q4887885-ar",
+   "language": "ar",
+   "category": "university",
+   "qid": "Q4887885",
+   "query": "جامعة بني سويف شروط القبول",
+   "candidates": [
+    {
+     "url": "https://www.elwatannews.com/news/details/8330223",
+     "title": "شروط القبول في جامعة بني سويف الأهلية 2026/2027.. التفاصيل الرسمية للتقديم",
+     "content": "شروط القبول في جامعة بني سويف الأهلية 2026/2027.. التفاصيل الرسمية للتقديم كتب: اسلام فهمي 07:31 م | الخميس 30 يوليو 2026 ![شروط القبول في جامعة",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bsu.edu.eg/Content.aspx?cat_id=13&section_id=11186",
+     "title": "كليه علوم الرياضه",
+     "content": "الشروط العامة للقبول : تخضع كلية التربية الرياضية جامعة بني سويف لنظام القبول بالجامعات المصرية المعمول به في الدولة",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.dirasaabroad.com/beni-suef-university/",
+     "title": "جامعة بني سويف: الكليات والبرامج المميزة، القبول، والمصاريف",
+     "content": "جامعة بني سويف : الكليات والبرامج المميزة، شروط القبول، المصروفات، وكيفية التقديم بواسطةعماد 16 مارس، 202323 أغسطس، 2026 تم التحديث في23 أغسطس، 2026 جامعة",
+     "label": "secondary"
+    },
+    {
+     "url": "http://www.mis.bsu.edu.eg/mediareg/reg.aspx",
+     "title": "التسجيل فى الدراسات العليا-كلية الاعلام جامعة بني سويف",
+     "content": "1- شهادة البكالوريوس أو الليسانس أو ما يعادلهما.",
+     "label": "primary"
+    },
+    {
+     "url": "https://al-ain.com/article/beni-suef-national-university-admissions-2026",
+     "title": "كليات جامعة بني سويف الأهلية 2026.. البرامج وشروط القبول وموعد التقديم",
+     "content": "جامعة بني سويف الأهلية تعرف إلى كليات جامعة بني سويف الأهلية 2026-2027، وأبرز البرامج الدراسية وشروط القبول وخطوات التقديم للعام الجديد.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.elwatannews.com/news/details/8330213",
+     "title": "التقديم الإلكتروني في جامعة بني سويف الأهلية 2026.. التفاصيل الرسمية للقبول والتقديم",
+     "content": "في جامعة بني سويف الأهلية 2026.. التفاصيل الرسمية للقبول والتقديم كتب: اسلام فهمي 07:19 م | الخميس 30 يوليو 2026 ![التقديم الإلكتروني في جامعة بني",
+     "label": "secondary"
+    },
+    {
+     "url": "http://www.mis.bsu.edu.eg/PostgraduateRegistration/reg.aspx?id=5",
+     "title": "التسجيل فى الدراسات العليا- كلية التربية الرياضية جامعه بني سويف",
+     "content": "جامعة بنى سويف للعام الجامعى 2026-2025 قم بقراءة هذه الشروط والارشادات جيدا قبل البدء فى تسجيل بياناتك اولا : كيفية التقديم والقيد يقوم الطالب",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.elwatannews.com/news/details/8330201",
+     "title": "كليات جامعة بني سويف الأهلية 2026/2027.. تفاصيل القبول والتقديم",
+     "content": "كليات جامعة بني سويف الأهلية 2026/2027.. تفاصيل القبول والتقديم كتب: اسلام فهمي 07:05 م | الخميس 30 يوليو 2026 ![كليات جامعة بني سويف الأهلية",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q5100405-en",
+   "language": "en",
+   "category": "health_authority",
+   "qid": "Q5100405",
+   "query": "Chinese Center for Disease Control and Prevention vaccination schedule",
+   "candidates": [
+    {
+     "url": "https://weekly.chinacdc.cn/ys/en/article/doi/10.46234/ccdcw2026.221?viewType=HTML",
+     "title": "Childhood Immunization Schedule for National Immunization Program Vaccines, China (Version 2026)",
+     "content": "In June 2026, the National Disease Control and Prevention Administration and the National Health Commission issued the Childhood Immunization Schedule for National Immunization",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.chinacdc.cn/health_topics/immunization/202203/t20220302_257317.html",
+     "title": "Childhood Immunization Schedule for National Immunization Program Vaccines — China (Version 2021)----Chinese Center for Disease Control and Prevention",
+     "content": "The second MMR dose, the first hepatitis A vaccine, live (HepA-L) or hepatitis A vaccine, inactivated (HepA-I) dose, and the fourth DTaP are",
+     "label": "primary"
+    },
+    {
+     "url": "https://weekly.chinacdc.cn/en/article/pdf/preview/6c7f292b-79bd-4f08-b97a-b39070ca81c8.pdf",
+     "title": "https://weekly.chinacdc.cn/en/article/pdf/preview/6c7f292b-79bd-4f08-b97a-b39070ca81c8.pdf",
+     "content": "Vaccines — China (Version 2021)",
+     "label": "primary"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8855077/",
+     "title": "Childhood Immunization Schedule for National Immunization Program Vaccines — China (Version 2021)",
+     "content": "JE-I is given in a 4-dose series with an interval between dose 1 and dose 2 of 7 to 10 days. § HepA-L is",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.chinacdc.cn/health_topics/immunization/",
+     "title": "Immunization----Chinese Center for Disease Control and Prevention",
+     "content": "China has effectively controlled infectious diseases through its vaccination-based national immunization program. By administering oral polio pills, China eradicated the transmission of indigenous",
+     "label": "primary"
+    },
+    {
+     "url": "http://weekly.chinacdc.cn/en/",
+     "title": "China CDC Weekly",
+     "content": "Childhood Immunization Schedule for National Immunization Program Vaccines, China (Version 2026)[J]. China CDC Weekly, 2026, 8(45): 1361-1369.",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.chinacdc.cn/",
+     "title": "Chinese Center for Disease Control and Prevention",
+     "content": "jpg",
+     "label": "primary"
+    },
+    {
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9547736/",
+     "title": "Vaccinate with Confidence and Finish Strong",
+     "content": "2022 Sep 16;4(37):828–831.",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q5152506-ar",
+   "language": "ar",
+   "category": "listed_company",
+   "qid": "Q5152506",
+   "query": "البنك التجاري الدولي علاقات المستثمرين",
+   "candidates": [
+    {
+     "url": "https://www.cibeg.com/ar/investor-relations",
+     "title": "علاقات المستثمرين",
+     "content": "البنك التجاري الدولي «CIB» هو أكبر بنك قطاع خاص في مصر، ويعتز بتقديم باقة مُتكامِلة من الخدمات والحلول المصرفية المُصَمَمة خصيصًا لتلبية احتياجات قاعدة عُملائه",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/ar/investor-relations/about-cib",
+     "title": "عن البنك التجاري الدولي",
+     "content": "دلوقتي تقدر تسأل ذكي عن منتجات وخدمات البنك. ذكي موجود طول الوقت على موقعنا الإلكتروني وصفحات التواصل الاجتماعي الخاصة بالبنك.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/ar/investor-relations/governance",
+     "title": "الحوكمة",
+     "content": "![",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/ar/investor-relations/about-cib/investment-case",
+     "title": "مُقَومات ومزايا الاستثمار",
+     "content": "البنك التجاري الدولي «CIB» هو أكبر بنك قطاع خاص في مصر وأكبر شركة مُدرجة بالبورصة المصرية.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/ar/investor-relations/ir-library",
+     "title": "مكتبة علاقات المستثمرين",
+     "content": "![Investor toolkit](/-/media/project/cib/text-and-images/institutional/products-and-services/investment-and-treasury-products/text-and-imageinstitutional-products-and-services-invest-and-treasury-deri",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/ar/investor-relations/about-cib/environmental-and-social-responsibility",
+     "title": "المسئولية البيئية والمُجتمعية",
+     "content": "يحرص البنك التجاري الدولي (CIB) على تأصيل مُمارسات الاستدامة في جميع الأعمال والأنشطة التشغيلية انطلاقًا من القناعة الراسخة بأن المؤسسات التي تُعلي قيم الالتزام والمسئولية",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/Arabic/pages/default.aspx",
+     "title": "البنك التجاري الدولي",
+     "content": "![جائزة أفضل مسؤول علاقات المُستثمرين](/-/media/project/cib/news/meria-award.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.cibeg.com/AR",
+     "title": "حسابات وبطاقات ائتمان وقروض وخدمات مصرفية عبر الإنترنت",
+     "content": "قدّم أونلاين قدّم الآن أونلاين بمنتهى السهولة على البطاقات والقروض!",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q550619-fr",
+   "language": "fr",
+   "category": "standards_body",
+   "qid": "Q550619",
+   "query": "Music Canada liste des normes",
+   "candidates": [
+    {
+     "url": "https://musiccanada.com/about/",
+     "title": "Music Canada",
+     "content": "Like its members, Music Canada is a partner to the industry, working with artists, independent labels, publishers, platforms, associations and others, in advancing",
+     "label": "primary"
+    },
+    {
+     "url": "https://musiccanada.com/",
+     "title": "Music Canada",
+     "content": "The Mastering of a Music City is a new study that represents a roadmap for communities of all sizes to follow to realize the",
+     "label": "primary"
+    },
+    {
+     "url": "https://thecanadianencyclopedia.ca/fr/article/attribution-des-disques-de-certification-par-music-canada",
+     "title": "Attribution des disques de certification par Music Canada",
+     "content": "\"Attribution des disques de certification par Music Canada \". l'Encyclopédie Canadienne, 04 mars 2015, Historica Canada. thecanadianencyclopedia.ca/fr/article/attribution-des-disques-de-certification-",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Music_Canada",
+     "title": "Music Canada",
+     "content": "Music Canada is a nonprofit trade organization that was founded 9 April 1963 in Toronto to represent the interests of companies that record,",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.weblio.jp/content/%E3%83%9F%E3%83%A5%E3%83%BC%E3%82%B8%E3%83%83%E3%82%AF%E3%83%BB%E3%82%AB%E3%83%8A%E3%83%80",
+     "title": "わかりやすく解説 Weblio辞書",
+     "content": "ミュージック・カナダ（英:Music Canada）は、カナダ国内で音楽の録音、製造、制作、流通を行う企業の利益を代表する、1963年4月9日にトロントで設立された非営利の業界団体である。",
+     "label": "secondary"
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Canadian_content",
+     "title": "Canadian content",
+     "content": "For music, the Canadian content requirements are referred to as the MAPL system, referring to the music, artist, performance and lyrics.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://prod-front.thecanadianencyclopedia.ca/fr/article/music-canada",
+     "title": "l'Encyclopédie Canadienne",
+     "content": "Pourquoi m'inscrire?",
+     "label": "secondary"
+    },
+    {
+     "url": "https://thecanadianencyclopedia.ca/fr/article/music-canada",
+     "title": "l'Encyclopédie Canadienne",
+     "content": "Music Canada, anciennement Association de l'industrie canadienne de l'enregistrement/Canadian Recording Industry Association (CRIA). Association corporative sans but lucratif représentant les intérêts",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q55683445-ar",
+   "language": "ar",
+   "category": "statistics_office",
+   "qid": "Q55683445",
+   "query": "المركز الإحصائي لدول مجلس التعاون لدول الخليج العربية نتائج التعداد السكاني",
+   "candidates": [
+    {
+     "url": "https://gccstat.org/",
+     "title": "المركز الإحصائي الخليجي",
+     "content": "دولة الإمارات العربية المتحدة.. بوابة للفرص العالمية.. ورافد للإزدهار الخليجي 📅 تاريخ الإصدار: 2026/12/02 ![](/images/gccstat/docman/publications/thumbnails/Weekly_Bulletin_347_____Childhood_within_th",
+     "label": "primary"
+    },
+    {
+     "url": "https://al-ain.com/article/population-of-gcc-countries-expected-to-reach-83",
+     "title": "تعداد سكان دول الخليج.. نمو ديموغرافي يتجاوز 83 مليون نسمة في 2050",
+     "content": "تعداد سكان دول الخليج.. نمو ديموغرافي يتجاوز 83 مليون نسمة في 2050 العين الإخبارية السبت 2026/1/24 05:25 م بتوقيت أبوظبي",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.argaam.com/ar/article/articledetail/id/1827214",
+     "title": "نمو عدد سكان دول الخليج إلى 61.2 مليون نسمة بنهاية 2024",
+     "content": "بلغ عدد سكان دول مجلس التعاون لدول الخليج العربية في نهاية العام الماضي 61.2 مليون نسمة بزيادة قدرها أكثر من 2.1 مليون نسمة",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.elbalad.news/6631974",
+     "title": "ارتفاع عدد سكان دول مجلس التعاون الخليجي إلى 61.2 مليون نسمة في 2024",
+     "content": "دول مجلس التعاون لدول الخليج العربية في نهاية عام 2024 نحو 61.2 مليون نسمة، بنسبة زيادة قدرها 36 بالمائة، أي أكثر من 2.1 مليون",
+     "label": "secondary"
+    },
+    {
+     "url": "https://nabd.com/s/178042961-75a6cf/6.5-",
+     "title": "6.5 فرد متوسط حجم الأسر.. تعرّف على أبرز إحصائيات دول مجلس التعاون الخليجي",
+     "content": "كشف المركز الإحصائي لدول مجلس التعاون لدول الخليج العربية عن مؤشرات ديموغرافية بارزة تزامناً مع الاحتفاء باليوم الخليجي للأسرة الذي يصادف 14 سبتمبر 2026م،",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.gccstat.org/publications",
+     "title": "المركز الإحصائي الخليجي",
+     "content": "![](/images/gccstat/docman/publications/thumbnails/Russia.png)",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.elbalad.news/5587740",
+     "title": "انخفاض عدد السكان بنحو مليون نسمة.. مفاجأة في بيان مركز التعاون الخليجي",
+     "content": "أعلن المركز الإحصائي لدول مجلس التعاون الخليجي عن إحصائية جديدة توضح التركيبة الديموغرافية والسكانية في مجلس التعاون الخليجي من خلال عرض البيانات على شكل أشكال",
+     "label": "secondary"
+    },
+    {
+     "url": "https://sabq.org/article/Uhobmit",
+     "title": "إنفوجراف.. تعرف على \"تطور حجم سكان مجلس التعاون في 5 سنوات\"",
+     "content": "كشف المركز الإحصائي لدول مجلس التعاون لدول الخليج العربية -المعني ببيانات ومعلومات وإحصاءات دول مجلس التعاون الرسمية- عن تطور حجم #السكان في #مجلس_التعاون لدول",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q5642504-en",
+   "language": "en",
+   "category": "listed_company",
+   "qid": "Q5642504",
+   "query": "Halkbank investor relations",
+   "candidates": [
+    {
+     "url": "https://www.halkbank.com.tr/en/investor-relations/corporate-information/company-profile",
+     "title": "Company Profile",
+     "content": "Halkbank became the fourth largest bank in the industry by assets, fifth by cash loans, and second by deposits owing to its countrywide",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/content/dam/corporate-website/en/documents/investor-relations/earnings-presentation/2025/HALKB_Q4_25_ENG_.pdf",
+     "title": "HALKB_Q4_25_ENG2HR",
+     "content": "the regulatory limit of 80%. Asset Mix (%) Loans Liq. Assets Securities Other Assets Bank Placements Cash CBRT Receivables 44.9% 3.3% 5.1% 6.6%",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/content/dam/corporate-website/en/documents/investor-relations/earnings-presentation/2026/HALKB_Q2_26_ENG.pdf",
+     "title": "HALKB_Q2_26_ENG",
+     "content": "Rebalancing narrative continues, operating environment to improve further.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/content/dam/corporate-website/en/documents/investor-relations/financial-reports/2025/T-Halk-Bankasi-AS-Consolidated-Report-31-03-2025.pdf",
+     "title": "HALKBANK",
+     "content": "To the Board of Directors of Türkiye Halk Bankasi A.Ş.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/content/dam/corporate-website/en/documents/investor-relations/general-assembly/2025/09-04-2026-minutes-of-the-ordinary-general-meeting%20.pdf",
+     "title": "Türkiye Halk Bankası Anonim Şirketi’nin",
+     "content": "With respect to our Bank's 2025 financial year, the Annual Ordinary Shareholders' Meeting convened on Thursday, 09 April 2026, at 10:00 at the",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/content/dam/corporate-website/en/documents/investor-relations/financial-reports/2025/T-Halk-Bankasi-AS-Consolidated-Report-30-06-2025-Financials.pdf",
+     "title": "HALKBANK",
+     "content": "(Amounts expressed in thousand Turkish Lira (TRY) unless otherwise stated.)",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/content/dam/halkbank/en/investor-relations/financial-information/annual-reports/%C4%B1ntegrated-annual-report-2023.pdf",
+     "title": "into the new century",
+     "content": "31, 2023.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.halkbank.com.tr/en/investor-relations/halkbank-capital-markets-day-announcement",
+     "title": "Halkbank Capital Markets Day Announcement",
+     "content": "THE INVITATION DOES NOT CONSTITUTE AN OFFER TO SELL, OR A SOLICITATION OF AN OFFER TO BUY, ANY SECURITIES.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q574606-fr",
+   "language": "fr",
+   "category": "university",
+   "qid": "Q574606",
+   "query": "Université libre de Bruxelles conditions d'admission",
+   "candidates": [
+    {
+     "url": "https://www.ulb.be/fr/inscriptions/etudiants-francais",
+     "title": "Étudiants français",
+     "content": "Pour être admis dans tout programme de bachelier, vous devez être titulaire de votre diplôme de fin d'études secondaires (dans votre cas, le",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.ulb.be/fr/inscriptions",
+     "title": "inscriptions",
+     "content": "1. Préparer votre dossier 2. Déposer votre candidature 3.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.studyu.org/en/university-ulb",
+     "title": "Université libre de Bruxelles (ULB): Admission",
+     "content": "Most non-EU nationals pay $6,100 (€5,369) a year in 2026/27 for any bachelor's or master's programme. Non-EU applicants living outside the EU",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.globaladmissions.com/university/universite-libre-de-bruxelles/admissions",
+     "title": "Université Libre de Bruxelles Admissions Guide (2026)",
+     "content": "For first-year undergraduate admission, you will generally need a secondary-school qualification that gives you access to higher education and meets the program's",
+     "label": "secondary"
+    },
+    {
+     "url": "https://studacy.com/fr/universites/ulb",
+     "title": "Inscription à l'ULB pour étudiants hors UE · Studacy",
+     "content": "L'Université libre de Bruxelles accueille des étudiants de plus de cent nationalités au cœur de la capitale européenne. Voici, étape par étape, ce",
+     "label": "secondary"
+    },
+    {
+     "url": "https://college-council.com/fr/blog/guide-vrije-universiteit-brussel-etudiants-internationaux",
+     "title": "Guide complet pour les étudiants internationaux",
+     "content": "VUB Bruxelles 2026 : QS #294, THE 201-250, 24 % d'étudiants internationaux, UE €1 157/an, hors-EEE €4 960, dossier avant le 31 mars",
+     "label": "secondary"
+    },
+    {
+     "url": "https://app.tychr.com/library/universite-libre-de-bruxelles",
+     "title": "Université Libre de Bruxelles · TYCHR",
+     "content": "Founded in 1834 on the radical principle of free inquiry — free from state and religious authority — ULB is Belgium's most internationally",
+     "label": "secondary"
+    },
+    {
+     "url": "https://college-council.com/it/blog/guida-universite-libre-de-bruxelles-studenti-internazionali",
+     "title": "Guida per Studenti Internazionali",
+     "content": "ULB Bruxelles per studenti internazionali 2026: QS #227, ~33.000 studenti, EU da €835, extra-UE €1.194 + €4.175, 5 premi Nobel, carriere nelle istituzioni",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q58234-ar",
+   "language": "ar",
+   "category": "central_bank",
+   "qid": "Q58234",
+   "query": "مصرف ليبيا المركزي معدل التضخم",
+   "candidates": [
+    {
+     "url": "https://ar.tradingeconomics.com/libya/inflation-cpi",
+     "title": "معدل التضخم في ليبيا",
+     "content": "ارتفع معدل التضخم في ليبيا إلى ٢٠٫٣٪ على أساس سنوي في أكتوبر ٢٠٢٦، متسارعًا من ١٦٫٦٪ في سبتمبر، ليسجل أعلى معدل منذ فبراير ٢٠١٨.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://ar.tradingeconomics.com/libya/inflation-rate-mom",
+     "title": "معدل التضخم الشهري في ليبيا",
+     "content": "معدل التضخم شهريًا في ليبيا بلغ متوسطه 0.55 في المئة من 2004 حتى 2026، حيث وصل إلى أعلى مستوى له على الإطلاق وهو",
+     "label": "secondary"
+    },
+    {
+     "url": "https://cbl.gov.ly/economic_indicators/",
+     "title": "مصرف ليبيا المركزي",
+     "content": "![",
+     "label": "primary"
+    },
+    {
+     "url": "https://ar.tradingeconomics.com/libya/indicators",
+     "title": "المؤشرات الاقتصادية",
+     "content": "الوصول إلى واجهة برمجة التطبيقات: مؤشرات اقتصادية ومالية.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://ar.tradingeconomics.com/libya/consumer-price-index-cpi",
+     "title": "مؤشر أسعار المستهلك في ليبيا CPI",
+     "content": "ارتفع مؤشر أسعار المستهلك في ليبيا إلى ١١٩٫١٠ نقطة في سبتمبر، من ١١٦٫٦٠ نقطة في أغسطس ٢٠٢٦.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://cbl.gov.ly/history/",
+     "title": "مصرف ليبيا المركزي",
+     "content": "�نَّ مصرف ليبيا المركزي مؤسسة مالية مُستقلة ومملوكة بالكامل للدولة الليبية، ويُمثَّل السلطة النقدية بها وقد حدد قانون إنشاء المصرف المركزي والقوانين اللاحقة له",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.aljazeera.net/ebusiness/2026/4/13/%D8%AA%D9%88%D8%AD%D9%8A%D8%AF-%D8%A7%D9%84%D9%85%D9%8A%D8%B2%D8%A7%D9%86%D9%8A%D8%A9-%D9%81%D9%8A-%D9%84%D9%8A%D8%A8%D9%8A%D8%A7-%D8%AE%D8%B7%D9%88%D8%A9-%D9%84%D8%AA%D8%B9%D8%B2%D9%8A%D8%B2",
+     "title": "توحيد الميزانية في ليبيا.. خطوة لتعزيز الانضباط المالي وترشيد النفقات",
+     "content": "الانقسام السياسي أضعف قدرة مصرف ليبيا المركزي على صياغة سياسة نقدية مستقرة وقابلة للاستمرار (رويترز)",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.aljazeera.net/ebusiness/2025/11/14/%D9%84%D9%85%D8%A7%D8%B0%D8%A7-%D9%81%D8%B4%D9%84%D8%AA-%D8%AE%D8%B7%D8%A9-%D8%A5%D9%86%D9%82%D8%A7%D8%B0-%D8%A7%D9%84%D8%AF%D9%8A%D9%86%D8%A7%D8%B1-%D8%A7%D9%84%D9%84%D9%8A%D8%A8%D9%8A",
+     "title": "لماذا فشلت خطة إنقاذ الدينار الليبي؟",
+     "content": "ليبيا ما زالت تعاني من نقص السيولة (رويترز)",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q622683-en",
+   "language": "en",
+   "category": "university",
+   "qid": "Q622683",
+   "query": "University of Graz admission requirements",
+   "candidates": [
+    {
+     "url": "https://internationale-studierende.uni-graz.at/de/bewerbung-bachelor-diplomstudium/",
+     "title": "Bachelor- und Diplomstudium / Zulassung",
+     "content": "High School Diplom) Schulzeugnisse der Oberstufe bei Ländern mit landesweiter Hochschulaufnahmeprüfung*: positive staatliche Hochschulaufnahmeprüfung.",
+     "label": "primary"
+    },
+    {
+     "url": "https://static.uni-graz.at/fileadmin/_files/_administrative_sites/_studienabteilung/Dateien/Einschreibung_und_Zulassung/Einreich-_und_Zulassungsvorgang_EN_KFU.pdf",
+     "title": "SUBMISSION- and ADMISSION-PROCEDURE for first-time enrolment at the University of Graz for the summer semester 2027",
+     "content": "Step 3: If the study requirements are fulfilled and you have received admission – download the \"Application for enrolment\" (\"Antrag auf Einschreibung\"), sign",
+     "label": "primary"
+    },
+    {
+     "url": "https://internationale-studierende.uni-graz.at/de/zulassung/",
+     "title": "Internationale Studierende",
+     "content": "Eine Zulassung ist nur möglich, wenn Sie alle Voraussetzungen erfüllen und alle Dokumente haben.",
+     "label": "primary"
+    },
+    {
+     "url": "https://static.uni-graz.at/fileadmin/_files/_project_sites/_internationale-studierende/Dateien/Antrag_auf_Erteilung_eines_Studienplatzes_E.pdf",
+     "title": "Duration of Education: □ 10 years □ 11 years □ 12 years (or more)",
+     "content": "Duration of Education: 10 years 11 years 12 years (or more)",
+     "label": "primary"
+    },
+    {
+     "url": "https://static.uni-graz.at/fileadmin/_files/_cooperation_sites/_jointdegree/Dokumente/en_checkliste_JP_apostille.pdf",
+     "title": "Microsoft Word - en_checkliste_JP_apostille.docx",
+     "content": "In order to complete the admission procedure, you will need to enroll for your studies via the Mobility-Online platform. You will get an",
+     "label": "primary"
+    },
+    {
+     "url": "https://static.uni-graz.at/fileadmin/_files/_administrative_sites/_international/Dokumente/Incoming/bose_checklist_en.pdf",
+     "title": "Best of South-East application documents",
+     "content": "Master diploma + Master transcript • Bachelor diploma + Bachelor transcript Motivation letter with a special focus on the applicant’s particular interests and",
+     "label": "primary"
+    },
+    {
+     "url": "https://static.uni-graz.at/fileadmin/_files/_cooperation_sites/_jointdegree/Dokumente/en_checkliste_JP_no-auth.pdf",
+     "title": "Microsoft Word - en_checkliste_JP_no-auth.docx",
+     "content": "In order to complete the admission procedure, you will need to enroll for your studies via the Mobility-Online system. You will get an",
+     "label": "primary"
+    },
+    {
+     "url": "https://static.uni-graz.at/fileadmin/_files/_gewi/Studienmanagement/Doktoratsstudium/uni-graz-gewi-curriculum-doctoralprogramme-philosophy24w.pdf",
+     "title": "https://static.uni-graz.at/fileadmin/_files/_gewi/Studienmanagement/Doktoratsstudium/uni-graz-gewi-curriculum-doctoralprogramme-philosophy24w.pdf",
+     "content": "(1) Admission requirements for the degree programme....................................................................................",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q642444-en",
+   "language": "en",
+   "category": "central_bank",
+   "qid": "Q642444",
+   "query": "Central Bank of Argentina inflation rate",
+   "candidates": [
+    {
+     "url": "https://tradingeconomics.com/argentina/inflation-rate-mom",
+     "title": "Argentina Inflation Rate MoM",
+     "content": "Argentina's monthly inflation rate rose to 2.2% in October 2026 from 1.9% in the prior month, marking a six-month high. Utilities recorded",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/argentina/inflation-cpi",
+     "title": "Argentina Inflation Rate",
+     "content": "Year-on-year, Argentina's inflation eased slightly to 33.1% from 33.4%, missing estimates of 32.7%. Inflation Rate in Argentina averaged 186.97 percent from 1944",
+     "label": "secondary"
+    },
+    {
+     "url": "https://es.tradingeconomics.com/argentina/core-inflation-rate",
+     "title": "Tasa de inflación núcleo de Argentina",
+     "content": "La tasa de inflación subyacente en Argentina promedió 77.75 por ciento desde 2017 hasta 2026, alcanzando un máximo histórico de 300 por ciento",
+     "label": "secondary"
+    },
+    {
+     "url": "https://fr.tradingeconomics.com/argentina/core-inflation-rate-mom",
+     "title": "Taux d'inflation de base en Argentine MoM",
+     "content": "Le taux d’inflation sous-jacente mensuel en Argentine s’est établi en moyenne à 4,28 % de 2017 à 2026, atteignant un plus haut",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/argentina/core-inflation-rate",
+     "title": "Argentina Core Inflation Rate",
+     "content": "In the long-term, the Argentina Core Inflation Rate is projected to trend around 27.00 percent in 2027 and 20.00 percent in 2028, according",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bde.es/f/webbe/SES/Secciones/Publicaciones/InformeEconomiaLatinoamericana/2026/S2/Files/EconomiaLatinoamericana_box2_022026_Ing.pdf",
+     "title": "Report on the Latin American economy. Second half of 2026 (update). Box 2 Argentina: Headway in the stabilisation process and challenges for growth",
+     "content": "inflation resumed its downward path, reaching (1.7%) in August, half the March figure ((3.4%)), and core inflation also fell below (2%). These",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.riotimesonline.com/argentina-inflation-july-2026-indec/",
+     "title": "Argentina Inflation 2026",
+     "content": "Inflation totals 19.3% for January–July and 33.8% year-on-year — far from the zero-comma monthly readings President Javier Milei promised for 2026.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/infomondiai.pdf",
+     "title": "Daily Monetary Report",
+     "content": "[PAGE BREAK][1 of 6]",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q7184-fr",
+   "language": "fr",
+   "category": "intergovernmental_organisation",
+   "qid": "Q7184",
+   "query": "Organisation du Traité de l'Atlantique Nord rapport annuel",
+   "candidates": [
+    {
+     "url": "https://nato.int/fr/news-and-events/articles/news/2026/03/26/nato-secretary-generals-annual-report-shows-significant-increase-in-defence-investment-from-europe-and-canada",
+     "title": "Le rapport annuel du secrétaire général de l'OTAN fait apparaître des investissements de défense européens et canadiens en forte hausse",
+     "content": "Ce jeudi (26 mars 2026), le secrétaire général de l'OTAN, Mark Rutte, a présenté son rapport annuel pour 2025, au siège de l'Organisation,",
+     "label": "primary"
+    },
+    {
+     "url": "https://nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report",
+     "title": "Rapport annuel du secrétaire général",
+     "content": "Ce rapport reflète l’évolution de l'environnement de sécurité et présente les principales décisions et activités de l’Alliance pour l’année précédente.",
+     "label": "primary"
+    },
+    {
+     "url": "https://nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report/secretary-generals-annual-report-2025",
+     "title": "Rapport annuel du secrétaire général 2025",
+     "content": "Cette posture est défensive, proportionnée et pleinement conforme aux engagements internationaux des Alliés.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report/the-secretary-general-s-annual-report-2024",
+     "title": "The Secretary General's Annual Report 2024",
+     "content": "En 2024, l’OTAN a procédé à un renforcement significatif de sa posture dans les milieux terrestre, aérien, maritime, cyber et spatial pour pouvoir",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.nato.int/content/dam/nato/webready/documents/Administrative-Tribunal/2021-at-annual-report-fr.pdf",
+     "title": "RAPPORT ANNUEL",
+     "content": "Le présent document est le neuvième rapport annuel du Tribunal administratif de l'Organisation du Traité de l'Atlantique Nord (OTAN). Établi à l'initiative du",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.nato.int/content/dam/nato/webready/documents/publications-and-reports/annual-reports/sgar25-fr.pdf",
+     "title": "Rapport annuel 2025 du secrétaire général",
+     "content": "..",
+     "label": "primary"
+    },
+    {
+     "url": "https://maroc-diplomatique.net/otan-le-maroc-simpose-comme-partenaire-strategique-dans-le-voisinage-sud/",
+     "title": "Le Maroc s’impose comme partenaire stratégique dans le voisinage sud",
+     "content": "Le rapport annuel 2025 de l’OTAN consacre la montée en puissance du Maroc en tant que partenaire stratégique, au moment où l’Alliance intensifie",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.nato.int/cps/fr/natohq/index.htm",
+     "title": "Organisation du Traité de l'Atlantique Nord",
+     "content": "L'OTAN a massivement renforcé sa posture de dissuasion et de défense, renforçant ainsi sa capacité à protéger et à défendre tous les Alliés.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q731100-en",
+   "language": "en",
+   "category": "standards_body",
+   "qid": "Q731100",
+   "query": "GS1 list of standards",
+   "candidates": [
+    {
+     "url": "https://ref-pd.gs1.org/standards/",
+     "title": "GS1 standards repository",
+     "content": "GS1 EANCOM is a GS1 subset of the UN/EDIFACT standard (United Nations Electronic Data Interchange for Administration, Commerce and Transport).",
+     "label": "primary"
+    },
+    {
+     "url": "https://gs1.org/standards",
+     "title": "GS1 Standards",
+     "content": "GS1 Standards to create a common foundation for business by uniquely identifying, accurately capturing and automatically sharing vital information about products, locations, assets",
+     "label": "primary"
+    },
+    {
+     "url": "https://gs1.org/standards/standards-overview",
+     "title": "Standards overview",
+     "content": "![](https://www.gs1.org/sites/default/files/images/GS1_Standards_Related_Icons_identify_RGB.png) Identify ID Keys standards GS1 General Specifications GTIN Management Standard EPC Tag Data Standard (T",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.gs1hk.org/about-us/our-standards",
+     "title": "Benefits of GS1 Standards",
+     "content": "GS1 standards create a common foundation for business by uniquely identifying, accurately capturing and automatically sharing vital information about products, locations, assets and",
+     "label": "secondary"
+    },
+    {
+     "url": "https://ref.gs1.org/standards/",
+     "title": "GS1 standards repository",
+     "content": "This is the persistent repository for all GS1 standards. As new standards are ratified, they will be published in this reference archive and",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.gs1gt.org/servicios/publicaciones/descargas/gs1_estandares.pdf",
+     "title": "The GS1 System of Standards",
+     "content": "standards providing the tools, trust and confidence needed to achieve our vision. GS1 designs and manages a global system of supply chain standards.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.gs1.org/sites/default/files/docs/architecture/AG_Flyer_final.pdf",
+     "title": "AG",
+     "content": "The GS1 system of standards enables the identification of business items and communication of data about these items in ways that can be",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.gs1us.org/industries-and-insights/standards?identification_numbers=global_document_type_identifier_(gdti)",
+     "title": "GS1 Standards At-a-Glance",
+     "content": "GS1 Standards provide a common language and help to create seamless work processes that allow businesses to identify, capture, and share information the",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q743706-fr",
+   "language": "fr",
+   "category": "standards_body",
+   "qid": "Q743706",
+   "query": "Association française de normalisation liste des normes",
+   "candidates": [
+    {
+     "url": "https://www.afnor.org/",
+     "title": "Accueil - Normalisation, édition, formation, certification",
+     "content": "Au contraire : le moyen de tenir votre promesse.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.francenormalisation.fr/les-acteurs-de-la-normalisation/normes-obligatoires/",
+     "title": "Les normes d'application obligatoire – France Normalisation",
+     "content": "Elle précise les différents modes de référence aux normes utilisés par la réglementation française et donne la liste des normes rendues obligatoires.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://normalisation.afnor.org/",
+     "title": "Animateur de la normalisation en France",
+     "content": "Les normes sont faites pour vous et par vous. Bienvenue dans nos commissions de normalisation…",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.francenormalisation.fr/vue-densemble-normalisation/",
+     "title": "AFNOR et les organismes délégués...",
+     "content": "AFNOR est le membre français du CEN et de l’ISO, de même que le Comité Électrotechnique Français (AFNOR-CEF) est membre du CENELEC et de l’IEC.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://fr-academic.com/dic.nsf/frwiki/1041640",
+     "title": "Liste de normes nf",
+     "content": "1 Normes de dessin (NF E) 2 Pictogrammes (NF C, E, X) 3 Normes d'électricité (NF C) 4 Normes sur les méthodes de travail",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.boutique.afnor.org/fr-fr/normes/normes-phares",
+     "title": "Découvrez les normes les plus utilisées et appliquées – Afnor Editions",
+     "content": "Parmi les normes de ce type les plus connues, on peut citer la norme française NF C15-100, la plus utilisée des normes électriques.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.wikiwand.com/fr/Liste_de_normes_NF",
+     "title": "Liste de normes NF",
+     "content": "La conformité d'un produit ou d'un équipement à une norme française est un label officiel français, gage de qualité et de sécurité.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://norminfo.afnor.org/faq",
+     "title": "Questions fréquemment posées (FAQ)",
+     "content": "La norme est un document élaboré par consensus au sein d'un organisme de normalisation par sollicitation des représentants de toutes les parties intéressées. Son",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q74693-en",
+   "language": "en",
+   "category": "central_bank",
+   "qid": "Q74693",
+   "query": "Central Bank of Cyprus inflation rate",
+   "candidates": [
+    {
+     "url": "https://www.centralbank.cy/images/media/pdf/CBC_EB_ENG_JUNE_2026.pdf",
+     "title": "Layout 1",
+     "content": "[PAGE BREAK][1 of 34]",
+     "label": "primary"
+    },
+    {
+     "url": "https://tradingeconomics.com/cyprus/inflation-cpi",
+     "title": "Cyprus Inflation Rate",
+     "content": "The annual inflation rate in Cyprus increased to 4.37% in October 2026 from 3.69% in the previous month, reaching its highest level since",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/cyprus/inflation-cpi/news/573364",
+     "title": "Cyprus Inflation Rate Eases Slightly in July",
+     "content": "The annual inflation rate in Cyprus rose to 4.79% in November 2026, the highest since March 2023, from 4.37% in October.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/cyprus/harmonised-inflation-rate-yoy",
+     "title": "Cyprus Harmonised Inflation Rate YoY",
+     "content": "Harmonised Inflation Rate YoY in Cyprus averaged 2.05 percent from 1997 until 2026, reaching an all time high of 10.60 percent in",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/cyprus/inflation-cpi/news/580889",
+     "title": "Cyprus Inflation Accelerates to 3-Year High",
+     "content": "The annual inflation rate in Cyprus rose to 3.52% in August 2026 from 2.93% in the previous month, marking the largest increase since",
+     "label": "secondary"
+    },
+    {
+     "url": "https://tradingeconomics.com/cyprus/inflation-cpi/news/590503",
+     "title": "Cyprus Inflation Remains at 3-Year High",
+     "content": "The annual inflation rate in Cyprus rose to 4.79% in November 2026, the highest since March 2023, from 4.37% in October. Food and",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.gov.cy/media/sites/11/2026/03/MOC-Jun-2026-EN.pdf",
+     "title": "https://www.gov.cy/media/sites/11/2026/03/MOC-Jun-2026-EN.pdf",
+     "content": "9 5.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.centralbank.cy/images/media/pdf/Macroeconomic_Projections_of_the_Central_Bank_of_Cyprus_June_2026.pdf",
+     "title": "Macroeconomic Projections of the Central Bank of Cyprus for the Economy of Cyprus",
+     "content": "Specifically, it analyses Gross Domestic Product (GDP), unemployment, inflation, as well as inflation excluding energy and food (core inflation), together with a brief",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q7809-ar",
+   "language": "ar",
+   "category": "intergovernmental_organisation",
+   "qid": "Q7809",
+   "query": "منظمة الامم المتحدة للتربية والعلوم والثقافة التقرير السنوي",
+   "candidates": [
+    {
+     "url": "https://www.unesco.org/gem-report/ar/publication/inclusion-and-education",
+     "title": "Global Education Monitoring Report",
+     "content": "بتمعن مسألة الشمول والتعليم.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/ar",
+     "title": "بناء السلام عبر التعليم والعلم والثقافة والاتصال والمعلومات",
+     "content": "تحت شعار المياه وقدرة المحيطات على الصمود، وتلفت اليونسكو الانتباه بهذه المناسبة إلى الغلاف الجليدي، أي المناطق المتجمدة على سطح الأرض، بما فيها الكتل الجليدية",
+     "label": "primary"
+    },
+    {
+     "url": "https://unesco.org/ar/homepage?language=en/information",
+     "title": "بناء السلام عبر التعليم والعلم والثقافة والاتصال والمعلومات",
+     "content": "الدورة الحادية والثلاثون لمؤتمر الأطراف: حماية مخزوننا من المياه تُعقد الدورة الحادية والثلاثون لمؤتمر الأطراف في أنطاليا، تركيا (9-20 تشرين الثاني/نوفمبر 2026)",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/fr",
+     "title": "Construire la paix par l'éducation, la science, la culture, la communication et l'information",
+     "content": "![",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/es",
+     "title": "Construyendo la Paz a través de la Educación, la Ciencia y la Cultura, la comunicación y la información",
+     "content": "Asimismo, la UNESCO también reúne a mujeres expertas y líderes para promover soluciones con perspectiva de género y apoyar a la próxima generación de",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/ar/homepage?itok=ejtXVfKt",
+     "title": "بناء السلام عبر التعليم والعلم والثقافة والاتصال والمعلومات",
+     "content": "الدورة الحادية والثلاثون لمؤتمر الأطراف: حماية مخزوننا من المياه تُعقد الدورة الحادية والثلاثون لمؤتمر الأطراف في أنطاليا، تركيا (9-20 تشرين الثاني/نوفمبر 2026) تحت شعار",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/ar/about-us",
+     "title": "تعريف بالمنظمة",
+     "content": "اليونسكو هي منظمة الأمم المتحدة للتربية والعلم والثقافة، وهي وكالة متخصصة مكرَّسة لتعزيز إنسانيتنا المشتركة من خلال تدعيم التربية والعلم والثقافة والاتصال.",
+     "label": "primary"
+    },
+    {
+     "url": "https://unesco.org/gem-report/ar/advisory-board",
+     "title": "Global Education Monitoring Report",
+     "content": "ويجتمع المجلس مرة في السنة لتقديم الإرشادات والملاحظات للفريق المعني بالتقرير.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q7809-fr",
+   "language": "fr",
+   "category": "intergovernmental_organisation",
+   "qid": "Q7809",
+   "query": "Organisation des Nations unies pour l'éducation, la science et la culture rapport annuel",
+   "candidates": [
+    {
+     "url": "https://unesdoc.unesco.org/in/rest/annotationSVC/DownloadWatermarkedAttachment/attach_import_a6101dd4-24d9-4640-be78-1715e58160d3?_=375628mul.pdf&amp",
+     "title": "https://unesdoc.unesco.org/in/rest/annotationSVC/DownloadWatermarkedAttachment/attach_import_a6101dd4-24d9-4640-be78-1715e58160d3?_=375628mul.pdf&amp",
+     "content": "The 2020 Annual Report of National Commissions for UNESCO reflects the exemplary ways in which the National Commissions of Member States and Associate",
+     "label": "primary"
+    },
+    {
+     "url": "https://unesdoc.unesco.org/ark:/48223/pf0000375628",
+     "title": "National Commissions for UNESCO",
+     "content": "The 2020 Annual Report of National Commissions for UNESCO reflects the exemplary ways in which the National Commissions of Member States and Associate",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/fr/publication/rapport-annuel-2025-bureau-regional-multisectoriel-de-lunesco-pour-lafrique-de-louest",
+     "title": "Bureau régional multisectoriel de l’UNESCO pour",
+     "content": "[",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/reports/gem-report/fr/2026-access-equity",
+     "title": "Global Education Monitoring Report - Reports",
+     "content": "- Contrairement au programme Éducation pour tous (EPT) lancé en 1990, qui était axé sur l'éducation, les ODD incarnent une conception plus large du",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/en/articles/unesco-presents-policy-insights-2026-global-education-monitoring-report-access-and-equity-countdown",
+     "title": "UNESCO presents policy insights from the 2026 Global Education",
+     "content": "The GEM Report is an independent annual report that monitors progress towards Sustainable Development Goal 4 (SDG 4) and the commitment to ensure",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/gem-report/en?hub=343",
+     "title": "2026 GEM Report: Access and equity",
+     "content": "The 2026 Global Education Monitoring Report explores how access to education can be accelerated in the final stretch to 2030. The challenge is",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/gem-report/fr",
+     "title": "Global Education Monitoring Report",
+     "content": "Ils analysent les taux de non-scolarisation et d'achèvement et d'achèvement dans l'enseignement primaire et secondaire, ainsi que les taux de scolarisation et",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.unesco.org/gem-report/ar/publication/inclusion-and-education",
+     "title": "Global Education Monitoring Report",
+     "content": "وغيره من غايات هذا الهدف، ولا سيما الغاية 4-5 بشأن المساواة بين الجنسين والغاية 4-أ بشأن البيئة التعليمية.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q795074-en",
+   "language": "en",
+   "category": "statistics_office",
+   "qid": "Q795074",
+   "query": "Instituto Nacional de Estadística y Geografía population census results",
+   "candidates": [
+    {
+     "url": "https://en.www.inegi.org.mx/programas/ccpv/cpvsh/",
+     "title": "Census and intercensal historical series (1990-2020)",
+     "content": "The National Institute of Statistics and Geography (INEGI) by law, is responsible for generating and coordinating the integration of statistical and geographical information",
+     "label": "primary"
+    },
+    {
+     "url": "https://inegi.org.mx/",
+     "title": "Instituto Nacional de Estadística y Geografía (INEGI)",
+     "content": ".",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.www.inegi.org.mx/programas/ccpv/2020/",
+     "title": "Census of Population and Housing (CPV) 2020",
+     "content": "A little more than 147 thousand interviewers participated in it, and they covered nearly two million square kilometers of the national territory, visiting",
+     "label": "primary"
+    },
+    {
+     "url": "https://inegi.org.mx/servicios/widgets-cpv/",
+     "title": "Resultados de Censo de Población",
+     "content": "En la pantalla se visualiza el total de la población (general, hombres y mujeres) a nivel nacional, por entidad federativa y municipio. En",
+     "label": "primary"
+    },
+    {
+     "url": "https://inegi.org.mx/inegi/contenido/infoest.html",
+     "title": "Quienes somos. Información estadística",
+     "content": "El Instituto genera estadística básica, la cual obtiene de tres tipos de fuentes: censos, encuestas y registros administrativos, así como estadística derivada,",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.www.inegi.org.mx/programas/ccpv/1980/",
+     "title": "X General Census of Population and Housing (CPV) 1980",
+     "content": "The General Census of Population and Housing 1980 was the tenth of its kind carried out in the country. Like the previous censuses,",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.www.inegi.org.mx/programas/ccpv/1950/",
+     "title": "Seventh General Census of Population (CPV) 1950",
+     "content": "The General Census of Population and Housing 1950 was the seventh of its kind carried out in the country. Like the previous censuses,",
+     "label": "primary"
+    },
+    {
+     "url": "https://en.www.inegi.org.mx/programas/ccpv/1970/",
+     "title": "IX General Census of Population (CPV) 1970",
+     "content": "The General Census of Population and Housing 1970 was the ninth of its kind carried out in the country. Like the previous censuses,",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q806180-en",
+   "language": "en",
+   "category": "central_bank",
+   "qid": "Q806180",
+   "query": "Central Bank of Bolivia inflation rate",
+   "candidates": [
+    {
+     "url": "https://www.bcb.gob.bo/?q=indicadores_inflacion",
+     "title": "Indicadores de Inflación",
+     "content": "31 Diciembre 2021 | 0.90%",
+     "label": "primary"
+    },
+    {
+     "url": "https://tradingeconomics.com/bolivia/inflation-cpi",
+     "title": "Bolivia Inflation Rate",
+     "content": "The annual inflation rate in Bolivia rose to 7.08% in October 2026, following a 5.70% gain in the previous month, marking the highest",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bcb.gob.bo/webdocs/politicasbcb/IEF%20jul26%20VF.pdf",
+     "title": "INFORME DE ESTABILIDAD FINANCIERA",
+     "content": "[PAGE BREAK][1 of 102]",
+     "label": "primary"
+    },
+    {
+     "url": "https://tradingeconomics.com/bolivia/inflation-rate-mom",
+     "title": "Bolivia Inflation Rate MoM",
+     "content": "Inflation Rate MoM in Bolivia averaged 2.57 percent from 1967 until 2026, reaching an all time high of 182.60 percent in February of",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.riotimesonline.com/bolivia-inflation-september-2026",
+     "title": "Bolivia Inflation Rises to 5.70% as Tomatoes Jump 38%",
+     "content": "Bolivia inflation reached 5.70% over 12 months, up from 5.02% in August, and prices are 3.88% higher than in December.",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.ine.gob.bo/index.php/bolivia-reporto-una-variacion-positiva-de-014-en-el-indice-de-precios-al-consumidor-en-abril-de-2026/",
+     "title": "Bolivia reportó una variación positiva de 0,14% en el Índice de Precios al Consumidor en abril de 2026",
+     "content": "Con este resultado, la inflación acumulada en lo que va del año alcanzó un 0,47%, mientras que la variación a doce meses se",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.prensalibre.com/ahora/internacional/bolivia-acumula-una-inflacion-del-6-03-hasta-octubre-de-2026/",
+     "title": "Bolivia acumula una inflación del 6.03% hasta octubre de 2026",
+     "content": "En agosto, el Banco Central de Bolivia había proyectado una inflación del 9.22% para el cierre de 2026, mientras que el Gobierno presentó",
+     "label": "secondary"
+    },
+    {
+     "url": "https://www.bcb.gob.bo/",
+     "title": "Banco Central de Bolivia",
+     "content": "USD./O.T.F.",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q806693-fr",
+   "language": "fr",
+   "category": "central_bank",
+   "qid": "Q806693",
+   "query": "Banque de Montréal taux d'inflation",
+   "candidates": [
+    {
+     "url": "https://fr.tradingeconomics.com/canada/core-inflation-rate-mom",
+     "title": "Taux d'inflation de base Canada MoM",
+     "content": "Le taux d'inflation de base MoM au Canada a en moyenne 0,19 pour cent de 1984 jusqu'en 2026, atteignant un niveau record de 1,00",
+     "label": "secondary"
+    },
+    {
+     "url": "https://commercial.bmo.com/fr/ca/nouvelles/le-point-sur-leconomie-perspectives-pour-2027/",
+     "title": "Le point sur l’économie",
+     "content": "![Le point sur l’économie : Perspectives pour 2027](https://www.youtube.com/embed/MM40_VDcpBw?enablejsapi=1&amp;origin=https%3A%2F%2Fwww.bmo.com) POINTS CLÉS À RETENIR BMO prévoit une croissance plus",
+     "label": "primary"
+    },
+    {
+     "url": "https://marchesdescapitaux.bmo.com/fr/nouvelles/le-point-sur-leconomie-perspectives-pour-2027/",
+     "title": "Le point sur l’économie",
+     "content": "Grâce au soutien supplémentaire attribuable aux mesures décrites dans le budget de 2026 (voir ci-dessous), nous avons revu à la hausse nos prévisions",
+     "label": "primary"
+    },
+    {
+     "url": "https://nesbittburns.bmo.com/groupeblanchard/blog/833087-Perspectives--stratgie-hebdomadaire--Dexcellentes-attentes-inflationnistes--Partie-I",
+     "title": "D’excellentes attentes inflationnistes – Partie I",
+     "content": "![immeubles de bureaux avec graphique linéaire boursier superpose.](/da-portlet/../delegate/services/file/833079/content) « L’inflation est aussi violente qu’un agresseur, aussi effrayante qu’un voleu",
+     "label": "primary"
+    },
+    {
+     "url": "https://fr.tradingeconomics.com/canada/inflation-rate-mom",
+     "title": "Taux d'inflation mensuel au Canada",
+     "content": "Le taux d'inflation MoM au Canada a en moyenne 0,29 pour cent de 1950 jusqu'en 2026, atteignant un niveau record de 2,60 pour",
+     "label": "secondary"
+    },
+    {
+     "url": "https://nesbittburns.bmo.com/groupe.conseil.fortin.et.foucault/blog/836492-Perspectives--stratgie-hebdomadaire--Dexcellentes-attentes-inflationnistes--Partie-II",
+     "title": "D’excellentes attentes inflationnistes – Partie II",
+     "content": "Les taux des obligations américaines à 10 ans sont restés obstinément supérieurs aux fourchettes récentes, tandis que les actions ont atteint de nouveaux sommets.",
+     "label": "primary"
+    },
+    {
+     "url": "https://privatewealth.bmo.com/kanyika.mangachi/blog/833087-Perspectives--stratgie-hebdomadaire--Dexcellentes-attentes-inflationnistes--Partie-I?lang=fr_CA",
+     "title": "D’excellentes attentes inflationnistes – Partie I",
+     "content": "La semaine dernière, les indices des prix pour les ménages et les entreprises aux États-Unis ont signalé une hausse de l’inflation qui a",
+     "label": "primary"
+    },
+    {
+     "url": "https://georgesmatar.ca/articles/inflation-quebec-immobilier/",
+     "title": "Quel sera le taux d'inflation au Québec en 2027?",
+     "content": "Pour 2027, le ministère des Finances du Québec projette une inflation de 2,1 % au Québec dans son Rapport préélectoral du 17 août",
+     "label": "secondary"
+    }
+   ]
+  },
+  {
+   "id": "Q8475-fr",
+   "language": "fr",
+   "category": "intergovernmental_organisation",
+   "qid": "Q8475",
+   "query": "Interpol rapport annuel",
+   "candidates": [
+    {
+     "url": "https://www.interpol.int/content/download/23674/file/Annual_Report%202024_EN.pdf",
+     "title": "INTERPOL ANNUAL REPORT 2024",
+     "content": "This Annual Report tells the story of a year marked by progress and purpose — a year in which our Organization stood at the",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.interpol.int/content/download/22267/file/INTERPOL%2520Annual%2520Report%25202023%2520EN.pdf",
+     "title": "https://www.interpol.int/content/download/22267/file/INTERPOL%2520Annual%2520Report%25202023%2520EN.pdf",
+     "content": "(Democratic Rep.)",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.interpol.int/en/content/download/25282/file/GA-2026-94-RES-03%20E%20FinancialReport2025.pdf",
+     "title": "Resolution No. 3",
+     "content": "- the Regional Bureau Reserve Fund decreases by EUR 493,000.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www-staging.interpol.int/en/content/download/4996/file/Annual%20Report%202016-EN.pdf",
+     "title": "https://www-staging.interpol.int/en/content/download/4996/file/Annual%20Report%202016-EN.pdf",
+     "content": "24 hours a day, 365 days a year.",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.interpol.int/en/content/download/4994/file/Annual%20Report%202014-EN.pdf?inLanguage=eng-GB&version=8",
+     "title": "https://www.interpol.int/en/content/download/4994/file/Annual%20Report%202014-EN.pdf?inLanguage=eng-GB&version=8",
+     "content": "Jürgen Stock was a Vice-President of Germany’s Bundeskriminalamt. He had previously served as Vice-President for Europe on INTERPOL’s Executive Committee. His vision for",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.interpol.int/en/content/download/5258/file/Annual%20Report%202017-EN.pdf?inLanguage=eng-GB&version=10",
+     "title": "https://www.interpol.int/en/content/download/5258/file/Annual%20Report%202017-EN.pdf?inLanguage=eng-GB&version=10",
+     "content": "I am pleased to introduce the Annual Report for 2017, a year in which INTERPOL renewed its commitment to providing operationally relevant support",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.interpol.int/content/download/7209/file/INTERPOL%2520Financial%2520Statements%25202017.pdf",
+     "title": "198th session",
+     "content": "ANNUAL FINANCIAL REPORT 2017....................................................................................",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.interpol.int/en/content/download/4920/file/Annual%20Report%202005-EN.pdf?inLanguage=eng-GB&version=5",
+     "title": "https://www.interpol.int/en/content/download/4920/file/Annual%20Report%202005-EN.pdf?inLanguage=eng-GB&version=5",
+     "content": "Interpol is the world's largest international police organization, with 184 member countries. Created in 1923, it facilitates cross-border police co-operation, and supports",
+     "label": "primary"
+    }
+   ]
+  },
+  {
+   "id": "Q908324-en",
+   "language": "en",
+   "category": "listed_company",
+   "qid": "Q908324",
+   "query": "Brookfield Corporation investor relations",
+   "candidates": [
+    {
+     "url": "https://bn.brookfield.com/",
+     "title": "Brookfield Corporation",
+     "content": "Brookfield Corporation is a global investment firm focused on building long-term wealth for institutions and individuals. We operate through three distinct but connected",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.brookfield.com/shareholders",
+     "title": "Shareholders",
+     "content": "For investors who want exposure to the entire Brookfield ecosystem—from asset management to wealth solutions to our operating businesses—Brookfield Corporation (BN) is the way",
+     "label": "primary"
+    },
+    {
+     "url": "https://bn.brookfield.com/events-news/investor-presentations",
+     "title": "Investor Presentations",
+     "content": "|",
+     "label": "primary"
+    },
+    {
+     "url": "https://bn.brookfield.com/share-information/faqs",
+     "title": "Brookfield Corporation",
+     "content": "For more information please contact TSX Trust directly at: Toll-free: 1-800-387-0825 (in the U.S. and Canada)",
+     "label": "primary"
+    },
+    {
+     "url": "https://bn.brookfield.com/reports-filings/annual-reports",
+     "title": "Quarterly and Annual Financial Reports",
+     "content": "Publisher: Brookfield Corporation og:title: Quarterly and Annual Financial Reports meta_date_publishdate_brookfield_bn: 2026-11-19T09:17:31Z Quarterly and Annual Financial Reports | Brookfield Corpora",
+     "label": "primary"
+    },
+    {
+     "url": "https://www.brookfield.com/2025-brookfield-corporation-annual-report",
+     "title": "2025 Brookfield Corporation Annual Report",
+     "content": "We had a record year with $112 billion of fundraising, $91 billion of assets sold, and approximately $175 billion of assets financed. This",
+     "label": "primary"
+    },
+    {
+     "url": "https://bn.brookfield.com/sites/brookfield-bn-v2/files/brookfield-bn/reports-filings/investor-downloads/management-circular/2026/2026-brookfield-corporation-notice-of-meeting.pdf",
+     "title": "2026 Brookfield Corporation Notice of Meeting",
+     "content": "An Annual and Special Meeting of Shareholders of Brookfield Corporation (“BN”)",
+     "label": "primary"
+    },
+    {
+     "url": "https://bn.brookfield.com/sites/brookfield-bn-v2/files/brookfield-bn/reports-filings/investor-downloads/management-circular/2026/transaction-summary-and-shareholder-next-steps-v1.pdf",
+     "title": "Transaction Summary and Shareholder Next Steps",
+     "content": "Corporation (\"BN\") and Brookfield Wealth Solutions Ltd. (\"BWS\") under a new publicly traded parent company, Brookfield Corporation Ltd.",
+     "label": "primary"
+    }
+   ]
+  }
+ ]
+}
