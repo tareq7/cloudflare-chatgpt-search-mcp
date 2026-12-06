@@ -73,8 +73,10 @@ function quoteSpan(mapped,q){
 }
 // Internal passage selection settings (docs/passage-selection.md). Not a tool
 // argument. LEGACY_SELECTION reproduces the original windows and scores exactly.
+// The default, chosen on SciFact dev by the pre-registered rule: sentence-aligned
+// windows, plus a marked relaxed fallback when no window reaches the threshold.
 export const LEGACY_SELECTION=Object.freeze({terms:'base',folding:'none',weighting:'count',windows:'grid',fallback:'none'});
-export const PASSAGE_SELECTION=Object.freeze({...LEGACY_SELECTION});
+export const PASSAGE_SELECTION=Object.freeze({...LEGACY_SELECTION,windows:'sentence',fallback:'relaxed'});
 const SELECTION_VALUES=Object.freeze({terms:['base','content'],folding:['none','plural'],weighting:['count','page_idf'],windows:['grid','sentence'],fallback:['none','relaxed']});
 const selectionSettings=selection=>{
  if(!selection||typeof selection!=='object')throw new TypeError('Passage selection must be an object');

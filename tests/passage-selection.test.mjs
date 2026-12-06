@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {selectPassages,verifyPassages,LEGACY_SELECTION,PASSAGE_SELECTION,foldPlural} from '../src/research/passages.js';
+import {searchAndVerify} from '../src/research/orchestrate.js';
+import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
 
 const filler=n=>'filler '.repeat(n).trim();
 const ranges=r=>r.passages.map(p=>[p.start,p.end,p.matched_terms]);
@@ -97,4 +99,32 @@ test('verify_passages never sends fallback-only passages for semantic ranking',a
   rerank:async()=>assert.fail('must not rank fallback passages')});
  assert.ok(r.passages.length>=2);assert.ok(r.passages.every(p=>p.fallback_match));
  assert.equal(r.semantic_rerank.applied,false);
+});
+
+test('passage selection default: sentence-aligned windows and a marked relaxed fallback',async()=>{
+ assert.deepEqual(PASSAGE_SELECTION,{terms:'base',folding:'none',weighting:'count',windows:'sentence',fallback:'relaxed'});
+ const sentences='Some filler sentence goes here. '.repeat(27),evidence='Alpha bravo begins this evidence sentence and runs past the boundary at nine hundred.';
+ const content=sentences+evidence+' '+sentences,at=content.indexOf(evidence);
+ const top=selectPassages(content,'alpha bravo').passages[0];
+ assert.ok(top.start<=at&&top.end>=at+evidence.length&&top.end-top.start<=900);
+ const r=selectPassages(twoShort,SIX);
+ assert.ok(r.passages.length&&r.passages.every(p=>p.fallback_match===true&&p.matched_terms===r.minimum_matching_terms-1));
+ assert.equal(selectPassages('storage is common.','storage benchmark latency').passages.length,0);
+ const v=await verifyPassages({}, {url:'https://example.com/doc',query:SIX},{direct:async()=>({url:'https://example.com/doc',content:twoShort})});
+ assert.ok(v.passages.every(p=>p.fallback_match===true));
+ assert.ok(TOOL_OUTPUT_SCHEMAS.verify_passages.safeParse(v).success);
+});
+
+test('search_and_verify: fallback-only passages give the same claim verification as no passages',async()=>{
+ const excerpt='Cloudflare Workers Free plan CPU limit is 10 ms per request.';
+ const run=passages=>searchAndVerify({},{queries:['cloudflare free cpu limit'],verify_top:1,verify_claims:true,claims:[{subject:'Cloudflare Workers Free plan',metric:'CPU limit',value:10,source_url:'https://developers.cloudflare.com/workers/limits',quote:excerpt}]},{
+  search:async()=>({queries:['cloudflare free cpu limit'],routing:{category:'technical',providers:['tavily'],reason:'configured_broad_indexes'},providers:[{provider:'tavily',query:'cloudflare free cpu limit'}],errors:[],partial:false,
+   results:[{url:'https://developers.cloudflare.com/workers/limits',title:'Limits',content:'Limits page.',independence_unit:'cloudflare.com',queries:['cloudflare free cpu limit']}]}),
+  verify:async(_env,a)=>({url:a.url,title:'Limits',extraction:'direct',source_flags:[],minimum_matching_terms:3,passages}),
+ });
+ const passage={start:0,end:excerpt.length,matched_terms:2,quote_match:false,flags:[],quarantined:false,untrusted_excerpt:excerpt};
+ const none=await run([]),fallback=await run([{...passage,fallback_match:true}]),strict=await run([{...passage,matched_terms:3}]);
+ assert.ok(TOOL_OUTPUT_SCHEMAS.search_and_verify.safeParse(fallback).success);
+ assert.deepEqual(fallback.claim_verification,none.claim_verification);
+ assert.notDeepEqual(strict.claim_verification,none.claim_verification);
 });

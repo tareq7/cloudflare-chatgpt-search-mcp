@@ -1,6 +1,6 @@
 # Passage selection in verify_passages: failure analysis and experiments
 
-`selectPassages` (src/research/passages.js) scores fixed 900-character windows every 600 characters by the number of distinct query terms they contain, keeps windows with at least `minimum_matching_terms = min(q, max(2, ceil(0.4 q)))` matches, and returns up to 3 non-overlapping windows. This document records why it misses evidence on the SciFact development split, the candidate changes and the rule for choosing among them (both fixed before any candidate was evaluated), and the results.
+At 48926db, `selectPassages` (src/research/passages.js) scored fixed 900-character windows every 600 characters by the number of distinct query terms they contain, kept windows with at least `minimum_matching_terms = min(q, max(2, ceil(0.4 q)))` matches, and returned up to 3 non-overlapping windows. This document records why it missed evidence on the SciFact development split, the candidate changes and the rule for choosing among them (both fixed before any candidate was evaluated), and the results.
 
 Benchmark method, hit definition and regression rule: [benchmarks.md](benchmarks.md). A hit means the passages contain a whole annotated evidence sentence. SciFact text is not reproduced here; cases are cited by pair ID (`claim:document`).
 
@@ -170,11 +170,107 @@ node scripts/benchmarks/passage-cpu.mjs $W/passages-dev.json $W/cpu.json --refer
 
 ## 6. Experiments
 
-Pending.
+All experiments use dev only. `selectPassages` takes the internal `selection` option (`LEGACY_SELECTION` reproduces the 48926db output byte for byte; checked on 7,140 dev calls with and without quotes). `scripts/benchmarks/passage-experiments.mjs` scores each configuration with the passage benchmark and compares it per pair with legacy (claims as clusters, 2,000 resamples). It applies the benchmarks.md regression rule against the dev baseline of 48926db (G1), checks the quote metrics (G2), times both CPU scenarios interleaved against the 48926db copy (G3) and reports the fallback precision (G5). G4 (`npm test` with the configuration as the default, no existing test edited) was run by hand, temporarily editing `PASSAGE_SELECTION` and reverting without a commit.
+
+```sh
+node scripts/benchmarks/passage-experiments.mjs $W/passages-dev.json $W/experiments-dev.json --reference <copy of 48926db>/src/research/passages.js --baseline <dev baseline of 48926db>
+```
+
+Without `--configs` the runner evaluates every configuration below in order and adds the comparison with K4 used in step 4. A rerun reproduces every number except the CPU times; across two runs the CPU ratios moved by at most 0.05, and none came near 1.20.
+
+Implementation details, fixed before evaluation and without effect on any per-pair score:
+- K3: the window set W for df is the regular windows of the active scheme (grid or sentence). The quote's own window does not enter df; it ranks first by tier anyway. The selection metrics run without a quote, so this choice cannot change a score.
+- K4: a piece cut at a multiple of 600 keeps its start, so unpunctuated text keeps the grid starts exactly.
+- K5: the fallback also stays off when the quote is in the text but its window cannot be returned (longer than the excerpt limit), so that "a found quote" always disables it. Quote metrics read only `quote_status`, which the fallback does not touch.
+
+### Step 1: each candidate alone
+
+Means on dev, with the paired difference from legacy and its claim-clustered 95% interval. T2 is lower-is-better. CPU is the ratio of interleaved medians against 48926db, as measured at decision time.
+
+| Config | T1 long hit@1 | T2 single no passage | T3 single hit@1 | T4 long hit@3 | T5 single hit@3 | G1 regressions | G2 | G3 CPU query / quote | G4 | Useful |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| legacy | 0.316 | 0.144 | 0.507 | 0.541 | 0.761 | none | yes | 1.028 / 1.011 | (default) | |
+| K1 terms content | 0.297 (−0.019 [−0.054, +0.015]) | 0.201 (+0.057 [+0.009, +0.107]) | 0.478 (−0.029 [−0.078, +0.021]) | 0.517 (−0.024 [−0.066, +0.015]) | 0.713 (−0.048 [−0.096, +0.000]) | all 8 selection metrics | yes | 1.027 / 0.999 | not run | no: not eligible |
+| K2 plural folding | 0.301 (−0.014 [−0.044, +0.014]) | 0.120 (−0.024 [−0.047, −0.005]) | 0.526 (+0.019 [−0.014, +0.052]) | 0.560 (+0.019 [−0.020, +0.060]) | 0.775 (+0.014 [−0.005, +0.035]) | long hit@1 (mean drop 0.014 > 0.01) | yes | 1.082 / 1.019 | not run | no: not eligible |
+| K3 page IDF | 0.340 (+0.024 [−0.009, +0.058]) | 0.144 (+0.000 [+0.000, +0.000]) | 0.502 (−0.005 [−0.015, +0.000]) | 0.560 (+0.019 [−0.027, +0.069]) | 0.756 (−0.005 [−0.015, +0.000]) | none | yes | 1.020 / 1.009 | not run | no: no interval wholly above zero |
+| K4 sentence windows | 0.359 (+0.043 [+0.005, +0.084]) | 0.139 (−0.005 [−0.015, +0.000]) | 0.569 (+0.062 [+0.015, +0.110]) | 0.560 (+0.019 [−0.032, +0.073]) | 0.770 (+0.010 [−0.009, +0.029]) | none | yes | 0.792 / 1.026 | pass, 970/970 | yes: T1, T3 |
+
+Notes:
+- K1 lowers the threshold less than it lowers the counts. 19 single pairs that had a passage lose it: in 9 the threshold stays the same while windows lose their function-word matches, and in 10 the threshold drops but the counts drop by more (for example, 5 of the 17 terms of 1259:24341590 are function words; its threshold falls from 7 to 5).
+- K2 gains on single no passage (−0.024), but long hit@1 drops by 0.014, beyond the 0.01 tolerance, because folding also raises distractor windows (section 2).
+- K3 helps long hit@1 by 0.024, but the interval includes zero, and it costs 1 single hit@1 pair.
+- G4 for K4: the first `npm test` run with K4 as the default failed 2 tests, both in the new tests/passage-selection.test.mjs, which had assumed the default was legacy. No existing test failed. The new tests were changed to name their settings explicitly (commit 84fd3b0), then `npm test` passed 970/970. No specification changed.
+
+### Steps 2 and 3: combination and pruning
+
+- Step 2: the only useful idea is K4, so C = {K4}. C is eligible (step 1), so nothing is dropped.
+- Step 3: without K4, C is legacy. Legacy is eligible, but T1 is 0.043 and T3 0.062 lower than C's (≥ 0.01), so K4 stays. C = K4.
+
+### Step 4: K5 on top of C
+
+| Config | T1 long hit@1 | T2 single no passage | T3 single hit@1 | T4 long hit@3 | T5 single hit@3 | G1 | G2 | G3 CPU query / quote | G4 | G5 fallback precision |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| K4+K5, vs legacy | 0.359 (+0.043 [+0.005, +0.085]) | 0.048 (−0.096 [−0.147, −0.053]) | 0.636 (+0.129 [+0.070, +0.188]) | 0.560 (+0.019 [−0.029, +0.074]) | 0.852 (+0.091 [+0.047, +0.143]) | none | yes | 0.794 / 1.007 | pass, 970/970 | single 17 of 19 = 0.895 [0.737, 1.000]; long: fires on 0 pairs |
+| K4+K5, vs K4 | +0.000 | −0.091 [−0.144, −0.045] | +0.067 [+0.032, +0.108] | +0.000 | +0.081 [+0.038, +0.129] | | | | | |
+
+K4+K5 is eligible: G5 needs single precision ≥ 0.50, and long is exempt because the fallback fires on fewer than 5 long pairs. T2 improves on C by 0.091 with the interval below zero, so K5 is kept.
+
+### Step 5: result
+
+F = K4 + K5 = `{terms:'base', folding:'none', weighting:'count', windows:'sentence', fallback:'relaxed'}`.
 
 ## 7. Chosen change
 
-Pending.
+`PASSAGE_SELECTION` is now F. Windows start at sentence boundaries and hold as many whole sentences as fit in 900 characters. When no window reaches `minimum_matching_terms` and no quote is found, windows one term short (never fewer than 2 terms) are returned with `fallback_match: true`. The threshold, the term list, the term counts, the non-overlap rule and quote handling are unchanged. Additive output: `fallback_match` (optional boolean) in the passage schema. Fallback passages are never sent for semantic ranking, never displace threshold passages of another PDF page run, and are left out of the claim-verification text in `search_and_verify`. Research sessions and external evidence already require `matched_terms >= minimum_matching_terms`, so they ignore fallback passages.
+
+### Dev before and after (48926db vs F)
+
+Paired difference with claim-clustered 95% interval, from `passages.mjs --baseline` against the 48926db dev baseline, which passes on all 13 rows. Its intervals differ from section 6 in the third decimal because each comparison has its own bootstrap seed.
+
+| Metric | single before | single after | change [95% CI] | long before | long after | change [95% CI] |
+| --- | --- | --- | --- | --- | --- | --- |
+| hit@1 | 0.507 | 0.636 | +0.129 [+0.074, +0.187] | 0.316 | 0.359 | +0.043 [+0.005, +0.084] |
+| hit@3 | 0.761 | 0.852 | +0.091 [+0.045, +0.146] | 0.541 | 0.560 | +0.019 [−0.033, +0.069] |
+| coverage@3 | 0.703 | 0.802 | +0.099 [+0.056, +0.148] | 0.474 | 0.491 | +0.017 [−0.028, +0.064] |
+| no passage | 0.144 | 0.048 | −0.096 [−0.146, −0.051] | 0.005 | 0.000 | −0.005 [−0.015, 0.000] |
+
+Reading from the top of the page (lead) scores single hit@1 0.450 and long hit@1 0.110. Quotes: exact, case/spacing and typographic quotes are found 209 of 209; other-document (209) and altered-number (145) quotes are never matched.
+
+Where the gains come from (failure categories of section 1):
+- Single hit@1 goes from 106 to 133 pairs. Sentence windows add 15 of the 32 boundary cuts (M1), 2 ties (M6), 1 M5 and 1 split pair (NP1) that now has a window reaching the threshold; the fallback adds 14 former no-passage pairs as top hits. 6 former hits are lost because a sentence window that starts earlier now wins.
+- Long hit@1 goes from 66 to 75 pairs: 6 of 12 M1, 3 of 69 M4, 3 of 25 M6, 1 M3 and 1 M5, minus 5 lost hits. Distractor windows with more matched terms (M4) remain the main long-page failure.
+
+### Relaxed fallback precision (dev)
+
+| | single | long |
+| --- | --- | --- |
+| pairs with fallback passages | 19 of 209 | 0 |
+| top 3 contains evidence (precision) | 17 of 19 = 0.895, 95% CI [0.737, 1.000] | n/a |
+| top passage contains evidence | 14 of 19 = 0.737 | n/a |
+| fallback passages that contain evidence | 20 of 27 = 0.741 | n/a |
+| lead hit@1 on the same pairs | 0.737 | n/a |
+| no threshold passage at all (strict no passage) | 29 of 209 = 0.139 | 0 |
+
+Fallback pairs with evidence: 133:16280642, 728:36444198 (top 3 only), 982:2988714, 431:28937856 (top 3 only), 1382:17755060, 873:29025270, 873:3315558, 873:27393799 (top 3 only), 636:24294572, 179:27123743, 1088:37549932, 452:464511, 873:19307912, 859:1982286, 3:14717500, 1221:19736671, 718:17587795. Without evidence: 1049:12486491, 115:33872649. Still no passage (10): 1241:4427392, 275:14241418, 756:2831620 (NP2); 1303:12631697, 1225:9650982 (NP3); 1110:13770184, 261:10697096, 452:12804937, 967:8997410, 239:14079881 (NP5).
+
+On these single abstracts the fallback's top passage is as good as reading from the top (both 0.737): the fallback is marked as weaker evidence for that reason, and is not counted as claim evidence.
+
+### CPU before and after
+
+`passage-cpu.mjs`, 50,000-character page, 300 interleaved calls per module (48926db copy as reference):
+
+| Scenario | 48926db median (p90) | F median (p90) | ratio |
+| --- | --- | --- | --- |
+| query | 7.176 (7.610) ms | 5.720 (6.222) ms | 0.797 |
+| query_quote | 39.014 (40.657) ms | 40.211 (41.672) ms | 1.031 |
+
+Base-against-base noise is within ±2% (section 5). Sentence windows tokenize each sentence once instead of each character about 1.5 times, so the query call is about 20% faster. The quote call costs about the same; it remains above the 10 ms Workers Free limit, as in 48926db.
+
+### Provisional targets
+
+- Long-page top passage ≥ 0.50: not met (0.359, from 0.316). Most long misses are distractor windows that share more claim terms than the evidence window, which lexical counting cannot separate; K2 and K3 did not pass the rule either.
+- Single no passage ≤ 0.07: met on dev (0.048, from 0.144), but only with marked fallback passages. Without them, 29 of 209 pairs (0.139) have no passage that reaches the threshold.
+- Genuine quote detection 100% and false quote acceptance 0%: kept.
 
 ## 8. Holdout
 
