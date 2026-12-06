@@ -8,6 +8,9 @@ These benchmarks score the MCP's own steps on labeled public data. They never ca
 | BEIR ranking (`beir-ranking.mjs`) | `mergeEvidence` reordering of 16 fixed candidates | BEIR SciFact, NFCorpus, FiQA test queries with BM25 candidates (`beir.py`) | development 80 per dataset; holdout the next 80 |
 | SciFact passages (`passages.mjs`) | `verifyPassages` passage selection and quote matching | SciFact claims with annotated evidence sentences (`scifact_passages.py`) | development: validation claims (209 pairs, 188 claims); holdout: train claims (564 pairs) |
 | MIRACL ranking (`miracl-ranking.mjs`) | `mergeEvidence` on dataset-provided candidates, Arabic, English, French | MTEB MIRACLReranking | development, holdout, fresh |
+| Ranking ablation (`ranking-ablation.mjs`) | each signal of the `mergeEvidence` order, blend/cap/prior grids, deduplication and recorded Jina rankings | the BEIR and MIRACL samples above | development via `ablate`; holdout and fresh only via `confirm` |
+
+The ranking ablation, its pre-registered decision rule and its results are in [ranking-ablation.md](ranking-ablation.md).
 
 ## No paid API use
 
