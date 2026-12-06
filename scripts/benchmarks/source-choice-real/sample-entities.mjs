@@ -1,5 +1,5 @@
 // Samples organisations for the real source-choice set from Wikidata.
-//   node scripts/benchmarks/source-choice-real/sample-entities.mjs [--per-class 10] [--pool pool.json]
+//   node scripts/benchmarks/source-choice-real/sample-entities.mjs [--per-class 20] [--pool pool.json] [--save-pool pool.json]
 // For each class the SPARQL query below returns items that are not dissolved
 // (no P576), have an official website (P856) and labels in English, Arabic and
 // French. Eligibility rules, applied mechanically:
@@ -12,10 +12,13 @@
 //    with another item of the pool, so a query names one organisation (several
 //    ministries are labelled just "Ministry of Health");
 //  - an item that matches several classes is kept in the first class listed.
-// Eligible items are ordered by SHA-256 of the QID and the first --per-class are
-// written to entities.json with their labels and P856 values. --pool reuses a
-// saved Wikidata response instead of querying again; the response used for the
-// committed sample is summarised (counts per rule) in entities.json.
+// Protocol v2 (after the pilot, see templates.json): each language has its own
+// sample. English: every eligible item. Arabic and French: eligible items for
+// which that language is an official language (P37) of the item itself or of
+// its country (P17).
+// Within each class and language, items are ordered by SHA-256 of the QID and
+// the first --per-class are sampled. --pool reuses a saved Wikidata response
+// instead of querying again; entities.json records its digest and retrieval time.
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {loadPublicSuffixList,registrableDomainOfUrl} from './psl.mjs';
@@ -24,6 +27,10 @@ const here=name=>new URL(name,import.meta.url);
 export const ENTITIES_PATH=here('entities.json');
 const ENDPOINT='https://query.wikidata.org/sparql';
 const USER_AGENT='cloudflare-chatgpt-search-mcp source-choice-real benchmark (https://github.com/tareq7/cloudflare-chatgpt-search-mcp)';
+export const LANGUAGES=Object.freeze(['en','ar','fr']);
+export const LANGUAGE_ITEMS=Object.freeze({en:'Q1860',ar:'Q13955',fr:'Q150'});
+// Languages whose sample requires the language to be official for the item or its country.
+export const OFFICIAL_LANGUAGE_RULE=Object.freeze(['ar','fr']);
 
 export const CLASSES=Object.freeze([
  {id:'central_bank',description:'central bank (Q66344)',match:'?item wdt:P31 wd:Q66344.'},
@@ -41,13 +48,21 @@ export function sparqlFor(cls){
   '?item rdfs:label ?en. FILTER(LANG(?en)="en") ?item rdfs:label ?ar. FILTER(LANG(?ar)="ar") ?item rdfs:label ?fr. FILTER(LANG(?fr)="fr") '+
   'FILTER NOT EXISTS { ?item wdt:P576 [] } }';
 }
+// Official languages (P37) of the item or of its country (P17), limited to
+// en/ar/fr, for a batch of pool items.
+export function languageSparqlFor(qids){
+ return 'SELECT DISTINCT ?item ?lang WHERE { VALUES ?item {'+qids.map(q=>'wd:'+q).join(' ')+'} VALUES ?lang {'+Object.values(LANGUAGE_ITEMS).map(q=>'wd:'+q).join(' ')+'} '+
+  '{ ?item wdt:P37 ?lang } UNION { ?item wdt:P17 ?country. ?country wdt:P37 ?lang } }';
+}
+const LANGUAGE_BATCH=200;
 
-async function queryClass(cls){
- const url=ENDPOINT+'?format=json&query='+encodeURIComponent(sparqlFor(cls));
+async function query(sparql,what){
+ const url=ENDPOINT+'?format=json&query='+encodeURIComponent(sparql);
  for(let attempt=1;;attempt++){
   const response=await fetch(url,{headers:{'user-agent':USER_AGENT,accept:'application/sparql-results+json'}});
-  if(response.ok)return (await response.json()).results.bindings;
-  if(attempt>=3||![429,500,502,503,504].includes(response.status))throw new Error('Wikidata query for '+cls.id+' failed: HTTP '+response.status);
+  // A query timeout can arrive as a 200 response whose JSON is cut off: retry it like a 5xx.
+  if(response.ok){try{return JSON.parse(await response.text()).results.bindings;}catch(error){if(attempt>=3)throw new Error('Wikidata query for '+what+' returned incomplete JSON: '+error.message);}}
+  else if(attempt>=3||![429,500,502,503,504].includes(response.status))throw new Error('Wikidata query for '+what+' failed: HTTP '+response.status);
   await new Promise(r=>setTimeout(r,attempt*10000));
  }
 }
@@ -58,34 +73,39 @@ export function atSiteRoot(site){
  let u;try{u=new URL(site);}catch{return false;}
  return (u.protocol==='https:'||u.protocol==='http:')&&!u.search&&LANGUAGE_SEGMENT.test(u.pathname);
 }
+const qidOf=binding=>binding.item.value.split('/').pop();
 
-// pool: {classId: bindings[]} as returned by Wikidata. Pure, so tests can run it on a small pool.
-export function sampleEntities(pool,suffixList,{perClass=10}={}){
+// pool: {classId: bindings[]} and languages: [{item, lang}] bindings as returned
+// by Wikidata. Pure, so tests can run it on a small pool.
+export function sampleEntities(pool,languages,suffixList,{perClass=20}={}){
  const items=new Map(),counts={};
  for(const cls of CLASSES){
-  counts[cls.id]={returned:0,duplicate_of_earlier_class:0,site_not_at_root:0,shared_registrable_domain:0,ambiguous_label:0,eligible:0,sampled:0};
+  counts[cls.id]={returned:0,duplicate_of_earlier_class:0,site_not_at_root:0,shared_registrable_domain:0,ambiguous_label:0,eligible:0,sampled:{}};
   for(const b of pool[cls.id]||[]){
-   const qid=b.item.value.split('/').pop();
-   const prior=items.get(qid);
-   if(prior&&prior.class!==cls.id){continue;}
-   const e=prior||{qid,class:cls.id,labels:{en:b.en.value,ar:b.ar.value,fr:b.fr.value},p856:[]};
+   const qid=qidOf(b),prior=items.get(qid);
+   if(prior&&prior.class!==cls.id)continue;
+   const e=prior||{qid,class:cls.id,labels:{en:b.en.value,ar:b.ar.value,fr:b.fr.value},p856:[],official_languages:[]};
    if(!e.p856.includes(b.site.value))e.p856.push(b.site.value);
    items.set(qid,e);
   }
  }
- // Count items (not rows) per class, and items that also matched a later class.
+ const codeOf=Object.fromEntries(Object.entries(LANGUAGE_ITEMS).map(([code,q])=>[q,code]));
+ for(const b of languages){
+  const e=items.get(qidOf(b)),code=codeOf[b.lang.value.split('/').pop()];
+  if(e&&code&&!e.official_languages.includes(code))e.official_languages.push(code);
+ }
  const seenIn=new Map();
- for(const cls of CLASSES)for(const b of pool[cls.id]||[]){const qid=b.item.value.split('/').pop();if(!seenIn.has(qid))seenIn.set(qid,new Set());seenIn.get(qid).add(cls.id);}
- for(const [qid,classes] of seenIn){for(const c of classes){counts[c].returned++;if(c!==items.get(qid).class)counts[c].duplicate_of_earlier_class++;}}
+ for(const cls of CLASSES)for(const b of pool[cls.id]||[]){const qid=qidOf(b);if(!seenIn.has(qid))seenIn.set(qid,new Set());seenIn.get(qid).add(cls.id);}
+ for(const [qid,classes] of seenIn)for(const c of classes){counts[c].returned++;if(c!==items.get(qid).class)counts[c].duplicate_of_earlier_class++;}
  const domainOwners=new Map();
  for(const e of items.values()){
-  e.p856.sort();
+  e.p856.sort();e.official_languages.sort((a,b)=>LANGUAGES.indexOf(a)-LANGUAGES.indexOf(b));
   e.registrable_domains=[...new Set(e.p856.map(s=>{try{return registrableDomainOfUrl(s,suffixList);}catch{return null;}}).filter(Boolean))].sort();
   for(const d of e.registrable_domains){if(!domainOwners.has(d))domainOwners.set(d,new Set());domainOwners.get(d).add(e.qid);}
  }
  const labelKey=(lang,label)=>lang+':'+label.trim().toLowerCase(),labelOwners=new Map();
  for(const e of items.values())for(const [lang,label] of Object.entries(e.labels)){const k=labelKey(lang,label);labelOwners.set(k,(labelOwners.get(k)||0)+1);}
- const sample=[];
+ const entities=new Map(),samples=Object.fromEntries(LANGUAGES.map(l=>[l,[]]));
  for(const cls of CLASSES){
   const eligible=[];
   for(const e of items.values()){
@@ -93,36 +113,53 @@ export function sampleEntities(pool,suffixList,{perClass=10}={}){
    if(!e.p856.every(atSiteRoot)){counts[cls.id].site_not_at_root++;continue;}
    if(e.registrable_domains.some(d=>domainOwners.get(d).size>1)){counts[cls.id].shared_registrable_domain++;continue;}
    if(Object.entries(e.labels).some(([lang,label])=>labelOwners.get(labelKey(lang,label))>1)){counts[cls.id].ambiguous_label++;continue;}
-   eligible.push({...e,sha256:sha256(e.qid)});
+   eligible.push({...e,qid_sha256:sha256(e.qid)});
   }
-  eligible.sort((a,b)=>a.sha256.localeCompare(b.sha256));
+  eligible.sort((a,b)=>a.qid_sha256.localeCompare(b.qid_sha256));
   counts[cls.id].eligible=eligible.length;
-  const picked=eligible.slice(0,perClass);counts[cls.id].sampled=picked.length;
-  picked.forEach((e,i)=>sample.push({qid:e.qid,class:e.class,rank:i+1,qid_sha256:e.sha256,labels:e.labels,p856:e.p856,registrable_domains:e.registrable_domains}));
+  for(const language of LANGUAGES){
+   const pool=OFFICIAL_LANGUAGE_RULE.includes(language)?eligible.filter(e=>e.official_languages.includes(language)):eligible;
+   const picked=pool.slice(0,perClass);
+   counts[cls.id].sampled[language]=picked.length;counts[cls.id]['eligible_'+language]=pool.length;
+   picked.forEach((e,i)=>{samples[language].push({qid:e.qid,class:e.class,rank:i+1});entities.set(e.qid,e);});
+  }
  }
- return {sample,counts};
+ const list=[...entities.values()].sort((a,b)=>CLASSES.findIndex(c=>c.id===a.class)-CLASSES.findIndex(c=>c.id===b.class)||a.qid_sha256.localeCompare(b.qid_sha256))
+  .map(e=>({qid:e.qid,class:e.class,qid_sha256:e.qid_sha256,labels:e.labels,p856:e.p856,registrable_domains:e.registrable_domains,official_languages:e.official_languages}));
+ return {entities:list,samples,counts};
 }
 
 if(process.argv[1]?.endsWith('sample-entities.mjs')){
  const argv=process.argv.slice(2),arg=name=>{const i=argv.indexOf(name);return i>=0?argv[i+1]:undefined;};
- const perClass=Number(arg('--per-class')||10),poolPath=arg('--pool'),savePool=arg('--save-pool');
+ const perClass=Number(arg('--per-class')||20),poolPath=arg('--pool'),savePool=arg('--save-pool');
  if(!Number.isInteger(perClass)||perClass<1)throw new Error('--per-class needs a positive integer');
- let pool,retrieved;
- if(poolPath){({pool,retrieved}=JSON.parse(readFileSync(poolPath,'utf8')));}
- else{pool={};retrieved=new Date().toISOString();for(const cls of CLASSES)pool[cls.id]=await queryClass(cls);}
- if(savePool)writeFileSync(savePool,JSON.stringify({retrieved,pool})+'\n');
+ let saved={};
+ if(poolPath)saved=JSON.parse(readFileSync(poolPath,'utf8'));
+ if(!saved.pool){saved.retrieved=new Date().toISOString();saved.pool={};for(const cls of CLASSES)saved.pool[cls.id]=await query(sparqlFor(cls),cls.id);}
+ if(!saved.languages){
+  saved.languages_retrieved=new Date().toISOString();saved.languages=[];
+  const qids=[...new Set(Object.values(saved.pool).flat().map(qidOf))].sort();
+  for(let i=0;i<qids.length;i+=LANGUAGE_BATCH)saved.languages.push(...await query(languageSparqlFor(qids.slice(i,i+LANGUAGE_BATCH)),'official languages, batch '+(i/LANGUAGE_BATCH+1)));
+ }
+ if(savePool)writeFileSync(savePool,JSON.stringify(saved)+'\n');
  const suffixList=await loadPublicSuffixList();
- const {sample,counts}=sampleEntities(pool,suffixList,{perClass});
+ const {entities,samples,counts}=sampleEntities(saved.pool,saved.languages,suffixList,{perClass});
  const out={
-  schema:1,
+  schema:2,
+  protocol_version:2,
   source:'Wikidata Query Service ('+ENDPOINT+')',
-  retrieved,
-  pool_sha256:sha256(JSON.stringify(pool)),
+  retrieved:saved.retrieved,
+  languages_retrieved:saved.languages_retrieved,
+  pool_sha256:sha256(JSON.stringify(saved.pool)),
+  languages_sha256:sha256(JSON.stringify(saved.languages)),
   per_class:perClass,
-  ordering:'SHA-256 of the QID, ascending, within each class',
+  ordering:'SHA-256 of the QID, ascending, within each class and language',
+  language_rule:'en: every eligible item; ar, fr: eligible items for which the language is an official language (P37) of the item or of its country (P17)',
   classes:CLASSES.map(c=>({id:c.id,description:c.description,sparql:sparqlFor(c)})),
+  language_sparql:languageSparqlFor(['<pool items, '+LANGUAGE_BATCH+' per query>']).replace('wd:<','<'),
   counts,
-  entities:sample
+  samples,
+  entities
  };
  writeFileSync(ENTITIES_PATH,JSON.stringify(out,null,1)+'\n');
  for(const c of CLASSES)console.log(c.id+': '+JSON.stringify(counts[c.id]));

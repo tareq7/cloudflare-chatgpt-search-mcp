@@ -1,0 +1,511 @@
+{
+ "search_date": "2026-12-06",
+ "source": "agent environment web search tool (remote_web_search)",
+ "note": "Pilot under protocol v1 (Arabic and French queries for entities sampled without the official-language rule). Kept for the record; not used in the fixtures. See templates.json protocol_amendment.",
+ "results": {
+  "Q3359554-ar": [
+   {
+    "url": "https://ar.tradingeconomics.com/south-sudan/inflation-cpi",
+    "title": "معدل التضخم في جنوب السودان",
+    "snippet": "انخفض معدل التضخم في جنوب السودان إلى 58.21 بالمئة في مايو، مقارنةً بـ187.80 بالمئة في ديسمبر 2024."
+   },
+   {
+    "url": "https://documents1.worldbank.org/curated/en/806291508505062484/pdf/120563-WP-SSEUUpdatefinal-PUBLIC.pdf",
+    "title": "World Bank Document",
+    "snippet": "Sudan Economic Update. Please send comments to Nora Dihel (ndihel@worldbank.org) and Utz Pape (upape@ worldbank.org)."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/south-sudan/interest-rate",
+    "title": "معدل البنك المركزي في جنوب السودان",
+    "snippet": "حافظ البنك المركزي في جنوب السودان على سعر الفائدة عند 13% خلال اجتماعه في سبتمبر 2025."
+   },
+   {
+    "url": "https://dabafinance.com/en/news/la-banque-centrale-dafrique-du-sud-maintient-ses-taux-en-juillet-2026",
+    "title": "La Banque centrale sud-africaine maintient ses taux à 7 % malgré le choc inflationniste",
+    "snippet": "La Banque centrale sud-africaine a maintenu jeudi son taux de rachat de référence inchangé à 7 %, surprenant ainsi les marchés qui s'attendaient largement"
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/1481411",
+    "title": "التضخم بجنوب السودان عند 682% في سبتمبر",
+    "snippet": "![التضخم بجنوب السودان عند 682% في سبتمبر](https://media.elwatannews.com/media/img/mediaarc/large/12123676561469791941.jpg)"
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/1313713",
+    "title": "معدل التضخم في جنوب السودان يرتفع بأكثر من 660% خلال عام",
+    "snippet": "![معدل التضخم في جنوب السودان يرتفع بأكثر من 660% خلال عام](https://media.elwatannews.com/media/img/mediaarc/large/5069940551470749794.jpg)"
+   },
+   {
+    "url": "https://www.elbalad.news/4564693",
+    "title": "بنك جنوب السودان المركزي يرفع فائدة الإقراض الأساسية إلى 15%",
+    "snippet": "رفع بنك جنوب السودان المركزي، اليوم ، فائدة الإقراض الأساسية إلى 15%، من 10%، وقال إنه يريد التخلص من سيولة زائدة في ظل تراجع"
+   },
+   {
+    "url": "https://www.ainvest.com/fr/news/uganda-shilling-hits-record-central-bank-raising-rates-2610/",
+    "title": "pourquoi la banque centrale augmente les taux d’intérêt ?",
+    "snippet": "- Le shilling ougandais est tombé à son niveau le plus bas depuis 1993."
+   }
+  ],
+  "Q3359554-fr": [
+   {
+    "url": "https://jp.tradingeconomics.com/south-sudan/inflation-rate-mom",
+    "title": "南スーダンインフレ率MoM",
+    "snippet": "2025年5月、南スーダンの消費者物価は前月比2.30%上昇し、4月の2.12%上昇に続いた。"
+   },
+   {
+    "url": "https://br.tradingview.com/symbols/ECONOMICS-SSIRYY/",
+    "title": "Dados Econômicos e Gráfico — South Sudan Inflation Rate YoY — TradingView",
+    "snippet": "A mínima histórica de South Sudan Inflation Rate YoY é −13,97%."
+   },
+   {
+    "url": "https://fr.tradingeconomics.com/south-sudan/inflation-cpi",
+    "title": "Taux d'inflation au Soudan du Sud",
+    "snippet": "Le taux d’inflation au Soudan du Sud est tombé à 58,20 % en mai, contre 187,80 % en décembre 2024."
+   },
+   {
+    "url": "https://www.statista.com/statistics/727347/inflation-rate-in-south-sudan/",
+    "title": "Average inflation rate South Sudan 2031",
+    "snippet": "The average inflation rate in South Sudan was 97.59 percent in 2025. Between 2012 and 2025, the inflation rose by 55.23 percentage points,"
+   },
+   {
+    "url": "https://africa24tv.com/soudan-du-sud-linflation-de-234-enregistree-en-2025/",
+    "title": "l’inflation de 234% enregistrée en 2025 – Africa24 TV",
+    "snippet": "Malgré ces mesures de stabilisation à court terme, le taux directeur de la Banque centrale est maintenu à 13 %."
+   },
+   {
+    "url": "https://fr.tradingeconomics.com/south-sudan/indicators",
+    "title": "INDICATEURS ÉCONOMIQUES",
+    "snippet": "Taux d'inflation | 58.21 | 188 | 549 | -13.97 | Pour Cent |"
+   },
+   {
+    "url": "https://documents1.worldbank.org/curated/en/806291508505062484/pdf/120563-WP-SSEUUpdatefinal-PUBLIC.pdf",
+    "title": "World Bank Document",
+    "snippet": "Sudan Economic Update. Please send comments to Nora Dihel (ndihel@worldbank.org) and Utz Pape (upape@ worldbank.org)."
+   },
+   {
+    "url": "https://www.afdb.org/fr/countries/east-africa/south-sudan/south-sudan-economic-outlook",
+    "title": "Perspectives économiques au Sud-Soudan",
+    "snippet": "La"
+   }
+  ],
+  "Q190360-ar": [
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2020/operational-update/operational-update-arabic.html",
+    "title": "مدير مكتب الإحصاء الأمريكي ستيفن ديلينجهام حول التحديثات التشغيلية",
+    "snippet": "قبل أقل من أسبوع، انطلق التعداد السكاني لسنة 2020 بالكامل، ويتواصل وصول الدعوات في صناديق البريد على مستوى الأمة."
+   },
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2020/update-on-2020-census-field-operations/update-on-2020-census-field-operations-arabic.html",
+    "title": "تحديث مكتب الإحصاء بخصوص العمليات الميدانية للتعداد السكاني لسنة 2020",
+    "snippet": "للتعداد السكاني لسنة 2020 لأسبوعين إضافيين حتى 15 أبريل/نيسان 2020."
+   },
+   {
+    "url": "https://www.test.census.gov/newsroom/press-releases/2023/2020-census-demographic-profile-and-dhc/2020-census-demographic-profile-and-dhc-arabic.html",
+    "title": "مكتب الإحصاء يُصدر البيانات الجديدة للتعداد السكاني لسنة 2020 حول العمر، والنوع، والعرق، والأصل الهسباني، والبيوت، والإسكان",
+    "snippet": "مكتب الإحصاء يُصدر البيانات الجديدة للتعداد السكاني لسنة 2020 حول العمر، والنوع، والعرق، والأصل الهسباني، والبيوت، والإسكان"
+   },
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2021/population-changes-nations-diversity/population-changes-nations-diversity-arabic.html",
+    "title": "إحصائيات التعداد السكاني لسنة 2020 تلقي الضوء على التغييرات في عدد السكان المحليين والتنوع العرقي والإثني للأمة",
+    "snippet": "خاصة بالتعداد السكاني لسنة 2020 (متوفر فقط باللغة الانجليزية) تظهر زيادة في سكان المناطق الحضرية الأمريكية مقارنةً بالعقد الماضي."
+   },
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2020/invitations-to-respond/invitation-to-respond-arabic.html",
+    "title": "التعداد السكاني لسنة 2020 جاهز لأمريكا للإجابة (Arabic)",
+    "snippet": "\"نحن نشجع الجميع على الإجابة بمجرد تلقيهم دعوة التعداد السكاني لسنة 2020\"."
+   },
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2019/ad-can-launch/adcan-arabic.html",
+    "title": "يعلن مكتب الإحصاء الأمريكي بدء العملية الميدانية الرئيسية الأولى للتعداد السكاني لسنة 2020",
+    "snippet": "يعلن مكتب الإحصاء الأمريكي بدء العملية الميدانية الرئيسية الأولى للتعداد السكاني لسنة 2020 For Immediate Release: Monday, August 12, 2019"
+   },
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2020/2020-demographic-analysis-estimates/2020-demographic-analysis-estimates-arabic.html",
+    "title": "مكتب الإحصاء يصدر تقديرات السكان بالتحليل الديموغرافي 2020",
+    "snippet": "For Immediate Release: Tuesday, December 15, 2020 مكتب الإحصاء يصدر تقديرات السكان بالتحليل الديموغرافي 2020 تقدّر الأرقام حجم سكان الأمة بشكل مستقل عن التعداد السكاني لسنة 2020"
+   },
+   {
+    "url": "https://www.stats.gov.sa/ar/organization-of-the-general-authority-for-statistics",
+    "title": "تنظيم الهيئة العامة للإحصاء",
+    "snippet": "جميع الشركات بما فيها الشركات التي تساهم فيها الدولة، والمنشآت الفردية الخاصة، والجمعيات والمؤسسات الأهلية وما في حكمها."
+   }
+  ],
+  "Q190360-fr": [
+   {
+    "url": "https://www.insee.fr/fr/information/2008354",
+    "title": "Les résultats des recensements de la population",
+    "snippet": "Les résultats des recensements de la population L'Insee et la statistique publique Dernière mise à jour le : 25/06/2026 Information sur le recensement"
+   },
+   {
+    "url": "https://www.insee.fr/fr/metadonnees/source/serie/s1321?debut=0",
+    "title": "Recensement de la population",
+    "snippet": "Les résultats du recensement sont également utilisés pour prévoir les équipements collectifs nécessaires (écoles, hôpitaux, etc.)."
+   },
+   {
+    "url": "https://www.insee.fr/fr/information/2880845",
+    "title": "Résultats des millésimes de 2006 à 2022",
+    "snippet": "Les résultats sont disponibles sous forme de base de données et fichiers détail. Les résultats sur un territoire ne sont dorénavant disponibles que"
+   },
+   {
+    "url": "https://www.insee.fr/fr/information/2837787",
+    "title": "Historique des résultats statistiques depuis 1968",
+    "snippet": "Plusieurs fichiers proposent des séries sur les résultats statistiques du recensement de la population."
+   },
+   {
+    "url": "https://www.insee.fr/fr/metadonnees/source/operation/s2150/mandat-institutionnel",
+    "title": "Mandat institutionnel − Recensement de la population 2021",
+    "snippet": "la publication tous les ans des chiffres des populations légales (population municipale, population comptée à part et population totale). Ces chiffres sont"
+   },
+   {
+    "url": "https://www12.statcan.gc.ca/census-recensement/index-fra.cfm",
+    "title": "Recensement de la population",
+    "snippet": "Une collection de courtes vidéos afin d'aider les utilisateurs des produits du recensement à mieux comprendre les divers concepts du Recensement de"
+   },
+   {
+    "url": "https://www.data.gouv.fr/datasets/population/",
+    "title": "Jeu de données - Population",
+    "snippet": "Ce jeu de données permet d'accéder aux résultats des recensements de la population, à des séries chronologiques de la Banque de Données Macro-économiques"
+   },
+   {
+    "url": "https://www.insee.fr/fr/information/2383265",
+    "title": "Présentation du recensement de la population",
+    "snippet": "Le recensement de la population permet de connaître la diversité et l'évolution de la population de la France."
+   }
+  ],
+  "Q2968915-ar": [
+   {
+    "url": "https://www.moh.gov.sa/en/HealthAwareness/EducationalContent/HealthTips/Documents/Immunization-Schedule.pdf",
+    "title": "National Immunization Schedule جدول التطعيمات الوطني",
+    "snippet": "][1 of 2]"
+   },
+   {
+    "url": "https://www.moh.gov.sa/healthawareness/educationalcontent/vaccination/pages/vaccination1.aspx",
+    "title": "التحصينات - جدول التطعيمات الأساسية",
+    "snippet": "![جدول التطعيمات الأساسية ساسية جدول التطعيمات الأساسية](/HealthAwareness/EducationalContent/vaccination/PublishingImages/2012-12-18.jpg) تهدف التطعيمات الأساسية المحددة في شهادة التطعيمات، منذ الولادة وحتى دخول الصف الأول الابتدائي، إلى حماية الأطفال بالمملكة"
+   },
+   {
+    "url": "https://www.moh.gov.sa/HealthAwareness/EducationalContent/HealthTips/Documents/%D8%AC%D8%AF%D9%88%D9%84%20%D8%A7%D9%84%D8%AA%D8%B7%D8%B9%D9%8A%D9%85%D8%A7%D8%AA.pdf",
+    "title": "3",
+    "snippet": "[PAGE BREAK][1 of 2]"
+   },
+   {
+    "url": "https://www.moh.gov.sa/eServices/cards/Pages/VaccinationsDescription.aspx",
+    "title": "بطاقات الخدمة - خدمة التنبيه بمواعيد تطعيمات الأطفال",
+    "snippet": "وزارة الصحة للحفاظ على صحة الأطفال بالمملكة، وحمايتهم وفئات المجتمع من الأمراض، أنشأت الوزارة هذه الخدمة لتذكير الوالدين بمواعيد التطعيمات الأساسية ضد الأمراض المستهدفة"
+   },
+   {
+    "url": "https://my.gov.sa/ar/services/116631",
+    "title": "خدمة التنبيه بمواعيد تطعيمات الأطفال",
+    "snippet": "روابط المواقع الالكترونية الرسمية السعودية تنتهي بـ."
+   },
+   {
+    "url": "https://www.my.gov.sa/wps/portal/snp/servicesDirectory/servicedetails/!ut/p/z0/fc2xCsIwFIXhZ3HofO_VtMSxKBQyWB2UmqXEGNrU2No0FH176yCIguOBn--AhAJkq0ZbqWC7VrlpH2VSii1nlCLlnCjB3WrJ1xsSC8wQBMjPIM8EmwLaz2NxQGTxS7BN38sUpO7aYO4Biqu2oVQ-QuVchLVRLtSD8aPVZvgWfy__im_mbL3RofOPCDknBreLPMWumj0BTV8Rng!!/",
+    "title": "خدمة متابعة التطعيمات",
+    "snippet": "كذلك تتيح متابعة خطة تطعيمات الأطفال من خلال الربط مع نظام سجل التطعيمات الوطني."
+   },
+   {
+    "url": "https://www.moh.gov.sa/awarenessplateform/childshealth/pages/vaccination.aspx",
+    "title": "صحة الطفل - التطعيمات",
+    "snippet": "وهي وسيلة سهلة وآمنة للجميع حيث أنها تخضع لاختبارات السلامة قبل الموافقة عليها، وتتم مراقبة نتائجها باستمرار."
+   },
+   {
+    "url": "https://www.my.gov.sa/wps/portal/snp/servicesDirectory/servicedetails/!ut/p/z0/hY7LCsIwEEW_xUWXMhNttS5FoZCFD8RXNmWIUaNtqskg-vdWRBAFXd7D4XJAwQqUo4vdEdvKUVHvterkcpLGoo9inArRwemglw5HQrYxQ5iRBwnqXRpnMq4lMW8lcoEYJ48XezifVR-UrhybK8Oq1JZz8hFSUUS4N1TwPhh_sdqECAPlT0QhmBBK45jcRhvPdms18cP5I3xmfbf_zHq1bKw3mit_q1FPdFM4HbNlU60bd8whIaQ!/",
+    "title": "حجز موعد التطعيمات",
+    "snippet": "خدمة إلكترونية تتيحها وزارة الصحة عبر تطبيق صحتي، تمكن المستفيد من حجز موعد التطعيمات عبر أقرب مركز صحي بكل أمان لك ولعائلتك."
+   }
+  ],
+  "Q2968915-fr": [
+   {
+    "url": "https://chp.gov.hk/en/features/106958.html",
+    "title": "Centre for Health Protection",
+    "snippet": "You can view and show your COVID-19 Vaccination Records after you log in to your eHealth App (You can download from the app store)"
+   },
+   {
+    "url": "https://chp.gov.hk/en/features/100633.html",
+    "title": "Centre for Health Protection",
+    "snippet": "The Seasonal Influenza Vaccination Schemes (including the SIV School Outreach Programme, the Residential Care Home Vaccination Programme and the Vaccination Subsidy Scheme) 2026-27"
+   },
+   {
+    "url": "https://www.gov.uk/government/publications/the-complete-routine-immunisation-schedule",
+    "title": "Complete routine immunisation schedule",
+    "snippet": "From 1 January 2026, MMRV vaccine will be offered to children as part of the updated routine immunisation schedule. Children will also now"
+   },
+   {
+    "url": "https://canada.ca/en/public-health/services/immunization-vaccines/routine-vaccination-healthy-previously-immunized-adult.html",
+    "title": "Provincial and Territorial Routine Vaccination Programs for Healthy, Previously Immunized Adults",
+    "snippet": "These tables summarize the current routine vaccination schedules for healthy, previously immunized adults across Canada grouped by vaccines containing the same antigen and"
+   },
+   {
+    "url": "https://www.canada.ca/en/public-health/services/canadian-immunization-guide.html",
+    "title": "Canadian Immunization Guide",
+    "snippet": "For information regarding COVID-19 vaccines refer to the COVID-19 vaccines chapter."
+   },
+   {
+    "url": "https://www.canada.ca/fr/sante-publique/services/publications/vie-saine/guide-canadien-immunisation-partie-1-information-cle-immunisation/page-13-calendriers-immunisation-recommandes.html",
+    "title": "Calendriers d'immunisation recommandés : Guide canadien d'immunisation",
+    "snippet": "Calendriers d'immunisation recommandés : Guide canadien d'immunisation Pour les professionnels de la santé Avis Ce chapitre n'a pas encore été mis à jour avec"
+   },
+   {
+    "url": "https://www.cpha.ca/immunization",
+    "title": "Canadian Public Health Association",
+    "snippet": "Missing some routine immunizations could pave the way for outbreaks of vaccine-preventable diseases such as measles, pertussis and meningitis – putting increased demand on"
+   },
+   {
+    "url": "https://www.nccih.ca/Publications/Lists/Publications/Attachments/10398/Immunization_Calendar_EN_Web_2023-01-04.pdf",
+    "title": "Don’t wait, Vaccinate! Immunization for First Nations, Inuit and Métis Peoples and communities – 18-month perpetual calendar – January to June",
+    "snippet": "Don't wait, Vaccinate! Immunization for First Nations, Inuit and Métis Peoples and communities - 18-month perpetual calendar - January to June."
+   }
+  ],
+  "Q1416161-ar": [
+   {
+    "url": "https://commerce-business.com/complete-ifrs-standards-list-pdf/",
+    "title": "قائمة معايير IFRS كاملة PDF",
+    "snippet": "في السوق المحاسبي اليوم، لم يعد الإلمام بمعايير التقارير المالية الدولية (IFRS) مجرد رفاهية أو مهارة إضافية، بل أصبح “رخصة القيادة” الأساسية لأي محاسب"
+   },
+   {
+    "url": "https://www.daftra.com/hub/%D9%85%D8%B9%D8%A7%D9%8A%D9%8A%D8%B1-%D8%A7%D9%84%D9%85%D8%AD%D8%A7%D8%B3%D8%A8%D8%A9-%D8%A7%D9%84%D8%AF%D9%88%D9%84%D9%8A%D8%A9",
+    "title": "ما هي معايير المحاسبة الدولية (IAS) وأهميتها وأهدافها",
+    "snippet": "وبدأت هذه المعايير بـ IAS التي تم إصدارها من لجنة معايير المحاسبة الدولية IASC ثم تطورت المنظومة مع تأسيس مجلس معايير المحاسبة IASB وإصدار معايير"
+   },
+   {
+    "url": "https://www.accountingw.com/2024/11/Summary-of-International-Accounting-Standards.html",
+    "title": "ملخص المعايير المحاسبية الدولية",
+    "snippet": "ومقارنة بسهولة، مما يعزز الثقة بين المستثمرين، والمقرضين، والجهات التنظيمية. في هذه المقالة، سنقدم ملخصًا شاملًا لأهم المعايير المحاسبية الدولية، مع توضيح أهدافها"
+   },
+   {
+    "url": "https://mizanya.com/international-accounting-standards-board/",
+    "title": "مجلس المعايير المحاسبية الدولية مفهومه واهدافه",
+    "snippet": "مجلس المعايير المحاسبية الدولية يعتبر الجهة الرائدة عالميًا في وضع المعايير المحاسبية على مستوى العالم."
+   },
+   {
+    "url": "https://www.scribd.com/document/682874885/117-2019-03-28-11-43-06-PM",
+    "title": "(يلودلا يلاملا غلابلاا ريياعم ينبت Ifrs)",
+    "snippet": "(يلودلا يلاملا غلابلاا ريياعم ينبت Ifrs)"
+   },
+   {
+    "url": "https://3arfni.com/term/accounting-principles/",
+    "title": "مبادئ المحاسبة: ما هي وكيف تعمل معايير GAAP و IFRS",
+    "snippet": "(معايير GAAP : GAAP standards معايير IFRS : IFRS standards)"
+   },
+   {
+    "url": "https://www.accountingw.com/2024/12/International-Accounting-Standards.html",
+    "title": "تعريفها وأهميتها وتطورها عبر الزمن",
+    "snippet": "المعايير المحاسبية الدولية (IAS) تعد من أهم الأسس التي تقوم عليها العمليات المحاسبية والمالية في العالم اليوم."
+   },
+   {
+    "url": "https://financingtracks.com/en/what-are-international-financial-reporting-standards/",
+    "title": "ما هي معايير التقارير المالية الدولية (IFRS)؟",
+    "snippet": "قام مجلس معايير المحاسبة الدولية بتحرير المعايير الدولية لإعداد التقارير المالية. منذ سنة 2005، حلت هذه المعايير محل معايير الدولية للمحاسبة."
+   }
+  ],
+  "Q1416161-fr": [
+   {
+    "url": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/epub-issued-a4-one-pager.pdf",
+    "title": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/epub-issued-a4-one-pager.pdf",
+    "snippet": "https://www.ifrs.org/issued-standards/list-of-standards/."
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Financial_Accounting_Standards_Board",
+    "title": "Financial Accounting Standards Board",
+    "snippet": "The Financial Accounting Standards Board (FASB) is a private standard-setting body[1] whose primary purpose is to establish and improve Generally Accepted Accounting Principles (GAAP)"
+   },
+   {
+    "url": "https://www.ifrs.org/content/dam/ifrs/shop/bb2026-changesinthisedition.pdf",
+    "title": "changesinthisedition – 2026 Required IFRS Standards",
+    "snippet": "This is a brief guide to the changes incorporated in this 2026 edition since the publication of IFRS® Standards—Required at 1 January 2025."
+   },
+   {
+    "url": "https://asc.fasb.org/home",
+    "title": "FASB Accounting Standards Codification®",
+    "snippet": "Professional View Basic View By clicking on Access the Basic View below, you agree to our terms and conditions."
+   },
+   {
+    "url": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/printed-annotated-required-a4-one-pager.pdf",
+    "title": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/printed-annotated-required-a4-one-pager.pdf",
+    "snippet": "2026 and The Annotated IFRS® Accounting Standards—Issued at 1 January 2026."
+   },
+   {
+    "url": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/bundle-annotated-required-a4-one-pager.pdf",
+    "title": "https://www.ifrs.org/content/dam/ifrs/shop/main/2026/bundle-annotated-required-a4-one-pager.pdf",
+    "snippet": "IFRS 17, IAS 7, IAS 29, IAS 37 and IAS 38."
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/International_Financial_Reporting_Standards",
+    "title": "International Financial Reporting Standards",
+    "snippet": "The International Accounting Standards Committee (IASC) was established in June 1973 by accountancy bodies representing ten countries. It devised and published International Accounting"
+   },
+   {
+    "url": "https://www.fasb.org/standards",
+    "title": "Standards",
+    "snippet": "The FASB Accounting Standards Codification® is the single official source of authoritative, nongovernmental U.S. generally accepted accounting principles (GAAP)."
+   }
+  ],
+  "Q577526-ar": [
+   {
+    "url": "https://www.marefa.org/%D9%85%D8%AC%D9%85%D9%88%D8%B9%D8%A9_%D8%A7%D9%84%D8%AF%D9%88%D9%84_%D8%A7%D9%84%D8%AB%D9%85%D8%A7%D9%86%D9%8A_%D8%A7%D9%84%D8%A5%D8%B3%D9%84%D8%A7%D9%85%D9%8A%D8%A9_%D8%A7%D9%84%D9%86%D8%A7%D9%85%D9%8A%D8%A9",
+    "title": "مجموعة الدول الثماني الإسلامية النامية",
+    "snippet": "التشكل | 1996 1997 (القمة 1)"
+   },
+   {
+    "url": "https://www.al-madina.com/article/1015989/%D8%AF%D9%88%D9%84%D9%8A%D8%A9/%D8%A7%D9%84%D8%A8%D8%AF%D9%8A%D9%88%D9%8A-%D8%A7%D9%84%D8%AD%D9%88%D8%A7%D8%B1-%D9%85%D8%B9-%D9%85%D8%AC%D9%85%D9%88%D8%B9%D8%A9-nb8-%D9%8A%D9%81%D8%AA%D8%AD-%D8%A2%D9%81%D8%A7%D9%82%D8%A7-%D8%A3%D9%88%D8%B3%D8%B9-%D9%84%D9%84%D8%AA%D8%B9%D8%A7%D9%88%D9%86",
+    "title": "البديوي: الحوار مع مجموعة (nb8) يفتح آفاقًا أوسع للتعاون",
+    "snippet": "البديوي: الحوار مع مجموعة (nb8) يفتح آفاقًا أوسع للتعاون"
+   },
+   {
+    "url": "https://gate.ahram.org.eg/daily/News/205070/1175/964854/%D9%85%D9%84%D9%81-%D8%AE%D8%A7%D8%B5/%D9%85%D8%AC%D9%85%D9%88%D8%B9%D8%A9-%D8%A7%D9%84%D8%AF%D9%88%D9%84-%D8%A7%D9%84%D9%86%D8%A7%D9%85%D9%8A%D8%A9-%D8%A7%D9%84%D8%A5%D8%B3%D9%84%D8%A7%D9%85%D9%8A%D8%A9-%C2%ABD%C2%BB--%D8%AC%D8%B3%D8%B1-%D9%84%D9%84%D9%85%D8%B3%D8%AA%D9%82%D8%A8%D9%84.aspx",
+    "title": "مجموعة الدول النامية الإسلامية «D8 .. جسر للمستقبل",
+    "snippet": "العالمية الاقتصادية والسياسية المتلاحقة. وتضم المنظمة التى تأسست عام 1997 ، ومقرها اسطنبول، كلا من مصر وبنجلاديش وإندونيسيا وإيران وماليزيا ونيجيريا وباكستان وتركيا."
+   },
+   {
+    "url": "https://www.elbalad.news/6418978",
+    "title": "كل ما تريد معرفته عن قمة مجموعة الثماني الإسلامية النامية",
+    "snippet": "تضم المجموعة ثماني دول إسلامية نامية هي: مصر، إيران، تركيا، باكستان، بنجلاديش، نيجيريا، إندونيسيا، وماليزيا."
+   },
+   {
+    "url": "https://eurasiaar.org/%D9%85%D8%AC%D9%85%D9%88%D8%B9%D8%A9-%D8%A7%D9%84%D8%AF%D9%88%D9%84-%D8%A7%D9%84%D8%AB%D9%85%D8%A7%D9%86%D9%8A-%D8%A7%D9%84%D9%86%D8%A7%D9%85%D9%8A%D8%A9-%D8%B9%D9%88%D8%AF%D8%A9-%D8%A5%D9%84%D9%89/",
+    "title": "مجموعة الدول الثماني النامية.. عودة إلى الضوء",
+    "snippet": "اقترحت رئيسة وزراء بنغلاديش، شيخة حسينة، اعتماد عملة مشتركة داخل منظمة (D-8) للتعاون الاقتصادي."
+   },
+   {
+    "url": "https://www.elbalad.news/6420210",
+    "title": "قمة الثماني تستهدف زيادة الاستثمارات المتبادلة بين أعضائها",
+    "snippet": "![الرئيس عبد الفتاح السيسي خلال قمة الثماني النامية](https://media.elbalad.news/2024/12/large/841694080140202412200743184318.jpg)"
+   },
+   {
+    "url": "https://erf.org.eg/publications/economic-performance-oic-countries-prospect-islamic-common-market/",
+    "title": "Economic Performance of the OIC Countries and the Prospect of an Islamic Common Market – Economic Research Forum (ERF)",
+    "snippet": "This paper examines economic performance of the OIC member countries and analyzes the prospect of Islamic common market by analyzing trade data within"
+   },
+   {
+    "url": "https://www.elbalad.news/7072231",
+    "title": "ما هي دول D-8 بعد انضمام مصر لها؟ تعرف على أبرز مميزات كل دولة",
+    "snippet": "![القاهرة- صورة أرشيفية](https://media.elbalad.news/2024/10/large/1051/7/289.jpg) القاهرة- صورة أرشيفية علياء فوزى وافق الرئيس عبد الفتاح السيسي على انضمام مصر إلى اتفاقية التجارة"
+   }
+  ],
+  "Q577526-fr": [
+   {
+    "url": "https://career-survival.com/columns/eight-d-report/",
+    "title": "8Dレポートとは？書き方と記入例・D1〜D8の8ステップを解説",
+    "snippet": "8Dレポートとは、問題解決を8つの規律（8 Disciplines）に沿って進め、その経過と結果を1つの様式にまとめる報告書形式です。"
+   },
+   {
+    "url": "https://ised-isde.canada.ca/site/corporations-canada/fr/garder-votre-corporation-bonne-forme/rapport-annuel",
+    "title": "Rapport annuel",
+    "snippet": "Toute société de régime fédéral doit déposer chaque année son rapport annuel auprès de Corporations Canada. Le dépôt du rapport annuel permet d'éviter"
+   },
+   {
+    "url": "https://ised-isde.canada.ca/site/corporations-canada/fr/rapport-annuel-societes-actions",
+    "title": "Rapport annuel – Sociétés par actions",
+    "snippet": "Toutes les sociétés par actions doivent soumettre un rapport annuel chaque année à Corporations Canada. Le dépôt du rapport annuel évite la dissolution"
+   },
+   {
+    "url": "https://www.legisquebec.gouv.qc.ca/fr/tdm/rc/c-26,%20r.%208",
+    "title": "Légis Québec",
+    "snippet": "c-26, r."
+   },
+   {
+    "url": "https://www.legisquebec.gouv.qc.ca/fr/tdm/rc/c-26,%20r.%208%20",
+    "title": "Légis Québec",
+    "snippet": "."
+   },
+   {
+    "url": "http://legisquebec.gouv.qc.ca/fr/ShowDoc/cr/C-26,%20r.%208%20/",
+    "title": "Légis Québec",
+    "snippet": "Le rapport annuel doit contenir tous les renseignements exigés dans les sections II à V du présent règlement."
+   },
+   {
+    "url": "https://flowdit.com/8d-report/",
+    "title": "Process, Deadlines, and Why Reports Get Rejected",
+    "snippet": "Summary: The 8D report documents, across eight categories, how a supplier handles a complaint – from team formation to measures to prevent recurrence,"
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/D-8_Organization_for_Economic_Cooperation",
+    "title": "D-8 Organization for Economic Cooperation",
+    "snippet": "The D-8 Organization for Economic Cooperation, also known as Developing-8, is an organisation for development co-operation among Bangladesh, Egypt, Indonesia, Iran, Malaysia, Nigeria,"
+   }
+  ],
+  "Q482952-ar": [
+   {
+    "url": "https://newen.snu.ac.kr/webdata/uploads/eng/file/2026/02/Online_Application_Guide_Graduate.pdf",
+    "title": "PowerPoint 프레젠테이션",
+    "snippet": "1. Go to the SNU Admissions website."
+   },
+   {
+    "url": "https://fr.uni24k.com/u/14173/",
+    "title": "Université nationale de Sunchon",
+    "snippet": "Fondée en 1935 en tant qu'école agricole."
+   },
+   {
+    "url": "https://www.satsphere.com/fr/resource/university/sunchon-national-university",
+    "title": "Sunchon National University : conditions SAT et admission",
+    "snippet": "Établie en 1935 en tant qu'école agricole publique, l'Université nationale de Sunchon est devenue une université majeure et polyvalente représentant la région."
+   },
+   {
+    "url": "https://admission.snu.ac.kr/file_down/2014for_under_fall_eng.pdf",
+    "title": "Admission Guide",
+    "snippet": "kr"
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Sunchon_National_University",
+    "title": "Sunchon National University",
+    "snippet": "Sunchon National University (SCNU; Korean: 국립순천대학교, colloquially Suncheondae) is a national research university founded in 1935, located in Suncheon, Jeonnam-Gwangju, South Korea."
+   },
+   {
+    "url": "https://edurank.org/uni/sunchon-national-university/",
+    "title": "Sunchon National University [Acceptance Rate + Statistics]",
+    "snippet": "Sunchon National University has published 7,704 scientific papers with 148,984 citations received. The research profile covers a range of fields, including Chemistry,"
+   },
+   {
+    "url": "https://fr.scribd.com/document/951694599/2026Fall-Graduate-Eng-ko-Fr",
+    "title": "Guide d'admission SNU 2026 pour talents globaux",
+    "snippet": "Admission spéciale pour les talents mondiauxⅡ((Ceux qui ont terminé l'intégralité du cursus à l'étranger)"
+   },
+   {
+    "url": "https://en.snu.ac.kr/admission/overview/faq/admission",
+    "title": "Seoul National University",
+    "snippet": "The applicant holds either Korean (including international marriage migrants who are naturalized as Koreans) or foreign citizenship and undertook all of his/her education"
+   }
+  ],
+  "Q482952-fr": [
+   {
+    "url": "https://newen.snu.ac.kr/webdata/uploads/eng/file/2026/02/Online_Application_Guide_Graduate.pdf",
+    "title": "PowerPoint 프레젠테이션",
+    "snippet": "Enter your academic information, personal statement, and study plan."
+   },
+   {
+    "url": "https://www.satsphere.com/fr/resource/university/sunchon-national-university",
+    "title": "Sunchon National University : conditions SAT et admission",
+    "snippet": "L'Université nationale de Sunchon a une politique d'admission sans test obligatoire pour les étudiants internationaux de premier cycle. Bien que non requis,"
+   },
+   {
+    "url": "https://fr.uni24k.com/u/14173/",
+    "title": "Université nationale de Sunchon",
+    "snippet": "Fondée en 1935 en tant qu'école agricole. Statut actuel et titre acquis en 1982."
+   },
+   {
+    "url": "https://free-apply.com/fr/university/1041000195",
+    "title": "Sunchon National University – Free-Apply.com",
+    "snippet": "Our services are free of charge."
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Sunchon_National_University",
+    "title": "Sunchon National University",
+    "snippet": "In 1982, it fully fledged into a four-year university, starting anew with ten departments. In 1987, it established graduate schools and evolved into"
+   },
+   {
+    "url": "https://www.unirank.org/kr/uni/sunchon-national-university/",
+    "title": "Sunchon National University SNU 2026 Rankings, Courses, Tuition & Admissions",
+    "snippet": "This 91-year-old South Korean higher education institution has a selective admission policy based on entrance examinations. SNU also offers several academic and"
+   },
+   {
+    "url": "https://www.topuniversities.com/universities/sunchon-national-university",
+    "title": "Sunchon National University : Rankings, Fees & Courses Details",
+    "snippet": "In 2005, Sunchon National University was ranked 17th out of 183 universities nationwide from the Ministry of Education, Science & Technology in the category"
+   },
+   {
+    "url": "https://edurank.org/uni/sunchon-national-university/",
+    "title": "Sunchon National University [Acceptance Rate + Statistics]",
+    "snippet": "* Sunchon National University is among the institutions that don't provide data on acceptance rates. This might happen because the university has programs"
+   }
+  ]
+ }
+}

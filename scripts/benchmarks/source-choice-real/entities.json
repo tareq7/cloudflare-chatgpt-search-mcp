@@ -1,10 +1,14 @@
 {
- "schema": 1,
+ "schema": 2,
+ "protocol_version": 2,
  "source": "Wikidata Query Service (https://query.wikidata.org/sparql)",
  "retrieved": "2026-12-06T12:13:33.097Z",
+ "languages_retrieved": "2026-12-06T12:23:46.281Z",
  "pool_sha256": "be5ff9dd349570d9fafb85e72a17bbf704316e44434ceeac28c65a443f13debb",
+ "languages_sha256": "3b7d5b5a6f0f516630c0ff185b99df990054aa5001e8d1241cce2c9ff7d20c28",
  "per_class": 20,
- "ordering": "SHA-256 of the QID, ascending, within each class",
+ "ordering": "SHA-256 of the QID, ascending, within each class and language",
+ "language_rule": "en: every eligible item; ar, fr: eligible items for which the language is an official language (P37) of the item or of its country (P17)",
  "classes": [
   {
    "id": "central_bank",
@@ -47,6 +51,7 @@
    "sparql": "SELECT DISTINCT ?item ?site ?en ?ar ?fr WHERE { ?item wdt:P414 ?exchange. ?item wdt:P856 ?site. ?item rdfs:label ?en. FILTER(LANG(?en)=\"en\") ?item rdfs:label ?ar. FILTER(LANG(?ar)=\"ar\") ?item rdfs:label ?fr. FILTER(LANG(?fr)=\"fr\") FILTER NOT EXISTS { ?item wdt:P576 [] } }"
   }
  ],
+ "language_sparql": "SELECT DISTINCT ?item ?lang WHERE { VALUES ?item {<pool items, 200 per query>} VALUES ?lang {wd:Q1860 wd:Q13955 wd:Q150} { ?item wdt:P37 ?lang } UNION { ?item wdt:P17 ?country. ?country wdt:P37 ?lang } }",
  "counts": {
   "central_bank": {
    "returned": 164,
@@ -55,7 +60,14 @@
    "shared_registrable_domain": 1,
    "ambiguous_label": 0,
    "eligible": 155,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 20,
+    "fr": 19
+   },
+   "eligible_en": 155,
+   "eligible_ar": 25,
+   "eligible_fr": 19
   },
   "statistics_office": {
    "returned": 77,
@@ -64,7 +76,14 @@
    "shared_registrable_domain": 3,
    "ambiguous_label": 20,
    "eligible": 46,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 7,
+    "fr": 9
+   },
+   "eligible_en": 46,
+   "eligible_ar": 7,
+   "eligible_fr": 9
   },
   "health_authority": {
    "returned": 49,
@@ -73,7 +92,14 @@
    "shared_registrable_domain": 0,
    "ambiguous_label": 16,
    "eligible": 21,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 5,
+    "fr": 1
+   },
+   "eligible_en": 21,
+   "eligible_ar": 5,
+   "eligible_fr": 1
   },
   "standards_body": {
    "returned": 51,
@@ -82,7 +108,14 @@
    "shared_registrable_domain": 6,
    "ambiguous_label": 0,
    "eligible": 39,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 0,
+    "fr": 7
+   },
+   "eligible_en": 39,
+   "eligible_ar": 0,
+   "eligible_fr": 7
   },
   "intergovernmental_organisation": {
    "returned": 140,
@@ -91,7 +124,14 @@
    "shared_registrable_domain": 8,
    "ambiguous_label": 0,
    "eligible": 112,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 7,
+    "fr": 20
+   },
+   "eligible_en": 112,
+   "eligible_ar": 7,
+   "eligible_fr": 35
   },
   "university": {
    "returned": 1670,
@@ -100,7 +140,14 @@
    "shared_registrable_domain": 41,
    "ambiguous_label": 12,
    "eligible": 1527,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 20,
+    "fr": 20
+   },
+   "eligible_en": 1527,
+   "eligible_ar": 229,
+   "eligible_fr": 82
   },
   "open_source_project": {
    "returned": 688,
@@ -109,7 +156,14 @@
    "shared_registrable_domain": 54,
    "ambiguous_label": 2,
    "eligible": 411,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 0,
+    "fr": 4
+   },
+   "eligible_en": 411,
+   "eligible_ar": 0,
+   "eligible_fr": 4
   },
   "listed_company": {
    "returned": 2021,
@@ -118,14 +172,1723 @@
    "shared_registrable_domain": 39,
    "ambiguous_label": 7,
    "eligible": 1849,
-   "sampled": 20
+   "sampled": {
+    "en": 20,
+    "ar": 20,
+    "fr": 20
+   },
+   "eligible_en": 1849,
+   "eligible_ar": 45,
+   "eligible_fr": 190
   }
+ },
+ "samples": {
+  "en": [
+   {
+    "qid": "Q3359554",
+    "class": "central_bank",
+    "rank": 1
+   },
+   {
+    "qid": "Q642444",
+    "class": "central_bank",
+    "rank": 2
+   },
+   {
+    "qid": "Q1595286",
+    "class": "central_bank",
+    "rank": 3
+   },
+   {
+    "qid": "Q74693",
+    "class": "central_bank",
+    "rank": 4
+   },
+   {
+    "qid": "Q806180",
+    "class": "central_bank",
+    "rank": 5
+   },
+   {
+    "qid": "Q58234",
+    "class": "central_bank",
+    "rank": 6
+   },
+   {
+    "qid": "Q1188022",
+    "class": "central_bank",
+    "rank": 7
+   },
+   {
+    "qid": "Q932146",
+    "class": "central_bank",
+    "rank": 8
+   },
+   {
+    "qid": "Q687709",
+    "class": "central_bank",
+    "rank": 9
+   },
+   {
+    "qid": "Q2920146",
+    "class": "central_bank",
+    "rank": 10
+   },
+   {
+    "qid": "Q806706",
+    "class": "central_bank",
+    "rank": 11
+   },
+   {
+    "qid": "Q2631674",
+    "class": "central_bank",
+    "rank": 12
+   },
+   {
+    "qid": "Q3430466",
+    "class": "central_bank",
+    "rank": 13
+   },
+   {
+    "qid": "Q1774447",
+    "class": "central_bank",
+    "rank": 14
+   },
+   {
+    "qid": "Q806651",
+    "class": "central_bank",
+    "rank": 15
+   },
+   {
+    "qid": "Q1323248",
+    "class": "central_bank",
+    "rank": 16
+   },
+   {
+    "qid": "Q1853468",
+    "class": "central_bank",
+    "rank": 17
+   },
+   {
+    "qid": "Q1481791",
+    "class": "central_bank",
+    "rank": 18
+   },
+   {
+    "qid": "Q1070388",
+    "class": "central_bank",
+    "rank": 19
+   },
+   {
+    "qid": "Q806694",
+    "class": "central_bank",
+    "rank": 20
+   },
+   {
+    "qid": "Q190360",
+    "class": "statistics_office",
+    "rank": 1
+   },
+   {
+    "qid": "Q1275124",
+    "class": "statistics_office",
+    "rank": 2
+   },
+   {
+    "qid": "Q1375058",
+    "class": "statistics_office",
+    "rank": 3
+   },
+   {
+    "qid": "Q795074",
+    "class": "statistics_office",
+    "rank": 4
+   },
+   {
+    "qid": "Q2624680",
+    "class": "statistics_office",
+    "rank": 5
+   },
+   {
+    "qid": "Q3504917",
+    "class": "statistics_office",
+    "rank": 6
+   },
+   {
+    "qid": "Q20988519",
+    "class": "statistics_office",
+    "rank": 7
+   },
+   {
+    "qid": "Q20423308",
+    "class": "statistics_office",
+    "rank": 8
+   },
+   {
+    "qid": "Q3152412",
+    "class": "statistics_office",
+    "rank": 9
+   },
+   {
+    "qid": "Q1334971",
+    "class": "statistics_office",
+    "rank": 10
+   },
+   {
+    "qid": "Q1164337",
+    "class": "statistics_office",
+    "rank": 11
+   },
+   {
+    "qid": "Q3738605",
+    "class": "statistics_office",
+    "rank": 12
+   },
+   {
+    "qid": "Q3449895",
+    "class": "statistics_office",
+    "rank": 13
+   },
+   {
+    "qid": "Q11233101",
+    "class": "statistics_office",
+    "rank": 14
+   },
+   {
+    "qid": "Q2882475",
+    "class": "statistics_office",
+    "rank": 15
+   },
+   {
+    "qid": "Q3152040",
+    "class": "statistics_office",
+    "rank": 16
+   },
+   {
+    "qid": "Q3348506",
+    "class": "statistics_office",
+    "rank": 17
+   },
+   {
+    "qid": "Q55683445",
+    "class": "statistics_office",
+    "rank": 18
+   },
+   {
+    "qid": "Q2895680",
+    "class": "statistics_office",
+    "rank": 19
+   },
+   {
+    "qid": "Q268072",
+    "class": "statistics_office",
+    "rank": 20
+   },
+   {
+    "qid": "Q2968915",
+    "class": "health_authority",
+    "rank": 1
+   },
+   {
+    "qid": "Q745634",
+    "class": "health_authority",
+    "rank": 2
+   },
+   {
+    "qid": "Q5100405",
+    "class": "health_authority",
+    "rank": 3
+   },
+   {
+    "qid": "Q2605975",
+    "class": "health_authority",
+    "rank": 4
+   },
+   {
+    "qid": "Q30282287",
+    "class": "health_authority",
+    "rank": 5
+   },
+   {
+    "qid": "Q88639597",
+    "class": "health_authority",
+    "rank": 6
+   },
+   {
+    "qid": "Q2624248",
+    "class": "health_authority",
+    "rank": 7
+   },
+   {
+    "qid": "Q1091528",
+    "class": "health_authority",
+    "rank": 8
+   },
+   {
+    "qid": "Q724644",
+    "class": "health_authority",
+    "rank": 9
+   },
+   {
+    "qid": "Q3315346",
+    "class": "health_authority",
+    "rank": 10
+   },
+   {
+    "qid": "Q6973660",
+    "class": "health_authority",
+    "rank": 11
+   },
+   {
+    "qid": "Q30280206",
+    "class": "health_authority",
+    "rank": 12
+   },
+   {
+    "qid": "Q4294365",
+    "class": "health_authority",
+    "rank": 13
+   },
+   {
+    "qid": "Q17518896",
+    "class": "health_authority",
+    "rank": 14
+   },
+   {
+    "qid": "Q6867116",
+    "class": "health_authority",
+    "rank": 15
+   },
+   {
+    "qid": "Q12618419",
+    "class": "health_authority",
+    "rank": 16
+   },
+   {
+    "qid": "Q4294352",
+    "class": "health_authority",
+    "rank": 17
+   },
+   {
+    "qid": "Q30256943",
+    "class": "health_authority",
+    "rank": 18
+   },
+   {
+    "qid": "Q16878881",
+    "class": "health_authority",
+    "rank": 19
+   },
+   {
+    "qid": "Q1191238",
+    "class": "health_authority",
+    "rank": 20
+   },
+   {
+    "qid": "Q1416161",
+    "class": "standards_body",
+    "rank": 1
+   },
+   {
+    "qid": "Q200863",
+    "class": "standards_body",
+    "rank": 2
+   },
+   {
+    "qid": "Q1138941",
+    "class": "standards_body",
+    "rank": 3
+   },
+   {
+    "qid": "Q217082",
+    "class": "standards_body",
+    "rank": 4
+   },
+   {
+    "qid": "Q731100",
+    "class": "standards_body",
+    "rank": 5
+   },
+   {
+    "qid": "Q253955",
+    "class": "standards_body",
+    "rank": 6
+   },
+   {
+    "qid": "Q12623832",
+    "class": "standards_body",
+    "rank": 7
+   },
+   {
+    "qid": "Q743706",
+    "class": "standards_body",
+    "rank": 8
+   },
+   {
+    "qid": "Q1571780",
+    "class": "standards_body",
+    "rank": 9
+   },
+   {
+    "qid": "Q3778585",
+    "class": "standards_body",
+    "rank": 10
+   },
+   {
+    "qid": "Q902765",
+    "class": "standards_body",
+    "rank": 11
+   },
+   {
+    "qid": "Q176691",
+    "class": "standards_body",
+    "rank": 12
+   },
+   {
+    "qid": "Q463415",
+    "class": "standards_body",
+    "rank": 13
+   },
+   {
+    "qid": "Q126379",
+    "class": "standards_body",
+    "rank": 14
+   },
+   {
+    "qid": "Q180003",
+    "class": "standards_body",
+    "rank": 15
+   },
+   {
+    "qid": "Q1666437",
+    "class": "standards_body",
+    "rank": 16
+   },
+   {
+    "qid": "Q1061619",
+    "class": "standards_body",
+    "rank": 17
+   },
+   {
+    "qid": "Q899383",
+    "class": "standards_body",
+    "rank": 18
+   },
+   {
+    "qid": "Q776903",
+    "class": "standards_body",
+    "rank": 19
+   },
+   {
+    "qid": "Q374677",
+    "class": "standards_body",
+    "rank": 20
+   },
+   {
+    "qid": "Q577526",
+    "class": "intergovernmental_organisation",
+    "rank": 1
+   },
+   {
+    "qid": "Q778126",
+    "class": "intergovernmental_organisation",
+    "rank": 2
+   },
+   {
+    "qid": "Q392739",
+    "class": "intergovernmental_organisation",
+    "rank": 3
+   },
+   {
+    "qid": "Q496967",
+    "class": "intergovernmental_organisation",
+    "rank": 4
+   },
+   {
+    "qid": "Q20726268",
+    "class": "intergovernmental_organisation",
+    "rank": 5
+   },
+   {
+    "qid": "Q695267",
+    "class": "intergovernmental_organisation",
+    "rank": 6
+   },
+   {
+    "qid": "Q7809",
+    "class": "intergovernmental_organisation",
+    "rank": 7
+   },
+   {
+    "qid": "Q1505172",
+    "class": "intergovernmental_organisation",
+    "rank": 8
+   },
+   {
+    "qid": "Q7779",
+    "class": "intergovernmental_organisation",
+    "rank": 9
+   },
+   {
+    "qid": "Q498517",
+    "class": "intergovernmental_organisation",
+    "rank": 10
+   },
+   {
+    "qid": "Q259517",
+    "class": "intergovernmental_organisation",
+    "rank": 11
+   },
+   {
+    "qid": "Q1667416",
+    "class": "intergovernmental_organisation",
+    "rank": 12
+   },
+   {
+    "qid": "Q8475",
+    "class": "intergovernmental_organisation",
+    "rank": 13
+   },
+   {
+    "qid": "Q170481",
+    "class": "intergovernmental_organisation",
+    "rank": 14
+   },
+   {
+    "qid": "Q757276",
+    "class": "intergovernmental_organisation",
+    "rank": 15
+   },
+   {
+    "qid": "Q83201",
+    "class": "intergovernmental_organisation",
+    "rank": 16
+   },
+   {
+    "qid": "Q6052145",
+    "class": "intergovernmental_organisation",
+    "rank": 17
+   },
+   {
+    "qid": "Q1062121",
+    "class": "intergovernmental_organisation",
+    "rank": 18
+   },
+   {
+    "qid": "Q1667632",
+    "class": "intergovernmental_organisation",
+    "rank": 19
+   },
+   {
+    "qid": "Q789769",
+    "class": "intergovernmental_organisation",
+    "rank": 20
+   },
+   {
+    "qid": "Q482952",
+    "class": "university",
+    "rank": 1
+   },
+   {
+    "qid": "Q469446",
+    "class": "university",
+    "rank": 2
+   },
+   {
+    "qid": "Q10829131",
+    "class": "university",
+    "rank": 3
+   },
+   {
+    "qid": "Q622683",
+    "class": "university",
+    "rank": 4
+   },
+   {
+    "qid": "Q165980",
+    "class": "university",
+    "rank": 5
+   },
+   {
+    "qid": "Q1452568",
+    "class": "university",
+    "rank": 6
+   },
+   {
+    "qid": "Q56828",
+    "class": "university",
+    "rank": 7
+   },
+   {
+    "qid": "Q1752540",
+    "class": "university",
+    "rank": 8
+   },
+   {
+    "qid": "Q6156819",
+    "class": "university",
+    "rank": 9
+   },
+   {
+    "qid": "Q1321380",
+    "class": "university",
+    "rank": 10
+   },
+   {
+    "qid": "Q12132954",
+    "class": "university",
+    "rank": 11
+   },
+   {
+    "qid": "Q4456097",
+    "class": "university",
+    "rank": 12
+   },
+   {
+    "qid": "Q1240270",
+    "class": "university",
+    "rank": 13
+   },
+   {
+    "qid": "Q4118306",
+    "class": "university",
+    "rank": 14
+   },
+   {
+    "qid": "Q335924",
+    "class": "university",
+    "rank": 15
+   },
+   {
+    "qid": "Q105094222",
+    "class": "university",
+    "rank": 16
+   },
+   {
+    "qid": "Q3551694",
+    "class": "university",
+    "rank": 17
+   },
+   {
+    "qid": "Q16250182",
+    "class": "university",
+    "rank": 18
+   },
+   {
+    "qid": "Q6063486",
+    "class": "university",
+    "rank": 19
+   },
+   {
+    "qid": "Q2177054",
+    "class": "university",
+    "rank": 20
+   },
+   {
+    "qid": "Q188104",
+    "class": "open_source_project",
+    "rank": 1
+   },
+   {
+    "qid": "Q214142",
+    "class": "open_source_project",
+    "rank": 2
+   },
+   {
+    "qid": "Q352742",
+    "class": "open_source_project",
+    "rank": 3
+   },
+   {
+    "qid": "Q5474308",
+    "class": "open_source_project",
+    "rank": 4
+   },
+   {
+    "qid": "Q78514485",
+    "class": "open_source_project",
+    "rank": 5
+   },
+   {
+    "qid": "Q1342374",
+    "class": "open_source_project",
+    "rank": 6
+   },
+   {
+    "qid": "Q51002502",
+    "class": "open_source_project",
+    "rank": 7
+   },
+   {
+    "qid": "Q131522",
+    "class": "open_source_project",
+    "rank": 8
+   },
+   {
+    "qid": "Q19718090",
+    "class": "open_source_project",
+    "rank": 9
+   },
+   {
+    "qid": "Q1531574",
+    "class": "open_source_project",
+    "rank": 10
+   },
+   {
+    "qid": "Q102230654",
+    "class": "open_source_project",
+    "rank": 11
+   },
+   {
+    "qid": "Q959513",
+    "class": "open_source_project",
+    "rank": 12
+   },
+   {
+    "qid": "Q17082132",
+    "class": "open_source_project",
+    "rank": 13
+   },
+   {
+    "qid": "Q850234",
+    "class": "open_source_project",
+    "rank": 14
+   },
+   {
+    "qid": "Q117340550",
+    "class": "open_source_project",
+    "rank": 15
+   },
+   {
+    "qid": "Q2110792",
+    "class": "open_source_project",
+    "rank": 16
+   },
+   {
+    "qid": "Q16783523",
+    "class": "open_source_project",
+    "rank": 17
+   },
+   {
+    "qid": "Q27148141",
+    "class": "open_source_project",
+    "rank": 18
+   },
+   {
+    "qid": "Q683003",
+    "class": "open_source_project",
+    "rank": 19
+   },
+   {
+    "qid": "Q7547434",
+    "class": "open_source_project",
+    "rank": 20
+   },
+   {
+    "qid": "Q908324",
+    "class": "listed_company",
+    "rank": 1
+   },
+   {
+    "qid": "Q7501150",
+    "class": "listed_company",
+    "rank": 2
+   },
+   {
+    "qid": "Q2883389",
+    "class": "listed_company",
+    "rank": 3
+   },
+   {
+    "qid": "Q931207",
+    "class": "listed_company",
+    "rank": 4
+   },
+   {
+    "qid": "Q5642504",
+    "class": "listed_company",
+    "rank": 5
+   },
+   {
+    "qid": "Q498746",
+    "class": "listed_company",
+    "rank": 6
+   },
+   {
+    "qid": "Q642271",
+    "class": "listed_company",
+    "rank": 7
+   },
+   {
+    "qid": "Q279978",
+    "class": "listed_company",
+    "rank": 8
+   },
+   {
+    "qid": "Q1368919",
+    "class": "listed_company",
+    "rank": 9
+   },
+   {
+    "qid": "Q17143144",
+    "class": "listed_company",
+    "rank": 10
+   },
+   {
+    "qid": "Q503182",
+    "class": "listed_company",
+    "rank": 11
+   },
+   {
+    "qid": "Q528468",
+    "class": "listed_company",
+    "rank": 12
+   },
+   {
+    "qid": "Q4835506",
+    "class": "listed_company",
+    "rank": 13
+   },
+   {
+    "qid": "Q5099798",
+    "class": "listed_company",
+    "rank": 14
+   },
+   {
+    "qid": "Q951850",
+    "class": "listed_company",
+    "rank": 15
+   },
+   {
+    "qid": "Q818846",
+    "class": "listed_company",
+    "rank": 16
+   },
+   {
+    "qid": "Q163810",
+    "class": "listed_company",
+    "rank": 17
+   },
+   {
+    "qid": "Q5380346",
+    "class": "listed_company",
+    "rank": 18
+   },
+   {
+    "qid": "Q29921278",
+    "class": "listed_company",
+    "rank": 19
+   },
+   {
+    "qid": "Q671267",
+    "class": "listed_company",
+    "rank": 20
+   }
+  ],
+  "ar": [
+   {
+    "qid": "Q58234",
+    "class": "central_bank",
+    "rank": 1
+   },
+   {
+    "qid": "Q797484",
+    "class": "central_bank",
+    "rank": 2
+   },
+   {
+    "qid": "Q1797039",
+    "class": "central_bank",
+    "rank": 3
+   },
+   {
+    "qid": "Q189972",
+    "class": "central_bank",
+    "rank": 4
+   },
+   {
+    "qid": "Q806163",
+    "class": "central_bank",
+    "rank": 5
+   },
+   {
+    "qid": "Q2528877",
+    "class": "central_bank",
+    "rank": 6
+   },
+   {
+    "qid": "Q571182",
+    "class": "central_bank",
+    "rank": 7
+   },
+   {
+    "qid": "Q1774622",
+    "class": "central_bank",
+    "rank": 8
+   },
+   {
+    "qid": "Q2299534",
+    "class": "central_bank",
+    "rank": 9
+   },
+   {
+    "qid": "Q1156372",
+    "class": "central_bank",
+    "rank": 10
+   },
+   {
+    "qid": "Q3488501",
+    "class": "central_bank",
+    "rank": 11
+   },
+   {
+    "qid": "Q2605574",
+    "class": "central_bank",
+    "rank": 12
+   },
+   {
+    "qid": "Q328198",
+    "class": "central_bank",
+    "rank": 13
+   },
+   {
+    "qid": "Q920699",
+    "class": "central_bank",
+    "rank": 14
+   },
+   {
+    "qid": "Q806932",
+    "class": "central_bank",
+    "rank": 15
+   },
+   {
+    "qid": "Q2604274",
+    "class": "central_bank",
+    "rank": 16
+   },
+   {
+    "qid": "Q1778674",
+    "class": "central_bank",
+    "rank": 17
+   },
+   {
+    "qid": "Q2607421",
+    "class": "central_bank",
+    "rank": 18
+   },
+   {
+    "qid": "Q1776564",
+    "class": "central_bank",
+    "rank": 19
+   },
+   {
+    "qid": "Q7127309",
+    "class": "central_bank",
+    "rank": 20
+   },
+   {
+    "qid": "Q20423308",
+    "class": "statistics_office",
+    "rank": 1
+   },
+   {
+    "qid": "Q55683445",
+    "class": "statistics_office",
+    "rank": 2
+   },
+   {
+    "qid": "Q2895680",
+    "class": "statistics_office",
+    "rank": 3
+   },
+   {
+    "qid": "Q6759025",
+    "class": "statistics_office",
+    "rank": 4
+   },
+   {
+    "qid": "Q127038297",
+    "class": "statistics_office",
+    "rank": 5
+   },
+   {
+    "qid": "Q1753291",
+    "class": "statistics_office",
+    "rank": 6
+   },
+   {
+    "qid": "Q3349651",
+    "class": "statistics_office",
+    "rank": 7
+   },
+   {
+    "qid": "Q88639597",
+    "class": "health_authority",
+    "rank": 1
+   },
+   {
+    "qid": "Q724644",
+    "class": "health_authority",
+    "rank": 2
+   },
+   {
+    "qid": "Q30256943",
+    "class": "health_authority",
+    "rank": 3
+   },
+   {
+    "qid": "Q16878881",
+    "class": "health_authority",
+    "rank": 4
+   },
+   {
+    "qid": "Q30281767",
+    "class": "health_authority",
+    "rank": 5
+   },
+   {
+    "qid": "Q392739",
+    "class": "intergovernmental_organisation",
+    "rank": 1
+   },
+   {
+    "qid": "Q7809",
+    "class": "intergovernmental_organisation",
+    "rank": 2
+   },
+   {
+    "qid": "Q8475",
+    "class": "intergovernmental_organisation",
+    "rank": 3
+   },
+   {
+    "qid": "Q1031255",
+    "class": "intergovernmental_organisation",
+    "rank": 4
+   },
+   {
+    "qid": "Q499039",
+    "class": "intergovernmental_organisation",
+    "rank": 5
+   },
+   {
+    "qid": "Q7795",
+    "class": "intergovernmental_organisation",
+    "rank": 6
+   },
+   {
+    "qid": "Q47543",
+    "class": "intergovernmental_organisation",
+    "rank": 7
+   },
+   {
+    "qid": "Q4118306",
+    "class": "university",
+    "rank": 1
+   },
+   {
+    "qid": "Q105094222",
+    "class": "university",
+    "rank": 2
+   },
+   {
+    "qid": "Q37765",
+    "class": "university",
+    "rank": 3
+   },
+   {
+    "qid": "Q3578163",
+    "class": "university",
+    "rank": 4
+   },
+   {
+    "qid": "Q3551613",
+    "class": "university",
+    "rank": 5
+   },
+   {
+    "qid": "Q1163280",
+    "class": "university",
+    "rank": 6
+   },
+   {
+    "qid": "Q322668",
+    "class": "university",
+    "rank": 7
+   },
+   {
+    "qid": "Q7178947",
+    "class": "university",
+    "rank": 8
+   },
+   {
+    "qid": "Q4887885",
+    "class": "university",
+    "rank": 9
+   },
+   {
+    "qid": "Q124691781",
+    "class": "university",
+    "rank": 10
+   },
+   {
+    "qid": "Q12204536",
+    "class": "university",
+    "rank": 11
+   },
+   {
+    "qid": "Q3036584",
+    "class": "university",
+    "rank": 12
+   },
+   {
+    "qid": "Q105094220",
+    "class": "university",
+    "rank": 13
+   },
+   {
+    "qid": "Q12204512",
+    "class": "university",
+    "rank": 14
+   },
+   {
+    "qid": "Q378014",
+    "class": "university",
+    "rank": 15
+   },
+   {
+    "qid": "Q3551442",
+    "class": "university",
+    "rank": 16
+   },
+   {
+    "qid": "Q5644372",
+    "class": "university",
+    "rank": 17
+   },
+   {
+    "qid": "Q4811978",
+    "class": "university",
+    "rank": 18
+   },
+   {
+    "qid": "Q45819",
+    "class": "university",
+    "rank": 19
+   },
+   {
+    "qid": "Q4783194",
+    "class": "university",
+    "rank": 20
+   },
+   {
+    "qid": "Q12188930",
+    "class": "listed_company",
+    "rank": 1
+   },
+   {
+    "qid": "Q3817709",
+    "class": "listed_company",
+    "rank": 2
+   },
+   {
+    "qid": "Q4166498",
+    "class": "listed_company",
+    "rank": 3
+   },
+   {
+    "qid": "Q4783384",
+    "class": "listed_company",
+    "rank": 4
+   },
+   {
+    "qid": "Q3535226",
+    "class": "listed_company",
+    "rank": 5
+   },
+   {
+    "qid": "Q4783214",
+    "class": "listed_company",
+    "rank": 6
+   },
+   {
+    "qid": "Q1153463",
+    "class": "listed_company",
+    "rank": 7
+   },
+   {
+    "qid": "Q12218607",
+    "class": "listed_company",
+    "rank": 8
+   },
+   {
+    "qid": "Q7983116",
+    "class": "listed_company",
+    "rank": 9
+   },
+   {
+    "qid": "Q6718487",
+    "class": "listed_company",
+    "rank": 10
+   },
+   {
+    "qid": "Q85784760",
+    "class": "listed_company",
+    "rank": 11
+   },
+   {
+    "qid": "Q7427161",
+    "class": "listed_company",
+    "rank": 12
+   },
+   {
+    "qid": "Q12188937",
+    "class": "listed_company",
+    "rank": 13
+   },
+   {
+    "qid": "Q637440",
+    "class": "listed_company",
+    "rank": 14
+   },
+   {
+    "qid": "Q1742118",
+    "class": "listed_company",
+    "rank": 15
+   },
+   {
+    "qid": "Q4652322",
+    "class": "listed_company",
+    "rank": 16
+   },
+   {
+    "qid": "Q5152506",
+    "class": "listed_company",
+    "rank": 17
+   },
+   {
+    "qid": "Q7181252",
+    "class": "listed_company",
+    "rank": 18
+   },
+   {
+    "qid": "Q1535171",
+    "class": "listed_company",
+    "rank": 19
+   },
+   {
+    "qid": "Q17005768",
+    "class": "listed_company",
+    "rank": 20
+   }
+  ],
+  "fr": [
+   {
+    "qid": "Q3433330",
+    "class": "central_bank",
+    "rank": 1
+   },
+   {
+    "qid": "Q806693",
+    "class": "central_bank",
+    "rank": 2
+   },
+   {
+    "qid": "Q189972",
+    "class": "central_bank",
+    "rank": 3
+   },
+   {
+    "qid": "Q4504280",
+    "class": "central_bank",
+    "rank": 4
+   },
+   {
+    "qid": "Q2528877",
+    "class": "central_bank",
+    "rank": 5
+   },
+   {
+    "qid": "Q806937",
+    "class": "central_bank",
+    "rank": 6
+   },
+   {
+    "qid": "Q2883379",
+    "class": "central_bank",
+    "rank": 7
+   },
+   {
+    "qid": "Q2604274",
+    "class": "central_bank",
+    "rank": 8
+   },
+   {
+    "qid": "Q2882989",
+    "class": "central_bank",
+    "rank": 9
+   },
+   {
+    "qid": "Q190234",
+    "class": "central_bank",
+    "rank": 10
+   },
+   {
+    "qid": "Q806703",
+    "class": "central_bank",
+    "rank": 11
+   },
+   {
+    "qid": "Q4314980",
+    "class": "central_bank",
+    "rank": 12
+   },
+   {
+    "qid": "Q620942",
+    "class": "central_bank",
+    "rank": 13
+   },
+   {
+    "qid": "Q2882980",
+    "class": "central_bank",
+    "rank": 14
+   },
+   {
+    "qid": "Q685918",
+    "class": "central_bank",
+    "rank": 15
+   },
+   {
+    "qid": "Q806950",
+    "class": "central_bank",
+    "rank": 16
+   },
+   {
+    "qid": "Q597394",
+    "class": "central_bank",
+    "rank": 17
+   },
+   {
+    "qid": "Q2743652",
+    "class": "central_bank",
+    "rank": 18
+   },
+   {
+    "qid": "Q4504271",
+    "class": "central_bank",
+    "rank": 19
+   },
+   {
+    "qid": "Q3152412",
+    "class": "statistics_office",
+    "rank": 1
+   },
+   {
+    "qid": "Q3152040",
+    "class": "statistics_office",
+    "rank": 2
+   },
+   {
+    "qid": "Q3348506",
+    "class": "statistics_office",
+    "rank": 3
+   },
+   {
+    "qid": "Q156616",
+    "class": "statistics_office",
+    "rank": 4
+   },
+   {
+    "qid": "Q1155740",
+    "class": "statistics_office",
+    "rank": 5
+   },
+   {
+    "qid": "Q33103873",
+    "class": "statistics_office",
+    "rank": 6
+   },
+   {
+    "qid": "Q127038297",
+    "class": "statistics_office",
+    "rank": 7
+   },
+   {
+    "qid": "Q1753291",
+    "class": "statistics_office",
+    "rank": 8
+   },
+   {
+    "qid": "Q3349651",
+    "class": "statistics_office",
+    "rank": 9
+   },
+   {
+    "qid": "Q3315346",
+    "class": "health_authority",
+    "rank": 1
+   },
+   {
+    "qid": "Q731100",
+    "class": "standards_body",
+    "rank": 1
+   },
+   {
+    "qid": "Q743706",
+    "class": "standards_body",
+    "rank": 2
+   },
+   {
+    "qid": "Q902765",
+    "class": "standards_body",
+    "rank": 3
+   },
+   {
+    "qid": "Q899383",
+    "class": "standards_body",
+    "rank": 4
+   },
+   {
+    "qid": "Q374677",
+    "class": "standards_body",
+    "rank": 5
+   },
+   {
+    "qid": "Q550619",
+    "class": "standards_body",
+    "rank": 6
+   },
+   {
+    "qid": "Q15028",
+    "class": "standards_body",
+    "rank": 7
+   },
+   {
+    "qid": "Q778126",
+    "class": "intergovernmental_organisation",
+    "rank": 1
+   },
+   {
+    "qid": "Q7809",
+    "class": "intergovernmental_organisation",
+    "rank": 2
+   },
+   {
+    "qid": "Q498517",
+    "class": "intergovernmental_organisation",
+    "rank": 3
+   },
+   {
+    "qid": "Q1667416",
+    "class": "intergovernmental_organisation",
+    "rank": 4
+   },
+   {
+    "qid": "Q8475",
+    "class": "intergovernmental_organisation",
+    "rank": 5
+   },
+   {
+    "qid": "Q7184",
+    "class": "intergovernmental_organisation",
+    "rank": 6
+   },
+   {
+    "qid": "Q472311",
+    "class": "intergovernmental_organisation",
+    "rank": 7
+   },
+   {
+    "qid": "Q674182",
+    "class": "intergovernmental_organisation",
+    "rank": 8
+   },
+   {
+    "qid": "Q337456",
+    "class": "intergovernmental_organisation",
+    "rank": 9
+   },
+   {
+    "qid": "Q945574",
+    "class": "intergovernmental_organisation",
+    "rank": 10
+   },
+   {
+    "qid": "Q369760",
+    "class": "intergovernmental_organisation",
+    "rank": 11
+   },
+   {
+    "qid": "Q193272",
+    "class": "intergovernmental_organisation",
+    "rank": 12
+   },
+   {
+    "qid": "Q47488",
+    "class": "intergovernmental_organisation",
+    "rank": 13
+   },
+   {
+    "qid": "Q826700",
+    "class": "intergovernmental_organisation",
+    "rank": 14
+   },
+   {
+    "qid": "Q233611",
+    "class": "intergovernmental_organisation",
+    "rank": 15
+   },
+   {
+    "qid": "Q499039",
+    "class": "intergovernmental_organisation",
+    "rank": 16
+   },
+   {
+    "qid": "Q41550",
+    "class": "intergovernmental_organisation",
+    "rank": 17
+   },
+   {
+    "qid": "Q162656",
+    "class": "intergovernmental_organisation",
+    "rank": 18
+   },
+   {
+    "qid": "Q681487",
+    "class": "intergovernmental_organisation",
+    "rank": 19
+   },
+   {
+    "qid": "Q1414657",
+    "class": "intergovernmental_organisation",
+    "rank": 20
+   },
+   {
+    "qid": "Q3551694",
+    "class": "university",
+    "rank": 1
+   },
+   {
+    "qid": "Q644787",
+    "class": "university",
+    "rank": 2
+   },
+   {
+    "qid": "Q3551667",
+    "class": "university",
+    "rank": 3
+   },
+   {
+    "qid": "Q2557355",
+    "class": "university",
+    "rank": 4
+   },
+   {
+    "qid": "Q3058135",
+    "class": "university",
+    "rank": 5
+   },
+   {
+    "qid": "Q574606",
+    "class": "university",
+    "rank": 6
+   },
+   {
+    "qid": "Q3551680",
+    "class": "university",
+    "rank": 7
+   },
+   {
+    "qid": "Q56326652",
+    "class": "university",
+    "rank": 8
+   },
+   {
+    "qid": "Q113714273",
+    "class": "university",
+    "rank": 9
+   },
+   {
+    "qid": "Q2038889",
+    "class": "university",
+    "rank": 10
+   },
+   {
+    "qid": "Q6569551",
+    "class": "university",
+    "rank": 11
+   },
+   {
+    "qid": "Q3551748",
+    "class": "university",
+    "rank": 12
+   },
+   {
+    "qid": "Q1430113",
+    "class": "university",
+    "rank": 13
+   },
+   {
+    "qid": "Q4475796",
+    "class": "university",
+    "rank": 14
+   },
+   {
+    "qid": "Q109043188",
+    "class": "university",
+    "rank": 15
+   },
+   {
+    "qid": "Q3551727",
+    "class": "university",
+    "rank": 16
+   },
+   {
+    "qid": "Q3551669",
+    "class": "university",
+    "rank": 17
+   },
+   {
+    "qid": "Q949406",
+    "class": "university",
+    "rank": 18
+   },
+   {
+    "qid": "Q1583390",
+    "class": "university",
+    "rank": 19
+   },
+   {
+    "qid": "Q11074282",
+    "class": "university",
+    "rank": 20
+   },
+   {
+    "qid": "Q19831807",
+    "class": "open_source_project",
+    "rank": 1
+   },
+   {
+    "qid": "Q2092397",
+    "class": "open_source_project",
+    "rank": 2
+   },
+   {
+    "qid": "Q826776",
+    "class": "open_source_project",
+    "rank": 3
+   },
+   {
+    "qid": "Q1464506",
+    "class": "open_source_project",
+    "rank": 4
+   },
+   {
+    "qid": "Q908324",
+    "class": "listed_company",
+    "rank": 1
+   },
+   {
+    "qid": "Q7501150",
+    "class": "listed_company",
+    "rank": 2
+   },
+   {
+    "qid": "Q931207",
+    "class": "listed_company",
+    "rank": 3
+   },
+   {
+    "qid": "Q528468",
+    "class": "listed_company",
+    "rank": 4
+   },
+   {
+    "qid": "Q671267",
+    "class": "listed_company",
+    "rank": 5
+   },
+   {
+    "qid": "Q753684",
+    "class": "listed_company",
+    "rank": 6
+   },
+   {
+    "qid": "Q1537378",
+    "class": "listed_company",
+    "rank": 7
+   },
+   {
+    "qid": "Q735261",
+    "class": "listed_company",
+    "rank": 8
+   },
+   {
+    "qid": "Q691382",
+    "class": "listed_company",
+    "rank": 9
+   },
+   {
+    "qid": "Q2904022",
+    "class": "listed_company",
+    "rank": 10
+   },
+   {
+    "qid": "Q203552",
+    "class": "listed_company",
+    "rank": 11
+   },
+   {
+    "qid": "Q757689",
+    "class": "listed_company",
+    "rank": 12
+   },
+   {
+    "qid": "Q151107",
+    "class": "listed_company",
+    "rank": 13
+   },
+   {
+    "qid": "Q1516108",
+    "class": "listed_company",
+    "rank": 14
+   },
+   {
+    "qid": "Q2982355",
+    "class": "listed_company",
+    "rank": 15
+   },
+   {
+    "qid": "Q1034621",
+    "class": "listed_company",
+    "rank": 16
+   },
+   {
+    "qid": "Q165684",
+    "class": "listed_company",
+    "rank": 17
+   },
+   {
+    "qid": "Q1944412",
+    "class": "listed_company",
+    "rank": 18
+   },
+   {
+    "qid": "Q859575",
+    "class": "listed_company",
+    "rank": 19
+   },
+   {
+    "qid": "Q7711653",
+    "class": "listed_company",
+    "rank": 20
+   }
+  ]
  },
  "entities": [
   {
    "qid": "Q3359554",
    "class": "central_bank",
-   "rank": 1,
    "qid_sha256": "000fdf1d752a96dcbb14c1cd5a75c774a6c9dc89b809e4c30ea230dfb8e29c61",
    "labels": {
     "en": "Bank of South Sudan",
@@ -137,12 +1900,14 @@
    ],
    "registrable_domains": [
     "boss.gov.ss"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q642444",
    "class": "central_bank",
-   "rank": 2,
    "qid_sha256": "01cd0471ef2e3d76da0d324bce62124ce562871a2e908581d1c5203f6aba81d3",
    "labels": {
     "en": "Central Bank of Argentina",
@@ -154,12 +1919,12 @@
    ],
    "registrable_domains": [
     "bcra.gob.ar"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1595286",
    "class": "central_bank",
-   "rank": 3,
    "qid_sha256": "01f3a225508399a31a24f18c41c1a0da1fa96ab144cc9c0ea684961d2cec3c8a",
    "labels": {
     "en": "Hong Kong Monetary Authority",
@@ -171,12 +1936,12 @@
    ],
    "registrable_domains": [
     "hkma.gov.hk"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q74693",
    "class": "central_bank",
-   "rank": 4,
    "qid_sha256": "08c7cf2124443e02a1b03bb9840b67645a29ab18fd82f31132746d2ce734453b",
    "labels": {
     "en": "Central Bank of Cyprus",
@@ -188,12 +1953,12 @@
    ],
    "registrable_domains": [
     "centralbank.cy"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q806180",
    "class": "central_bank",
-   "rank": 5,
    "qid_sha256": "0984424d211b6dedd7b2636ea74585cb44e105ea7ab12207f678fd8b2acfe4b1",
    "labels": {
     "en": "Central Bank of Bolivia",
@@ -205,12 +1970,12 @@
    ],
    "registrable_domains": [
     "bcb.gob.bo"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q58234",
    "class": "central_bank",
-   "rank": 6,
    "qid_sha256": "0ba06a29d1ee147a886e989ff6666d1471297b82457cc03d6e6946061b317b3d",
    "labels": {
     "en": "Central Bank of Libya",
@@ -222,12 +1987,14 @@
    ],
    "registrable_domains": [
     "cbl.gov.ly"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q1188022",
    "class": "central_bank",
-   "rank": 7,
    "qid_sha256": "0bb64aac60d4b7f1d7846ad9969d952a783b227ad82762d40377f91fbabb76dd",
    "labels": {
     "en": "Maldives Monetary Authority",
@@ -239,12 +2006,12 @@
    ],
    "registrable_domains": [
     "mma.gov.mv"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q932146",
    "class": "central_bank",
-   "rank": 8,
    "qid_sha256": "0daca56eef277bd81cdd6dcfea5b2f3758b57d915209465413f7337b3653dc8a",
    "labels": {
     "en": "Central Reserve Bank of Peru",
@@ -256,12 +2023,12 @@
    ],
    "registrable_domains": [
     "bcrp.gob.pe"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q687709",
    "class": "central_bank",
-   "rank": 9,
    "qid_sha256": "105f5efd01f514b5529efd895fff1f972f1d993582231e9e37003c3a51701f99",
    "labels": {
     "en": "Bank of Latvia",
@@ -273,12 +2040,12 @@
    ],
    "registrable_domains": [
     "bank.lv"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2920146",
    "class": "central_bank",
-   "rank": 10,
    "qid_sha256": "110ad3c27cdd4577324fd78fb443c5abc0e58b58aa73409bba53584adf0bdf5d",
    "labels": {
     "en": "Central Bank of Honduras",
@@ -290,12 +2057,12 @@
    ],
    "registrable_domains": [
     "bch.hn"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q806706",
    "class": "central_bank",
-   "rank": 11,
    "qid_sha256": "12534f56d5283473e01f297f5b621ff2c051783fe8029aa7cd342b11cb23e267",
    "labels": {
     "en": "Bank of Thailand",
@@ -307,12 +2074,12 @@
    ],
    "registrable_domains": [
     "xn--12cfka4fabiw6eeew1c1b9eyabd00apa8e4d.jib"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2631674",
    "class": "central_bank",
-   "rank": 12,
    "qid_sha256": "1331a9f7ce26787df5c683bff61af552b9abe7930e7a8360399980ac13eb8885",
    "labels": {
     "en": "Central Bank of Chile",
@@ -324,12 +2091,12 @@
    ],
    "registrable_domains": [
     "bcentral.cl"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q3430466",
    "class": "central_bank",
-   "rank": 13,
    "qid_sha256": "1544dce19e119a23fe47bf8b1b6befad821698c584bb9f08513b5260c31c34ad",
    "labels": {
     "en": "Central Bank of Eswatini",
@@ -341,12 +2108,14 @@
    ],
    "registrable_domains": [
     "centralbank.org.sz"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q1774447",
    "class": "central_bank",
-   "rank": 14,
    "qid_sha256": "15ecc3a5d301757a3f1d1d83a0b53189b9c11ffc0d50a654b5f0d22e60cf8b81",
    "labels": {
     "en": "Cayman Islands Monetary Authority",
@@ -358,12 +2127,14 @@
    ],
    "registrable_domains": [
     "cima.ky"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q806651",
    "class": "central_bank",
-   "rank": 15,
    "qid_sha256": "17206c20c941cf1ed51b8b7beb508616aa6ca2aa66347259665382e5c11ec858",
    "labels": {
     "en": "Central Bank of Russia",
@@ -375,12 +2146,12 @@
    ],
    "registrable_domains": [
     "cbr.ru"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1323248",
    "class": "central_bank",
-   "rank": 16,
    "qid_sha256": "185abeceb13c3748021bbe084973a988d0541fc85fcabac0c3a3a3523d2437d0",
    "labels": {
     "en": "State Bank of Pakistan",
@@ -392,12 +2163,14 @@
    ],
    "registrable_domains": [
     "sbp.org.pk"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q1853468",
    "class": "central_bank",
-   "rank": 17,
    "qid_sha256": "1e9a0a718917bd37abeca7df06184ff829cac8e23d8b6158a1e120777b477c31",
    "labels": {
     "en": "Bangko Sentral ng Pilipinas",
@@ -409,12 +2182,14 @@
    ],
    "registrable_domains": [
     "bsp.gov.ph"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q1481791",
    "class": "central_bank",
-   "rank": 18,
    "qid_sha256": "1f787878ea93a67a99a7a007eb73c5b2e3c259c9008cf3e97bbf2ad7312ec5fe",
    "labels": {
     "en": "National Bank of Slovakia",
@@ -427,12 +2202,12 @@
    ],
    "registrable_domains": [
     "nbs.sk"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1070388",
    "class": "central_bank",
-   "rank": 19,
    "qid_sha256": "1fbdcca712d091f5d8bf9e46af10f45c2b8365da56d8c91aa7129c9538b1ae5e",
    "labels": {
     "en": "National Bank of Ukraine",
@@ -445,12 +2220,12 @@
    ],
    "registrable_domains": [
     "bank.gov.ua"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q806694",
    "class": "central_bank",
-   "rank": 20,
    "qid_sha256": "21574ccc4afcd6310ffe18529d0cbee83aa5ee571da6452181ba4462054ea80c",
    "labels": {
     "en": "Bank of Zambia",
@@ -462,12 +2237,695 @@
    ],
    "registrable_domains": [
     "boz.zm"
+   ],
+   "official_languages": [
+    "en"
+   ]
+  },
+  {
+   "qid": "Q3433330",
+   "class": "central_bank",
+   "qid_sha256": "2160298ea70da1ef5885dee751949ed22c593e076c9cf56c1f5512c119e1e1f5",
+   "labels": {
+    "en": "Central Bank of Madagascar",
+    "ar": "البنك المركزي المدغشقري",
+    "fr": "banque centrale de Madagascar"
+   },
+   "p856": [
+    "http://www.banque-centrale.mg/"
+   ],
+   "registrable_domains": [
+    "banque-centrale.mg"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q806693",
+   "class": "central_bank",
+   "qid_sha256": "2c27e862d03f4b8d631915beaa74acb85c6ab79009acc090f0e9c231ad32cf92",
+   "labels": {
+    "en": "Bank of Montreal",
+    "ar": "بنك مونتريال",
+    "fr": "Banque de Montréal"
+   },
+   "p856": [
+    "http://www.bmo.com/"
+   ],
+   "registrable_domains": [
+    "bmo.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q797484",
+   "class": "central_bank",
+   "qid_sha256": "2f94a52054c5df84fa2d9280501de580bb9ee5dc302bddc89de4e1c2a9e73d07",
+   "labels": {
+    "en": "Bank of Somaliland",
+    "ar": "بنك أرض الصومال المركزي",
+    "fr": "Banque du Somaliland"
+   },
+   "p856": [
+    "https://cb.govsomaliland.org/"
+   ],
+   "registrable_domains": [
+    "govsomaliland.org"
+   ],
+   "official_languages": [
+    "en",
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1797039",
+   "class": "central_bank",
+   "qid_sha256": "2fd282a278cd093ac09140a1d14814c08f46d7df8dde84ca6d90f3bc995be678",
+   "labels": {
+    "en": "Central Bank of Yemen",
+    "ar": "البنك المركزي اليمني",
+    "fr": "banque centrale du Yémen"
+   },
+   "p856": [
+    "http://www.centralbank.gov.ye"
+   ],
+   "registrable_domains": [
+    "centralbank.gov.ye"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q189972",
+   "class": "central_bank",
+   "qid_sha256": "3696e7920817137bec4b93ec4fb107eb0c8466b30443850eed1174351844d551",
+   "labels": {
+    "en": "Bank of Central African States",
+    "ar": "البنك المركزي لدول وسط إفريقيا",
+    "fr": "Banque des États de l'Afrique centrale"
+   },
+   "p856": [
+    "https://www.beac.int"
+   ],
+   "registrable_domains": [
+    "beac.int"
+   ],
+   "official_languages": [
+    "en",
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q4504280",
+   "class": "central_bank",
+   "qid_sha256": "36d7052df2acafb5bfb6d1a973e0c0cfd155e397ae208902d54e652aca1bd603",
+   "labels": {
+    "en": "Central Bank of Seychelles",
+    "ar": "بنك سيشيل المركزي",
+    "fr": "Banque centrale des Seychelles"
+   },
+   "p856": [
+    "http://www.cbs.sc/",
+    "https://www.cbs.sc/"
+   ],
+   "registrable_domains": [
+    "cbs.sc"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q806163",
+   "class": "central_bank",
+   "qid_sha256": "3eca52dd4cb425909543b462071648c3cd9876909bcd6aed87af29c818dfa662",
+   "labels": {
+    "en": "Bank of Eritrea",
+    "ar": "بنك إرتريا",
+    "fr": "banque de l'Érythrée"
+   },
+   "p856": [
+    "http://www.boe.gov.er/"
+   ],
+   "registrable_domains": [
+    "boe.gov.er"
+   ],
+   "official_languages": [
+    "en",
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q2528877",
+   "class": "central_bank",
+   "qid_sha256": "4106ff925cfedf32cf6811a5b853501abedc4cc6e2bdaecef31b0f00857eac37",
+   "labels": {
+    "en": "Central Bank of Mauritania",
+    "ar": "البنك المركزي الموريتاني",
+    "fr": "banque centrale de Mauritanie"
+   },
+   "p856": [
+    "https://www.bcm.mr/"
+   ],
+   "registrable_domains": [
+    "bcm.mr"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q571182",
+   "class": "central_bank",
+   "qid_sha256": "41aac4a56be1967ddd00f67eed42dbbde8e89dbabd51e8c0404ba93c48919884",
+   "labels": {
+    "en": "Central Bank of Bahrain",
+    "ar": "مصرف البحرين المركزي",
+    "fr": "Banque centrale de Bahreïn"
+   },
+   "p856": [
+    "http://www.cbb.gov.bh"
+   ],
+   "registrable_domains": [
+    "cbb.gov.bh"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1774622",
+   "class": "central_bank",
+   "qid_sha256": "4752d102897b8f6233e2a360f0a37c61f54e1c976e003aea3515190cfdbc0041",
+   "labels": {
+    "en": "Bank of Algeria",
+    "ar": "بنك الجزائر",
+    "fr": "banque d'Algérie"
+   },
+   "p856": [
+    "http://www.bank-of-algeria.dz/"
+   ],
+   "registrable_domains": [
+    "bank-of-algeria.dz"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q2299534",
+   "class": "central_bank",
+   "qid_sha256": "59184e72c7af3a7fe9197f92c97418efa22971e443ccc2728bc22067ea180adc",
+   "labels": {
+    "en": "Central Bank of Somalia",
+    "ar": "البنك المركزي الصومالي",
+    "fr": "Banque centrale de Somalie"
+   },
+   "p856": [
+    "https://centralbank.gov.so/"
+   ],
+   "registrable_domains": [
+    "centralbank.gov.so"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1156372",
+   "class": "central_bank",
+   "qid_sha256": "599d34b543a375c1c484818e62f94c8374f691212024be03b513e6f0f22f597f",
+   "labels": {
+    "en": "Da Afghanistan Bank",
+    "ar": "المصرف المركزي الأفغاني",
+    "fr": "Da Afghanistan Bank"
+   },
+   "p856": [
+    "http://dab.gov.af/en"
+   ],
+   "registrable_domains": [
+    "dab.gov.af"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q806937",
+   "class": "central_bank",
+   "qid_sha256": "688865ea9b21434383764b211c8e0eedc843c37f29259394b6d1584e1ae04729",
+   "labels": {
+    "en": "Bank of the Republic of Burundi",
+    "ar": "بنك جمهورية بوروندي",
+    "fr": "banque de la République du Burundi"
+   },
+   "p856": [
+    "http://www.brb.bi/"
+   ],
+   "registrable_domains": [
+    "brb.bi"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q3488501",
+   "class": "central_bank",
+   "qid_sha256": "7015edbeaf05f99fff28c91fa2e70ee83f40d49679c4e2ba5e03ee3c534eb1dd",
+   "labels": {
+    "en": "Central Bank of Oman",
+    "ar": "البنك المركزي العماني",
+    "fr": "Banque centrale d'Oman"
+   },
+   "p856": [
+    "https://www.cbo.gov.om/"
+   ],
+   "registrable_domains": [
+    "cbo.gov.om"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q2605574",
+   "class": "central_bank",
+   "qid_sha256": "76153d428df34497472f4e612207fd572aa4012b56b0238155c19dc35db22d05",
+   "labels": {
+    "en": "Saudi Central Bank",
+    "ar": "البنك المركزي السعودي",
+    "fr": "Autorité monétaire de l'Arabie saoudite"
+   },
+   "p856": [
+    "http://www.sama.gov.sa"
+   ],
+   "registrable_domains": [
+    "sama.gov.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q328198",
+   "class": "central_bank",
+   "qid_sha256": "83a6ba225f94562ffdf43367456981665a06e887939708fc406c408ce91f8919",
+   "labels": {
+    "en": "Bank Al-Maghrib",
+    "ar": "بنك المغرب",
+    "fr": "Bank Al-Maghrib"
+   },
+   "p856": [
+    "https://www.bkam.ma/"
+   ],
+   "registrable_domains": [
+    "bkam.ma"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q2883379",
+   "class": "central_bank",
+   "qid_sha256": "84a9300ac2781126123f70de45c7ae4a1a2a009d3409cbcf31fab889ee0f6e7d",
+   "labels": {
+    "en": "Bank of the Republic of Haiti",
+    "ar": "بنك هايتي المركزي",
+    "fr": "Banque de la république d'Haïti"
+   },
+   "p856": [
+    "https://www.brh.ht/"
+   ],
+   "registrable_domains": [
+    "brh.ht"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q920699",
+   "class": "central_bank",
+   "qid_sha256": "84db4f8f1e8eed1edbd1c71a459b906472cd773dc1d39de18928b20b9276f585",
+   "labels": {
+    "en": "Central Bank of Egypt",
+    "ar": "البنك المركزي المصري",
+    "fr": "Banque centrale d'Égypte"
+   },
+   "p856": [
+    "https://www.cbe.org.eg/"
+   ],
+   "registrable_domains": [
+    "cbe.org.eg"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q806932",
+   "class": "central_bank",
+   "qid_sha256": "8f4f0a1492afd359362f58998c9ff87c7d51e54b9d72ca6468ee1b52b14f1585",
+   "labels": {
+    "en": "Central Bank of Syria",
+    "ar": "مصرف سورية المركزي",
+    "fr": "Banque centrale de Syrie"
+   },
+   "p856": [
+    "https://cb.gov.sy/"
+   ],
+   "registrable_domains": [
+    "cb.gov.sy"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q2604274",
+   "class": "central_bank",
+   "qid_sha256": "8f966d964e966e009b2fb95b2c377f8fa2a1a12e289268c4189c5ce6a56a39ab",
+   "labels": {
+    "en": "Central Bank of the Comoros",
+    "ar": "البنك المركزي لجزر القمر",
+    "fr": "banque centrale des Comores"
+   },
+   "p856": [
+    "http://www.banque-comores.km/"
+   ],
+   "registrable_domains": [
+    "banque-comores.km"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2882989",
+   "class": "central_bank",
+   "qid_sha256": "906b9022e664abc51fdb84a54f4c823fc81566f7ed62255d32fdf45b5b376bc8",
+   "labels": {
+    "en": "Central Bank of Congo",
+    "ar": "بنك الكونغو المركزي",
+    "fr": "Banque centrale du Congo"
+   },
+   "p856": [
+    "http://www.bcc.cd"
+   ],
+   "registrable_domains": [
+    "bcc.cd"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1778674",
+   "class": "central_bank",
+   "qid_sha256": "93a678b2d5265e4029a4510016dcafdf114e887d945a6525dfec9af5f53befe6",
+   "labels": {
+    "en": "Central Bank of Iraq",
+    "ar": "البنك المركزي العراقي",
+    "fr": "Banque centrale d'Irak"
+   },
+   "p856": [
+    "http://www.cbi.iq"
+   ],
+   "registrable_domains": [
+    "cbi.iq"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q190234",
+   "class": "central_bank",
+   "qid_sha256": "9455f0e955fc0c3d0698c882d0e50a6b75742228ac6485af774914fbbeea9cca",
+   "labels": {
+    "en": "Central Bank of Luxembourg",
+    "ar": "بنك لوكسمبورغ المركزي",
+    "fr": "banque centrale du Luxembourg"
+   },
+   "p856": [
+    "http://www.bcl.lu"
+   ],
+   "registrable_domains": [
+    "bcl.lu"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2607421",
+   "class": "central_bank",
+   "qid_sha256": "964258921c37fa26c40edbad94f0d9408c72bd91cfa17f4350f9add33cc6ce2f",
+   "labels": {
+    "en": "Central Bank of Jordan",
+    "ar": "البنك المركزي الأردني",
+    "fr": "Banque centrale de Jordanie"
+   },
+   "p856": [
+    "http://www.cbj.gov.jo/"
+   ],
+   "registrable_domains": [
+    "cbj.gov.jo"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1776564",
+   "class": "central_bank",
+   "qid_sha256": "9a70b36812d7e6359b904969a212b6844e30e92f0bf45b184dad02f57db05ac0",
+   "labels": {
+    "en": "Banque du Liban",
+    "ar": "مصرف لبنان",
+    "fr": "Banque du Liban"
+   },
+   "p856": [
+    "http://www.bdl.gov.lb/"
+   ],
+   "registrable_domains": [
+    "bdl.gov.lb"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q806703",
+   "class": "central_bank",
+   "qid_sha256": "a3055d98c91a527ba6cab0276c9afe0ec49052f2c1b85237d7ad140f022ffe37",
+   "labels": {
+    "en": "Bank of Canada",
+    "ar": "بنك كندا",
+    "fr": "Banque du Canada"
+   },
+   "p856": [
+    "https://www.bankofcanada.ca/",
+    "https://www.banqueducanada.ca/"
+   ],
+   "registrable_domains": [
+    "bankofcanada.ca",
+    "banqueducanada.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q4314980",
+   "class": "central_bank",
+   "qid_sha256": "a54001ec1b26646ee235672eb2ac065f3c3caa04925fd10d0b401584d60cb753",
+   "labels": {
+    "en": "National Bank of Rwanda",
+    "ar": "البنك الوطني الرواندي",
+    "fr": "Banque nationale du Rwanda"
+   },
+   "p856": [
+    "http://www.bnr.rw/"
+   ],
+   "registrable_domains": [
+    "bnr.rw"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q620942",
+   "class": "central_bank",
+   "qid_sha256": "afd48b273fa04de4f257c6b1f36ab9e74abcdf9c971016ffce720c58375f0129",
+   "labels": {
+    "en": "Central Bank of West African States",
+    "ar": "البنك المركزي لدول غرب إفريقيا",
+    "fr": "Banque centrale des États de l'Afrique de l'Ouest"
+   },
+   "p856": [
+    "http://www.bceao.int/#topyenoh"
+   ],
+   "registrable_domains": [
+    "bceao.int"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q7127309",
+   "class": "central_bank",
+   "qid_sha256": "b016fc2e1632256f4519de69cd3f4025671a731a494aca1b4e2929fc37fe385e",
+   "labels": {
+    "en": "Palestine Monetary Authority",
+    "ar": "سلطة النقد الفلسطينية",
+    "fr": "Autorité monétaire palestinienne"
+   },
+   "p856": [
+    "https://www.pma.ps/"
+   ],
+   "registrable_domains": [
+    "pma.ps"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q2882980",
+   "class": "central_bank",
+   "qid_sha256": "c49f5afc4be32ffe89d13b9de2f98b67021d5d6f363b20851207c34a5cf011b4",
+   "labels": {
+    "en": "Central Bank of the Republic of Guinea",
+    "ar": "بنك جمهورية غينيا المركزي",
+    "fr": "banque centrale de la République de Guinée"
+   },
+   "p856": [
+    "https://www.bcrg-guinee.org/"
+   ],
+   "registrable_domains": [
+    "bcrg-guinee.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q685918",
+   "class": "central_bank",
+   "qid_sha256": "c5a9feeacb7ea00e1583e420d22868d089c98c1ce17bb3eab559bf3d30eb4da1",
+   "labels": {
+    "en": "National Bank of Belgium",
+    "ar": "البنك الوطني البلجيكي",
+    "fr": "Banque nationale de Belgique"
+   },
+   "p856": [
+    "https://www.nbb.be"
+   ],
+   "registrable_domains": [
+    "nbb.be"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q806950",
+   "class": "central_bank",
+   "qid_sha256": "cf45533b6f8516694037c8dbb2c87238fa67f32d3cb83b763001ed2b97894d74",
+   "labels": {
+    "en": "Bank of France",
+    "ar": "بنك فرنسا",
+    "fr": "Banque de France"
+   },
+   "p856": [
+    "http://www.banque-france.fr/"
+   ],
+   "registrable_domains": [
+    "banque-france.fr"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q597394",
+   "class": "central_bank",
+   "qid_sha256": "d6823fcb2e2d20e0694016dbc6b571755f7d87d3425308da4a9673f978c4c941",
+   "labels": {
+    "en": "Swiss National Bank",
+    "ar": "البنك الوطني السويسري",
+    "fr": "Banque nationale suisse"
+   },
+   "p856": [
+    "https://www.snb.ch/"
+   ],
+   "registrable_domains": [
+    "snb.ch"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2743652",
+   "class": "central_bank",
+   "qid_sha256": "db5a23c32498d66812d8c825ba7cf8fbf601db3bd8c04b1b4cd01dc56cc197da",
+   "labels": {
+    "en": "Bank of Mauritius",
+    "ar": "بنك موريشيوس",
+    "fr": "banque de Maurice"
+   },
+   "p856": [
+    "https://www.bom.mu/"
+   ],
+   "registrable_domains": [
+    "bom.mu"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q4504271",
+   "class": "central_bank",
+   "qid_sha256": "fa5973183c903c38f84823a79e2706a8cf115d4723d102c44319f20e65483032",
+   "labels": {
+    "en": "Central Bank of Djibouti",
+    "ar": "البنك المركزي الجيبوتي",
+    "fr": "Banque centrale de Djibouti"
+   },
+   "p856": [
+    "http://www.banque-centrale.dj"
+   ],
+   "registrable_domains": [
+    "banque-centrale.dj"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
    ]
   },
   {
    "qid": "Q190360",
    "class": "statistics_office",
-   "rank": 1,
    "qid_sha256": "02bd07b4e3e7786e4e322f275974cfc6919c2f1cfec3328bc9dd9b8096ed7cb8",
    "labels": {
     "en": "Ethiopian Statistical Service",
@@ -479,12 +2937,14 @@
    ],
    "registrable_domains": [
     "csa.gov.et"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q1275124",
    "class": "statistics_office",
-   "rank": 2,
    "qid_sha256": "035b0e95999f1d50a5b5d206caefa196ecabc9e9964a2ca9db6374e6bf5cc9d2",
    "labels": {
     "en": "Hellenic Statistical Authority",
@@ -496,12 +2956,12 @@
    ],
    "registrable_domains": [
     "statistics.gr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1375058",
    "class": "statistics_office",
-   "rank": 3,
    "qid_sha256": "04876187b5515ec9af9922f306fbbb06c3b2d67debf5af75a3ddbc78a66d5118",
    "labels": {
     "en": "Turkish Statistical Institute",
@@ -513,12 +2973,12 @@
    ],
    "registrable_domains": [
     "tuik.gov.tr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q795074",
    "class": "statistics_office",
-   "rank": 4,
    "qid_sha256": "1e31249991ff76858624ab994f1ef3ccda63fe20933d0209659b79d05a09a73c",
    "labels": {
     "en": "Instituto Nacional de Estadística y Geografía",
@@ -530,12 +2990,12 @@
    ],
    "registrable_domains": [
     "inegi.org.mx"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2624680",
    "class": "statistics_office",
-   "rank": 5,
    "qid_sha256": "1e824242a0ba61a0594a7396c431d5dc6acdb6ab25d08236309e16386f54f335",
    "labels": {
     "en": "Federal State Statistics Service",
@@ -547,12 +3007,12 @@
    ],
    "registrable_domains": [
     "rosstat.gov.ru"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q3504917",
    "class": "statistics_office",
-   "rank": 6,
    "qid_sha256": "28f04a9aab7cc9a27e9e02d718e1c0cdfdc798d6918fe97d3765070a5ee6bdcd",
    "labels": {
     "en": "Czech Statistical Office",
@@ -564,12 +3024,12 @@
    ],
    "registrable_domains": [
     "csu.gov.cz"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q20988519",
    "class": "statistics_office",
-   "rank": 7,
    "qid_sha256": "2f604146d28c52c27a8b5851a7a9359ae915ff09c4e3d0d07e5441195cf5985a",
    "labels": {
     "en": "Statistical, Economic and Social Research and Training Centre for Islamic Countries",
@@ -581,12 +3041,12 @@
    ],
    "registrable_domains": [
     "sesric.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q20423308",
    "class": "statistics_office",
-   "rank": 8,
    "qid_sha256": "304bbae445fee846f371fe30b314cb582e9b94e075dc6c3be1fb62804439b2c3",
    "labels": {
     "en": "General Authority for Statistics",
@@ -598,12 +3058,14 @@
    ],
    "registrable_domains": [
     "stats.gov.sa"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q3152412",
    "class": "statistics_office",
-   "rank": 9,
    "qid_sha256": "362d83b4abf17638df6d0e7eebf38269a5a83f7b5f95bf59be6e527796e532c4",
    "labels": {
     "en": "Institut National de la Statistique et de l'Analyse Économique",
@@ -615,12 +3077,14 @@
    ],
    "registrable_domains": [
     "instad.bj"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q1334971",
    "class": "statistics_office",
-   "rank": 10,
    "qid_sha256": "3c328f9c680c6e767f1e899c9de5cdebbfc5b91571c30c76375ef66539b00582",
    "labels": {
     "en": "Office for National Statistics",
@@ -633,12 +3097,14 @@
    ],
    "registrable_domains": [
     "ons.gov.uk"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q1164337",
    "class": "statistics_office",
-   "rank": 11,
    "qid_sha256": "3e925460dc2e8492ff57c8e2c491163a3f837580ac9126e8dc3e55252778145f",
    "labels": {
     "en": "Statistics Denmark",
@@ -650,12 +3116,12 @@
    ],
    "registrable_domains": [
     "dst.dk"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q3738605",
    "class": "statistics_office",
-   "rank": 12,
    "qid_sha256": "411e6da00ec561b3232eb4d68fbffad0516e4c5e2d8020a9a04b86377c1ab377",
    "labels": {
     "en": "Statistics Estonia",
@@ -667,12 +3133,12 @@
    ],
    "registrable_domains": [
     "stat.ee"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q3449895",
    "class": "statistics_office",
-   "rank": 13,
    "qid_sha256": "46965066a2156976b9798c1267bf5a7a55121fb50fcdffee1932d46c92f47453",
    "labels": {
     "en": "Statistics Indonesia",
@@ -685,12 +3151,12 @@
    ],
    "registrable_domains": [
     "bps.go.id"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q11233101",
    "class": "statistics_office",
-   "rank": 14,
    "qid_sha256": "51bdb80342ca4695bab8b891853b9d2490b57f837cc73235ebcad6bd8c11b659",
    "labels": {
     "en": "Ministry of Data and Statistics",
@@ -702,12 +3168,12 @@
    ],
    "registrable_domains": [
     "kostat.go.kr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2882475",
    "class": "statistics_office",
-   "rank": 15,
    "qid_sha256": "53406b3bf35ef2c9a209fe2abb91fa123c1f9d9bed94c1f5e55b506f406ddc0f",
    "labels": {
     "en": "Bangladesh Bureau of Statistics",
@@ -719,12 +3185,12 @@
    ],
    "registrable_domains": [
     "bbs.gov.bd"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q3152040",
    "class": "statistics_office",
-   "rank": 16,
    "qid_sha256": "554891d0189370a88a996de1f2322939d64c1215cb120ac0a69a6f7aecaf2aea",
    "labels": {
     "en": "Institut de la statistique du Québec",
@@ -736,12 +3202,15 @@
    ],
    "registrable_domains": [
     "quebec.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
    ]
   },
   {
    "qid": "Q3348506",
    "class": "statistics_office",
-   "rank": 17,
    "qid_sha256": "58f35c196c3fdf96d84fd73cce648da444543636958d4b9bf07dc23be6e2b043",
    "labels": {
     "en": "AFRISTAT",
@@ -753,12 +3222,14 @@
    ],
    "registrable_domains": [
     "afristat.org"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q55683445",
    "class": "statistics_office",
-   "rank": 18,
    "qid_sha256": "653de860cd98e7b6ab33c1039b0f6bd7be52b6985149dfedf03d8e04c57e07fa",
    "labels": {
     "en": "GCC-STAT",
@@ -770,12 +3241,14 @@
    ],
    "registrable_domains": [
     "gccstat.org"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q2895680",
    "class": "statistics_office",
-   "rank": 19,
    "qid_sha256": "65ffb4c6641722acb91d1d98e7c7cfc4a18bc54fe469b687f84a292fa1f10890",
    "labels": {
     "en": "Palestinian Central Bureau of Statistics",
@@ -787,12 +3260,14 @@
    ],
    "registrable_domains": [
     "pcbs.gov.ps"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q268072",
    "class": "statistics_office",
-   "rank": 20,
    "qid_sha256": "67446cbd377b180238c13e341f02725bfb9e65b71a596040a1dc43b65f857447",
    "labels": {
     "en": "Instituto Brasileiro de Geografia e Estatística",
@@ -804,12 +3279,149 @@
    ],
    "registrable_domains": [
     "ibge.gov.br"
+   ],
+   "official_languages": []
+  },
+  {
+   "qid": "Q156616",
+   "class": "statistics_office",
+   "qid_sha256": "69bc80e5cbf0dc3a2d66ed524462d7f56d55c9aab8c197ecea9166740019fc3d",
+   "labels": {
+    "en": "National Institute of Statistics and Economic Studies",
+    "ar": "المعهد الوطني للإحصاء والدراسات الاقتصادية",
+    "fr": "Institut national de la statistique et des études économiques"
+   },
+   "p856": [
+    "https://www.insee.fr/"
+   ],
+   "registrable_domains": [
+    "insee.fr"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1155740",
+   "class": "statistics_office",
+   "qid_sha256": "6e8ef11199dcb58f660c08bb211aaf49c15593f5a4ae438cf761b0641e53f49c",
+   "labels": {
+    "en": "Statistics Canada",
+    "ar": "إحصائيات كندا",
+    "fr": "Statistique Canada"
+   },
+   "p856": [
+    "https://www.statcan.gc.ca/"
+   ],
+   "registrable_domains": [
+    "statcan.gc.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q6759025",
+   "class": "statistics_office",
+   "qid_sha256": "788fb15c28f426ae483b0595bc839112c978b3b7f84d6691f608822c913ba2ad",
+   "labels": {
+    "en": "Ministry of Development Planning and Statistics",
+    "ar": "جهاز الإحصاء",
+    "fr": "Ministry of Development Planning and Statistics"
+   },
+   "p856": [
+    "http://www.mdps.gov.qa/"
+   ],
+   "registrable_domains": [
+    "mdps.gov.qa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q33103873",
+   "class": "statistics_office",
+   "qid_sha256": "c4e36d91c54bdd05d3544fbd02503b0e0a01244a14d96f2085de5bc0ef125a26",
+   "labels": {
+    "en": "Interfederal statistical institute",
+    "ar": "المعهد الإحصائي بين الأعضاء",
+    "fr": "Institut interfédéral de statistique"
+   },
+   "p856": [
+    "http://www.iis-statistics.be/"
+   ],
+   "registrable_domains": [
+    "iis-statistics.be"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q127038297",
+   "class": "statistics_office",
+   "qid_sha256": "ca42254948d8d22e9ced88a32ee632a954d517b79dae7268df683f8a80eeb772",
+   "labels": {
+    "en": "National Agency for Statistics, Demographic and Economic Analysis",
+    "ar": "الوكالة الوطنية للإحصاء والتحليل الديموغرافي والاقتصادي",
+    "fr": "Agence Nationale de la Statistique, de l'Analyse Démographique et Economique"
+   },
+   "p856": [
+    "https://ansade.mr"
+   ],
+   "registrable_domains": [
+    "ansade.mr"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1753291",
+   "class": "statistics_office",
+   "qid_sha256": "da223e76b6d5f7f1c35feb55083bd0caf47dcdb6b37b2e1b18d02fae98ef0376",
+   "labels": {
+    "en": "National Office of Statistics",
+    "ar": "الديوان الوطني للإحصائيات",
+    "fr": "Office national des statistiques"
+   },
+   "p856": [
+    "http://www.ons.dz/"
+   ],
+   "registrable_domains": [
+    "ons.dz"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q3349651",
+   "class": "statistics_office",
+   "qid_sha256": "f5a02d196d0ef24f94178a6f6e23c2d15d9d6ba02d351259636ffef5aac5c36d",
+   "labels": {
+    "en": "Office National de la Statistique",
+    "ar": "الديوان الوطني للإحصاء",
+    "fr": "Office National de la Statistique"
+   },
+   "p856": [
+    "http://www.ons.mr"
+   ],
+   "registrable_domains": [
+    "ons.mr"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
    ]
   },
   {
    "qid": "Q2968915",
    "class": "health_authority",
-   "rank": 1,
    "qid_sha256": "0e3ed88ff70aab1eb0b70b8e22c8ad00440618191ab91fedb6c05fa3cc029e17",
    "labels": {
     "en": "Centre for Health Protection",
@@ -821,12 +3433,12 @@
    ],
    "registrable_domains": [
     "chp.gov.hk"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q745634",
    "class": "health_authority",
-   "rank": 2,
    "qid_sha256": "11ba150a7cd1f53dc0cc3a9a9150d3dbe78411cc80bc0442df2efcbd4e546bc2",
    "labels": {
     "en": "Ministry of Health of Italy",
@@ -838,12 +3450,12 @@
    ],
    "registrable_domains": [
     "salute.gov.it"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q5100405",
    "class": "health_authority",
-   "rank": 3,
    "qid_sha256": "12a9dfeb6c3fd51b3931f8103eb6d66201b37a12b3e8ef213639ef652ab07ec2",
    "labels": {
     "en": "Chinese Center for Disease Control and Prevention",
@@ -856,12 +3468,12 @@
    ],
    "registrable_domains": [
     "chinacdc.cn"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2605975",
    "class": "health_authority",
-   "rank": 4,
    "qid_sha256": "1c618f93ee923ebc5d4f1be3401d31b13322fc68a8fbd9b9ba45ef69445ce48d",
    "labels": {
     "en": "Ministry of Health (Greece)",
@@ -873,12 +3485,12 @@
    ],
    "registrable_domains": [
     "moh.gov.gr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q30282287",
    "class": "health_authority",
-   "rank": 5,
    "qid_sha256": "1dafa4d79815aec6c948f825b8b636d6b5b98c67c84ad809f267d1e5aa1dd14b",
    "labels": {
     "en": "Ministry of Health of Nicaragua",
@@ -890,12 +3502,12 @@
    ],
    "registrable_domains": [
     "minsa.gob.ni"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q88639597",
    "class": "health_authority",
-   "rank": 6,
    "qid_sha256": "26577807eb917eb53181ae3cf136b0ce1592569799ba2147bcf3505aba6f52ae",
    "labels": {
     "en": "National Centre for Disease Control",
@@ -907,12 +3519,14 @@
    ],
    "registrable_domains": [
     "ncdc.org.ly"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q2624248",
    "class": "health_authority",
-   "rank": 7,
    "qid_sha256": "31c3c800a4795bf9b66e7a731c21b69c54a2642bcca569884f826476d16bbe2d",
    "labels": {
     "en": "Ministry of Healthcare of the Russian Federation",
@@ -924,12 +3538,12 @@
    ],
    "registrable_domains": [
     "minzdrav.gov.ru"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1091528",
    "class": "health_authority",
-   "rank": 8,
    "qid_sha256": "3b7ff0af369dfb496a8d8bb0a9031817f1ea1807b08b65adbee064d7f4eb12a1",
    "labels": {
     "en": "Ministry of Health and Medical Education",
@@ -941,12 +3555,12 @@
    ],
    "registrable_domains": [
     "behdasht.gov.ir"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q724644",
    "class": "health_authority",
-   "rank": 9,
    "qid_sha256": "3cb09614966337a85ddb11560fc3f2319af08f809135a5e0e26572157927a076",
    "labels": {
     "en": "Ministry of Health of Palestine",
@@ -959,12 +3573,14 @@
    ],
    "registrable_domains": [
     "moh.ps"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q3315346",
    "class": "health_authority",
-   "rank": 10,
    "qid_sha256": "52419cda4a0074c5acdd17693545b7e10f49f24c232cd68169b4d89e83b3d43e",
    "labels": {
     "en": "Ministry of Labour, Health and Solidarity",
@@ -978,12 +3594,14 @@
    "registrable_domains": [
     "sante.gouv.fr",
     "solidarites.gouv.fr"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q6973660",
    "class": "health_authority",
-   "rank": 11,
    "qid_sha256": "5789ae664f5ae38c088a501c27c846f879872e6a241709091ed46541574388e7",
    "labels": {
     "en": "National Institute of Health",
@@ -995,12 +3613,14 @@
    ],
    "registrable_domains": [
     "nih.org.pk"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q30280206",
    "class": "health_authority",
-   "rank": 12,
    "qid_sha256": "770c0edd33b726c91f753b56de68cfccb02ce5c99144f33d596ba8783c0acbc0",
    "labels": {
     "en": "Ministry of Health of Ethiopia",
@@ -1012,12 +3632,12 @@
    ],
    "registrable_domains": [
     "moh.gov.et"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q4294365",
    "class": "health_authority",
-   "rank": 13,
    "qid_sha256": "80e6db31f3089bb7be274835b2d471166ce86eae3ab7a14bbdfdff26361dc839",
    "labels": {
     "en": "Ministry of Health of Turkey",
@@ -1029,12 +3649,12 @@
    ],
    "registrable_domains": [
     "saglik.gov.tr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q17518896",
    "class": "health_authority",
-   "rank": 14,
    "qid_sha256": "87000b76d4ca9b00ad95ba27be60c6ec8cbcff2e831eed1e07e33c2657673372",
    "labels": {
     "en": "Public Health Agency of Sweden",
@@ -1046,12 +3666,12 @@
    ],
    "registrable_domains": [
     "folkhalsomyndigheten.se"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q6867116",
    "class": "health_authority",
-   "rank": 15,
    "qid_sha256": "8d242e70419f7b23fc19e3844a1eefe2af30982f0ab2c3c8ec40be15e3cff9ab",
    "labels": {
     "en": "Ministry of Health and Social Protection",
@@ -1063,12 +3683,12 @@
    ],
    "registrable_domains": [
     "minsalud.gov.co"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q12618419",
    "class": "health_authority",
-   "rank": 16,
    "qid_sha256": "9c4dcd2a9190eafddf1652daee3ebc69fef51ecb92a5d1e1708586763b7aeff9",
    "labels": {
     "en": "Korea Centers for Disease Control and Prevention",
@@ -1080,12 +3700,12 @@
    ],
    "registrable_domains": [
     "kdca.go.kr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q4294352",
    "class": "health_authority",
-   "rank": 17,
    "qid_sha256": "a0f939c0936538eb18d68667ea731d0c38ff3575a9732278119a0d0230764588",
    "labels": {
     "en": "Ministry of Health of Malaysia",
@@ -1097,12 +3717,12 @@
    ],
    "registrable_domains": [
     "moh.gov.my"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q30256943",
    "class": "health_authority",
-   "rank": 18,
    "qid_sha256": "a65d2fa49a01221d26a6d0ae74d848d4bb66df73b5f7518bedee4d1a6f7cffe1",
    "labels": {
     "en": "Ministère de la Santé",
@@ -1114,12 +3734,14 @@
    ],
    "registrable_domains": [
     "sante.dz"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q16878881",
    "class": "health_authority",
-   "rank": 19,
    "qid_sha256": "c447be2e9010f7afd62d42663259d3957f4be3656099fb5b195b2d0bef288836",
    "labels": {
     "en": "Pasteur Institute of Algeria",
@@ -1131,12 +3753,14 @@
    ],
    "registrable_domains": [
     "pasteur.dz"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q1191238",
    "class": "health_authority",
-   "rank": 20,
    "qid_sha256": "c86f10bea0b9e2e16040f52ef3f1a6e2ba5e3455e60d3ef2d48b1b9bf1a1018c",
    "labels": {
     "en": "Ministry of Health, Labour and Welfare",
@@ -1148,12 +3772,31 @@
    ],
    "registrable_domains": [
     "mhlw.go.jp"
+   ],
+   "official_languages": []
+  },
+  {
+   "qid": "Q30281767",
+   "class": "health_authority",
+   "qid_sha256": "f772dfd4310cd8c478a6909ad4920795a3477377df69308a79cdd556814c5f99",
+   "labels": {
+    "en": "Institut Pasteur du Maroc",
+    "ar": "معهد باستير بالمغرب",
+    "fr": "Institut Pasteur Maroc"
+   },
+   "p856": [
+    "http://www.pasteur.ma/"
+   ],
+   "registrable_domains": [
+    "pasteur.ma"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q1416161",
    "class": "standards_body",
-   "rank": 1,
    "qid_sha256": "011c15b649aed91c3ee96edcc38f8fefc99447cbe16902f66c82bd4dfd709c05",
    "labels": {
     "en": "Financial Accounting Standards Board",
@@ -1165,12 +3808,12 @@
    ],
    "registrable_domains": [
     "fasb.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q200863",
    "class": "standards_body",
-   "rank": 2,
    "qid_sha256": "07c3f880f006441b89d58b65d0b85a23f34751251903cd780240498bf7995d62",
    "labels": {
     "en": "Recording Industry Association of America",
@@ -1182,12 +3825,12 @@
    ],
    "registrable_domains": [
     "riaa.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1138941",
    "class": "standards_body",
-   "rank": 3,
    "qid_sha256": "088673ac14f18c294598c6f6d46808bf73a4499f623c7b2ce87e68e7bb5ae75a",
    "labels": {
     "en": "Khronos Group",
@@ -1199,12 +3842,12 @@
    ],
    "registrable_domains": [
     "khronos.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q217082",
    "class": "standards_body",
-   "rank": 4,
    "qid_sha256": "0c84280d844042c709b2255c01cec686ac898667cfac319e95a6e52d958dfcb5",
    "labels": {
     "en": "Internet Engineering Task Force",
@@ -1216,12 +3859,12 @@
    ],
    "registrable_domains": [
     "ietf.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q731100",
    "class": "standards_body",
-   "rank": 5,
    "qid_sha256": "129ad4303a88ba0806ac635f59758781b2077097c95ec5311a089333cc6f2a32",
    "labels": {
     "en": "GS1",
@@ -1233,12 +3876,14 @@
    ],
    "registrable_domains": [
     "gs1.org"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q253955",
    "class": "standards_body",
-   "rank": 6,
    "qid_sha256": "1fae44d91c43d6c5de29e63c1d014dce770c94abd81c371ba770eb7f3e3bf152",
    "labels": {
     "en": "International Society of Automation",
@@ -1250,12 +3895,12 @@
    ],
    "registrable_domains": [
     "isa.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q12623832",
    "class": "standards_body",
-   "rank": 7,
    "qid_sha256": "28c8d9d4fd9db853063311a705f28bfba5d633ff083ffd4b0903bc329a05bc4e",
    "labels": {
     "en": "Korean Standards Association",
@@ -1267,12 +3912,12 @@
    ],
    "registrable_domains": [
     "ksa.or.kr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q743706",
    "class": "standards_body",
-   "rank": 8,
    "qid_sha256": "333f81f8ea83993d581382a52b47229f9c261e2b646cbb29313c16d58e8f7a91",
    "labels": {
     "en": "AFNOR",
@@ -1285,12 +3930,14 @@
    ],
    "registrable_domains": [
     "afnor.org"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q1571780",
    "class": "standards_body",
-   "rank": 9,
    "qid_sha256": "356cf86772aa53f99681f8d88aa3bb72300addbaa870d62fb672770fd22cb9d4",
    "labels": {
     "en": "International Press Telecommunications Council",
@@ -1302,12 +3949,12 @@
    ],
    "registrable_domains": [
     "iptc.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q3778585",
    "class": "standards_body",
-   "rank": 10,
    "qid_sha256": "3f0cec6d8f3140aa190ce2ebf9f582e609242364cb1a34d3e3bf7777c5761302",
    "labels": {
     "en": "BSI Group",
@@ -1320,12 +3967,14 @@
    ],
    "registrable_domains": [
     "bsigroup.com"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q902765",
    "class": "standards_body",
-   "rank": 11,
    "qid_sha256": "568bffd0a7d2fd2eb710940dcf6714ffc9a632254964dfd9b7f0d250a53533a9",
    "labels": {
     "en": "International Union of Biochemistry and Molecular Biology",
@@ -1337,12 +3986,15 @@
    ],
    "registrable_domains": [
     "iubmb.org"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
    ]
   },
   {
    "qid": "Q176691",
    "class": "standards_body",
-   "rank": 12,
    "qid_sha256": "57c4eea55a1f447f7b94c47aeb2f13c361c682464cd3a64c541a85274a63ccf9",
    "labels": {
     "en": "National Institute of Standards and Technology",
@@ -1354,12 +4006,12 @@
    ],
    "registrable_domains": [
     "nist.gov"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q463415",
    "class": "standards_body",
-   "rank": 13,
    "qid_sha256": "6039205af42d96ed2ae8b3604eb9aed7a8e9b9beedb63884b0f94f02ecfaace3",
    "labels": {
     "en": "American Association of State Highway and Transportation Officials",
@@ -1371,12 +4023,12 @@
    ],
    "registrable_domains": [
     "transportation.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q126379",
    "class": "standards_body",
-   "rank": 14,
    "qid_sha256": "61ea06e5839512487dd38deb21f9b4f582f07209dca4f2eda94239da61d884d3",
    "labels": {
     "en": "Consultative Committee for Space Data Systems",
@@ -1388,12 +4040,12 @@
    ],
    "registrable_domains": [
     "ccsds.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q180003",
    "class": "standards_body",
-   "rank": 15,
    "qid_sha256": "67a114def76b8b3ae4cd77ba3a340377ff986f2e469631b9c8da294c797707b3",
    "labels": {
     "en": "American National Standards Institute",
@@ -1405,12 +4057,12 @@
    ],
    "registrable_domains": [
     "ansi.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1666437",
    "class": "standards_body",
-   "rank": 16,
    "qid_sha256": "697541c5d1a78e49e838a4b9ec4fabb28949a0b7e1825290062633bf423d2d62",
    "labels": {
     "en": "International Commission on Radiation Units and Measurements",
@@ -1422,12 +4074,12 @@
    ],
    "registrable_domains": [
     "icru.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1061619",
    "class": "standards_body",
-   "rank": 17,
    "qid_sha256": "6a3dec035640ff05e8f324a23ba0dbefcd99ef60bdc5a9856d115121aac313d0",
    "labels": {
     "en": "The Open Group",
@@ -1439,12 +4091,14 @@
    ],
    "registrable_domains": [
     "opengroup.org"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q899383",
    "class": "standards_body",
-   "rank": 18,
    "qid_sha256": "70d11d724e5747c6b1f1923dbbfd322ec2b67588ee5be3b38d9026c02c6b6c42",
    "labels": {
     "en": "European Telecommunications Standards Institute",
@@ -1456,12 +4110,14 @@
    ],
    "registrable_domains": [
     "etsi.org"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q776903",
    "class": "standards_body",
-   "rank": 19,
    "qid_sha256": "823aee57ed5ac4db5a042b4d2fe84aa42ff7b17309c743fabe767dd0e0b4ec62",
    "labels": {
     "en": "Open Geospatial Consortium",
@@ -1473,12 +4129,12 @@
    ],
    "registrable_domains": [
     "opengeospatial.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q374677",
    "class": "standards_body",
-   "rank": 20,
    "qid_sha256": "838bc843686aa0d9116851bf77053506bda8a121322aee3b1151f06352b0bedf",
    "labels": {
     "en": "International Commission on Illumination",
@@ -1490,12 +4146,55 @@
    ],
    "registrable_domains": [
     "cie.co.at"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q550619",
+   "class": "standards_body",
+   "qid_sha256": "a8474998696ee9efa0a7a4e88d75542ea2b0e8e9027cdf2eda9563e8e228d117",
+   "labels": {
+    "en": "Music Canada",
+    "ar": "رابطة صناعة التسجيلات الكندية",
+    "fr": "Music Canada"
+   },
+   "p856": [
+    "https://musiccanada.com"
+   ],
+   "registrable_domains": [
+    "musiccanada.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q15028",
+   "class": "standards_body",
+   "qid_sha256": "c1a3fe5b470451cca584e3bf7c075e561bfa79484b3da1c4c0eb76218cdca2f6",
+   "labels": {
+    "en": "International Organization for Standardization",
+    "ar": "المنظمة الدولية للمعايير",
+    "fr": "Organisation internationale de normalisation"
+   },
+   "p856": [
+    "https://www.iso.org/"
+   ],
+   "registrable_domains": [
+    "iso.org"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
    ]
   },
   {
    "qid": "Q577526",
    "class": "intergovernmental_organisation",
-   "rank": 1,
    "qid_sha256": "0108868ff8e5ae9a2d032e2b12376c7a346caad9cd88f2269fbfb54ef335b69c",
    "labels": {
     "en": "D-8 Organization for Economic Cooperation",
@@ -1507,12 +4206,12 @@
    ],
    "registrable_domains": [
     "developing8.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q778126",
    "class": "intergovernmental_organisation",
-   "rank": 2,
    "qid_sha256": "0385dded72428083652f33decfa529d3508a9c87090c7334620eb1e08854bbdb",
    "labels": {
     "en": "Intelsat",
@@ -1527,12 +4226,14 @@
    ],
    "registrable_domains": [
     "intelsat.com"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q392739",
    "class": "intergovernmental_organisation",
-   "rank": 3,
    "qid_sha256": "05c9e4afe88e147ee90612ce2d4d6ea77f3fb31c06f5a245b2c4eed5f0d3b1aa",
    "labels": {
     "en": "International Renewable Energy Agency",
@@ -1544,12 +4245,14 @@
    ],
    "registrable_domains": [
     "irena.org"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q496967",
    "class": "intergovernmental_organisation",
-   "rank": 4,
    "qid_sha256": "0998403409157a11d1ad8d981d0b865988e31a38e12c20070e6130b74355ffe8",
    "labels": {
     "en": "Alliance of Small Island States",
@@ -1561,12 +4264,12 @@
    ],
    "registrable_domains": [
     "aosis.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q20726268",
    "class": "intergovernmental_organisation",
-   "rank": 5,
    "qid_sha256": "0ae0ab42d9eb0daebd5a78bd1bd0042eaef0cb1b417f6edb55a37b9a691e448e",
    "labels": {
     "en": "Sahara and Sahel Observatory",
@@ -1578,12 +4281,12 @@
    ],
    "registrable_domains": [
     "oss-online.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q695267",
    "class": "intergovernmental_organisation",
-   "rank": 6,
    "qid_sha256": "0b20bb1314bdac666f2e1f3440a7521f76ea2dbff8b237ff5ddc80631a8a33e5",
    "labels": {
     "en": "European Molecular Biology Laboratory",
@@ -1595,12 +4298,12 @@
    ],
    "registrable_domains": [
     "embl.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q7809",
    "class": "intergovernmental_organisation",
-   "rank": 7,
    "qid_sha256": "0bf9a0dcda1bbbfc516fed15f527afc631c28b65f7bbaa04c2b8019b5da124b3",
    "labels": {
     "en": "UNESCO",
@@ -1617,12 +4320,16 @@
    ],
    "registrable_domains": [
     "unesco.org"
+   ],
+   "official_languages": [
+    "en",
+    "ar",
+    "fr"
    ]
   },
   {
    "qid": "Q1505172",
    "class": "intergovernmental_organisation",
-   "rank": 8,
    "qid_sha256": "0e95f7407096d91b84921991a0db566e1554baae03482fba6cead3bcb331ebb2",
    "labels": {
     "en": "Mano River Union",
@@ -1634,12 +4341,12 @@
    ],
    "registrable_domains": [
     "mru.int"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q7779",
    "class": "intergovernmental_organisation",
-   "rank": 9,
    "qid_sha256": "1044c581304c72f1ab1d36808a9803a97b4fe7f7008c8c5482b9c96815f33724",
    "labels": {
     "en": "Commonwealth of Independent States",
@@ -1651,12 +4358,12 @@
    ],
    "registrable_domains": [
     "e-cis.info"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q498517",
    "class": "intergovernmental_organisation",
-   "rank": 10,
    "qid_sha256": "14dc23979bc5326d5917462ce79a7ac3e3ad5f3c0004afdd670e5ad4283afd39",
    "labels": {
     "en": "South Centre",
@@ -1668,12 +4375,14 @@
    ],
    "registrable_domains": [
     "southcentre.org"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q259517",
    "class": "intergovernmental_organisation",
-   "rank": 11,
    "qid_sha256": "1653f0f877faedb3ce71d79d7e6197855581cc4e82db248804fc8f9b22644781",
    "labels": {
     "en": "Joint Institute for Nuclear Research",
@@ -1685,12 +4394,12 @@
    ],
    "registrable_domains": [
     "jinr.ru"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1667416",
    "class": "intergovernmental_organisation",
-   "rank": 12,
    "qid_sha256": "17765781ff05cb1b11624bea0e87e46ab8e33e6158fbf63ef27e33a710ec881d",
    "labels": {
     "en": "International Organization of Legal Metrology",
@@ -1702,12 +4411,14 @@
    ],
    "registrable_domains": [
     "oiml.org"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q8475",
    "class": "intergovernmental_organisation",
-   "rank": 13,
    "qid_sha256": "17c2e7707bfa7910a01f788cf222c75041bb3ad9284141fb7c5b06da10e235d3",
    "labels": {
     "en": "Interpol",
@@ -1719,12 +4430,16 @@
    ],
    "registrable_domains": [
     "interpol.int"
+   ],
+   "official_languages": [
+    "en",
+    "ar",
+    "fr"
    ]
   },
   {
    "qid": "Q170481",
    "class": "intergovernmental_organisation",
-   "rank": 14,
    "qid_sha256": "17e9abf2b5c1999460780b3d1900397f8fc5f40cd328067af4f8e77d9a53e267",
    "labels": {
     "en": "Asia-Pacific Economic Cooperation",
@@ -1736,12 +4451,14 @@
    ],
    "registrable_domains": [
     "apec.org"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q757276",
    "class": "intergovernmental_organisation",
-   "rank": 15,
    "qid_sha256": "186cf93f7bb25b6f5c469f12e75a3e14b8c04979db24edc3d6509c6c9965e483",
    "labels": {
     "en": "Pacific Islands Forum",
@@ -1753,12 +4470,14 @@
    ],
    "registrable_domains": [
     "forumsec.org"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q83201",
    "class": "intergovernmental_organisation",
-   "rank": 16,
    "qid_sha256": "1d57817e03da0d63e96fd4ba02bdd99fd8706160d944f9cef00404043f3a02db",
    "labels": {
     "en": "Non-Aligned Movement",
@@ -1770,12 +4489,12 @@
    ],
    "registrable_domains": [
     "nam.go.ug"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q6052145",
    "class": "intergovernmental_organisation",
-   "rank": 17,
    "qid_sha256": "1dafcdd2c0c518dd052b0916d7fff735bfba0da8afd62fe2d886ddc18e30837b",
    "labels": {
     "en": "International Bamboo and Rattan Organization",
@@ -1787,12 +4506,12 @@
    ],
    "registrable_domains": [
     "inbar.int"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1062121",
    "class": "intergovernmental_organisation",
-   "rank": 18,
    "qid_sha256": "214a4fdc9a65fc3e40d4ef8dc68458403b393f28f999d4fe5a33e56d74da7263",
    "labels": {
     "en": "University of the South Pacific",
@@ -1804,12 +4523,14 @@
    ],
    "registrable_domains": [
     "usp.ac.fj"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q1667632",
    "class": "intergovernmental_organisation",
-   "rank": 19,
    "qid_sha256": "22d1301bae25ec5dc78fa9b14d9d634bbf6234480223aa70af753e77e963ee2b",
    "labels": {
     "en": "International Residual Mechanism for Criminal Tribunals",
@@ -1821,12 +4542,12 @@
    ],
    "registrable_domains": [
     "irmct.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q789769",
    "class": "intergovernmental_organisation",
-   "rank": 20,
    "qid_sha256": "23c3ed077b90afbd0ab474e2392e0349ceedefb5f4fe2ddf631390b92258aa7a",
    "labels": {
     "en": "Council of the Baltic Sea States",
@@ -1838,12 +4559,373 @@
    ],
    "registrable_domains": [
     "cbss.org"
+   ],
+   "official_languages": []
+  },
+  {
+   "qid": "Q7184",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "2ebfe024afe4ddb903ddfee2883cef60618b7021774b44fd47c2ad8669b826e3",
+   "labels": {
+    "en": "NATO",
+    "ar": "حلف شمال الأطلسي",
+    "fr": "Organisation du Traité de l'Atlantique Nord"
+   },
+   "p856": [
+    "https://nato.int"
+   ],
+   "registrable_domains": [
+    "nato.int"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q472311",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "30341817eba8868d21a21a02474a939d2b6680686d1c4b2d129c3474025b4277",
+   "labels": {
+    "en": "International Organization for Migration",
+    "ar": "منظمة الهجرة الدولية",
+    "fr": "Organisation internationale pour les migrations"
+   },
+   "p856": [
+    "https://www.iom.cz/",
+    "https://www.iom.int/",
+    "https://www.iom.int/es",
+    "https://www.iom.int/fr"
+   ],
+   "registrable_domains": [
+    "iom.cz",
+    "iom.int"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q674182",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "35a742b509f65376578130165dc86e43b457707bf14a0e0559f4034d0c4e2c1b",
+   "labels": {
+    "en": "Arctic Council",
+    "ar": "المجلس القطبي",
+    "fr": "Conseil de l'Arctique"
+   },
+   "p856": [
+    "https://arctic-council.org/"
+   ],
+   "registrable_domains": [
+    "arctic-council.org"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q337456",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "3d12d2b33853e518a41de506de27e4c7ddb32bfb97bac036f6300b71a25541af",
+   "labels": {
+    "en": "East African Community",
+    "ar": "مجموعة شرق إفريقيا",
+    "fr": "communauté d'Afrique de l'Est"
+   },
+   "p856": [
+    "https://www.eac.int/"
+   ],
+   "registrable_domains": [
+    "eac.int"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q945574",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "40cc2f9d6369247ca54e7a06d02be38aac248b230b99d89126f520bca3474cdf",
+   "labels": {
+    "en": "Conseil de l'Entente",
+    "ar": "مجلس الوفاق",
+    "fr": "Conseil de l'Entente"
+   },
+   "p856": [
+    "http://www.conseildelentente.org/"
+   ],
+   "registrable_domains": [
+    "conseildelentente.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q369760",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "44a2c99a4eebeb1b5aadbab993b115d6244d79810859de8f59151c5ff1e74aa8",
+   "labels": {
+    "en": "Nuclear Energy Agency",
+    "ar": "وكالة الطاقة النووية",
+    "fr": "Agence pour l'énergie nucléaire"
+   },
+   "p856": [
+    "https://oecd-nea.org"
+   ],
+   "registrable_domains": [
+    "oecd-nea.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1031255",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "50de3aa2898718675fbf8e9faf47833703548ad78554a54bb4df732b833f67ad",
+   "labels": {
+    "en": "Gas Exporting Countries Forum",
+    "ar": "منتدى الدول المصدرة للغاز",
+    "fr": "Forum des pays exportateurs de gaz"
+   },
+   "p856": [
+    "https://www.gecf.org"
+   ],
+   "registrable_domains": [
+    "gecf.org"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q193272",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "54ae04adeb97795102152a3498f98454b109c93889567d3acdf20a599d13b27e",
+   "labels": {
+    "en": "Economic Community of West African States",
+    "ar": "المجموعة الاقتصادية لدول غرب إفريقيا",
+    "fr": "communauté économique des États de l'Afrique de l'Ouest"
+   },
+   "p856": [
+    "http://www.ecowas.int"
+   ],
+   "registrable_domains": [
+    "ecowas.int"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q47488",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "5653203fd3666ac3f8b8429376ee2e3c797e65f75efaba0f6819811d10032ab6",
+   "labels": {
+    "en": "International Criminal Court",
+    "ar": "المحكمة الجنائية الدولية",
+    "fr": "Cour pénale internationale"
+   },
+   "p856": [
+    "https://icc-cpi.int",
+    "https://www.icc-cpi.int/fr"
+   ],
+   "registrable_domains": [
+    "icc-cpi.int"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q826700",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "5d7bbaec595f75e495706e58a6165b886227df9085c7f0a2fbaef8064474c3ac",
+   "labels": {
+    "en": "International Energy Agency",
+    "ar": "الوكالة الدولية للطاقة",
+    "fr": "Agence internationale de l'énergie"
+   },
+   "p856": [
+    "https://www.iea.org/"
+   ],
+   "registrable_domains": [
+    "iea.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q233611",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "5dc3781c772f239221cc5a3ea7eb289c693e1a48b4c768a4aa019c7109932048",
+   "labels": {
+    "en": "International Hydrographic Organization",
+    "ar": "المنظمة الهيدروغرافية الدولية",
+    "fr": "Organisation hydrographique internationale"
+   },
+   "p856": [
+    "https://www.iho.int"
+   ],
+   "registrable_domains": [
+    "iho.int"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q499039",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "5fad5f36973d772e5e49960e34997c4ddca7584d613e436611e0ddc51d515194",
+   "labels": {
+    "en": "Intergovernmental Authority on Development",
+    "ar": "إيقاد",
+    "fr": "Autorité intergouvernementale pour le développement"
+   },
+   "p856": [
+    "https://igad.int"
+   ],
+   "registrable_domains": [
+    "igad.int"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q41550",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "71f1286f802991ee7c676021f80fbe11d9c4a1ac0b7443e7300de170ef3bb638",
+   "labels": {
+    "en": "Organization for Economic Cooperation and Development",
+    "ar": "منظمة التعاون الاقتصادي والتنمية",
+    "fr": "Organisation de coopération et de développement économiques"
+   },
+   "p856": [
+    "https://www.oecd.org/"
+   ],
+   "registrable_domains": [
+    "oecd.org"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q162656",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "88637a2185629833658ab3c2b9a1a2be8d59b0fd38cd9b817a0df37a202e6cab",
+   "labels": {
+    "en": "International Civil Defence Organisation",
+    "ar": "المنظمة الدولية للحماية المدنية",
+    "fr": "Organisation Internationale de Protection Civile"
+   },
+   "p856": [
+    "https://icdo.org/",
+    "https://icdo.org/ar/",
+    "https://icdo.org/fr/",
+    "https://icdo.org/ru/"
+   ],
+   "registrable_domains": [
+    "icdo.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q681487",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "a2ba0d71ef308f1137e7e457085f896f34000a691ff04da11052d612027daa57",
+   "labels": {
+    "en": "Financial Action Task Force",
+    "ar": "مجموعة العمل المالي",
+    "fr": "Groupe d'action financière"
+   },
+   "p856": [
+    "https://www.fatf-gafi.org"
+   ],
+   "registrable_domains": [
+    "fatf-gafi.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1414657",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "a69515cf19ed6f0f8aed6d060879049e004a42efaa117107c3d2f472f6b924b7",
+   "labels": {
+    "en": "The Global Fund to Fight AIDS, Tuberculosis and Malaria",
+    "ar": "الصندوق العالمي لمكافحة الإيدز والسل والملاريا",
+    "fr": "Fonds mondial de lutte contre le sida, la tuberculose et le paludisme"
+   },
+   "p856": [
+    "https://www.theglobalfund.org/en/",
+    "https://www.theglobalfund.org/fr/"
+   ],
+   "registrable_domains": [
+    "theglobalfund.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q7795",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "a7b90ab66e7efba28ecac54890793f55deb8f73de81e11941ef5ec1158edf282",
+   "labels": {
+    "en": "Organization of the Petroleum Exporting Countries",
+    "ar": "أوبك",
+    "fr": "Organisation des pays exportateurs de pétrole"
+   },
+   "p856": [
+    "https://www.opec.org"
+   ],
+   "registrable_domains": [
+    "opec.org"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q47543",
+   "class": "intergovernmental_organisation",
+   "qid_sha256": "ee113a2053e6a40f6c4e1973283fea141e629b727b30c14e4f0a12d6a36ab144",
+   "labels": {
+    "en": "Organisation of Islamic Cooperation",
+    "ar": "منظمة التعاون الإسلامي",
+    "fr": "Organisation de la Coopération Islamique"
+   },
+   "p856": [
+    "https://new.oic-oci.org/"
+   ],
+   "registrable_domains": [
+    "oic-oci.org"
+   ],
+   "official_languages": [
+    "en",
+    "ar",
+    "fr"
    ]
   },
   {
    "qid": "Q482952",
    "class": "university",
-   "rank": 1,
    "qid_sha256": "000fd7cf78898a57413e6c0478dd5d56861dcd50ec782fc9bd9593e9a2ec7433",
    "labels": {
     "en": "Sunchon National University",
@@ -1855,12 +4937,12 @@
    ],
    "registrable_domains": [
     "sunchon.ac.kr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q469446",
    "class": "university",
-   "rank": 2,
    "qid_sha256": "0049f4fdb4e9f7d8db59c0ec58d82ae1ccf5ae97c95a6198cde09dfd56e6c185",
    "labels": {
     "en": "American University of Rome",
@@ -1872,12 +4954,12 @@
    ],
    "registrable_domains": [
     "aur.edu"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q10829131",
    "class": "university",
-   "rank": 3,
    "qid_sha256": "005e8a6c07b80a201de9775e42512437342652b81363aa65357607ae47e5733c",
    "labels": {
     "en": "Ho Chi Minh City University of Technology and Engineering",
@@ -1889,12 +4971,12 @@
    ],
    "registrable_domains": [
     "hcmute.edu.vn"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q622683",
    "class": "university",
-   "rank": 4,
    "qid_sha256": "0086d5e0223f77f11ac9bc46b6d65d599cba1f95b4001be5da9d41f9dc71906d",
    "labels": {
     "en": "University of Graz",
@@ -1907,12 +4989,12 @@
    ],
    "registrable_domains": [
     "uni-graz.at"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q165980",
    "class": "university",
-   "rank": 5,
    "qid_sha256": "0139aa3a157023cb774b292074a23e76e3807de27818d44cd378591ea40c4ffd",
    "labels": {
     "en": "University of Vienna",
@@ -1924,12 +5006,12 @@
    ],
    "registrable_domains": [
     "univie.ac.at"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1452568",
    "class": "university",
-   "rank": 6,
    "qid_sha256": "016c4bcfcc7fc9696c83415e960d7ddae41e4b28ae90024a42c44a2c4bf2f0e2",
    "labels": {
     "en": "Nueva Vizcaya State University",
@@ -1941,12 +5023,14 @@
    ],
    "registrable_domains": [
     "nvsu.edu.ph"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q56828",
    "class": "university",
-   "rank": 7,
    "qid_sha256": "018da444a2f7e99dcd2de751ade69c77a661ad84bb5bb41c8ca3bf3d3c1a6e6c",
    "labels": {
     "en": "Petro Mohyla Black Sea National University",
@@ -1958,12 +5042,12 @@
    ],
    "registrable_domains": [
     "chmnu.edu.ua"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1752540",
    "class": "university",
-   "rank": 8,
    "qid_sha256": "01af2203bda7b7bf31d17d0546feb3eb9a3a2028962a60b3e2ac4dedfcfe851d",
    "labels": {
     "en": "University of Calabria",
@@ -1975,12 +5059,12 @@
    ],
    "registrable_domains": [
     "unical.it"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q6156819",
    "class": "university",
-   "rank": 9,
    "qid_sha256": "020562f28b50acbaa975cfb47a72ab2e39b503c47f6ec36a500604147b821205",
    "labels": {
     "en": "University of Santander",
@@ -1992,12 +5076,12 @@
    ],
    "registrable_domains": [
     "udes.edu.co"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1321380",
    "class": "university",
-   "rank": 10,
    "qid_sha256": "0237e6851924d06bdfd9a39d062c3557b90eb9c95a771425b6e850b4cbf0f68b",
    "labels": {
     "en": "University of North Carolina at Greensboro",
@@ -2009,12 +5093,12 @@
    ],
    "registrable_domains": [
     "uncg.edu"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q12132954",
    "class": "university",
-   "rank": 11,
    "qid_sha256": "0240eaa390b950122dcca2055828b289f11ca9a0a79b72c7c83ecbd4a421ce43",
    "labels": {
     "en": "National University of Pharmacy",
@@ -2026,12 +5110,12 @@
    ],
    "registrable_domains": [
     "nuph.edu.ua"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q4456097",
    "class": "university",
-   "rank": 12,
    "qid_sha256": "028b084e7182ac566cb97acb57699f4ccae96855e4541c4f453d9be5822a98dd",
    "labels": {
     "en": "West Ukrainian National University",
@@ -2043,12 +5127,12 @@
    ],
    "registrable_domains": [
     "wunu.edu.ua"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1240270",
    "class": "university",
-   "rank": 13,
    "qid_sha256": "0290e5872a8065a47712aa93ad3a439cefe58447fd10ecd93ca1713dc2df65c8",
    "labels": {
     "en": "Mzumbe University",
@@ -2060,12 +5144,14 @@
    ],
    "registrable_domains": [
     "mzumbe.ac.tz"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q4118306",
    "class": "university",
-   "rank": 14,
    "qid_sha256": "02f3bc6abfc1af91ccea205ed665e6f80bfdc93b19912dde1c9f690642ebc098",
    "labels": {
     "en": "Arabian Gulf University",
@@ -2077,12 +5163,14 @@
    ],
    "registrable_domains": [
     "agu.edu.bh"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q335924",
    "class": "university",
-   "rank": 15,
    "qid_sha256": "02f7c97c77bc30386647eb2cfb70c3888bb31e301c7b8e24b81afe33d99a351a",
    "labels": {
     "en": "Kagoshima University",
@@ -2094,12 +5182,12 @@
    ],
    "registrable_domains": [
     "kagoshima-u.ac.jp"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q105094222",
    "class": "university",
-   "rank": 16,
    "qid_sha256": "03172927fd9da8098957f0a3cfe68e7f92e79e3908b41586ef4655008f493238",
    "labels": {
     "en": "École Supérieure Privée d'Ingénierie et de Technologie Appliquée",
@@ -2111,12 +5199,14 @@
    ],
    "registrable_domains": [
     "espita.ens.tn"
+   ],
+   "official_languages": [
+    "ar"
    ]
   },
   {
    "qid": "Q3551694",
    "class": "university",
-   "rank": 17,
    "qid_sha256": "03431c1d7b4daacec2ddd3ae6e62bc93858f309305a761cd6b9823397e79f6b4",
    "labels": {
     "en": "Assane Seck University",
@@ -2128,12 +5218,14 @@
    ],
    "registrable_domains": [
     "uasz.sn"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q16250182",
    "class": "university",
-   "rank": 18,
    "qid_sha256": "036e87f6fefb0d4652633d9fbf16f7daab0a99be895db2a41b53ba7ea1a1b371",
    "labels": {
     "en": "Africa International University",
@@ -2145,12 +5237,14 @@
    ],
    "registrable_domains": [
     "aiu.ac.ke"
+   ],
+   "official_languages": [
+    "en"
    ]
   },
   {
    "qid": "Q6063486",
    "class": "university",
-   "rank": 19,
    "qid_sha256": "03e9431bc54fe475341fd05155cb6ed897a2edfac0bef6b527f31d4979553bfc",
    "labels": {
     "en": "Iona University",
@@ -2162,12 +5256,12 @@
    ],
    "registrable_domains": [
     "iona.edu"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2177054",
    "class": "university",
-   "rank": 20,
    "qid_sha256": "0497f653c27ddbfed021080f4b90390d4079a509978e79fb814ead5c2c461df1",
    "labels": {
     "en": "Russian Institute of Theatre Arts",
@@ -2179,12 +5273,727 @@
    ],
    "registrable_domains": [
     "gitis.net"
+   ],
+   "official_languages": []
+  },
+  {
+   "qid": "Q644787",
+   "class": "university",
+   "qid_sha256": "04b3a07967ba719921e2dbc799f0bbdae338f493394b55296608982c7bbe313c",
+   "labels": {
+    "en": "Katholieke Universiteit Brussel",
+    "ar": "الجامعة الكاثوليكية في بروكسل",
+    "fr": "Katholieke Universiteit Brussel"
+   },
+   "p856": [
+    "http://www.kubrussel.ac.be"
+   ],
+   "registrable_domains": [
+    "kubrussel.ac.be"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q37765",
+   "class": "university",
+   "qid_sha256": "05c573bb4e167d9589319913e2c926a6479af03f0f80b04e714919e1641b14f2",
+   "labels": {
+    "en": "Nahrain University",
+    "ar": "جامعة النهرين",
+    "fr": "université d'Al-Nahrain"
+   },
+   "p856": [
+    "https://nahrainuniv.edu.iq/"
+   ],
+   "registrable_domains": [
+    "nahrainuniv.edu.iq"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3578163",
+   "class": "university",
+   "qid_sha256": "0719b567983e59c5c6dc21a90e8cc4f3acc8923cacddfb17e0b967ff6a96a08b",
+   "labels": {
+    "en": "National Institute of Forestry Engineering",
+    "ar": "المدرسة الوطنية الغابوية للمهندسين",
+    "fr": "École nationale forestière d'ingénieurs"
+   },
+   "p856": [
+    "https://enfi.ac.ma/"
+   ],
+   "registrable_domains": [
+    "enfi.ac.ma"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3551613",
+   "class": "university",
+   "qid_sha256": "071c688997924ba6f498461c726eeeca033c3457796f6ecc7c4a14bdccffbe5f",
+   "labels": {
+    "en": "Kismayo University",
+    "ar": "جامعة كيسمايو",
+    "fr": "université de Kismaayo"
+   },
+   "p856": [
+    "https://ku.edu.so/"
+   ],
+   "registrable_domains": [
+    "ku.edu.so"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1163280",
+   "class": "university",
+   "qid_sha256": "07d36f1ef7d5605b12b64be301ac6056b4366eb988542ceca686e310ae2c996b",
+   "labels": {
+    "en": "Menoufia University",
+    "ar": "جامعة المنوفية",
+    "fr": "université de Menufeya"
+   },
+   "p856": [
+    "http://mu.menofia.edu.eg"
+   ],
+   "registrable_domains": [
+    "menofia.edu.eg"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q322668",
+   "class": "university",
+   "qid_sha256": "0864d2196f8f71e36aae0a91a02d3297e039a095afaa7dbe3a875fe68741b7ea",
+   "labels": {
+    "en": "German-Jordanian University",
+    "ar": "الجامعة الألمانية الأردنية",
+    "fr": "université germano-jordanienne"
+   },
+   "p856": [
+    "http://www.gju.edu.jo/"
+   ],
+   "registrable_domains": [
+    "gju.edu.jo"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q7178947",
+   "class": "university",
+   "qid_sha256": "0a6d2607e066ef2e08efae30a0045803796572dfb83b9e8c6e4c313794cf57f9",
+   "labels": {
+    "en": "Petroleum Institute",
+    "ar": "المعهد البترولي",
+    "fr": "Institut du pétrole d'Abou Dabi"
+   },
+   "p856": [
+    "http://www.pi.ac.ae"
+   ],
+   "registrable_domains": [
+    "pi.ac.ae"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q4887885",
+   "class": "university",
+   "qid_sha256": "0ace917827f262ccb3bfee2a08f525da9a9705b60361f9adc3b62e60452cb38b",
+   "labels": {
+    "en": "Beni-Suef University",
+    "ar": "جامعة بني سويف",
+    "fr": "université de Beni Suef"
+   },
+   "p856": [
+    "https://www.bsu.edu.eg/"
+   ],
+   "registrable_domains": [
+    "bsu.edu.eg"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3551667",
+   "class": "university",
+   "qid_sha256": "0ae8f2ffcff59a536705b6c1d75b23e19c7691b2c1c3bf76a7cbc0bcbf7587cf",
+   "labels": {
+    "en": "Université de Saint-Boniface",
+    "ar": "جامعة دي سانت بونيفاس",
+    "fr": "Université de Saint-Boniface"
+   },
+   "p856": [
+    "http://www.ustboniface.ca/"
+   ],
+   "registrable_domains": [
+    "ustboniface.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2557355",
+   "class": "university",
+   "qid_sha256": "0b7f479d3d8acec93d9e8d07f1365d1ab30cb65bccb648e54c94e811b5740b5f",
+   "labels": {
+    "en": "Université de Moncton",
+    "ar": "جامعة دي مونكتون",
+    "fr": "Université de Moncton"
+   },
+   "p856": [
+    "http://www.umoncton.ca/"
+   ],
+   "registrable_domains": [
+    "umoncton.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q124691781",
+   "class": "university",
+   "qid_sha256": "0be076f934b5471455752e0dab81d3c4458d284377d5826d7e6e82d2e18c6e90",
+   "labels": {
+    "en": "University Centre of Maghnia",
+    "ar": "المركز الجامعي مغنية، الجزائر",
+    "fr": "centre universitaire de Maghnia"
+   },
+   "p856": [
+    "https://www.cu-maghnia.dz/"
+   ],
+   "registrable_domains": [
+    "cu-maghnia.dz"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3058135",
+   "class": "university",
+   "qid_sha256": "0c004e295e0821ef70e67ee30c7664ee9c4074de4a0a5b02e4ff131f5a89a4db",
+   "labels": {
+    "en": "Université Sainte-Anne",
+    "ar": "جامعة سانت آن",
+    "fr": "Université Sainte-Anne"
+   },
+   "p856": [
+    "https://www.usainteanne.ca/"
+   ],
+   "registrable_domains": [
+    "usainteanne.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q12204536",
+   "class": "university",
+   "qid_sha256": "0c3e34efccd76ad5a0e5940a711550093a4006e362d204e86c072aec026cc018",
+   "labels": {
+    "en": "University of Sadat City",
+    "ar": "جامعة مدينة السادات",
+    "fr": "Université de Sadat city"
+   },
+   "p856": [
+    "http://www.usc.edu.eg/en"
+   ],
+   "registrable_domains": [
+    "usc.edu.eg"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3036584",
+   "class": "university",
+   "qid_sha256": "0ffc2e7b88cc027571784cf8d2c926d0c50a09597e4ace85805cb223d5a61db2",
+   "labels": {
+    "en": "University of Batna",
+    "ar": "جامعة الحاج لخضر–باتنة",
+    "fr": "université de Batna Hadj Lakhder"
+   },
+   "p856": [
+    "http://www.univ-batna.dz/",
+    "https://www.univ-batna.dz"
+   ],
+   "registrable_domains": [
+    "univ-batna.dz"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q105094220",
+   "class": "university",
+   "qid_sha256": "1103a9d9af4d7b7a22551030ac5b87b675f6f90ee50132409aef5c04bb470288",
+   "labels": {
+    "en": "École Polytechnique Internationale Privée de Tunis",
+    "ar": "المدرسة الدولية العليا الخاصة للتقنيات",
+    "fr": "École polytechnique internationale privée de Tunis"
+   },
+   "p856": [
+    "http://pi.tn/"
+   ],
+   "registrable_domains": [
+    "pi.tn"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q12204512",
+   "class": "university",
+   "qid_sha256": "13437839ae31ac35b6af2650df8e375f9804778e69fe93af3a1ab4c90e40e723",
+   "labels": {
+    "en": "University of Ghardaia",
+    "ar": "جامعة غرداية",
+    "fr": "université de Ghardaia"
+   },
+   "p856": [
+    "https://www.univ-ghardaia.edu.dz/"
+   ],
+   "registrable_domains": [
+    "univ-ghardaia.edu.dz"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q378014",
+   "class": "university",
+   "qid_sha256": "14265a9fc0cf98cd075ca057dbcd13b523d22bb0bc451980aa5b04b25679340f",
+   "labels": {
+    "en": "University of al-Qarawiyyin",
+    "ar": "جامعة القرويين",
+    "fr": "université Al Quaraouiyine"
+   },
+   "p856": [
+    "http://uaq.ma/"
+   ],
+   "registrable_domains": [
+    "uaq.ma"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3551442",
+   "class": "university",
+   "qid_sha256": "154b92c241fc513f3ec7aa74c8f97d5ac5fca14a58a1eeb760983bcefb63bead",
+   "labels": {
+    "en": "University of Constantine 1",
+    "ar": "جامعة قسنطينة 1",
+    "fr": "université de Constantine"
+   },
+   "p856": [
+    "http://www.umc.edu.dz/"
+   ],
+   "registrable_domains": [
+    "umc.edu.dz"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q5644372",
+   "class": "university",
+   "qid_sha256": "16e5bc4189163714aeb6a33176447db77f078485142f8c7692306caed94a73f9",
+   "labels": {
+    "en": "Hamdan Bin Mohammed Smart University",
+    "ar": "جامعة حمدان بن محمد الإلكترونية",
+    "fr": "Université intelligente Hamdane Bin Mohammed"
+   },
+   "p856": [
+    "https://www.hbmsu.ac.ae/"
+   ],
+   "registrable_domains": [
+    "hbmsu.ac.ae"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q4811978",
+   "class": "university",
+   "qid_sha256": "177fc3acb14a2380d0b45e309f18a68e12930eed7ed59d6bff7e7e26081fe4b2",
+   "labels": {
+    "en": "Aswan University",
+    "ar": "جامعة أسوان",
+    "fr": "université d'Assouan"
+   },
+   "p856": [
+    "http://www.aswu.edu.eg"
+   ],
+   "registrable_domains": [
+    "aswu.edu.eg"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q574606",
+   "class": "university",
+   "qid_sha256": "18baad009fa04d2ca2490b99a6a192a78e74090966202be7f98eee0648fd62b6",
+   "labels": {
+    "en": "Université libre de Bruxelles",
+    "ar": "جامعة بروكسل الحرة",
+    "fr": "Université libre de Bruxelles"
+   },
+   "p856": [
+    "https://www.ulb.be/"
+   ],
+   "registrable_domains": [
+    "ulb.be"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q45819",
+   "class": "university",
+   "qid_sha256": "19363e71bfbabfd35f315834b2669a19aaec0520d2cfc560e1a84bd52def7e82",
+   "labels": {
+    "en": "Misrata University",
+    "ar": "جامعة مصراتة",
+    "fr": "université de Misrata"
+   },
+   "p856": [
+    "http://www.misuratau.edu.ly/"
+   ],
+   "registrable_domains": [
+    "misuratau.edu.ly"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3551680",
+   "class": "university",
+   "qid_sha256": "19fe37e1750aa09f42353a26dad59db8602943028f496e6e0525f49867499110",
+   "labels": {
+    "en": "Université de Thiès",
+    "ar": "جامعة تييس",
+    "fr": "Université Iba-Der-Thiam"
+   },
+   "p856": [
+    "https://www.univ-thies.sn"
+   ],
+   "registrable_domains": [
+    "univ-thies.sn"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q4783194",
+   "class": "university",
+   "qid_sha256": "1a8218faae455781d3758e267188c704f0b927299648fc775caf38bd498ce681",
+   "labels": {
+    "en": "Arab International University",
+    "ar": "الجامعة العربية الدولية الخاصة",
+    "fr": "université internationale arabe"
+   },
+   "p856": [
+    "http://www.aiu.edu.sy/"
+   ],
+   "registrable_domains": [
+    "aiu.edu.sy"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q56326652",
+   "class": "university",
+   "qid_sha256": "1d4a3f9ecc257277ad569ee8dbc7e35117a86aa250448f82bcc8780d7fb50a9b",
+   "labels": {
+    "en": "Université Emi Koussi",
+    "ar": "جامعة إيمي كوسي",
+    "fr": "Université Emi-Koussi"
+   },
+   "p856": [
+    "https://universite-emikoussi.net/"
+   ],
+   "registrable_domains": [
+    "universite-emikoussi.net"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q113714273",
+   "class": "university",
+   "qid_sha256": "1e0611489a48176989951b5e5c40d05efec81d147e0e73fe0572e12f36fb6ada",
+   "labels": {
+    "en": "University of San Pedro",
+    "ar": "جامعة سان بيدرو",
+    "fr": "Université de San-Pédro"
+   },
+   "p856": [
+    "https://usp.edu.ci"
+   ],
+   "registrable_domains": [
+    "usp.edu.ci"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2038889",
+   "class": "university",
+   "qid_sha256": "1f0193cc68a5aa1f045cbc13ea0d1693ea7efaecd72e6c178992ca40f4d9f4df",
+   "labels": {
+    "en": "St. Francis Xavier University",
+    "ar": "جامعة القديس فرانسيس كزافييه",
+    "fr": "Université Saint-Francis-Xavier"
+   },
+   "p856": [
+    "http://www.stfx.ca/"
+   ],
+   "registrable_domains": [
+    "stfx.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q6569551",
+   "class": "university",
+   "qid_sha256": "2c86463a9635ac769a493e49997accb5d6c71cd0e089e6fce5f8ab82e98d2a4f",
+   "labels": {
+    "en": "Trinity Western University",
+    "ar": "جامعة ترينيتي ويسترن",
+    "fr": "Université Trinity Western"
+   },
+   "p856": [
+    "https://www.twu.ca"
+   ],
+   "registrable_domains": [
+    "twu.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q3551748",
+   "class": "university",
+   "qid_sha256": "3143269577df2ba7dcc52832185023cd8cc21d4db7c3cc6afac0da8f5da8bac0",
+   "labels": {
+    "en": "Cape Breton University",
+    "ar": "جامعة كيب بريتون",
+    "fr": "Université du Cap-Breton"
+   },
+   "p856": [
+    "https://www.cbu.ca/"
+   ],
+   "registrable_domains": [
+    "cbu.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1430113",
+   "class": "university",
+   "qid_sha256": "342eec8dfdbb750ef523cff91c69831920714dd5824df5b5439aed140c4ad077",
+   "labels": {
+    "en": "Institut national des langues et civilisations orientales",
+    "ar": "معهد اللغات والحضارات الشرقية بباريس",
+    "fr": "Institut national des langues et civilisations orientales"
+   },
+   "p856": [
+    "http://www.inalco.fr/",
+    "http://www.inalco.fr/en/"
+   ],
+   "registrable_domains": [
+    "inalco.fr"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q4475796",
+   "class": "university",
+   "qid_sha256": "38c5a1977c5df8221b2bc6f11ddc1ab4d82ca65d314e3f7c3b6f6a7b358b42c8",
+   "labels": {
+    "en": "Crandall University",
+    "ar": "جامعة كراندال",
+    "fr": "Université Crandall"
+   },
+   "p856": [
+    "http://www.crandallu.ca/"
+   ],
+   "registrable_domains": [
+    "crandallu.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q109043188",
+   "class": "university",
+   "qid_sha256": "3a0f88191a5937d896d7862fd1ec69ef86b1b901c07b611e8549eeb389f04931",
+   "labels": {
+    "en": "Les Cours Sonou",
+    "ar": "دروس سونو",
+    "fr": "Les Cours Sonou"
+   },
+   "p856": [
+    "https://lescoursonou-university.org/"
+   ],
+   "registrable_domains": [
+    "lescoursonou-university.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q3551727",
+   "class": "university",
+   "qid_sha256": "3cd511e51666ca432ed902dfe21b207f1afe947fbe3056e49d9cd44ce751c31a",
+   "labels": {
+    "en": "University of the Comoros",
+    "ar": "جامعة القمر",
+    "fr": "Université des Comores"
+   },
+   "p856": [
+    "http://www.univ-comores.km"
+   ],
+   "registrable_domains": [
+    "univ-comores.km"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q3551669",
+   "class": "university",
+   "qid_sha256": "3f07d31e09fe08f04408da59e25d35a31353e92ecc1f0e7b61d28ed37f953340",
+   "labels": {
+    "en": "Université de Sarh",
+    "ar": "جامعة ساره",
+    "fr": "Université de Sarh"
+   },
+   "p856": [
+    "http://uds.td/"
+   ],
+   "registrable_domains": [
+    "uds.td"
+   ],
+   "official_languages": [
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q949406",
+   "class": "university",
+   "qid_sha256": "40dc1cfcf78bf100d84adabf60f677527354eec53b9daad31337922ff56add61",
+   "labels": {
+    "en": "Glion Institute of Higher Education",
+    "ar": "معهد غليون للتعليم العالي",
+    "fr": "Institut de hautes études de Glion"
+   },
+   "p856": [
+    "http://www.glion.edu/"
+   ],
+   "registrable_domains": [
+    "glion.edu"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1583390",
+   "class": "university",
+   "qid_sha256": "43ed90ab9796fb43335d45a5901a420996294d5e572377833cfb7e5dbe73f20b",
+   "labels": {
+    "en": "Félix Houphouët Boigny University",
+    "ar": "جامعة فيليكس أوفوي بوانيي",
+    "fr": "Université Félix-Houphouët-Boigny"
+   },
+   "p856": [
+    "https://www.univ-fhb.edu.ci/"
+   ],
+   "registrable_domains": [
+    "univ-fhb.edu.ci"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q11074282",
+   "class": "university",
+   "qid_sha256": "459b1a65303e710ca0e360caa31dde09fdf1e19c867bcc3439f66cbd4690df6c",
+   "labels": {
+    "en": "École Hôtelière de Genève",
+    "ar": "مدرسة جنيف الفندقية",
+    "fr": "École Hôtelière de Genève"
+   },
+   "p856": [
+    "https://www.ehg.ch"
+   ],
+   "registrable_domains": [
+    "ehg.ch"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q188104",
    "class": "open_source_project",
-   "rank": 1,
    "qid_sha256": "004c9bf0e8ac4b65a43a0a81faf1af17a7602f69d8208e53265b4c8c995f7792",
    "labels": {
     "en": "phpMyAdmin",
@@ -2196,12 +6005,12 @@
    ],
    "registrable_domains": [
     "phpmyadmin.net"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q214142",
    "class": "open_source_project",
-   "rank": 2,
    "qid_sha256": "00c61ba3e33b3abe926430ab7d14e393d29210ae30b69c039f13b10424983a87",
    "labels": {
     "en": "The Battle for Wesnoth",
@@ -2213,12 +6022,12 @@
    ],
    "registrable_domains": [
     "wesnoth.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q352742",
    "class": "open_source_project",
-   "rank": 3,
    "qid_sha256": "019869e73ea5b97e73c3f726d161ae22b90d96943874b728f4af950f0b7ded83",
    "labels": {
     "en": "Adblock Plus",
@@ -2230,12 +6039,12 @@
    ],
    "registrable_domains": [
     "adblockplus.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q5474308",
    "class": "open_source_project",
-   "rank": 4,
    "qid_sha256": "01e95b5d31f7d9e159a1cdea16523bc8b81494c70dff2b87cd0d6a2d8321503b",
    "labels": {
     "en": "Foundation",
@@ -2247,12 +6056,12 @@
    ],
    "registrable_domains": [
     "get.foundation"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q78514485",
    "class": "open_source_project",
-   "rank": 5,
    "qid_sha256": "02f84ca3e323ddda45c9585ae1b8aec24ab267779865b6583ede1138554cb2c6",
    "labels": {
     "en": "SourceHut",
@@ -2264,12 +6073,12 @@
    ],
    "registrable_domains": [
     "sourcehut.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1342374",
    "class": "open_source_project",
-   "rank": 6,
    "qid_sha256": "033aa7ec2a64ccf76808c84f57e4900715f5b282d823a0a5951f2b1c3adb0965",
    "labels": {
     "en": "PSPad",
@@ -2281,12 +6090,12 @@
    ],
    "registrable_domains": [
     "pspad.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q51002502",
    "class": "open_source_project",
-   "rank": 7,
    "qid_sha256": "033b79c59ff0f2c95595655d4b61a1f29f939b887037adb7d6ada119f65f332c",
    "labels": {
     "en": "Sidekiq",
@@ -2298,12 +6107,12 @@
    ],
    "registrable_domains": [
     "sidekiq.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q131522",
    "class": "open_source_project",
-   "rank": 8,
    "qid_sha256": "036efb36fcdf1d18c6c46229434b34585cfe1a89c92d19531c3951c2c22f3196",
    "labels": {
     "en": "Fluxbox",
@@ -2315,12 +6124,12 @@
    ],
    "registrable_domains": [
     "fluxbox.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q19718090",
    "class": "open_source_project",
-   "rank": 9,
    "qid_sha256": "0396810b6d0f2335480d7bdebc593ad7dcfa9f4f9370017fdbb65ea1ef937b7d",
    "labels": {
     "en": "Signal",
@@ -2332,12 +6141,12 @@
    ],
    "registrable_domains": [
     "signal.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1531574",
    "class": "open_source_project",
-   "rank": 10,
    "qid_sha256": "042183589eac8367b79405dadfc874be3081e215fab6f1ea98d70f7e60f54ac5",
    "labels": {
     "en": "Open PC Server Integration",
@@ -2350,12 +6159,12 @@
    ],
    "registrable_domains": [
     "opsi.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q102230654",
    "class": "open_source_project",
-   "rank": 11,
    "qid_sha256": "043a4bd37a8488c200920ccd802b170d21bcb314893dce2d5bcc734b9871fb3f",
    "labels": {
     "en": "Dai",
@@ -2367,12 +6176,12 @@
    ],
    "registrable_domains": [
     "makerdao.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q959513",
    "class": "open_source_project",
-   "rank": 12,
    "qid_sha256": "0466f46c46928ff884f4ed48adefc3b151162566ea43f6cbb4d53db96717be14",
    "labels": {
     "en": "SPIN model checker",
@@ -2384,12 +6193,12 @@
    ],
    "registrable_domains": [
     "spinroot.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q17082132",
    "class": "open_source_project",
-   "rank": 13,
    "qid_sha256": "0651afb90405fd856817eff05730fe4b80b721ce48029a84646aa1031eb220ee",
    "labels": {
     "en": "SoftEther VPN",
@@ -2401,12 +6210,12 @@
    ],
    "registrable_domains": [
     "softether.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q850234",
    "class": "open_source_project",
-   "rank": 14,
    "qid_sha256": "06f31c65cf15828afd556baf8297ad7deb80069e9776cb827bce4aea174728c5",
    "labels": {
     "en": "VuFind",
@@ -2418,12 +6227,12 @@
    ],
    "registrable_domains": [
     "vufind.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q117340550",
    "class": "open_source_project",
-   "rank": 15,
    "qid_sha256": "072f3e63dc4059865717b6f7ac8f29717c17467db1a5e0330cf2cc5ad2b15760",
    "labels": {
     "en": "LangChain",
@@ -2435,12 +6244,12 @@
    ],
    "registrable_domains": [
     "langchain.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q2110792",
    "class": "open_source_project",
-   "rank": 16,
    "qid_sha256": "07b84092f00efc515e685577d3ec4e8df7fd95f13552d78e87f13c04a0bd0575",
    "labels": {
     "en": "py2exe",
@@ -2452,12 +6261,12 @@
    ],
    "registrable_domains": [
     "py2exe.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q16783523",
    "class": "open_source_project",
-   "rank": 17,
    "qid_sha256": "08afb82609ee4b6eb43e42d366651333ac7d7f2db6cfe0a6cb83e1026f94ab80",
    "labels": {
     "en": "Ethereum",
@@ -2469,12 +6278,12 @@
    ],
    "registrable_domains": [
     "ethereum.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q27148141",
    "class": "open_source_project",
-   "rank": 18,
    "qid_sha256": "0947c2760989b824adffd5e3ea0e2f47221d7d42d3e786ea077b7284ac069210",
    "labels": {
     "en": "Zcash",
@@ -2488,12 +6297,12 @@
    "registrable_domains": [
     "z.cash",
     "zcashph5mxqjjby2.onion"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q683003",
    "class": "open_source_project",
-   "rank": 19,
    "qid_sha256": "09d63f9ad9e401affd5e93fa0a779e1e10291ca67add080f57e0cd4e410c0ac0",
    "labels": {
     "en": "QCAD",
@@ -2505,12 +6314,12 @@
    ],
    "registrable_domains": [
     "qcad.org"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q7547434",
    "class": "open_source_project",
-   "rank": 20,
    "qid_sha256": "0a2548d86933d79f65e27e249321e134537dc9525036ded2ee66b9d21cf0bf01",
    "labels": {
     "en": "sndio",
@@ -2522,12 +6331,91 @@
    ],
    "registrable_domains": [
     "sndio.org"
+   ],
+   "official_languages": []
+  },
+  {
+   "qid": "Q19831807",
+   "class": "open_source_project",
+   "qid_sha256": "1ee548dea759faa990baabbe3d987e346e0092d262922e75b8c932afbee58c7a",
+   "labels": {
+    "en": "Lichess",
+    "ar": "ليشيس",
+    "fr": "Lichess"
+   },
+   "p856": [
+    "https://lichess.org"
+   ],
+   "registrable_domains": [
+    "lichess.org"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2092397",
+   "class": "open_source_project",
+   "qid_sha256": "7dbeae21b7dca2bf0536dec05ade83077167470a9acf28bca17e726c11c3c2c3",
+   "labels": {
+    "en": "Psiphon",
+    "ar": "سايفون",
+    "fr": "Psiphon"
+   },
+   "p856": [
+    "https://psiphon.ca/"
+   ],
+   "registrable_domains": [
+    "psiphon.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q826776",
+   "class": "open_source_project",
+   "qid_sha256": "bb1a9f39430a842df5c058cdaffd229d1791a1d5a4559032771d2354728f4d79",
+   "labels": {
+    "en": "World Community Grid",
+    "ar": "شبكة المجتمع العالمي",
+    "fr": "World Community Grid"
+   },
+   "p856": [
+    "https://www.worldcommunitygrid.org"
+   ],
+   "registrable_domains": [
+    "worldcommunitygrid.org"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1464506",
+   "class": "open_source_project",
+   "qid_sha256": "cef26f19867f5ae33c9cf4dd521182882f7900c4f5550b43da9c17bc02cc87a6",
+   "labels": {
+    "en": "Friendica",
+    "ar": "فرينديكا",
+    "fr": "Friendica"
+   },
+   "p856": [
+    "https://friendi.ca"
+   ],
+   "registrable_domains": [
+    "friendi.ca"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
    ]
   },
   {
    "qid": "Q908324",
    "class": "listed_company",
-   "rank": 1,
    "qid_sha256": "00147514cc53cf8be235c1da4a1b3ef19028204b44eeb04cbc238c365b20eabd",
    "labels": {
     "en": "Brookfield Corporation",
@@ -2539,12 +6427,15 @@
    ],
    "registrable_domains": [
     "brookfield.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
    ]
   },
   {
    "qid": "Q7501150",
    "class": "listed_company",
-   "rank": 2,
    "qid_sha256": "002c1c79f6acc7b7fc7fb316b9f45581ea702f5c7965ca36fed079e6c12ad62e",
    "labels": {
     "en": "Shopify",
@@ -2556,12 +6447,15 @@
    ],
    "registrable_domains": [
     "shopify.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
    ]
   },
   {
    "qid": "Q2883389",
    "class": "listed_company",
-   "rank": 3,
    "qid_sha256": "003487a5e246c24d9075a47f17f610cad91fe70dfcee0f7ae62fbdedb12270e0",
    "labels": {
     "en": "Bank of Greenland",
@@ -2573,12 +6467,12 @@
    ],
    "registrable_domains": [
     "banken.gl"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q931207",
    "class": "listed_company",
-   "rank": 4,
    "qid_sha256": "0064b3c747eec157a9ec020cb09dd66d4c5c331c54b709ba68f2c6cf0060d740",
    "labels": {
     "en": "Kering",
@@ -2595,12 +6489,14 @@
    ],
    "registrable_domains": [
     "kering.com"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q5642504",
    "class": "listed_company",
-   "rank": 5,
    "qid_sha256": "00723c4bb327cd14ac0dcd47681e89db9f526c949e39f292d9815b8d78a1a1c7",
    "labels": {
     "en": "Halkbank",
@@ -2612,12 +6508,12 @@
    ],
    "registrable_domains": [
     "halkbank.com.tr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q498746",
    "class": "listed_company",
-   "rank": 6,
    "qid_sha256": "00a2d4b8eaa2331617f4964c101e149c999ff1c457fdfaf1811de1d2c10633c1",
    "labels": {
     "en": "W. R. Grace and Company",
@@ -2629,12 +6525,12 @@
    ],
    "registrable_domains": [
     "grace.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q642271",
    "class": "listed_company",
-   "rank": 7,
    "qid_sha256": "00f2ef58b6646f199cfacf1f0ab92f03e90b306af473a6f081dd5a8a9bd35be9",
    "labels": {
     "en": "The Cigna Group",
@@ -2646,12 +6542,12 @@
    ],
    "registrable_domains": [
     "cigna.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q279978",
    "class": "listed_company",
-   "rank": 8,
    "qid_sha256": "011958e59dd466f0ece0b936ceeb8cf91a9f99f9821e6d72a3a878f13c1f9448",
    "labels": {
     "en": "A2A",
@@ -2663,12 +6559,12 @@
    ],
    "registrable_domains": [
     "gruppoa2a.it"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q1368919",
    "class": "listed_company",
-   "rank": 9,
    "qid_sha256": "0148d91b439eb24d7fd726391b745f3b8f7623838dd4ffad84cece52c74aaa31",
    "labels": {
     "en": "Mobile TeleSystems",
@@ -2680,12 +6576,12 @@
    ],
    "registrable_domains": [
     "mts.ru"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q17143144",
    "class": "listed_company",
-   "rank": 10,
    "qid_sha256": "0189c20d930322652cd12168f19a6ac330072bc3d17f16f97842647227ed41ed",
    "labels": {
     "en": "PacWest Bancorp",
@@ -2697,12 +6593,12 @@
    ],
    "registrable_domains": [
     "pacwestbancorp.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q503182",
    "class": "listed_company",
-   "rank": 11,
    "qid_sha256": "01a0f823b4cc03a4f2bb4a4dcf2f47a48463b9eb0b5d66d5849b0867619bcaab",
    "labels": {
     "en": "PetroChina Company Limited",
@@ -2716,12 +6612,12 @@
    "registrable_domains": [
     "petrochina.com.cn",
     "petrochinaintl.com.hk"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q528468",
    "class": "listed_company",
-   "rank": 12,
    "qid_sha256": "01b5aa7af4ad6e60ddd5a705a5318c730b9855ae02be1c7ef7f4d728824a152d",
    "labels": {
     "en": "Sandoz",
@@ -2733,12 +6629,14 @@
    ],
    "registrable_domains": [
     "sandoz.com"
+   ],
+   "official_languages": [
+    "fr"
    ]
   },
   {
    "qid": "Q4835506",
    "class": "listed_company",
-   "rank": 13,
    "qid_sha256": "02071847e828ec13896e8bbd878441f6f0f9bac87a63f10499d8b40d7b5088e5",
    "labels": {
     "en": "BE Aerospace",
@@ -2750,12 +6648,12 @@
    ],
    "registrable_domains": [
     "beaerospace.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q5099798",
    "class": "listed_company",
-   "rank": 14,
    "qid_sha256": "025d7716710eff32896daf48df7e07373539e779b28c792e2b5d87300e559766",
    "labels": {
     "en": "China National Building Material Company",
@@ -2767,12 +6665,12 @@
    ],
    "registrable_domains": [
     "cnbm.com.cn"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q951850",
    "class": "listed_company",
-   "rank": 15,
    "qid_sha256": "02684ce0914e38dd5c569bcb3b2b16f6f7eae1d0046035d07fb1cf3f3f88a21d",
    "labels": {
     "en": "Eurobank",
@@ -2784,12 +6682,12 @@
    ],
    "registrable_domains": [
     "eurobank.gr"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q818846",
    "class": "listed_company",
-   "rank": 16,
    "qid_sha256": "028d5fa147d47f28126b2a40ddc2df2a5eeaad0f0feeab2e34e43664a99d466d",
    "labels": {
     "en": "Novo",
@@ -2801,12 +6699,12 @@
    ],
    "registrable_domains": [
     "novonordisk.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q163810",
    "class": "listed_company",
-   "rank": 17,
    "qid_sha256": "029ae7c369871bab44b8d1282454aee4577cf7595cbe12b71960026eae50fddb",
    "labels": {
     "en": "AB Volvo",
@@ -2818,12 +6716,12 @@
    ],
    "registrable_domains": [
     "volvogroup.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q5380346",
    "class": "listed_company",
-   "rank": 18,
    "qid_sha256": "02c1dd7c12277f2c2b4d043b7fa418c8fde179b07b1ab94fe367e76bad6fed8f",
    "labels": {
     "en": "Enterprise Products",
@@ -2835,12 +6733,12 @@
    ],
    "registrable_domains": [
     "enterpriseproducts.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q29921278",
    "class": "listed_company",
-   "rank": 19,
    "qid_sha256": "02dabe6ff948981cf29ca8584021ce96b4ac151049ddc8bf83415623ec1ceb0d",
    "labels": {
     "en": "Nio Inc.",
@@ -2852,12 +6750,12 @@
    ],
    "registrable_domains": [
     "nio.com"
-   ]
+   ],
+   "official_languages": []
   },
   {
    "qid": "Q671267",
    "class": "listed_company",
-   "rank": 20,
    "qid_sha256": "030c09635e3ebcfab7e9ec1565bbe444f83e7f1242b5a6fe6b22e5c7ce90a283",
    "labels": {
     "en": "Kuehne + Nagel",
@@ -2869,6 +6767,686 @@
    ],
    "registrable_domains": [
     "kuehne-nagel.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q753684",
+   "class": "listed_company",
+   "qid_sha256": "03c55a0e3f4f77fabd018f5d8596e1a177ae69ca995eee42bc17cc35335bf677",
+   "labels": {
+    "en": "Atari SA",
+    "ar": "أتاري إس إيه",
+    "fr": "Atari SA"
+   },
+   "p856": [
+    "https://www.atari.com/"
+   ],
+   "registrable_domains": [
+    "atari.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q12188930",
+   "class": "listed_company",
+   "qid_sha256": "04b9942aacb336e22efb8f8c9d4776fd0cbe6ba0c6711d55ae009d62f87a45c4",
+   "labels": {
+    "en": "National Shipping Company of Saudi Arabia",
+    "ar": "الشركة الوطنية السعودية للنقل البحري",
+    "fr": "National Shipping Company of Saudi Arabia"
+   },
+   "p856": [
+    "http://www.bahri.sa"
+   ],
+   "registrable_domains": [
+    "bahri.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1537378",
+   "class": "listed_company",
+   "qid_sha256": "0610c4807e55adf7e457601cadb97eae97e683fcdd13c9de10029cbeaa0e77fd",
+   "labels": {
+    "en": "Publicis",
+    "ar": "بابليسي",
+    "fr": "Publicis Groupe"
+   },
+   "p856": [
+    "https://www.publicisgroupe.com/"
+   ],
+   "registrable_domains": [
+    "publicisgroupe.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q735261",
+   "class": "listed_company",
+   "qid_sha256": "06ad400510ab4ac8cfd30e1a261800e1d7b96fc22a73a95fa0c64766f1e57fb3",
+   "labels": {
+    "en": "Royal Bank of Canada",
+    "ar": "رويال بنك أف كندا",
+    "fr": "Banque royale du Canada"
+   },
+   "p856": [
+    "https://rbc.com"
+   ],
+   "registrable_domains": [
+    "rbc.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q3817709",
+   "class": "listed_company",
+   "qid_sha256": "07644289574edc422fb05cfe6ecea739cd7273e9ef08466e3f657f618aeb9d24",
+   "labels": {
+    "en": "Yanbu National Petrochemical Company",
+    "ar": "شركة ينبع الوطنية للبتروكيماويات",
+    "fr": "Yanbu National Petrochemical Company"
+   },
+   "p856": [
+    "http://www.yansab.com.sa"
+   ],
+   "registrable_domains": [
+    "yansab.com.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q691382",
+   "class": "listed_company",
+   "qid_sha256": "085e9c6afe844f3033c9a2f80fa1c735ada9bb00c21b3c01255dd74ccc33aff8",
+   "labels": {
+    "en": "Sika AG",
+    "ar": "سيكا",
+    "fr": "Sika"
+   },
+   "p856": [
+    "https://www.sika.com/"
+   ],
+   "registrable_domains": [
+    "sika.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2904022",
+   "class": "listed_company",
+   "qid_sha256": "09b4ad4e034b96f8ca0af79b0d85dc16bb5e659965ed148390b60df867342b60",
+   "labels": {
+    "en": "Bio-Rad Laboratories",
+    "ar": "بايو-راد",
+    "fr": "BioRad"
+   },
+   "p856": [
+    "http://www.bio-rad.com/"
+   ],
+   "registrable_domains": [
+    "bio-rad.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q203552",
+   "class": "listed_company",
+   "qid_sha256": "0b4259ff5a86534b3384442f04ca090f2937495557a61abfe031043885e1aecc",
+   "labels": {
+    "en": "Zimmer Biomet Holdings",
+    "ar": "زيمر بيوميت",
+    "fr": "Zimmer Holdings"
+   },
+   "p856": [
+    "http://www.zimmer.com/"
+   ],
+   "registrable_domains": [
+    "zimmer.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q757689",
+   "class": "listed_company",
+   "qid_sha256": "0d77702df98cb13d2f3c26c65f74009d30c185b04a278193e18206248414a991",
+   "labels": {
+    "en": "Atos SE",
+    "ar": "أتوس",
+    "fr": "Atos SE"
+   },
+   "p856": [
+    "http://atos.net"
+   ],
+   "registrable_domains": [
+    "atos.net"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q151107",
+   "class": "listed_company",
+   "qid_sha256": "0d8768645a721f9913ca46332e079ca45495c30aa8ed812bae45c6b6c5069787",
+   "labels": {
+    "en": "Michelin",
+    "ar": "ميشلان",
+    "fr": "Michelin"
+   },
+   "p856": [
+    "https://www.michelin.com/"
+   ],
+   "registrable_domains": [
+    "michelin.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1516108",
+   "class": "listed_company",
+   "qid_sha256": "0d8a6652077ab4cee155c8bbbb96127b674b39e00c4b074c912a3b17bb14968a",
+   "labels": {
+    "en": "TC Energy",
+    "ar": "تي سي للطاقة",
+    "fr": "TC Énergie"
+   },
+   "p856": [
+    "https://www.tcenergy.com"
+   ],
+   "registrable_domains": [
+    "tcenergy.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q2982355",
+   "class": "listed_company",
+   "qid_sha256": "0e55928e61d0f313b6f24bcaed84eba4b532812e5023100b81424ca6e0018cfb",
+   "labels": {
+    "en": "Colas Group",
+    "ar": "مجموعة كولا",
+    "fr": "Colas"
+   },
+   "p856": [
+    "http://www.colas.com"
+   ],
+   "registrable_domains": [
+    "colas.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1034621",
+   "class": "listed_company",
+   "qid_sha256": "103c088ef793e2a80683af6271d6054b5dd9c492d4ad75866a985363648281b0",
+   "labels": {
+    "en": "Capgemini",
+    "ar": "كابجيميني",
+    "fr": "Capgemini"
+   },
+   "p856": [
+    "https://www.capgemini.com/"
+   ],
+   "registrable_domains": [
+    "capgemini.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q165684",
+   "class": "listed_company",
+   "qid_sha256": "107ef19286b5d3a6ff38086920679a21b2d276e46b3bcc23569140532dc1f5c9",
+   "labels": {
+    "en": "Rogers Communications",
+    "ar": "روجرز للاتصالات",
+    "fr": "Rogers Communications"
+   },
+   "p856": [
+    "https://www.rogers.com/"
+   ],
+   "registrable_domains": [
+    "rogers.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1944412",
+   "class": "listed_company",
+   "qid_sha256": "117d827b12c21bd02a43108bbf8c71372f76e70f03e42400dcaeb4910eb75c82",
+   "labels": {
+    "en": "MoneyGram",
+    "ar": "موني جرام",
+    "fr": "MoneyGram"
+   },
+   "p856": [
+    "https://www.moneygram.com/"
+   ],
+   "registrable_domains": [
+    "moneygram.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q859575",
+   "class": "listed_company",
+   "qid_sha256": "127c28008ff9ade56ab445ad4327487127b10f5ad659c1b0356af1ed03f0243f",
+   "labels": {
+    "en": "Nacon",
+    "ar": "ناكون",
+    "fr": "Bigben Interactive"
+   },
+   "p856": [
+    "https://bigben-group.com/"
+   ],
+   "registrable_domains": [
+    "bigben-group.com"
+   ],
+   "official_languages": [
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q7711653",
+   "class": "listed_company",
+   "qid_sha256": "14c56175dd8446e238efe6c8531b5b186e5ecd356be803cdf956506160d86bc6",
+   "labels": {
+    "en": "theScore Inc.",
+    "ar": "سكور ميديا أند جيمنج",
+    "fr": "TheScore"
+   },
+   "p856": [
+    "https://www.scoremediaandgaming.com/"
+   ],
+   "registrable_domains": [
+    "scoremediaandgaming.com"
+   ],
+   "official_languages": [
+    "en",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q4166498",
+   "class": "listed_company",
+   "qid_sha256": "16131ac798a69743012ce4423d38b705498bc244846f5e15421861e346b85c1c",
+   "labels": {
+    "en": "Al Bilad Bank",
+    "ar": "بنك البلاد",
+    "fr": "Al Bilad Bank"
+   },
+   "p856": [
+    "https://www.bankalbilad.com/"
+   ],
+   "registrable_domains": [
+    "bankalbilad.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q4783384",
+   "class": "listed_company",
+   "qid_sha256": "164c7045d5f97c6b0d90d5058c3a2493d919732f0ee43f43500a4324026bab9d",
+   "labels": {
+    "en": "Arabian Shield Cooperative Insurance Company",
+    "ar": "شركة الدرع العربي للتأمين التعاوني",
+    "fr": "Arabian Shield Cooperative Insurance Company"
+   },
+   "p856": [
+    "http://www.arabianshield.com"
+   ],
+   "registrable_domains": [
+    "arabianshield.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q3535226",
+   "class": "listed_company",
+   "qid_sha256": "289fecc9c456dfc97e7b89295fa1bad3f13fa66194ae50dec5150373f638ccad",
+   "labels": {
+    "en": "Almarai Company",
+    "ar": "المراعي",
+    "fr": "Almarai"
+   },
+   "p856": [
+    "https://www.almarai.com/"
+   ],
+   "registrable_domains": [
+    "almarai.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q4783214",
+   "class": "listed_company",
+   "qid_sha256": "2b96494175dd0cc3d355578930bec24654ecf5203a4c2403c611db93b9fb9373",
+   "labels": {
+    "en": "Arab National Bank",
+    "ar": "البنك العربي الوطني",
+    "fr": "Arab National Bank"
+   },
+   "p856": [
+    "https://www.anb.com.sa"
+   ],
+   "registrable_domains": [
+    "anb.com.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1153463",
+   "class": "listed_company",
+   "qid_sha256": "2e44d652103da915f64a5c89cf1fa30557fc310175322e31a125dc432286f330",
+   "labels": {
+    "en": "Emaar Properties",
+    "ar": "اعمار",
+    "fr": "Emaar Properties"
+   },
+   "p856": [
+    "https://www.dubaiemaar.cn",
+    "https://www.emaar.com"
+   ],
+   "registrable_domains": [
+    "dubaiemaar.cn",
+    "emaar.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q12218607",
+   "class": "listed_company",
+   "qid_sha256": "382bf670af1affed2736f220c3f8b6766105fc56089bcae83b7b55c5d84e323f",
+   "labels": {
+    "en": "Zamil Industrial",
+    "ar": "شركة الزامل للاستثمار الصناعي",
+    "fr": "Zamil Industrial"
+   },
+   "p856": [
+    "http://www.zamilindustrial.com/"
+   ],
+   "registrable_domains": [
+    "zamilindustrial.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q7983116",
+   "class": "listed_company",
+   "qid_sha256": "3f0c87f4d572788d4df9a33e2ed74abd397b76363868f4bac8d3a9aa88b23305",
+   "labels": {
+    "en": "Weqaya",
+    "ar": "وقاية للتأمين",
+    "fr": "Weqaya"
+   },
+   "p856": [
+    "http://www.weqaya.com.sa"
+   ],
+   "registrable_domains": [
+    "weqaya.com.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q6718487",
+   "class": "listed_company",
+   "qid_sha256": "427d95675c5f5e6561d123024e3ee0e67b5c3d2d52c9a26984ef19313133951e",
+   "labels": {
+    "en": "MTN Syria",
+    "ar": "إم تي إن سوريا",
+    "fr": "MTN Syria"
+   },
+   "p856": [
+    "http://mtn.com.sy"
+   ],
+   "registrable_domains": [
+    "mtn.com.sy"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q85784760",
+   "class": "listed_company",
+   "qid_sha256": "4bd1b1b412878f2e0ff1415780dd4fad4bca6230f1b3224d7307d0be9d2c89e2",
+   "labels": {
+    "en": "Meeza",
+    "ar": "ميزة",
+    "fr": "Meeza"
+   },
+   "p856": [
+    "https://meeza-eg.com/"
+   ],
+   "registrable_domains": [
+    "meeza-eg.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q7427161",
+   "class": "listed_company",
+   "qid_sha256": "4d46b9fe808fdcd01963140d9c302fcbe090c0e81743b24294d61477de183ed8",
+   "labels": {
+    "en": "Saudi Research and Media Group",
+    "ar": "المجموعة السعودية للأبحاث والإعلام",
+    "fr": "Saudi Research and Media Group"
+   },
+   "p856": [
+    "http://www.srmg.com/"
+   ],
+   "registrable_domains": [
+    "srmg.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q12188937",
+   "class": "listed_company",
+   "qid_sha256": "5336fdc8748646aa7134bbe457cd7c016051f041b11e0e4449964022c9082ef0",
+   "labels": {
+    "en": "Nadec",
+    "ar": "الشركة الوطنية للتنمية الزراعية",
+    "fr": "Nadec"
+   },
+   "p856": [
+    "https://nadec.com/"
+   ],
+   "registrable_domains": [
+    "nadec.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q637440",
+   "class": "listed_company",
+   "qid_sha256": "595cea39abcf3e8c5a48eddcecbda69670f23404e7c98ae2a3f6a8386da66e04",
+   "labels": {
+    "en": "Lazard",
+    "ar": "لازار",
+    "fr": "Lazard"
+   },
+   "p856": [
+    "https://lazard.com/"
+   ],
+   "registrable_domains": [
+    "lazard.com"
+   ],
+   "official_languages": [
+    "en",
+    "ar",
+    "fr"
+   ]
+  },
+  {
+   "qid": "Q1742118",
+   "class": "listed_company",
+   "qid_sha256": "63c229069e53b045cb15543778e72b46eaba78715651844139c362627ee71f09",
+   "labels": {
+    "en": "Kingdom Holding Company",
+    "ar": "شركة المملكة القابضة",
+    "fr": "Kingdom Holding Company"
+   },
+   "p856": [
+    "http://www.kingdom.com.sa/"
+   ],
+   "registrable_domains": [
+    "kingdom.com.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q4652322",
+   "class": "listed_company",
+   "qid_sha256": "63ed596847e7a3bd521422abcb9ded230070f8abfe18cc11ca0890e591790273",
+   "labels": {
+    "en": "ALDREES Petroleum and Transport Services Company",
+    "ar": "شركة الدريس للخدمات البترولية والنقليات",
+    "fr": "ALDREES Petroleum and Transport Services Company"
+   },
+   "p856": [
+    "http://www.aldrees.com/"
+   ],
+   "registrable_domains": [
+    "aldrees.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q5152506",
+   "class": "listed_company",
+   "qid_sha256": "6a0b930488d580f9d96262ad7efafc77852166f10f04874e170448311d63d825",
+   "labels": {
+    "en": "Commercial International Bank",
+    "ar": "البنك التجاري الدولي",
+    "fr": "Commercial International Bank"
+   },
+   "p856": [
+    "https://www.cibeg.com/"
+   ],
+   "registrable_domains": [
+    "cibeg.com"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q7181252",
+   "class": "listed_company",
+   "qid_sha256": "6c0fd9227f1ec55102100661fa40221185aa5a5bc41883e33fdb819cd8226cf2",
+   "labels": {
+    "en": "Banque Saudi Fransi",
+    "ar": "البنك السعودي الفرنسي",
+    "fr": "Banque Saudi Fransi"
+   },
+   "p856": [
+    "https://bsf.sa/",
+    "https://www.alfransi.com.sa/"
+   ],
+   "registrable_domains": [
+    "alfransi.com.sa",
+    "bsf.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q1535171",
+   "class": "listed_company",
+   "qid_sha256": "6ea39a35f592e7f3d3c48b6f0b9f42bcf166e93275da99c94e4dc8662c70254b",
+   "labels": {
+    "en": "Saudi Telecom Company",
+    "ar": "إس تي سي السعودية",
+    "fr": "Saudi Telecom Company"
+   },
+   "p856": [
+    "https://www.stc.com.sa/"
+   ],
+   "registrable_domains": [
+    "stc.com.sa"
+   ],
+   "official_languages": [
+    "ar"
+   ]
+  },
+  {
+   "qid": "Q17005768",
+   "class": "listed_company",
+   "qid_sha256": "707359603d17bfb5f6b3b766cddf6117f31785e09aac69aed6c6ceb192c29e9e",
+   "labels": {
+    "en": "Bupa Arabia",
+    "ar": "بوبا العربية",
+    "fr": "Bupa Arabia"
+   },
+   "p856": [
+    "https://bupa.com.sa",
+    "https://bupa.com.sa/en/"
+   ],
+   "registrable_domains": [
+    "bupa.com.sa"
+   ],
+   "official_languages": [
+    "ar"
    ]
   }
  ]
