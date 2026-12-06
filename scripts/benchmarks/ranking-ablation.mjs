@@ -350,7 +350,7 @@ export function validateJina(miracl,ranks,report){
 
 // Offline evaluation: every ranking function runs with fetch disabled.
 export function offlineEvaluate(items,variants){
- return withoutNetwork(async()=>{const out={};for(const v of variants){const pq={};for(const it of items){const s=scoreRanking(await v.rank(it),it.grades,K);pq[it.id]=METRICS.map(m=>s[m]);}out[v.id]=pq;}return out;});
+ return withoutNetwork(async()=>{const out={};for(const v of variants){const pq={};for(const it of items){const s=scoreRanking(await v.rank(it),it.grades,it.k??K);pq[it.id]=METRICS.map(m=>s[m]);}out[v.id]=pq;}return out;});
 }
 
 function makeLexCache(){
