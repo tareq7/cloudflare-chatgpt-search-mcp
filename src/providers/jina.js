@@ -1,7 +1,7 @@
 import {httpText,publicUrl,failure} from '../core/http.js';
 
 // Admission, capacity and budget signals must reach the coordinator and telemetry unchanged.
-const PASS_THROUGH_CODES=['QUOTA_EXHAUSTED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','BUSY','DEADLINE_EXCEEDED','BUDGET_EXHAUSTED','SERVICE_DISABLED'];
+const PASS_THROUGH_CODES=['QUOTA_EXHAUSTED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','BUSY','DEADLINE_EXCEEDED','CANCELLED','BUDGET_EXHAUSTED','SERVICE_DISABLED'];
 async function jinaRequest(origin,path,key,fetcher,options={}) {
  const headers={Accept:'application/json','X-Timeout':'10','X-Retain-Images':'none'};
  if(key)headers.Authorization='Bearer '+key;

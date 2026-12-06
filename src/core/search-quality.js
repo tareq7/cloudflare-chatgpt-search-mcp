@@ -8,7 +8,8 @@ const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_s
 const PROVIDERS=new Set(Object.values(DIRECT));
 // JINA_KEY_REQUIRED is the Jina-specific form of an unconfigured provider.
 // ADMISSION_* are capacity rejections: counted as skipped so they never lower success rate.
-const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
+// CANCELLED is the caller's choice, so it never lowers a provider's success rate or routing health.
+const SKIP=new Set(['CANCELLED','PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
 const DAY=86400000;
 export const qualityDay=now=>Math.floor(now/DAY);
 export const blankQuality=()=>Object.fromEntries(QUALITY_FIELDS.map(k=>[k,0]));
