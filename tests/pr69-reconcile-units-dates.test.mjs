@@ -60,3 +60,20 @@ test('D06: semantic attributes and multilingual labels classify dates conservati
  const d=extractPageDates(load('<article><time itemprop="dateModified" datetime="2024-07-01">updated</time><time itemprop="datePublished" datetime="2024-01-01">published</time></article>'));
  assert.deepEqual([d.published_date,d.modified_date],['2024-01-01','2024-07-01']);
 });
+
+test('D06: embedded comment and widget update dates are not page modification dates',()=>{
+ const page=load('<main><article><p>Page content.</p><section class="comments"><p>Last updated <time datetime="2025-06-01">1 June</time></p></section><aside>Last revised <time datetime="2025-05-01">1 May</time></aside><article>Updated <time datetime="2025-02-01">1 February</time></article></article></main>');
+ assert.equal(extractPageDates(page),null);
+});
+test('D06: generic time elements do not exhaust the short original candidate budget',()=>{
+ const generic='<time datetime="2024-01-01">Event</time>'.repeat(20);
+ const d=extractPageDates(load('<main>'+generic+'<p>Publication: <time datetime="2024-04-05">5 April</time></p></main>'));
+ assert.equal(d.published_date,'2024-04-05');
+});
+test('D06: full accessible date labels and common publication forms are recognized',()=>{
+ const d=extractPageDates(load('<article><time aria-label="Published on 8 July 2022" datetime="2022-07-08">8 July 2022</time><time title="Last updated 27 September 2026" datetime="2026-09-27">27 September</time></article>'));
+ assert.deepEqual([d.published_date,d.modified_date],['2022-07-08','2026-09-27']);
+ for(const label of ['Published date:','Publication:']){
+  const r=extractPageDates(load('<main>'+label+' <time datetime="2024-04-05">5 April</time></main>'));assert.equal(r.published_date,'2024-04-05');
+ }
+});

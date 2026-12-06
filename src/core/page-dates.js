@@ -5,7 +5,7 @@
 // it, and a modified date is never derived from, replaced by, or dropped
 // together with the published date. These are publisher claims, not verified
 // facts. Work is bounded: a few JSON-LD blocks of limited size, a fixed list of
-// meta tags and at most 16 explicitly classified <time> elements.
+// meta tags and at most 128 candidate <time> elements, classified conservatively.
 import {utcDay} from './search-quality.js';
 
 const MAX_JSONLD_BLOCKS=8,MAX_JSONLD_CHARS=100000,MAX_NODES=200;
@@ -57,7 +57,7 @@ function metaDate($,pairs){
 // explicit schema attributes or the immediately preceding bounded label only.
 // Do not infer publication from a neighbouring event, comment or navigation date.
 const MODIFIED_LABEL=/(?:^|[^\p{L}\p{N}])(?:last\s+(?:revised|updated|modified)|revised(?:\s+on)?|updated(?:\s+on)?|modified(?:\s+on)?|derni[eè]re\s+mise\s+[àa]\s+jour|mis[e]?\s+[àa]\s+jour(?:\s+le)?|modifi[ée](?:\s+le)?|(?:آ|أ|ا)خر\s+تحديث|تاريخ\s+(?:التحديث|التعديل)|تم\s+التحديث(?:\s+في)?)[\s:：–—-]*$/iu;
-const PUBLISHED_LABEL=/(?:^|[^\p{L}\p{N}])(?:published(?:\s+on)?|posted(?:\s+on)?|publication\s+date|date\s+of\s+publication|publi[ée](?:\s+le)?|date\s+de\s+publication|تاريخ\s+النشر|(?:نشر|نُشر)(?:\s+في)?)[\s:：–—-]*$/iu;
+const PUBLISHED_LABEL=/(?:^|[^\p{L}\p{N}])(?:published(?:\s+(?:on|date))?|publication(?:\s+date)?|posted(?:\s+on)?|publication\s+date|date\s+of\s+publication|publi[ée](?:\s+le)?|date\s+de\s+publication|تاريخ\s+النشر|(?:نشر|نُشر)(?:\s+في)?)[\s:：–—-]*$/iu;
 function timeKind($,node){
  const el=$(node);
  const prop=String(el.attr('itemprop')||'').toLowerCase().split(/\s+/);
@@ -71,7 +71,22 @@ function timeKind($,node){
   const p=PUBLISHED_LABEL.test(text),m=MODIFIED_LABEL.test(text);
   return p===m?null:p?'published':'modified';
  };
- const explicit=[el.attr('aria-label'),el.attr('title')].map(classify).filter(Boolean);
+ const classifyAttribute=raw=>{
+  const label=String(raw||'').slice(0,160).trim();
+  const direct=classify(label);
+  if(direct)return direct;
+  // An accessible name can contain the actual displayed date after its
+  // semantic cue. Require a date-like suffix, never just arbitrary prose.
+  const displayed=el.text().trim();
+  if(displayed&&label.endsWith(displayed)){
+   const kind=classify(label.slice(0,-displayed.length));
+   if(kind)return kind;
+  }
+  const firstDigit=label.search(/\p{N}/u);
+  if(firstDigit>0)return classify(label.slice(0,firstDigit));
+  return null;
+ };
+ const explicit=[el.attr('aria-label'),el.attr('title')].map(classifyAttribute).filter(Boolean);
  if(explicit.length)return explicit.every(x=>x===explicit[0])?explicit[0]:null;
  // Walk only immediate preceding siblings, allowing a label wrapped in
  // a span/strong and at most two inline wrapper levels around the time.
@@ -97,7 +112,11 @@ function timeKind($,node){
 }
 function htmlTimeDates($){
  const found={published:null,modified:null};
- for(const node of $('article time[datetime],main time[datetime]').slice(0,16).toArray()){
+ // Exclude clearly marked comments, navigation and embedded widgets.
+ const unrelated='nav,aside,footer,[role="navigation"],[role="comment"],[itemprop="comment"],[itemtype$="/Comment"],.comment,.comments,.comment-list,.comment-thread,.widget,.embedded-content,[id^="comment-"]';
+ for(const node of $('article time[datetime],main time[datetime]').slice(0,128).toArray()){
+  const el=$(node);
+  if(el.closest(unrelated).length||el.parents('article').length>1)continue;
   const kind=timeKind($,node);
   if(!kind||found[kind])continue;
   const day=toDay($(node).attr('datetime'));
