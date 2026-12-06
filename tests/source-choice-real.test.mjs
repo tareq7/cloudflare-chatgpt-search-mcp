@@ -1,0 +1,136 @@
+// The real source-choice set (scripts/benchmarks/source-choice-real/): the
+// committed fixtures follow the labeling and split rules, the development split
+// passes its baseline, and the holdout is refused unless asked for explicitly.
+// Offline: nothing here downloads or searches.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {runSourceChoice,validateFixtures} from '../scripts/benchmarks/source-choice.mjs';
+import {DEV_PATH,HOLDOUT_PATH,PROVENANCE_PATH,MAX_CANDIDATES,MAX_SNIPPET_WORDS,MAX_SNIPPET_CHARS,TARGET_PER_SPLIT,splitOf} from '../scripts/benchmarks/source-choice-real/build-fixtures.mjs';
+import {parseSuffixList,registrableDomain} from '../scripts/benchmarks/source-choice-real/psl.mjs';
+import {sampleEntities,CLASSES,sha256} from '../scripts/benchmarks/source-choice-real/sample-entities.mjs';
+import {rankingView} from '../scripts/benchmarks/source-choice-real/ranking-view.mjs';
+
+const root=fileURLToPath(new URL('..',import.meta.url));
+const json=path=>JSON.parse(readFileSync(path,'utf8'));
+const DEV_BASELINE=new URL('../scripts/benchmarks/source-choice-real-dev-baseline.json',import.meta.url);
+const dev=json(DEV_PATH),holdout=json(HOLDOUT_PATH),provenance=json(PROVENANCE_PATH);
+const entities=json(new URL('../scripts/benchmarks/source-choice-real/entities.json',import.meta.url));
+const perLanguage=cases=>Object.fromEntries(['en','ar','fr'].map(l=>[l,cases.filter(c=>c.language===l).length]));
+
+test('real source choice: the development split passes its committed baseline',async()=>{
+ const {report,comparison}=await runSourceChoice({check:true,fixturesPath:DEV_PATH,baselinePath:DEV_BASELINE});
+ assert.equal(report.split,'real-dev');
+ assert.equal(report.case_count,dev.cases.length);
+ assert.deepEqual(Object.fromEntries(['en','ar','fr'].map(l=>[l,report.metrics[l].cases])),perLanguage(dev.cases));
+ assert.deepEqual(comparison.regressions,[],JSON.stringify(comparison.regressions));
+ const baseline=json(DEV_BASELINE);
+ assert.equal(baseline.split,'real-dev');
+ assert.equal(baseline.sample_sha256,createHash('sha256').update(readFileSync(DEV_PATH)).digest('hex'));
+});
+
+test('real source choice: the holdout is refused without --holdout and has no baseline',async()=>{
+ await assert.rejects(runSourceChoice({fixturesPath:HOLDOUT_PATH}),/reserved/);
+ await assert.rejects(runSourceChoice({check:true,fixturesPath:HOLDOUT_PATH,baselinePath:DEV_BASELINE}),/reserved/);
+ await assert.rejects(rankingView(holdout),/reserved/);
+ assert.ok(holdout.reserved&&!dev.reserved);
+ assert.ok(!existsSync(new URL('../scripts/benchmarks/source-choice-real-holdout-baseline.json',import.meta.url)));
+});
+
+test('real source choice: the CLI takes fixture and baseline paths',()=>{
+ const run=args=>spawnSync(process.execPath,['scripts/benchmarks/source-choice.mjs',...args],{cwd:root,encoding:'utf8'});
+ const ok=run(['--fixtures','scripts/benchmarks/source-choice-real-dev.json','--baseline','scripts/benchmarks/source-choice-real-dev-baseline.json','--check']);
+ assert.equal(ok.status,0,ok.stderr);
+ assert.match(ok.stdout,new RegExp('^all \\('+dev.cases.length+' cases\\)','m'));
+ assert.doesNotMatch(ok.stdout,/REGRESSION/);
+ const refused=run(['--fixtures','scripts/benchmarks/source-choice-real-holdout.json']);
+ assert.notEqual(refused.status,0);assert.match(refused.stderr,/reserved/);
+ const missing=run(['--baseline']);
+ assert.notEqual(missing.status,0);assert.match(missing.stderr,/--baseline requires a path/);
+});
+
+test('real source choice: both splits are valid, disjoint and follow the SHA-256 split rule',()=>{
+ for(const [file,split] of [[dev,'dev'],[holdout,'holdout']]){
+  validateFixtures(file);
+  assert.equal(file.split,'real-'+split);
+  for(const c of file.cases)assert.equal(splitOf(c.id),split,c.id);
+  for(const [language,n] of Object.entries(perLanguage(file.cases))){
+   assert.ok(n>=TARGET_PER_SPLIT,language+' '+split+' has '+n+' cases');
+   assert.equal(n,provenance.counts[language][split]);
+  }
+ }
+ const devIds=new Set(dev.cases.map(c=>c.id));
+ assert.deepEqual(holdout.cases.filter(c=>devIds.has(c.id)),[]);
+ // Excluded cases are counted, not silently dropped.
+ const excluded=new Set(provenance.excluded.map(x=>x.id));
+ assert.equal(dev.cases.length+holdout.cases.length+excluded.size,provenance.counts.all.searched);
+ for(const c of [...dev.cases,...holdout.cases])assert.ok(!excluded.has(c.id),c.id);
+});
+
+test('real source choice: candidates are capped and labels follow the registrable-domain rule',()=>{
+ const byQid=new Map(entities.entities.map(e=>[e.qid,e]));
+ const domainOf=url=>provenance.host_registrable_domains[new URL(url).hostname.toLowerCase()];
+ for(const c of [...dev.cases,...holdout.cases]){
+  assert.ok(c.candidates.length>=2&&c.candidates.length<=MAX_CANDIDATES,c.id);
+  const entity=byQid.get(c.qid);
+  const official=new Set(entity.p856.map(domainOf));
+  assert.deepEqual([...official].sort(),entity.registrable_domains,c.id);
+  for(const r of c.candidates){
+   assert.ok(r.content.split(/\s+/).filter(Boolean).length<=MAX_SNIPPET_WORDS&&[...r.content].length<=MAX_SNIPPET_CHARS,c.id+' '+r.url);
+   assert.ok(domainOf(r.url),'no recorded registrable domain for '+r.url);
+   assert.equal(r.label,official.has(domainOf(r.url))?'primary':'secondary',c.id+' '+r.url);
+  }
+  assert.ok(c.candidates.some(r=>r.label==='primary'),c.id);
+ }
+});
+
+test('registrable domains follow the Public Suffix List, wildcards and exceptions included',()=>{
+ const list=parseSuffixList('// comment\ncom\nuk\nco.uk\n*.ck\n!www.ck\n');
+ assert.equal(registrableDomain('a.b.example.com',list),'example.com');
+ assert.equal(registrableDomain('www.bbc.co.uk',list),'bbc.co.uk');
+ assert.equal(registrableDomain('co.uk',list),null);
+ assert.equal(registrableDomain('x.a.b.ck',list),'a.b.ck');
+ assert.equal(registrableDomain('b.ck',list),null);
+ assert.equal(registrableDomain('www.ck',list),'www.ck');
+ assert.equal(registrableDomain('foo.unlisted',list),'foo.unlisted');
+ assert.equal(registrableDomain('192.0.2.1',list),null);
+});
+
+test('entity sampling applies the eligibility rules and orders by SHA-256 of the QID',()=>{
+ const [a,b]=CLASSES.map(c=>c.id);
+ const item=(qid,site,en,fr=en+' fr')=>({item:{value:'http://www.wikidata.org/entity/'+qid},site:{value:site},en:{value:en},ar:{value:en+' ar'},fr:{value:fr}});
+ const pool={
+  [a]:[item('Q1','https://one.example/','One'),item('Q2','https://two.example/deep/page','Two'),
+   item('Q3','https://a.shared.example/','Three'),item('Q4','https://b.shared.example/fr/','Four'),
+   item('Q5','https://five.example/','Five'),item('Q6','https://six.example/','Six','Même'),item('Q7','https://seven.example/','Seven','même')],
+  [b]:[item('Q5','https://five.example/','Five')]
+ };
+ const languages=[{item:{value:'http://www.wikidata.org/entity/Q1'},lang:{value:'http://www.wikidata.org/entity/Q13955'}}];
+ const {samples,counts}=sampleEntities(pool,languages,parseSuffixList('example\n'));
+ assert.deepEqual(samples.en.map(s=>s.qid),['Q1','Q5'].sort((x,y)=>sha256(x).localeCompare(sha256(y))));
+ assert.deepEqual(samples.ar.map(s=>s.qid),['Q1']);
+ assert.deepEqual(samples.fr,[]);
+ assert.equal(counts[a].site_not_at_root,1);
+ assert.equal(counts[a].shared_registrable_domain,2);
+ assert.equal(counts[a].ambiguous_label,2);
+ assert.equal(counts[b].duplicate_of_earlier_class,1);
+ assert.equal(sampleEntities(pool,languages,parseSuffixList('example\n'),{perClass:1}).samples.en[0].qid,samples.en[0].qid);
+});
+
+test('the ranking view covers every development case and keeps every candidate',async()=>{
+ const view=await rankingView(dev);
+ assert.equal(view.groups.all.cases,dev.cases.length);
+ for(const m of Object.values(view.groups)){
+  for(const x of [m.mrr_search_order,m.mrr_merge_evidence])assert.ok(x>0&&x<=1);
+  assert.ok(m.ci95[0]<=m.change&&m.change<=m.ci95[1]);
+ }
+});
+
+test('CI checks the real development split',()=>{
+ const ci=readFileSync(new URL('../.github/workflows/ci.yml',import.meta.url),'utf8');
+ assert.match(ci,/source-choice\.mjs --fixtures scripts\/benchmarks\/source-choice-real-dev\.json --baseline scripts\/benchmarks\/source-choice-real-dev-baseline\.json --check/);
+ assert.doesNotMatch(ci,/source-choice-real-holdout/);
+});

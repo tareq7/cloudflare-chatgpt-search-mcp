@@ -4,7 +4,11 @@
 // network) and scores the first three sources it chooses to read, against the
 // order the search returned them in.
 //   node source-choice.mjs [--check] [--write-baseline] [--report path]
+//                          [--fixtures path] [--baseline path] [--holdout]
 // --check compares with source-choice-baseline.json (scripts/lib/paired-stats.mjs).
+// --fixtures and --baseline select another set, such as source-choice-real-dev.json
+// and its baseline. A fixture file with a "reserved" field (the real holdout) is
+// refused unless --holdout is given; see docs/benchmarks.md before using it.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
@@ -80,22 +84,23 @@ async function score(fixtures,{fixturesSha256,split},searchAndVerify,independenc
  return {schema:1,benchmark:'source-choice',split,sample_sha256:fixturesSha256,case_count:rows.length,judgment_origin:fixtures.judgment_origin,limitations:fixtures.limitations,metrics,mcp_vs_search_order:mcpVsSearch,misses,per_query:perQuery};
 }
 
-export async function runSourceChoice({check=false,writeBaseline=false,reportPath}={}){
+export async function runSourceChoice({check=false,writeBaseline=false,reportPath,fixturesPath=FIXTURES_PATH,baselinePath=BASELINE_PATH,holdout=false}={}){
  // Writing a baseline and checking against it in one run would compare the report with itself.
  if(check&&writeBaseline)throw new Error('Use --check or --write-baseline, not both');
- const bytes=readFileSync(FIXTURES_PATH);
- const report=await evaluateSourceChoice(JSON.parse(bytes),{fixturesSha256:createHash('sha256').update(bytes).digest('hex')});
+ const bytes=readFileSync(fixturesPath),fixtures=JSON.parse(bytes);
+ // A reserved set is scored once, deliberately; never by a default run.
+ if(fixtures.reserved&&!holdout)throw new Error('Fixture set '+(fixtures.split||'')+' is reserved: '+fixtures.reserved+' Pass --holdout to score it.');
+ const report=await evaluateSourceChoice(fixtures,{fixturesSha256:createHash('sha256').update(bytes).digest('hex'),split:fixtures.split??'fixtures'});
  if(reportPath)writeFileSync(reportPath,JSON.stringify(report,null,1)+'\n');
- const comparison=check?compareWithBaseline(report,JSON.parse(readFileSync(BASELINE_PATH,'utf8')),SOURCE_METRICS):null;
- if(writeBaseline)writeFileSync(BASELINE_PATH,JSON.stringify(report,null,1)+'\n');
+ const comparison=check?compareWithBaseline(report,JSON.parse(readFileSync(baselinePath,'utf8')),SOURCE_METRICS):null;
+ if(writeBaseline)writeFileSync(baselinePath,JSON.stringify(report,null,1)+'\n');
  return {report,comparison};
 }
 
 if(process.argv[1]?.endsWith('source-choice.mjs')){
- const argv=process.argv.slice(2),i=argv.indexOf('--report');
- const reportPath=i>=0?argv[i+1]:undefined;
- if(i>=0&&!reportPath)throw new Error('--report requires a path');
- const {report,comparison}=await runSourceChoice({check:argv.includes('--check'),writeBaseline:argv.includes('--write-baseline'),reportPath});
+ const argv=process.argv.slice(2);
+ const option=name=>{const i=argv.indexOf(name);if(i<0)return undefined;if(!argv[i+1])throw new Error(name+' requires a path');return argv[i+1];};
+ const {report,comparison}=await runSourceChoice({check:argv.includes('--check'),writeBaseline:argv.includes('--write-baseline'),reportPath:option('--report'),fixturesPath:option('--fixtures'),baselinePath:option('--baseline'),holdout:argv.includes('--holdout')});
  for(const g of Object.keys(report.metrics)){const m=report.metrics[g];console.log(g+' ('+m.cases+' cases): primary source read first '+round(m.search_order.primary_at_1)+' in search order -> '+round(m.mcp.primary_at_1)+'; copy read first '+round(m.search_order.copy_at_1)+' -> '+round(m.mcp.copy_at_1));}
  console.log('First source read is not primary: '+report.misses.map(m=>m.id).join(', '));
  if(comparison){console.log(formatComparison(comparison.rows));if(comparison.regressions.length){console.error('Source-choice regression: '+comparison.regressions.map(r=>r.group+' '+r.metric).join(', '));process.exitCode=1;}}

@@ -37,6 +37,8 @@ jobs:
         run: node scripts/benchmarks/telemetry-replay.mjs --check
       - name: Source-choice benchmark (which sources search_and_verify reads first)
         run: node scripts/benchmarks/source-choice.mjs --check
+      - name: Source-choice benchmark, real development split (Wikidata entities, real search results)
+        run: node scripts/benchmarks/source-choice.mjs --fixtures scripts/benchmarks/source-choice-real-dev.json --baseline scripts/benchmarks/source-choice-real-dev-baseline.json --check
       - name: Regression tests
         run: npm test
       - name: Runtime tests

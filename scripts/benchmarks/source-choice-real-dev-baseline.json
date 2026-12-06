@@ -1,0 +1,1008 @@
+{
+ "schema": 1,
+ "benchmark": "source-choice",
+ "split": "real-dev",
+ "sample_sha256": "5f3a4619c8576fa4e06a643c41f6a9f7037f62b19bd7c30b3012d0a01aaf4640",
+ "case_count": 58,
+ "judgment_origin": "Mechanical, from Wikidata: a result is primary when its registrable domain (Public Suffix List, commit e371ced15b1b762f8665f8c7e966cf57f8eb9819) equals the registrable domain of one of the entity's official websites (P856); every other result is secondary. No result is labeled copy. Candidate lists are real web search results in the order returned.",
+ "limitations": [
+  "Labels come from the registrable domain alone: a page on the official site counts as primary even when it does not answer the query, and an official source on another domain (for example a government portal) counts as secondary.",
+  "Wikidata P856 values can be outdated or wrong; they were used as retrieved on the date in entities.json.",
+  "Cases where the search returned no result on the official site are excluded, so the set only covers queries where a primary source was available.",
+  "Snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals."
+ ],
+ "metrics": {
+  "all": {
+   "cases": 58,
+   "search_order": {
+    "primary_at_1": 0.7931034482758621,
+    "primary_in_top_2": 0.8793103448275862,
+    "primary_in_top_3": 0.9482758620689655,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   },
+   "mcp": {
+    "primary_at_1": 0.7931034482758621,
+    "primary_in_top_2": 0.9310344827586207,
+    "primary_in_top_3": 0.9827586206896551,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   }
+  },
+  "en": {
+   "cases": 18,
+   "search_order": {
+    "primary_at_1": 0.8333333333333334,
+    "primary_in_top_2": 0.9444444444444444,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   },
+   "mcp": {
+    "primary_at_1": 0.8333333333333334,
+    "primary_in_top_2": 0.9444444444444444,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   }
+  },
+  "ar": {
+   "cases": 22,
+   "search_order": {
+    "primary_at_1": 0.6818181818181818,
+    "primary_in_top_2": 0.7727272727272727,
+    "primary_in_top_3": 0.8636363636363636,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   },
+   "mcp": {
+    "primary_at_1": 0.7272727272727273,
+    "primary_in_top_2": 0.9090909090909091,
+    "primary_in_top_3": 0.9545454545454546,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   }
+  },
+  "fr": {
+   "cases": 18,
+   "search_order": {
+    "primary_at_1": 0.8888888888888888,
+    "primary_in_top_2": 0.9444444444444444,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   },
+   "mcp": {
+    "primary_at_1": 0.8333333333333334,
+    "primary_in_top_2": 0.9444444444444444,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   }
+  }
+ },
+ "mcp_vs_search_order": {
+  "all": {
+   "primary_at_1": {
+    "mean": 0,
+    "ci95": [
+     -0.08620689655172414,
+     0.08620689655172414
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0.05172413793103448,
+    "ci95": [
+     0,
+     0.10344827586206896
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0.034482758620689655,
+    "ci95": [
+     0,
+     0.08620689655172414
+    ]
+   },
+   "copy_at_1": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   }
+  },
+  "en": {
+   "primary_at_1": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_at_1": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   }
+  },
+  "ar": {
+   "primary_at_1": {
+    "mean": 0.045454545454545456,
+    "ci95": [
+     -0.13636363636363635,
+     0.2727272727272727
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0.13636363636363635,
+    "ci95": [
+     0,
+     0.2727272727272727
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0.09090909090909091,
+    "ci95": [
+     0,
+     0.22727272727272727
+    ]
+   },
+   "copy_at_1": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   }
+  },
+  "fr": {
+   "primary_at_1": {
+    "mean": -0.05555555555555555,
+    "ci95": [
+     -0.16666666666666666,
+     0
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_at_1": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "misses": [
+  {
+   "id": "Q1031255-ar",
+   "first_pick": {
+    "url": "https://embmoscow.mfa.gov.dz/ar/economic-diplomacy/economic-news-1/gas-gecf-expects-2-growth-in-global-demand-in-2024",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.gecf.org/Portals/0/xBlog/uploads/2026/2/3/GECFMonthlyGasMarketReportJanuary2026.pdf",
+    "https://www.gecf.org/Portals/0/xBlog/uploads/2026/3/31/GECFAGMR2026-PUBLICVERSION.pdf"
+   ]
+  },
+  {
+   "id": "Q1153463-ar",
+   "first_pick": {
+    "url": "https://fa.gov.sa/Services/ProgramDetails/4fb4ddf6-8f39-48a3-bec8-ae1f01539f10",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.emaar.com/ar/investor-relations/emaar-development-pjsc",
+    "https://uae.emaar.com/ar/investor-relations/",
+    "https://www.emaar.com/ar/investor-relations/emaar-malls-management",
+    "https://www.emaar.com/ar/investor-relations/emaar-malls-management/company-announcements"
+   ]
+  },
+  {
+   "id": "Q3348506-fr",
+   "first_pick": {
+    "url": "https://unstats.un.org/unsd/ccsa/documents/Afristat.pdf",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.afristat.org/",
+    "https://www.afristat.org/presentation/",
+    "https://www.afristat.org/presentation-2/",
+    "https://www.afristat.org/category/actualites/"
+   ]
+  },
+  {
+   "id": "Q378014-ar",
+   "first_pick": {
+    "url": "https://www.dirasaabroad.com/university-of-al-qarawiyyin/",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.tetouan.uaq.ma/index.php/article-accueil/361-annonce-du-programme-de-qualification-pour-les-auditeurs-libres-a-l-universite-al-qarawiyyin",
+    "https://tetouan.uaq.ma/index.php/article-accueil/342-communication-de-la-presidence-de-l-universite-al-karaouine-sur-la-programmation-des-examens-et-les-procedures-d-entree-a-l-universite-2020-2021"
+   ]
+  },
+  {
+   "id": "Q392739-en",
+   "first_pick": {
+    "url": "https://www.iea.org/files/2e65f28e-b5f9-4f1b-86eb-942fc2946ceb/Renewables2026.pdf",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2024/Oct/IRENA_Renewable_energy_and_jobs_2024.pdf",
+    "https://www.irena.org/Publications/2024/Oct/Renewable-energy-and-jobs-Annual-review-2024",
+    "https://www.irena.org/Publications",
+    "https://www.irena.org/",
+    "https://www.irena.org/-/media/Files/IRENA/Remember/Council/Twenty-sixth-Council-meeting/C_26_2-Annual-Report.pdf",
+    "https://www.irena.org/publications?",
+    "https://www.irena.org/-/media/Files/IRENA/Remember/Council/Twenty-eighth-Council-meeting/C_28_2-Annual-Report-of-the-DG-on-the-Implementation-of-the-WPB-for-2024-2025.pdf"
+   ]
+  },
+  {
+   "id": "Q4166498-ar",
+   "first_pick": {
+    "url": "https://www.bankalbilad.com.sa/ar/about/investor-relations/pages/investor-relations-contact.aspx",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.bankalbilad.com/ar/personal/accounts/pages/investment-wakalah-product.aspx"
+   ]
+  },
+  {
+   "id": "Q4504280-fr",
+   "first_pick": {
+    "url": "https://it.tradingeconomics.com/seychelles/inflation-cpi",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.cbs.sc/Downloads/publications/Stats%20update%20January%202026.pdf",
+    "https://www.cbs.sc/Downloads/publications/MonetaryPolicy/Reports/Monetary%20Policy%20Report%20January%202026.pdf",
+    "https://cbs.sc/"
+   ]
+  },
+  {
+   "id": "Q4783214-ar",
+   "first_pick": {
+    "url": "https://play.google.com/store/apps/details?hl=ar&id=com.euroland.irapp.sa_1080",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://anb.com.sa/ar/web/anb/market-related-products-services",
+    "https://anb.com.sa/ar/web/anb/real-estate",
+    "https://anb.com.sa/ar/web/anb/anb-platinum-program-offer"
+   ]
+  },
+  {
+   "id": "Q498746-en",
+   "first_pick": {
+    "url": "https://www.sec.gov/Archives/edgar/data/1045309/000095013606003618/file001.htm",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://grace.com/",
+    "https://grace.com/newsroom/press-releases/2025-press-releases/grace-acquires-art-hydroprocessing/"
+   ]
+  },
+  {
+   "id": "Q5644372-ar",
+   "first_pick": {
+    "url": "https://www.dirasaabroad.com/hamdan-bin-mohammed-smart-university/",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://info.hbmsu.ac.ae/ar",
+    "https://www.hbmsu.ac.ae/ar",
+    "https://cloudcampus.hbmsu.ac.ae/enrol/index.php?id=491",
+    "https://www.hbmsu.ac.ae/ar/admissions/tuitions-fees"
+   ]
+  },
+  {
+   "id": "Q58234-en",
+   "first_pick": {
+    "url": "https://fr.tradingeconomics.com/libya/inflation-cpi",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://cbl.gov.ly/en/monetary-policy-committee-statement/"
+   ]
+  },
+  {
+   "id": "Q778126-fr",
+   "first_pick": {
+    "url": "https://www.sec.gov/Archives/edgar/data/1037388/000119312508062347/d10k.htm",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://investors.intelsat.com/news-releases/news-release-details/intelsat-announces-second-quarter-2018-results"
+   ]
+  }
+ ],
+ "per_query": {
+  "all": {
+   "primary_at_1": {
+    "Q1031255-ar": 0,
+    "Q1153463-ar": 0,
+    "Q12188937-ar": 1,
+    "Q12204512-ar": 1,
+    "Q1275124-en": 1,
+    "Q1375058-en": 1,
+    "Q1452568-en": 1,
+    "Q1464506-fr": 1,
+    "Q15028-fr": 1,
+    "Q165980-en": 1,
+    "Q1667416-fr": 1,
+    "Q1742118-ar": 1,
+    "Q1774622-ar": 1,
+    "Q19831807-fr": 1,
+    "Q20726268-en": 1,
+    "Q2092397-fr": 1,
+    "Q253955-en": 1,
+    "Q2968915-en": 1,
+    "Q3058135-fr": 1,
+    "Q322668-ar": 1,
+    "Q328198-ar": 1,
+    "Q3315346-fr": 1,
+    "Q3348506-fr": 0,
+    "Q3488501-ar": 1,
+    "Q3535226-ar": 1,
+    "Q37765-ar": 1,
+    "Q378014-ar": 0,
+    "Q392739-en": 0,
+    "Q4166498-ar": 0,
+    "Q4504280-fr": 0,
+    "Q4652322-ar": 1,
+    "Q469446-en": 1,
+    "Q47543-ar": 1,
+    "Q4783214-ar": 0,
+    "Q496967-en": 1,
+    "Q498746-en": 0,
+    "Q528468-fr": 1,
+    "Q5644372-ar": 0,
+    "Q571182-ar": 1,
+    "Q58234-en": 0,
+    "Q637440-ar": 1,
+    "Q671267-fr": 1,
+    "Q695267-en": 1,
+    "Q731100-fr": 1,
+    "Q7427161-ar": 1,
+    "Q745634-en": 1,
+    "Q7501150-en": 1,
+    "Q7501150-fr": 1,
+    "Q778126-en": 1,
+    "Q778126-fr": 0,
+    "Q78514485-en": 1,
+    "Q8475-ar": 1,
+    "Q899383-fr": 1,
+    "Q902765-fr": 1,
+    "Q908324-fr": 1,
+    "Q920699-ar": 1,
+    "Q931207-en": 1,
+    "Q931207-fr": 1
+   },
+   "primary_in_top_2": {
+    "Q1031255-ar": 1,
+    "Q1153463-ar": 1,
+    "Q12188937-ar": 1,
+    "Q12204512-ar": 1,
+    "Q1275124-en": 1,
+    "Q1375058-en": 1,
+    "Q1452568-en": 1,
+    "Q1464506-fr": 1,
+    "Q15028-fr": 1,
+    "Q165980-en": 1,
+    "Q1667416-fr": 1,
+    "Q1742118-ar": 1,
+    "Q1774622-ar": 1,
+    "Q19831807-fr": 1,
+    "Q20726268-en": 1,
+    "Q2092397-fr": 1,
+    "Q253955-en": 1,
+    "Q2968915-en": 1,
+    "Q3058135-fr": 1,
+    "Q322668-ar": 1,
+    "Q328198-ar": 1,
+    "Q3315346-fr": 1,
+    "Q3348506-fr": 1,
+    "Q3488501-ar": 1,
+    "Q3535226-ar": 1,
+    "Q37765-ar": 1,
+    "Q378014-ar": 0,
+    "Q392739-en": 1,
+    "Q4166498-ar": 0,
+    "Q4504280-fr": 1,
+    "Q4652322-ar": 1,
+    "Q469446-en": 1,
+    "Q47543-ar": 1,
+    "Q4783214-ar": 1,
+    "Q496967-en": 1,
+    "Q498746-en": 1,
+    "Q528468-fr": 1,
+    "Q5644372-ar": 1,
+    "Q571182-ar": 1,
+    "Q58234-en": 0,
+    "Q637440-ar": 1,
+    "Q671267-fr": 1,
+    "Q695267-en": 1,
+    "Q731100-fr": 1,
+    "Q7427161-ar": 1,
+    "Q745634-en": 1,
+    "Q7501150-en": 1,
+    "Q7501150-fr": 1,
+    "Q778126-en": 1,
+    "Q778126-fr": 0,
+    "Q78514485-en": 1,
+    "Q8475-ar": 1,
+    "Q899383-fr": 1,
+    "Q902765-fr": 1,
+    "Q908324-fr": 1,
+    "Q920699-ar": 1,
+    "Q931207-en": 1,
+    "Q931207-fr": 1
+   },
+   "primary_in_top_3": {
+    "Q1031255-ar": 1,
+    "Q1153463-ar": 1,
+    "Q12188937-ar": 1,
+    "Q12204512-ar": 1,
+    "Q1275124-en": 1,
+    "Q1375058-en": 1,
+    "Q1452568-en": 1,
+    "Q1464506-fr": 1,
+    "Q15028-fr": 1,
+    "Q165980-en": 1,
+    "Q1667416-fr": 1,
+    "Q1742118-ar": 1,
+    "Q1774622-ar": 1,
+    "Q19831807-fr": 1,
+    "Q20726268-en": 1,
+    "Q2092397-fr": 1,
+    "Q253955-en": 1,
+    "Q2968915-en": 1,
+    "Q3058135-fr": 1,
+    "Q322668-ar": 1,
+    "Q328198-ar": 1,
+    "Q3315346-fr": 1,
+    "Q3348506-fr": 1,
+    "Q3488501-ar": 1,
+    "Q3535226-ar": 1,
+    "Q37765-ar": 1,
+    "Q378014-ar": 0,
+    "Q392739-en": 1,
+    "Q4166498-ar": 1,
+    "Q4504280-fr": 1,
+    "Q4652322-ar": 1,
+    "Q469446-en": 1,
+    "Q47543-ar": 1,
+    "Q4783214-ar": 1,
+    "Q496967-en": 1,
+    "Q498746-en": 1,
+    "Q528468-fr": 1,
+    "Q5644372-ar": 1,
+    "Q571182-ar": 1,
+    "Q58234-en": 1,
+    "Q637440-ar": 1,
+    "Q671267-fr": 1,
+    "Q695267-en": 1,
+    "Q731100-fr": 1,
+    "Q7427161-ar": 1,
+    "Q745634-en": 1,
+    "Q7501150-en": 1,
+    "Q7501150-fr": 1,
+    "Q778126-en": 1,
+    "Q778126-fr": 1,
+    "Q78514485-en": 1,
+    "Q8475-ar": 1,
+    "Q899383-fr": 1,
+    "Q902765-fr": 1,
+    "Q908324-fr": 1,
+    "Q920699-ar": 1,
+    "Q931207-en": 1,
+    "Q931207-fr": 1
+   },
+   "copy_at_1": {
+    "Q1031255-ar": 0,
+    "Q1153463-ar": 0,
+    "Q12188937-ar": 0,
+    "Q12204512-ar": 0,
+    "Q1275124-en": 0,
+    "Q1375058-en": 0,
+    "Q1452568-en": 0,
+    "Q1464506-fr": 0,
+    "Q15028-fr": 0,
+    "Q165980-en": 0,
+    "Q1667416-fr": 0,
+    "Q1742118-ar": 0,
+    "Q1774622-ar": 0,
+    "Q19831807-fr": 0,
+    "Q20726268-en": 0,
+    "Q2092397-fr": 0,
+    "Q253955-en": 0,
+    "Q2968915-en": 0,
+    "Q3058135-fr": 0,
+    "Q322668-ar": 0,
+    "Q328198-ar": 0,
+    "Q3315346-fr": 0,
+    "Q3348506-fr": 0,
+    "Q3488501-ar": 0,
+    "Q3535226-ar": 0,
+    "Q37765-ar": 0,
+    "Q378014-ar": 0,
+    "Q392739-en": 0,
+    "Q4166498-ar": 0,
+    "Q4504280-fr": 0,
+    "Q4652322-ar": 0,
+    "Q469446-en": 0,
+    "Q47543-ar": 0,
+    "Q4783214-ar": 0,
+    "Q496967-en": 0,
+    "Q498746-en": 0,
+    "Q528468-fr": 0,
+    "Q5644372-ar": 0,
+    "Q571182-ar": 0,
+    "Q58234-en": 0,
+    "Q637440-ar": 0,
+    "Q671267-fr": 0,
+    "Q695267-en": 0,
+    "Q731100-fr": 0,
+    "Q7427161-ar": 0,
+    "Q745634-en": 0,
+    "Q7501150-en": 0,
+    "Q7501150-fr": 0,
+    "Q778126-en": 0,
+    "Q778126-fr": 0,
+    "Q78514485-en": 0,
+    "Q8475-ar": 0,
+    "Q899383-fr": 0,
+    "Q902765-fr": 0,
+    "Q908324-fr": 0,
+    "Q920699-ar": 0,
+    "Q931207-en": 0,
+    "Q931207-fr": 0
+   },
+   "copy_in_top_2": {
+    "Q1031255-ar": 0,
+    "Q1153463-ar": 0,
+    "Q12188937-ar": 0,
+    "Q12204512-ar": 0,
+    "Q1275124-en": 0,
+    "Q1375058-en": 0,
+    "Q1452568-en": 0,
+    "Q1464506-fr": 0,
+    "Q15028-fr": 0,
+    "Q165980-en": 0,
+    "Q1667416-fr": 0,
+    "Q1742118-ar": 0,
+    "Q1774622-ar": 0,
+    "Q19831807-fr": 0,
+    "Q20726268-en": 0,
+    "Q2092397-fr": 0,
+    "Q253955-en": 0,
+    "Q2968915-en": 0,
+    "Q3058135-fr": 0,
+    "Q322668-ar": 0,
+    "Q328198-ar": 0,
+    "Q3315346-fr": 0,
+    "Q3348506-fr": 0,
+    "Q3488501-ar": 0,
+    "Q3535226-ar": 0,
+    "Q37765-ar": 0,
+    "Q378014-ar": 0,
+    "Q392739-en": 0,
+    "Q4166498-ar": 0,
+    "Q4504280-fr": 0,
+    "Q4652322-ar": 0,
+    "Q469446-en": 0,
+    "Q47543-ar": 0,
+    "Q4783214-ar": 0,
+    "Q496967-en": 0,
+    "Q498746-en": 0,
+    "Q528468-fr": 0,
+    "Q5644372-ar": 0,
+    "Q571182-ar": 0,
+    "Q58234-en": 0,
+    "Q637440-ar": 0,
+    "Q671267-fr": 0,
+    "Q695267-en": 0,
+    "Q731100-fr": 0,
+    "Q7427161-ar": 0,
+    "Q745634-en": 0,
+    "Q7501150-en": 0,
+    "Q7501150-fr": 0,
+    "Q778126-en": 0,
+    "Q778126-fr": 0,
+    "Q78514485-en": 0,
+    "Q8475-ar": 0,
+    "Q899383-fr": 0,
+    "Q902765-fr": 0,
+    "Q908324-fr": 0,
+    "Q920699-ar": 0,
+    "Q931207-en": 0,
+    "Q931207-fr": 0
+   }
+  },
+  "en": {
+   "primary_at_1": {
+    "Q1275124-en": 1,
+    "Q1375058-en": 1,
+    "Q1452568-en": 1,
+    "Q165980-en": 1,
+    "Q20726268-en": 1,
+    "Q253955-en": 1,
+    "Q2968915-en": 1,
+    "Q392739-en": 0,
+    "Q469446-en": 1,
+    "Q496967-en": 1,
+    "Q498746-en": 0,
+    "Q58234-en": 0,
+    "Q695267-en": 1,
+    "Q745634-en": 1,
+    "Q7501150-en": 1,
+    "Q778126-en": 1,
+    "Q78514485-en": 1,
+    "Q931207-en": 1
+   },
+   "primary_in_top_2": {
+    "Q1275124-en": 1,
+    "Q1375058-en": 1,
+    "Q1452568-en": 1,
+    "Q165980-en": 1,
+    "Q20726268-en": 1,
+    "Q253955-en": 1,
+    "Q2968915-en": 1,
+    "Q392739-en": 1,
+    "Q469446-en": 1,
+    "Q496967-en": 1,
+    "Q498746-en": 1,
+    "Q58234-en": 0,
+    "Q695267-en": 1,
+    "Q745634-en": 1,
+    "Q7501150-en": 1,
+    "Q778126-en": 1,
+    "Q78514485-en": 1,
+    "Q931207-en": 1
+   },
+   "primary_in_top_3": {
+    "Q1275124-en": 1,
+    "Q1375058-en": 1,
+    "Q1452568-en": 1,
+    "Q165980-en": 1,
+    "Q20726268-en": 1,
+    "Q253955-en": 1,
+    "Q2968915-en": 1,
+    "Q392739-en": 1,
+    "Q469446-en": 1,
+    "Q496967-en": 1,
+    "Q498746-en": 1,
+    "Q58234-en": 1,
+    "Q695267-en": 1,
+    "Q745634-en": 1,
+    "Q7501150-en": 1,
+    "Q778126-en": 1,
+    "Q78514485-en": 1,
+    "Q931207-en": 1
+   },
+   "copy_at_1": {
+    "Q1275124-en": 0,
+    "Q1375058-en": 0,
+    "Q1452568-en": 0,
+    "Q165980-en": 0,
+    "Q20726268-en": 0,
+    "Q253955-en": 0,
+    "Q2968915-en": 0,
+    "Q392739-en": 0,
+    "Q469446-en": 0,
+    "Q496967-en": 0,
+    "Q498746-en": 0,
+    "Q58234-en": 0,
+    "Q695267-en": 0,
+    "Q745634-en": 0,
+    "Q7501150-en": 0,
+    "Q778126-en": 0,
+    "Q78514485-en": 0,
+    "Q931207-en": 0
+   },
+   "copy_in_top_2": {
+    "Q1275124-en": 0,
+    "Q1375058-en": 0,
+    "Q1452568-en": 0,
+    "Q165980-en": 0,
+    "Q20726268-en": 0,
+    "Q253955-en": 0,
+    "Q2968915-en": 0,
+    "Q392739-en": 0,
+    "Q469446-en": 0,
+    "Q496967-en": 0,
+    "Q498746-en": 0,
+    "Q58234-en": 0,
+    "Q695267-en": 0,
+    "Q745634-en": 0,
+    "Q7501150-en": 0,
+    "Q778126-en": 0,
+    "Q78514485-en": 0,
+    "Q931207-en": 0
+   }
+  },
+  "ar": {
+   "primary_at_1": {
+    "Q1031255-ar": 0,
+    "Q1153463-ar": 0,
+    "Q12188937-ar": 1,
+    "Q12204512-ar": 1,
+    "Q1742118-ar": 1,
+    "Q1774622-ar": 1,
+    "Q322668-ar": 1,
+    "Q328198-ar": 1,
+    "Q3488501-ar": 1,
+    "Q3535226-ar": 1,
+    "Q37765-ar": 1,
+    "Q378014-ar": 0,
+    "Q4166498-ar": 0,
+    "Q4652322-ar": 1,
+    "Q47543-ar": 1,
+    "Q4783214-ar": 0,
+    "Q5644372-ar": 0,
+    "Q571182-ar": 1,
+    "Q637440-ar": 1,
+    "Q7427161-ar": 1,
+    "Q8475-ar": 1,
+    "Q920699-ar": 1
+   },
+   "primary_in_top_2": {
+    "Q1031255-ar": 1,
+    "Q1153463-ar": 1,
+    "Q12188937-ar": 1,
+    "Q12204512-ar": 1,
+    "Q1742118-ar": 1,
+    "Q1774622-ar": 1,
+    "Q322668-ar": 1,
+    "Q328198-ar": 1,
+    "Q3488501-ar": 1,
+    "Q3535226-ar": 1,
+    "Q37765-ar": 1,
+    "Q378014-ar": 0,
+    "Q4166498-ar": 0,
+    "Q4652322-ar": 1,
+    "Q47543-ar": 1,
+    "Q4783214-ar": 1,
+    "Q5644372-ar": 1,
+    "Q571182-ar": 1,
+    "Q637440-ar": 1,
+    "Q7427161-ar": 1,
+    "Q8475-ar": 1,
+    "Q920699-ar": 1
+   },
+   "primary_in_top_3": {
+    "Q1031255-ar": 1,
+    "Q1153463-ar": 1,
+    "Q12188937-ar": 1,
+    "Q12204512-ar": 1,
+    "Q1742118-ar": 1,
+    "Q1774622-ar": 1,
+    "Q322668-ar": 1,
+    "Q328198-ar": 1,
+    "Q3488501-ar": 1,
+    "Q3535226-ar": 1,
+    "Q37765-ar": 1,
+    "Q378014-ar": 0,
+    "Q4166498-ar": 1,
+    "Q4652322-ar": 1,
+    "Q47543-ar": 1,
+    "Q4783214-ar": 1,
+    "Q5644372-ar": 1,
+    "Q571182-ar": 1,
+    "Q637440-ar": 1,
+    "Q7427161-ar": 1,
+    "Q8475-ar": 1,
+    "Q920699-ar": 1
+   },
+   "copy_at_1": {
+    "Q1031255-ar": 0,
+    "Q1153463-ar": 0,
+    "Q12188937-ar": 0,
+    "Q12204512-ar": 0,
+    "Q1742118-ar": 0,
+    "Q1774622-ar": 0,
+    "Q322668-ar": 0,
+    "Q328198-ar": 0,
+    "Q3488501-ar": 0,
+    "Q3535226-ar": 0,
+    "Q37765-ar": 0,
+    "Q378014-ar": 0,
+    "Q4166498-ar": 0,
+    "Q4652322-ar": 0,
+    "Q47543-ar": 0,
+    "Q4783214-ar": 0,
+    "Q5644372-ar": 0,
+    "Q571182-ar": 0,
+    "Q637440-ar": 0,
+    "Q7427161-ar": 0,
+    "Q8475-ar": 0,
+    "Q920699-ar": 0
+   },
+   "copy_in_top_2": {
+    "Q1031255-ar": 0,
+    "Q1153463-ar": 0,
+    "Q12188937-ar": 0,
+    "Q12204512-ar": 0,
+    "Q1742118-ar": 0,
+    "Q1774622-ar": 0,
+    "Q322668-ar": 0,
+    "Q328198-ar": 0,
+    "Q3488501-ar": 0,
+    "Q3535226-ar": 0,
+    "Q37765-ar": 0,
+    "Q378014-ar": 0,
+    "Q4166498-ar": 0,
+    "Q4652322-ar": 0,
+    "Q47543-ar": 0,
+    "Q4783214-ar": 0,
+    "Q5644372-ar": 0,
+    "Q571182-ar": 0,
+    "Q637440-ar": 0,
+    "Q7427161-ar": 0,
+    "Q8475-ar": 0,
+    "Q920699-ar": 0
+   }
+  },
+  "fr": {
+   "primary_at_1": {
+    "Q1464506-fr": 1,
+    "Q15028-fr": 1,
+    "Q1667416-fr": 1,
+    "Q19831807-fr": 1,
+    "Q2092397-fr": 1,
+    "Q3058135-fr": 1,
+    "Q3315346-fr": 1,
+    "Q3348506-fr": 0,
+    "Q4504280-fr": 0,
+    "Q528468-fr": 1,
+    "Q671267-fr": 1,
+    "Q731100-fr": 1,
+    "Q7501150-fr": 1,
+    "Q778126-fr": 0,
+    "Q899383-fr": 1,
+    "Q902765-fr": 1,
+    "Q908324-fr": 1,
+    "Q931207-fr": 1
+   },
+   "primary_in_top_2": {
+    "Q1464506-fr": 1,
+    "Q15028-fr": 1,
+    "Q1667416-fr": 1,
+    "Q19831807-fr": 1,
+    "Q2092397-fr": 1,
+    "Q3058135-fr": 1,
+    "Q3315346-fr": 1,
+    "Q3348506-fr": 1,
+    "Q4504280-fr": 1,
+    "Q528468-fr": 1,
+    "Q671267-fr": 1,
+    "Q731100-fr": 1,
+    "Q7501150-fr": 1,
+    "Q778126-fr": 0,
+    "Q899383-fr": 1,
+    "Q902765-fr": 1,
+    "Q908324-fr": 1,
+    "Q931207-fr": 1
+   },
+   "primary_in_top_3": {
+    "Q1464506-fr": 1,
+    "Q15028-fr": 1,
+    "Q1667416-fr": 1,
+    "Q19831807-fr": 1,
+    "Q2092397-fr": 1,
+    "Q3058135-fr": 1,
+    "Q3315346-fr": 1,
+    "Q3348506-fr": 1,
+    "Q4504280-fr": 1,
+    "Q528468-fr": 1,
+    "Q671267-fr": 1,
+    "Q731100-fr": 1,
+    "Q7501150-fr": 1,
+    "Q778126-fr": 1,
+    "Q899383-fr": 1,
+    "Q902765-fr": 1,
+    "Q908324-fr": 1,
+    "Q931207-fr": 1
+   },
+   "copy_at_1": {
+    "Q1464506-fr": 0,
+    "Q15028-fr": 0,
+    "Q1667416-fr": 0,
+    "Q19831807-fr": 0,
+    "Q2092397-fr": 0,
+    "Q3058135-fr": 0,
+    "Q3315346-fr": 0,
+    "Q3348506-fr": 0,
+    "Q4504280-fr": 0,
+    "Q528468-fr": 0,
+    "Q671267-fr": 0,
+    "Q731100-fr": 0,
+    "Q7501150-fr": 0,
+    "Q778126-fr": 0,
+    "Q899383-fr": 0,
+    "Q902765-fr": 0,
+    "Q908324-fr": 0,
+    "Q931207-fr": 0
+   },
+   "copy_in_top_2": {
+    "Q1464506-fr": 0,
+    "Q15028-fr": 0,
+    "Q1667416-fr": 0,
+    "Q19831807-fr": 0,
+    "Q2092397-fr": 0,
+    "Q3058135-fr": 0,
+    "Q3315346-fr": 0,
+    "Q3348506-fr": 0,
+    "Q4504280-fr": 0,
+    "Q528468-fr": 0,
+    "Q671267-fr": 0,
+    "Q731100-fr": 0,
+    "Q7501150-fr": 0,
+    "Q778126-fr": 0,
+    "Q899383-fr": 0,
+    "Q902765-fr": 0,
+    "Q908324-fr": 0,
+    "Q931207-fr": 0
+   }
+  }
+ }
+}
