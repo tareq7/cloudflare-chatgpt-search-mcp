@@ -3,6 +3,7 @@ import {utcDay} from '../core/search-quality.js';
 import {registrableDomain} from '../core/source-identity.js';
 import {currentRun,remainingMs} from '../core/deadline.js';
 import {VERSION} from '../catalog.js';
+import {arxivQueryParams} from './arxiv-query.js';
 // Network admission uses the real destination host, never an embedded archive/reader origin.
 const siteKey=url=>{const d=registrableDomain(new URL(url).hostname);return d.registrable_domain||d.hostname;};
 const sameSite=(a,b)=>siteKey(a)===siteKey(b);
@@ -179,8 +180,7 @@ async function openAlexQuery({query,limit,year_from,year_to,open_access_only}){
 }
 
 async function arxivQuery({query,limit,year_from,year_to}){
- const dateFilter=year_from||year_to?' AND submittedDate:['+(year_from||1800)+'01010000 TO '+(year_to||new Date().getUTCFullYear()+1)+'12312359]':'';
- const url=urlFor('https://export.arxiv.org/api/query',{search_query:dateFilter?'(all:'+query+')'+dateFilter:'all:'+query,start:0,max_results:limit,sortBy:'relevance',sortOrder:'descending'});
+ const url=urlFor('https://export.arxiv.org/api/query',{...arxivQueryParams(query,{year_from,year_to}),start:0,max_results:limit,sortBy:'relevance',sortOrder:'descending'});
  const res=await getText(url,{headers:{Accept:'application/atom+xml, application/xml'}});
  assertSafeXml(res.text);
  const entries=[...res.text.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)].slice(0,limit);
@@ -188,6 +188,7 @@ async function arxivQuery({query,limit,year_from,year_to}){
  for(const m of entries){
   const block=m[1];
   const rawId=xmlTag(block,'id');
+  if(/^https?:\/\/(?:www\.)?arxiv\.org\/api\/errors(?:[#/?]|$)/i.test(rawId))throw failure('INVALID_RESPONSE','arXiv returned an Atom error entry instead of a paper.');
   let safe;try{safe=publicUrl(rawId.replace(/^http:\/\//i,'https://'));}catch{continue;}
   const pubDay=utcDay(xmlTag(block,'published'));
   const year=pubDay?Number(pubDay.slice(0,4)):null;

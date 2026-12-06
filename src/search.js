@@ -87,10 +87,8 @@ function extractHtmlMetadata($, pageUrl) {
     try { walkLd(JSON.parse(raw), 0); } catch {}
   });
 
-  if (!pubRaw) {
-    const t = $("article time[datetime],main time[datetime]").first().attr("datetime")?.trim();
-    if (t) pubRaw = t;
-  }
+  // Generic HTML time elements are handled exclusively by extractPageDates,
+  // which requires an explicit publication or modification label.
   const pubDay = validPastOrToday(pubRaw);
   const modDay = validPastOrToday(modRaw);
   if (pubDay) meta.published_date = pubDay;
@@ -139,6 +137,10 @@ export async function fetchPage(env, {
     metadata=extractHtmlMetadata($,res.url);
     // Declared dates are read before <script> (JSON-LD) is removed.
     try{dates=extractPageDates($,res.headers);}catch{dates=null;}
+    // Preserve the metadata projection for explicitly classified HTML dates.
+    // Server Last-Modified is not a page-declared metadata field.
+    if(dates?.published_date&&!metadata?.published_date)metadata={...metadata,published_date:dates.published_date};
+    if(dates?.modified_date&&dates.date_evidence?.modified?.basis!=='http_last_modified'&&!metadata?.modified_date)metadata={...metadata,modified_date:dates.modified_date};
     $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
     const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
