@@ -16,22 +16,27 @@ export function seededRandom(label){
 const mean=xs=>xs.reduce((s,x)=>s+x,0)/xs.length;
 
 // Mean of paired differences and its 95% percentile bootstrap interval.
-export function pairedBootstrap(differences,{resamples=BOOTSTRAP_RESAMPLES,label='paired'}={}){
+// clusters (optional, one label per difference) resamples whole clusters, for
+// rows that are not independent (several evidence documents for one claim).
+export function pairedBootstrap(differences,{resamples=BOOTSTRAP_RESAMPLES,label='paired',clusters}={}){
  if(!Array.isArray(differences)||!differences.length||differences.some(d=>!Number.isFinite(d)))throw new Error('Paired bootstrap needs finite differences');
- const n=differences.length,random=seededRandom(label),means=new Float64Array(resamples);
- for(let r=0;r<resamples;r++){let s=0;for(let i=0;i<n;i++)s+=differences[Math.floor(random()*n)];means[r]=s/n;}
+ if(clusters!==undefined&&(!Array.isArray(clusters)||clusters.length!==differences.length))throw new Error('One cluster label per difference');
+ const groups=new Map();
+ differences.forEach((d,i)=>{const key=clusters?String(clusters[i]):i;const g=groups.get(key);if(g){g.sum+=d;g.n++;}else groups.set(key,{sum:d,n:1});});
+ const units=[...groups.values()],k=units.length,random=seededRandom(label),means=new Float64Array(resamples);
+ for(let r=0;r<resamples;r++){let sum=0,n=0;for(let i=0;i<k;i++){const u=units[Math.floor(random()*k)];sum+=u.sum;n+=u.n;}means[r]=sum/n;}
  means.sort();
  const at=q=>means[Math.min(resamples-1,Math.max(0,Math.floor(q*resamples)))];
- return {mean:mean(differences),ci95:[at(0.025),at(0.975)],n};
+ return {mean:mean(differences),ci95:[at(0.025),at(0.975)],n:differences.length,clusters:k};
 }
 
 // scores: {id: value}. Both maps must cover exactly the same IDs. The result
 // describes current - reference (positive means current scored higher).
-export function pairedDifference(current,reference,{label}={}){
+export function pairedDifference(current,reference,{label,clusterOf}={}){
  const ids=Object.keys(reference).sort();
  const missing=ids.filter(id=>!Object.hasOwn(current,id)),extra=Object.keys(current).filter(id=>!Object.hasOwn(reference,id));
  if(missing.length||extra.length)throw new Error('Paired comparison needs the same queries: missing '+missing.slice(0,3).join(',')+' extra '+extra.slice(0,3).join(','));
- const result=pairedBootstrap(ids.map(id=>current[id]-reference[id]),{label});
+ const result=pairedBootstrap(ids.map(id=>current[id]-reference[id]),{label,...(clusterOf?{clusters:ids.map(clusterOf)}:{})});
  return {...result,reference_mean:mean(ids.map(id=>reference[id])),current_mean:mean(ids.map(id=>current[id]))};
 }
 
@@ -44,7 +49,7 @@ export function isRegression(comparison,{higherIsBetter=true,tolerance=DEFAULT_T
 
 // Compare a report's per-query scores with a baseline report of the same benchmark.
 // metrics: [{name, higherIsBetter}]; report.per_query[group][metric] = {id: value}.
-export function compareWithBaseline(report,baseline,metrics,{tolerance=DEFAULT_TOLERANCE}={}){
+export function compareWithBaseline(report,baseline,metrics,{tolerance=DEFAULT_TOLERANCE,clusterOf}={}){
  if(baseline.benchmark!==report.benchmark||baseline.split!==report.split)throw new Error('Baseline is for '+baseline.benchmark+'/'+baseline.split+', report is '+report.benchmark+'/'+report.split);
  if(baseline.sample_sha256!==report.sample_sha256)throw new Error('Benchmark sample changed ('+report.sample_sha256+' vs baseline '+baseline.sample_sha256+'); rebuild the baseline deliberately with --write-baseline');
  const rows=[];
@@ -53,8 +58,8 @@ export function compareWithBaseline(report,baseline,metrics,{tolerance=DEFAULT_T
   for(const {name,higherIsBetter=true} of metrics){
    const prior=baseline.per_query[group][name],now=report.per_query[group][name];
    if(!prior||!now)throw new Error('Missing per-query metric '+group+'/'+name);
-   const c=pairedDifference(now,prior,{label:report.benchmark+':'+group+':'+name+':baseline'});
-   rows.push({group,metric:name,higher_is_better:higherIsBetter,baseline:c.reference_mean,current:c.current_mean,change:c.mean,ci95:c.ci95,n:c.n,regression:isRegression(c,{higherIsBetter,tolerance})});
+   const c=pairedDifference(now,prior,{label:report.benchmark+':'+group+':'+name+':baseline',clusterOf});
+   rows.push({group,metric:name,higher_is_better:higherIsBetter,baseline:c.reference_mean,current:c.current_mean,change:c.mean,ci95:c.ci95,n:c.n,clusters:c.clusters,regression:isRegression(c,{higherIsBetter,tolerance})});
   }
  }
  return {tolerance,rows,regressions:rows.filter(r=>r.regression)};
@@ -63,4 +68,11 @@ export function compareWithBaseline(report,baseline,metrics,{tolerance=DEFAULT_T
 export const round=(x,digits=4)=>Number.isFinite(x)?Math.round(x*10**digits)/10**digits:x;
 export function formatComparison(rows){
  return rows.map(r=>(r.regression?'REGRESSION ':'ok ')+r.group+' '+r.metric+': '+round(r.baseline)+' -> '+round(r.current)+' (change '+round(r.change)+', 95% CI '+round(r.ci95[0])+'..'+round(r.ci95[1])+(r.higher_is_better?'':', lower is better')+')').join('\n');
+}
+
+// Offline benchmarks must never reach a provider: any fetch during evaluation fails.
+export async function withoutNetwork(task){
+ const original=globalThis.fetch;
+ globalThis.fetch=async input=>{throw new Error('Offline benchmark tried to reach the network: '+String(input?.url||input).slice(0,120));};
+ try{return await task();}finally{globalThis.fetch=original;}
 }

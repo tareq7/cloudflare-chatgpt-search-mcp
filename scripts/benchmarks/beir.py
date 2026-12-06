@@ -7,10 +7,11 @@ their ID: positions [0,80) are the development split checked in CI, [80,160)
 the holdout (NFCorpus has 176 eligible test queries). Files are pinned to a dataset revision and SHA-256. Document text
 is written to the output file only; it is never committed.
 """
-import argparse, concurrent.futures, hashlib, json, pathlib, sys, urllib.request
+import argparse, concurrent.futures, hashlib, json, pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from bm25 import BM25  # noqa: E402
+from pinned_fetch import fetch_pinned  # noqa: E402
 
 DATASETS = {
     "scifact": {"repository": "mteb/scifact", "revision": "cf10ab6856b15b0e670ef8ae5dae4e266c12d035", "license": "CC BY-SA 4.0 (BEIR); SciFact source data CC BY-NC 2.0",
@@ -43,23 +44,9 @@ def local_name(name, file):
 
 
 def download(root, name, file, expected):
-    path = root / local_name(name, file)
-    if not path.exists():
-        spec = DATASETS[name]
-        url = f"https://huggingface.co/datasets/{spec['repository']}/resolve/{spec['revision']}/{file}"
-        temp = path.with_suffix(path.suffix + ".part")
-        with urllib.request.urlopen(url, timeout=120) as response, temp.open("wb") as out:
-            total = 0
-            while chunk := response.read(1024 * 1024):
-                total += len(chunk)
-                if total > MAX_FILE_BYTES:
-                    raise ValueError("Dataset file exceeds expected size boundary: " + url)
-                out.write(chunk)
-        if digest(temp) != expected:
-            raise ValueError("Digest mismatch: " + path.name)
-        temp.replace(path)
-    if digest(path) != expected:
-        raise ValueError("Digest mismatch: " + path.name)
+    spec = DATASETS[name]
+    url = f"https://huggingface.co/datasets/{spec['repository']}/resolve/{spec['revision']}/{file}"
+    fetch_pinned(str(root), local_name(name, file), url, expected, MAX_FILE_BYTES)
 
 
 def order_key(name, qid):

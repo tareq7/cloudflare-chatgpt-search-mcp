@@ -1,19 +1,33 @@
 """Fetch a reproducible SciFact sample for scoring verify_passages offline.
 
-Each row is a (claim, abstract) pair from the SciFact development claims with
-the sentences the SciFact annotators marked as rationale (evidence) for the
-claim. Five other abstracts that BM25 ranks highest for the claim are added as
-distractors, so a "long page" can be built where the evidence has to be found
-among similar text. The archive is pinned by SHA-256; text is written to the
-output file only, never committed. SciFact data: CC BY-NC 2.0 (Wadden et al., 2020).
+Each row is a (claim, abstract) pair with the sentences the SciFact annotators
+marked as rationale (evidence) for the claim. Five other abstracts that BM25
+ranks highest for the claim are added as distractors, so a "long page" can be
+built where the evidence has to be found among similar text.
+
+Splits: "dev" uses the SciFact validation claims and is the set used to
+analyse and improve passage selection. "holdout" uses the SciFact train claims
+and is only for confirming a change once; do not tune against it.
+
+Files come from the commit-pinned Hugging Face parquet conversion of
+allenai/scifact and are checked by SHA-256; text is written to the output
+file only, never committed. Needs pyarrow. SciFact data: CC BY-NC 2.0
+(Wadden et al., 2020).
 """
-import argparse, hashlib, json, pathlib, sys, tarfile, urllib.request
+import argparse, collections, hashlib, json, pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from bm25 import BM25  # noqa: E402
+from pinned_fetch import digest, fetch_pinned  # noqa: E402
 
-URL = "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz"
-SHA256 = "11c621288d41ac144d29b13b0f8503b3820b7d6e8b1f6ff24dff335c196d76be"
+REPOSITORY = "allenai/scifact"
+REVISION = "62f5afb47a6d7f9b228d51eaeffc1d7ed0a87e65"  # refs/convert/parquet
+FILES = {
+    "corpus/train/0000.parquet": "5ca6971fc1e4dbc04e2160c1eb0f439d72c7f27a6d40f2c789362459fec6ae47",
+    "claims/validation/0000.parquet": "09cf29105a075464ce21f54b9176572c85af504c65daab4bd17e31a816ef4e70",
+    "claims/train/0000.parquet": "05da4966b4053e35b2f4919689e07f73d2dcc43335b7186ff5435654e717a6e7",
+}
+SPLITS = {"dev": "claims/validation/0000.parquet", "holdout": "claims/train/0000.parquet"}
 DISTRACTORS = 5
 LIMITATIONS = [
     "Rationale sentences are SciFact annotations for one claim; distractor abstracts may also contain relevant text and count as misses.",
@@ -23,32 +37,13 @@ LIMITATIONS = [
 ]
 
 
-def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+def local(file):
+    return "scifact-" + file.replace("/", "-")
 
 
 def fetch(root):
-    path = root / "scifact-data.tar.gz"
-    if not path.exists():
-        temp = path.with_suffix(".part")
-        with urllib.request.urlopen(URL, timeout=120) as response, temp.open("wb") as out:
-            total = 0
-            while chunk := response.read(1024 * 1024):
-                total += len(chunk)
-                if total > 20_000_000:
-                    raise ValueError("SciFact archive exceeds expected size boundary")
-                out.write(chunk)
-        if digest(temp) != SHA256:
-            raise ValueError("Digest mismatch: SciFact archive")
-        temp.replace(path)
-    if digest(path) != SHA256:
-        raise ValueError("Digest mismatch: SciFact archive")
-    with tarfile.open(path, "r:gz") as tar:
-        def jsonl(name):
-            data = tar.extractfile(name).read().decode("utf-8")
-            return [json.loads(line) for line in data.splitlines() if line.strip()]
-        return jsonl("data/corpus.jsonl"), jsonl("data/claims_dev.jsonl")
+    for file, sha in FILES.items():
+        fetch_pinned(str(root), local(file), f"https://huggingface.co/datasets/{REPOSITORY}/resolve/{REVISION}/{file}", sha, 20_000_000)
 
 
 def order_key(pair_id):
@@ -59,35 +54,48 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", required=True)
     ap.add_argument("--output", required=True)
+    ap.add_argument("--split", choices=sorted(SPLITS), default="dev")
     args = ap.parse_args()
+    import pyarrow.parquet as pq
     root = pathlib.Path(args.cache)
     root.mkdir(parents=True, exist_ok=True)
-    corpus_rows, claims = fetch(root)
-    corpus = {str(d["doc_id"]): {"title": d["title"].strip(), "sentences": [s.strip() for s in d["abstract"]]} for d in corpus_rows}
-    index = BM25(((doc_id, d["title"] + " " + " ".join(d["sentences"])) for doc_id, d in corpus.items()), [c["claim"] for c in claims])
+    fetch(root)
+    corpus = {str(d["doc_id"]): {"title": d["title"].strip(), "sentences": [s.strip() for s in d["abstract"]]} for d in pq.read_table(root / local("corpus/train/0000.parquet")).to_pylist()}
+    # One parquet row per (claim, evidence entry); regroup into claims.
+    claims = collections.OrderedDict()
+    for row in pq.read_table(root / local(SPLITS[args.split])).to_pylist():
+        c = claims.setdefault(row["id"], {"id": row["id"], "claim": row["claim"], "cited": {str(x) for x in row["cited_doc_ids"] or []}, "evidence": collections.OrderedDict()})
+        if row["evidence_doc_id"]:
+            e = c["evidence"].setdefault(row["evidence_doc_id"], {"sentences": set(), "labels": set()})
+            e["sentences"].update(row["evidence_sentences"] or [])
+            e["labels"].add(row["evidence_label"])
+    index = BM25(((doc_id, d["title"] + " " + " ".join(d["sentences"])) for doc_id, d in corpus.items()), [c["claim"] for c in claims.values()])
     pairs = []
-    for claim in claims:
-        cited = {str(x) for x in claim.get("cited_doc_ids", [])} | set(claim["evidence"])
-        for doc_id, entries in claim["evidence"].items():
-            rationale = sorted({i for e in entries for i in e["sentences"]})
-            labels = sorted({e["label"] for e in entries})
+    for claim in claims.values():
+        exclude = claim["cited"] | set(claim["evidence"])
+        distractors = None
+        for doc_id, evidence in claim["evidence"].items():
+            rationale = sorted(evidence["sentences"])
             if not rationale or doc_id not in corpus:
                 continue
-            pair_id = f"{claim['id']}:{doc_id}"
-            distractors = [d for d, _ in index.top(claim["claim"], DISTRACTORS, exclude=cited)]
+            if distractors is None:
+                distractors = [d for d, _ in index.top(claim["claim"], DISTRACTORS, exclude=exclude)]
             if len(distractors) != DISTRACTORS:
                 continue
-            pairs.append({"id": pair_id, "claim": claim["claim"].strip(), "labels": labels,
+            pair_id = f"{claim['id']}:{doc_id}"
+            pairs.append({"id": pair_id, "claim_id": str(claim["id"]), "claim": claim["claim"].strip(), "labels": sorted(evidence["labels"]),
                           "gold": {"doc_id": doc_id, **corpus[doc_id], "rationale": rationale},
                           "distractors": [{"doc_id": d, **corpus[d]} for d in distractors],
                           "gold_position": order_key(pair_id)[0] % (DISTRACTORS + 1)})
     pairs.sort(key=lambda p: order_key(p["id"]))
-    out = {"benchmark": "scifact-passages", "split": "dev", "dataset": "SciFact (allenai), claims_dev", "source": URL, "source_sha256": SHA256,
-           "license": "CC BY-NC 2.0", "distractors": DISTRACTORS,
-           "sample_method": "every SciFact development (claim, abstract) pair with rationale sentences; BM25 top-5 non-cited abstracts as distractors; deterministic SHA-256 order and gold position",
+    out = {"benchmark": "scifact-passages", "split": args.split,
+           "dataset": f"SciFact ({REPOSITORY}, {'validation' if args.split == 'dev' else 'train'} claims)", "source": f"https://huggingface.co/datasets/{REPOSITORY}/tree/{REVISION}",
+           "source_files": FILES, "license": "CC BY-NC 2.0", "distractors": DISTRACTORS,
+           "sample_method": "every (claim, abstract) pair with rationale sentences; BM25 top-5 abstracts not cited by the claim as distractors; deterministic SHA-256 order and gold position",
            "limitations": LIMITATIONS, "pairs": pairs}
-    pathlib.Path(args.output).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
-    print(json.dumps({"pairs": len(pairs), "claims": len(claims), "sample_sha256": digest(pathlib.Path(args.output))}))
+    output = pathlib.Path(args.output)
+    output.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
+    print(json.dumps({"split": args.split, "pairs": len(pairs), "claims": len(claims), "sample_sha256": digest(output)}))
 
 
 if __name__ == "__main__":

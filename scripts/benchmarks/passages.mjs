@@ -10,11 +10,13 @@
 //   node passages.mjs sample.json report.json [--baseline baseline.json | --write-baseline baseline.json]
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {pairedDifference,compareWithBaseline,formatComparison,round} from '../lib/paired-stats.mjs';
+import {pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
 import {quoteNorm} from '../../src/core/quote-normalization.js';
 
 const WINDOW=900,STEP=600,TOP=3;
-export const PASSAGE_METRICS=Object.freeze([{name:'hit_at_1'},{name:'hit_at_3'},{name:'coverage_at_3'}]);
+export const PASSAGE_METRICS=Object.freeze([{name:'hit_at_1'},{name:'hit_at_3'},{name:'coverage_at_3'},{name:'no_passage',higherIsBetter:false}]);
+// Several evidence documents of one claim are not independent: resample claims.
+export const claimOf=id=>String(id).split(':')[0];
 export const QUOTE_PROBES=Object.freeze({exact:true,case_and_spacing:true,typographic:true,other_document:false,altered_number:false});
 
 // The page text and the character span of every sentence of the claim's abstract.
@@ -32,15 +34,14 @@ export function buildPage(pair,variant){
  });
  return {content,title:docs[0].title,rationale:spans.filter(s=>s.rationale),docIds:docs.map(d=>d.doc_id)};
 }
-// A sentence counts as found when at least half of it lies inside the chosen passages.
+// A sentence counts as found only when the chosen passages contain all of it.
 const covered=(sentence,windows)=>{
- let inside=0;
- for(let at=sentence.start;at<sentence.end;at++)if(windows.some(w=>at>=w.start&&at<w.end))inside++;
- return inside*2>=sentence.end-sentence.start;
+ for(let at=sentence.start;at<sentence.end;at++)if(!windows.some(w=>at>=w.start&&at<w.end))return false;
+ return true;
 };
 export function selectionScores(rationale,windows){
  const top1=windows.slice(0,1),top3=windows.slice(0,TOP);
- return {hit_at_1:Number(rationale.some(s=>covered(s,top1))),hit_at_3:Number(rationale.some(s=>covered(s,top3))),coverage_at_3:rationale.filter(s=>covered(s,top3)).length/rationale.length};
+ return {hit_at_1:Number(rationale.some(s=>covered(s,top1))),hit_at_3:Number(rationale.some(s=>covered(s,top3))),coverage_at_3:rationale.filter(s=>covered(s,top3)).length/rationale.length,no_passage:Number(!windows.length)};
 }
 export const leadWindows=content=>Array.from({length:TOP},(_,i)=>({start:i*STEP,end:Math.min(content.length,i*STEP+WINDOW)})).filter(w=>w.start<content.length);
 
@@ -63,7 +64,10 @@ export function quoteProbes(pair,page,others){
 
 export async function evaluatePassages(sample,{sampleSha256}={}){
  const {verifyPassages}=await import('../../src/research/passages.js');
- if(sample?.benchmark!=='scifact-passages'||!Array.isArray(sample.pairs)||!sample.pairs.length)throw new Error('Not a SciFact passage sample');
+ if(sample?.benchmark!=='scifact-passages'||!['dev','holdout'].includes(sample.split)||!Array.isArray(sample.pairs)||!sample.pairs.length)throw new Error('Not a SciFact passage sample');
+ return withoutNetwork(()=>score(sample,sampleSha256,verifyPassages));
+}
+async function score(sample,sampleSha256,verifyPassages){
  const offline={reader:async()=>{throw Object.assign(new Error('No reader in offline benchmarks.'),{code:'READER_UNAVAILABLE'});}};
  const verify=(pair,variant,page,extra={})=>verifyPassages({}, {url:'https://benchmark.example.org/scifact/'+variant+'/'+encodeURIComponent(pair.id),query:pair.claim,max_passages:TOP,...extra},{...offline,direct:async url=>({url,title:page.title,content:page.content})});
  const perQuery={single:{},long:{},quotes:{}},rows=[];
@@ -92,11 +96,10 @@ export async function evaluatePassages(sample,{sampleSha256}={}){
   selection[variant]={mcp:{},lead:{}};mcpVsLead[variant]={};
   for(const {name} of PASSAGE_METRICS){
    for(const system of ['mcp','lead'])selection[variant][system][name]=mean(rows.map(r=>r[variant][system][name]));
-   const c=pairedDifference(Object.fromEntries(rows.map(r=>[r.id,r[variant].mcp[name]])),Object.fromEntries(rows.map(r=>[r.id,r[variant].lead[name]])),{label:'passages:'+variant+':'+name+':mcp-vs-lead'});
+   const c=pairedDifference(Object.fromEntries(rows.map(r=>[r.id,r[variant].mcp[name]])),Object.fromEntries(rows.map(r=>[r.id,r[variant].lead[name]])),{label:'passages:'+variant+':'+name+':mcp-vs-lead',clusterOf:claimOf});
    mcpVsLead[variant][name]={mean:c.mean,ci95:c.ci95};
    perQuery[variant][name]=Object.fromEntries(rows.map(r=>[r.id,r[variant].mcp[name]]));
   }
-  selection[variant].no_passage_rate=mean(rows.map(r=>Number(r[variant].passages===0)));
  }
  const quotes={};
  for(const [probe,shouldMatch] of Object.entries(QUOTE_PROBES)){
@@ -105,7 +108,7 @@ export async function evaluatePassages(sample,{sampleSha256}={}){
   quotes[metric]={rate:mean(applicable.map(r=>r.quotes[probe])),n:applicable.length};
   perQuery.quotes[metric]=Object.fromEntries(applicable.map(r=>[r.id,r.quotes[probe]]));
  }
- return {schema:1,benchmark:'scifact-passages',split:sample.split,sample_sha256:sampleSha256,pair_count:rows.length,window:{characters:WINDOW,step:STEP,top:TOP},dataset:sample.dataset,license:sample.license,source_sha256:sample.source_sha256,method:sample.sample_method,limitations:sample.limitations,selection,mcp_vs_lead:mcpVsLead,quotes,per_query:perQuery};
+ return {schema:1,benchmark:'scifact-passages',split:sample.split,sample_sha256:sampleSha256,pair_count:rows.length,claim_count:new Set(rows.map(r=>claimOf(r.id))).size,window:{characters:WINDOW,step:STEP,top:TOP},dataset:sample.dataset,license:sample.license,source_sha256:sample.source_sha256,method:sample.sample_method,limitations:sample.limitations,selection,mcp_vs_lead:mcpVsLead,quotes,per_query:perQuery};
 }
 export const QUOTE_METRICS=Object.freeze(Object.entries(QUOTE_PROBES).map(([probe,shouldMatch])=>({name:(shouldMatch?'found_':'false_match_')+probe,higherIsBetter:shouldMatch})));
 // Every group's metrics, as compareWithBaseline expects them: selection metrics
@@ -119,14 +122,14 @@ if(process.argv[1]?.endsWith('passages.mjs')){
  if(!input||!output||(baselinePath&&writePath))throw new Error('Usage: passages.mjs sample.json report.json [--baseline baseline.json | --write-baseline baseline.json]');
  const bytes=readFileSync(input);
  const report=await evaluatePassages(JSON.parse(bytes),{sampleSha256:createHash('sha256').update(bytes).digest('hex')});
- for(const variant of ['single','long'])console.log(variant+': top passage has evidence '+round(report.selection[variant].mcp.hit_at_1)+' (reading from the top '+round(report.selection[variant].lead.hit_at_1)+'), top 3 '+round(report.selection[variant].mcp.hit_at_3)+' (lead '+round(report.selection[variant].lead.hit_at_3)+')');
+ for(const variant of ['single','long'])console.log(variant+': top passage has evidence '+round(report.selection[variant].mcp.hit_at_1)+' (reading from the top '+round(report.selection[variant].lead.hit_at_1)+'), top 3 '+round(report.selection[variant].mcp.hit_at_3)+' (lead '+round(report.selection[variant].lead.hit_at_3)+'), no passage '+round(report.selection[variant].mcp.no_passage));
  for(const [metric,v] of Object.entries(report.quotes))console.log(metric+': '+round(v.rate)+' of '+v.n);
  writeFileSync(output,JSON.stringify(report,null,1)+'\n');
  if(writePath){writeFileSync(writePath,JSON.stringify(report,null,1)+'\n');console.log('Wrote baseline '+writePath);}
  if(baselinePath){
   const baseline=JSON.parse(readFileSync(baselinePath,'utf8'));
   const rows=[];
-  for(const group of ['single','long','quotes'])rows.push(...compareWithBaseline({...report,per_query:{[group]:report.per_query[group]}},{...baseline,per_query:{[group]:baseline.per_query[group]}},passageMetricsFor(group)).rows);
+  for(const group of ['single','long','quotes'])rows.push(...compareWithBaseline({...report,per_query:{[group]:report.per_query[group]}},{...baseline,per_query:{[group]:baseline.per_query[group]}},passageMetricsFor(group),{clusterOf:claimOf}).rows);
   console.log(formatComparison(rows));
   const regressions=rows.filter(r=>r.regression);
   if(regressions.length){console.error('Passage benchmark regression: '+regressions.map(r=>r.group+' '+r.metric).join(', '));process.exitCode=1;}

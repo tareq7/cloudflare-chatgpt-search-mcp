@@ -1,5 +1,7 @@
 """Fetch a reproducible public MIRACL reranking sample. Never store provider keys or publish passages in the repo."""
-import argparse, collections, concurrent.futures, hashlib, json, pathlib, unicodedata, re, urllib.request
+import argparse, collections, concurrent.futures, hashlib, json, pathlib, sys, unicodedata, re
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+from pinned_fetch import fetch_pinned  # noqa: E402
 REV="ab6f54eff185a84bc1f6ab96b56bc7df87433228"
 ORIG="5be20db9509754dadad47689368639fcec739c00"
 HASHES={
@@ -24,24 +26,14 @@ HASHES={
 def digest(p):
     with p.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
 def download(root,name):
-    p=root/name
     lang,kind=name.split("-",1)
     if kind.endswith(".parquet"):
         url=f"https://huggingface.co/datasets/mteb/MIRACLReranking/resolve/{REV}/{lang}-{kind[:-8]}/dev-00000-of-00001.parquet"
     else:
         stem=kind[:-4]
         url=f"https://huggingface.co/datasets/miracl/miracl/resolve/{ORIG}/miracl-v1.0-{lang}/{stem}/{stem}.miracl-v1.0-{lang}-dev.tsv"
-    if not p.exists():
-        temp=p.with_suffix(p.suffix+".part")
-        with urllib.request.urlopen(url,timeout=90) as response,temp.open("wb") as out:
-            total=0
-            while chunk:=response.read(1024*1024):
-                total+=len(chunk)
-                if total>200_000_000: raise ValueError("Dataset file exceeds expected size boundary")
-                out.write(chunk)
-        if digest(temp)!=HASHES[name]: raise ValueError(f"Digest mismatch: {name}")
-        temp.replace(p)
-    if digest(p)!=HASHES[name]: raise ValueError(f"Digest mismatch: {name}")
+    # Exclusive temporary file, verified, then renamed (scripts/benchmarks/pinned_fetch.py).
+    fetch_pinned(str(root),name,url,HASHES[name],200_000_000)
 # Development uses ordered positions [0,70); holdout uses [70,140). A fresh split
 # may only draw from positions >= RESERVED, so it is disjoint by construction.
 PER_SPLIT=70

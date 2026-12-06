@@ -4,16 +4,16 @@ The release contract suite has one fixture for each tool: the 25 tools listed by
 
 The advertised catalog is checked by profile, not by a fixed count. `/release/readiness` reports `tool_profile`, `tool_providers` and `listed_tools`; the guarded release and `scripts/check-release-readiness.mjs` require `listed_tools` to equal the catalog rules for that profile and those providers (`scripts/lib/catalog-check.mjs`), and the public `/health` `tool_profile` to agree. The optional repository variable `EXPECTED_TOOL_PROFILE` pins the production profile, and `REQUIRE_SEC_CONTACT=1` requires `sec_contact_configured`. `tests/runtime/tool-profiles.test.mjs` lists tools through the real Worker runtime for the default profile, `full` with every provider (44), `full` with Jina only, and `extended` with Tavily disabled.
 
-The offline ranking and passage benchmarks download public datasets, so they run in `.github/workflows/benchmarks.yml` rather than in `npm test`. To run them locally (Python 3.11 or later, no packages needed):
+The offline ranking and passage benchmarks download public datasets, so they run in `.github/workflows/benchmarks.yml` rather than in `npm test`. To run them locally (Python 3.11 or later; the passage sampler needs `pyarrow`):
 
 ```sh
 python3 scripts/benchmarks/beir.py --cache /tmp/beir-data --output /tmp/beir-dev.json
 node scripts/benchmarks/beir-ranking.mjs /tmp/beir-dev.json /tmp/beir-dev-report.json --baseline scripts/benchmarks/beir-baseline.json
-python3 scripts/benchmarks/scifact_passages.py --cache /tmp/scifact-data --output /tmp/passages.json
+python3 scripts/benchmarks/scifact_passages.py --cache /tmp/scifact-data --output /tmp/passages.json   # --split holdout for the holdout
 node scripts/benchmarks/passages.mjs /tmp/passages.json /tmp/passages-report.json --baseline scripts/benchmarks/passages-baseline.json
 ```
 
-Add `--holdout` to `beir.py` and use `beir-holdout-baseline.json` for the holdout split. A deliberate ranking, passage or selection change that moves a metric needs a new baseline written with `--write-baseline`, reviewed in the same pull request.
+Add `--holdout` to `beir.py` and use `beir-holdout-baseline.json` (and `passages-holdout-baseline.json` for the passage holdout). Holdouts confirm a finished change once; do not tune against them. See [benchmarks.md](benchmarks.md) for the regression rule. A deliberate ranking, passage or selection change that moves a metric needs a new baseline written with `--write-baseline`, reviewed in the same pull request.
 
 `tavily_feedback` is exercised only against an in-memory coordinator fixture. No provider feedback is submitted. All tests fail if a handler tries to make a real fetch. These checks verify the MCP boundary; they do not claim upstream availability. Existing provider tests and Miniflare coordinator/auth runtime tests remain required.
 

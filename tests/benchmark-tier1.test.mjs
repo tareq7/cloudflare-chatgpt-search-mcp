@@ -5,9 +5,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {pairedBootstrap,pairedDifference,isRegression,compareWithBaseline,seededRandom} from '../scripts/lib/paired-stats.mjs';
+import {pairedBootstrap,pairedDifference,isRegression,compareWithBaseline,seededRandom,withoutNetwork} from '../scripts/lib/paired-stats.mjs';
 import {runSourceChoice,validateFixtures,evaluateSourceChoice,SOURCE_METRICS} from '../scripts/benchmarks/source-choice.mjs';
-import {buildPage,selectionScores,leadWindows,quoteProbes,evaluatePassages} from '../scripts/benchmarks/passages.mjs';
+import {buildPage,selectionScores,leadWindows,quoteProbes,evaluatePassages,PASSAGE_METRICS,claimOf} from '../scripts/benchmarks/passages.mjs';
+import {BEIR_METRICS} from '../scripts/benchmarks/beir-ranking.mjs';
+import {mkdtempSync,writeFileSync,readdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
 import {evaluateBeir} from '../scripts/benchmarks/beir-ranking.mjs';
 import {quoteNorm} from '../src/core/quote-normalization.js';
 
@@ -72,6 +78,22 @@ test('source choice: a worse selection is reported as a regression',async()=>{
  assert.deepEqual(result.regressions.map(r=>r.group+' '+r.metric),['en primary_at_1']);
 });
 
+test('source choice refuses to check and rewrite the baseline in one run',async()=>{
+ await assert.rejects(runSourceChoice({check:true,writeBaseline:true}),/not both/);
+});
+
+test('pinned downloads are exclusive, verified and leave nothing behind on a bad digest',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pinned-')),src=join(dir,'source.bin');writeFileSync(src,'dataset bytes');
+ const sha=createHash('sha256').update('dataset bytes').digest('hex'),cache=mkdtempSync(join(tmpdir(),'cache-'));
+ const run=(name,digest)=>spawnSync('python3',['-c','import sys;sys.path.insert(0,"scripts/benchmarks");from pinned_fetch import fetch_pinned;print(fetch_pinned(sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4],1000))',cache,name,pathToFileURL(src).href,digest],{encoding:'utf8'});
+ const ok=run('good.bin',sha);
+ if(ok.error?.code==='ENOENT')return;
+ assert.equal(ok.status,0,ok.stderr);assert.equal(readFileSync(join(cache,'good.bin'),'utf8'),'dataset bytes');
+ const bad=run('bad.bin','0'.repeat(64));
+ assert.notEqual(bad.status,0);assert.match(bad.stderr,/Digest mismatch/);
+ assert.deepEqual(readdirSync(cache).sort(),['good.bin'],'no partial or unverified file is left');
+});
+
 test('source-choice fixtures are validated',()=>{
  const ok={benchmark:'source-choice',cases:[{id:'a',language:'en',query:'q',candidates:[{url:'https://a.example/',title:'',content:'',label:'primary'},{url:'https://b.example/',title:'',content:'',label:'copy'}]}]};
  assert.doesNotThrow(()=>validateFixtures(ok));
@@ -95,9 +117,11 @@ test('passages: pages keep exact sentence offsets, and scores count half-covered
   assert.equal(page.docIds.length,variant==='single'?1:6);
  }
  const s={start:100,end:200};
- assert.deepEqual(selectionScores([s],[{start:0,end:150}]),{hit_at_1:1,hit_at_3:1,coverage_at_3:1});
- assert.deepEqual(selectionScores([s],[{start:0,end:149},{start:150,end:300}]),{hit_at_1:0,hit_at_3:1,coverage_at_3:1});
- assert.deepEqual(selectionScores([s],[]),{hit_at_1:0,hit_at_3:0,coverage_at_3:0});
+ // Only a sentence the passages contain in full counts.
+ assert.deepEqual(selectionScores([s],[{start:0,end:150}]),{hit_at_1:0,hit_at_3:0,coverage_at_3:0,no_passage:0});
+ assert.deepEqual(selectionScores([s],[{start:0,end:200}]),{hit_at_1:1,hit_at_3:1,coverage_at_3:1,no_passage:0});
+ assert.deepEqual(selectionScores([s],[{start:0,end:149},{start:149,end:300}]),{hit_at_1:0,hit_at_3:1,coverage_at_3:1,no_passage:0});
+ assert.deepEqual(selectionScores([s],[]),{hit_at_1:0,hit_at_3:0,coverage_at_3:0,no_passage:1});
  assert.deepEqual(leadWindows('x'.repeat(1000)),[{start:0,end:900},{start:600,end:1000}]);
 });
 
@@ -113,14 +137,48 @@ test('passages: quote probes keep or change the text exactly as intended',()=>{
 
 test('passages: the evaluator runs verify_passages offline and reports every group',async()=>{
  const other={...pair,id:'2:20',claim:'Statins reduce stroke',gold:{doc_id:'20',title:'Statins',sentences:['Statins reduced stroke by 15% in the trial.','No other effect was seen.'],rationale:[0]}};
- const original=globalThis.fetch;globalThis.fetch=async()=>{throw new Error('must not reach the network');};
- try{
-  const report=await evaluatePassages({benchmark:'scifact-passages',split:'dev',pairs:[pair,other]},{sampleSha256:'s'});
-  assert.equal(report.pair_count,2);
-  assert.deepEqual(Object.keys(report.per_query),['single','long','quotes']);
-  assert.equal(report.quotes.found_exact.rate,1);assert.equal(report.quotes.false_match_other_document.rate,0);
-  assert.equal(report.selection.single.mcp.hit_at_1,1);
- }finally{globalThis.fetch=original;}
+ const report=await evaluatePassages({benchmark:'scifact-passages',split:'dev',pairs:[pair,other]},{sampleSha256:'s'});
+ assert.equal(report.pair_count,2);assert.equal(report.claim_count,2);
+ assert.deepEqual(Object.keys(report.per_query),['single','long','quotes']);
+ assert.deepEqual(Object.keys(report.per_query.single),PASSAGE_METRICS.map(m=>m.name));
+ assert.equal(report.quotes.found_exact.rate,1);assert.equal(report.quotes.false_match_other_document.rate,0);
+ assert.equal(report.selection.single.mcp.hit_at_1,1);
+ await assert.rejects(evaluatePassages({benchmark:'scifact-passages',split:'test',pairs:[pair]}),/Not a SciFact passage sample/);
+});
+
+test('passages: fewer passages is a regression even when hit rates do not move',()=>{
+ const base={benchmark:'scifact-passages',split:'dev',sample_sha256:'s',per_query:{single:{no_passage:Object.fromEntries(Array.from({length:40},(_,i)=>[i+':1',0]))}}};
+ const worse=structuredClone(base);for(let i=0;i<4;i++)worse.per_query.single.no_passage[i+':1']=1;
+ const r=compareWithBaseline(worse,base,PASSAGE_METRICS.filter(m=>m.name==='no_passage'),{clusterOf:claimOf});
+ assert.deepEqual(r.regressions.map(x=>x.metric),['no_passage']);
+});
+
+test('cluster bootstrap resamples whole claims, so correlated rows do not narrow the interval',()=>{
+ // 10 claims, each with 4 identical evidence rows: really 10 observations, not 40.
+ const diffs=[],clusters=[];
+ for(let c=0;c<10;c++)for(let r=0;r<4;r++){diffs.push(c%2?0.2:-0.1);clusters.push('c'+c);}
+ const naive=pairedBootstrap(diffs,{label:'k'}),clustered=pairedBootstrap(diffs,{label:'k',clusters});
+ assert.equal(clustered.clusters,10);assert.equal(naive.clusters,40);
+ assert.ok(clustered.ci95[1]-clustered.ci95[0]>1.5*(naive.ci95[1]-naive.ci95[0]),JSON.stringify({naive:naive.ci95,clustered:clustered.ci95}));
+ assert.throws(()=>pairedBootstrap([1,2],{clusters:['a']}),/One cluster label/);
+ assert.equal(claimOf('12:345'),'12');
+});
+
+test('offline evaluation cannot reach the network',async()=>{
+ await assert.rejects(withoutNetwork(()=>fetch('https://api.tavily.com/search')),/Offline benchmark tried to reach the network/);
+ assert.equal(typeof globalThis.fetch,'function');
+});
+
+test('BEIR: losses spread over the datasets fail the combined check',()=>{
+ const ids=d=>Array.from({length:80},(_,i)=>d+':'+i);
+ const per=(v)=>Object.fromEntries(['scifact','nfcorpus','fiqa','all'].map(g=>[g,{ndcg_at_k:Object.fromEntries((g==='all'?['scifact','nfcorpus','fiqa'].flatMap(ids):ids(g)).map(id=>[id,v(id)]))}]));
+ const base={benchmark:'beir-fixed-candidates',split:'dev',sample_sha256:'s',per_query:per(()=>0.5)};
+ // Two queries per dataset lose 0.3: too few to flag any dataset alone, but six across all
+ // 240 queries, with none improving, is a consistent drop.
+ const worse={...base,per_query:per(id=>Number(id.split(':')[1])%40===0?0.2:0.5)};
+ const r=compareWithBaseline(worse,base,BEIR_METRICS.filter(m=>m.name==='ndcg_at_k'));
+ const flagged=Object.fromEntries(r.rows.map(x=>[x.group,x.regression]));
+ assert.deepEqual(flagged,{all:true,fiqa:false,nfcorpus:false,scifact:false},JSON.stringify(r.rows.map(x=>[x.group,x.change,x.ci95])));
 });
 
 test('BEIR: the evaluator scores BM25 order and the MCP order per dataset',async()=>{
@@ -129,7 +187,7 @@ test('BEIR: the evaluator scores BM25 order and the MCP order per dataset',async
  const report=await evaluateBeir(sample,{sampleSha256:'s'});
  assert.equal(report.query_count,3);
  assert.ok(report.metrics.all.mcp.ndcg_at_k>report.metrics.all.bm25.ndcg_at_k,'the matching document moves up');
- assert.deepEqual(Object.keys(report.per_query),['scifact','nfcorpus','fiqa']);
+ assert.deepEqual(Object.keys(report.per_query),['scifact','nfcorpus','fiqa','all']);
  await assert.rejects(evaluateBeir({...sample,per_dataset:2},{}),/quota/);
  await assert.rejects(evaluateBeir({...sample,queries:[{...sample.queries[0],documents:docs('x').slice(1)}]},{}),/Invalid benchmark row/);
 });
@@ -153,8 +211,9 @@ print(json.dumps({'top':idx.top('the storage latency',3),'excluded':idx.top('sto
 
 test('benchmark workflow runs the samplers and checks every committed baseline',()=>{
  const workflow=readFileSync(new URL('../.github/workflows/benchmarks.yml',import.meta.url),'utf8');
- for(const piece of ['beir.py','--holdout','beir-ranking.mjs','beir-baseline.json','beir-holdout-baseline.json','scifact_passages.py','passages.mjs','passages-baseline.json'])assert.ok(workflow.includes(piece),piece);
- for(const f of ['beir-baseline.json','beir-holdout-baseline.json','passages-baseline.json','source-choice-baseline.json'])assert.ok(existsSync(new URL('../scripts/benchmarks/'+f,import.meta.url)),f);
+ for(const piece of ['beir.py','--holdout','beir-ranking.mjs','beir-baseline.json','beir-holdout-baseline.json','scifact_passages.py','--split holdout','passages.mjs','passages-baseline.json','passages-holdout-baseline.json','pyarrow==23.0.1'])assert.ok(workflow.includes(piece),piece);
+ assert.doesNotMatch(workflow,/secrets\./,'benchmarks use no secrets or provider keys');
+ for(const f of ['beir-baseline.json','beir-holdout-baseline.json','passages-baseline.json','passages-holdout-baseline.json','source-choice-baseline.json'])assert.ok(existsSync(new URL('../scripts/benchmarks/'+f,import.meta.url)),f);
  const ci=readFileSync(new URL('../.github/workflows/ci.yml',import.meta.url),'utf8');
  assert.match(ci,/source-choice\.mjs --check/);
 });

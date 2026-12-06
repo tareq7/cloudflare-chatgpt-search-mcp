@@ -36,7 +36,12 @@ jobs:
         run: |
           node scripts/benchmarks/beir-ranking.mjs /tmp/beir-dev.json /tmp/beir-dev-report.json --baseline scripts/benchmarks/beir-baseline.json
           node scripts/benchmarks/beir-ranking.mjs /tmp/beir-holdout.json /tmp/beir-holdout-report.json --baseline scripts/benchmarks/beir-holdout-baseline.json
-      - name: SciFact passage sample
-        run: python3 scripts/benchmarks/scifact_passages.py --cache /tmp/scifact-data --output /tmp/passages.json
-      - name: Passage selection and quote checks against baseline
-        run: node scripts/benchmarks/passages.mjs /tmp/passages.json /tmp/passages-report.json --baseline scripts/benchmarks/passages-baseline.json
+      - name: SciFact passage samples (pinned parquet; needs pyarrow)
+        run: |
+          python3 -m venv /tmp/bench-venv && /tmp/bench-venv/bin/pip install --disable-pip-version-check pyarrow==23.0.1
+          /tmp/bench-venv/bin/python scripts/benchmarks/scifact_passages.py --cache /tmp/scifact-data --output /tmp/passages.json
+          /tmp/bench-venv/bin/python scripts/benchmarks/scifact_passages.py --cache /tmp/scifact-data --output /tmp/passages-holdout.json --split holdout
+      - name: Passage selection and quote checks against baselines
+        run: |
+          node scripts/benchmarks/passages.mjs /tmp/passages.json /tmp/passages-report.json --baseline scripts/benchmarks/passages-baseline.json
+          node scripts/benchmarks/passages.mjs /tmp/passages-holdout.json /tmp/passages-holdout-report.json --baseline scripts/benchmarks/passages-holdout-baseline.json

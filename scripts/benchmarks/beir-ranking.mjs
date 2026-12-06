@@ -6,7 +6,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {scoreRanking,summarize} from '../lib/relevance-benchmark.mjs';
-import {pairedDifference,compareWithBaseline,formatComparison,round} from '../lib/paired-stats.mjs';
+import {pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
 
 export const BEIR_DATASETS=Object.freeze(['scifact','nfcorpus','fiqa']);
 export const BEIR_METRICS=Object.freeze([{name:'ndcg_at_k'},{name:'mrr_at_k'},{name:'precision_at_k'}]);
@@ -14,6 +14,9 @@ const K=10,CANDIDATES=16;
 
 export async function evaluateBeir(sample,{sampleSha256}={}){
  const {mergeEvidence}=await import('../../src/providers/aggregate.js');
+ return withoutNetwork(()=>score(sample,sampleSha256,mergeEvidence));
+}
+function score(sample,sampleSha256,mergeEvidence){
  if(sample?.benchmark!=='beir-fixed-candidates'||!['dev','holdout'].includes(sample.split))throw new Error('Not a BEIR fixed-candidate sample');
  const ids=new Set(),rows=[];
  for(const q of sample.queries){
@@ -37,7 +40,8 @@ export async function evaluateBeir(sample,{sampleSha256}={}){
    const c=pairedDifference(Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]])),Object.fromEntries(subset.map(r=>[r.id,r.bm25[name]])),{label:'beir:'+g+':'+name+':mcp-vs-bm25'});
    mcpVsBm25[g][name]={mean:c.mean,ci95:c.ci95};
   }
-  if(g!=='all')perQuery[g]=Object.fromEntries(BEIR_METRICS.map(({name})=>[name,Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]]))]));
+  // 'all' is checked too: small losses spread over the datasets can add up.
+  perQuery[g]=Object.fromEntries(BEIR_METRICS.map(({name})=>[name,Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]]))]));
  }
  return {schema:1,benchmark:'beir-fixed-candidates',split:sample.split,sample_sha256:sampleSha256,k:K,candidates:CANDIDATES,query_count:rows.length,method:sample.sample_method,limitations:sample.limitations,datasets:sample.datasets,metrics,mcp_vs_bm25:mcpVsBm25,per_query:perQuery};
 }

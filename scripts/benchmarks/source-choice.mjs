@@ -7,7 +7,7 @@
 // --check compares with source-choice-baseline.json (scripts/lib/paired-stats.mjs).
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {pairedDifference,compareWithBaseline,formatComparison,round} from '../lib/paired-stats.mjs';
+import {pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
 
 const here=name=>new URL(name,import.meta.url);
 export const FIXTURES_PATH=here('source-choice-fixtures.json'),BASELINE_PATH=here('source-choice-baseline.json');
@@ -40,10 +40,13 @@ function scores(picks){
  return {primary_at_1:Number(at(0)==='primary'),primary_in_top_2:Number(picks.slice(0,2).some(p=>p.label==='primary')),primary_in_top_3:Number(picks.slice(0,3).some(p=>p.label==='primary')),copy_at_1:Number(at(0)==='copy'),copy_in_top_2:Number(picks.slice(0,2).some(p=>p.label==='copy'))};
 }
 
-export async function evaluateSourceChoice(fixtures,{fixturesSha256}={}){
+export async function evaluateSourceChoice(fixtures,{fixturesSha256,split='fixtures'}={}){
  validateFixtures(fixtures);
  const {searchAndVerify}=await import('../../src/research/orchestrate.js');
  const {independenceUnit}=await import('../../src/core/source-identity.js');
+ return withoutNetwork(()=>score(fixtures,{fixturesSha256,split},searchAndVerify,independenceUnit));
+}
+async function score(fixtures,{fixturesSha256,split},searchAndVerify,independenceUnit){
  const rows=[];
  for(const c of fixtures.cases){
   const byUrl=new Map(c.candidates.map(r=>[r.url,r]));
@@ -70,19 +73,21 @@ export async function evaluateSourceChoice(fixtures,{fixturesSha256}={}){
    const c=pairedDifference(Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]])),Object.fromEntries(subset.map(r=>[r.id,r.search_order[name]])),{label:'source-choice:'+g+':'+name+':mcp-vs-search'});
    mcpVsSearch[g][name]={mean:c.mean,ci95:c.ci95};
   }
-  if(g!=='all')perQuery[g]=Object.fromEntries(SOURCE_METRICS.map(({name})=>[name,Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]]))]));
+  perQuery[g]=Object.fromEntries(SOURCE_METRICS.map(({name})=>[name,Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]]))]));
  }
  // Cases where the first source read is not a primary one, to guide future changes.
  const misses=rows.filter(r=>!r.mcp.primary_at_1).map(r=>({id:r.id,first_pick:r.first_pick,primary_urls:r.primary_urls}));
- return {schema:1,benchmark:'source-choice',split:'fixtures',sample_sha256:fixturesSha256,case_count:rows.length,judgment_origin:fixtures.judgment_origin,limitations:fixtures.limitations,metrics,mcp_vs_search_order:mcpVsSearch,misses,per_query:perQuery};
+ return {schema:1,benchmark:'source-choice',split,sample_sha256:fixturesSha256,case_count:rows.length,judgment_origin:fixtures.judgment_origin,limitations:fixtures.limitations,metrics,mcp_vs_search_order:mcpVsSearch,misses,per_query:perQuery};
 }
 
 export async function runSourceChoice({check=false,writeBaseline=false,reportPath}={}){
+ // Writing a baseline and checking against it in one run would compare the report with itself.
+ if(check&&writeBaseline)throw new Error('Use --check or --write-baseline, not both');
  const bytes=readFileSync(FIXTURES_PATH);
  const report=await evaluateSourceChoice(JSON.parse(bytes),{fixturesSha256:createHash('sha256').update(bytes).digest('hex')});
  if(reportPath)writeFileSync(reportPath,JSON.stringify(report,null,1)+'\n');
- if(writeBaseline)writeFileSync(BASELINE_PATH,JSON.stringify(report,null,1)+'\n');
  const comparison=check?compareWithBaseline(report,JSON.parse(readFileSync(BASELINE_PATH,'utf8')),SOURCE_METRICS):null;
+ if(writeBaseline)writeFileSync(BASELINE_PATH,JSON.stringify(report,null,1)+'\n');
  return {report,comparison};
 }
 
