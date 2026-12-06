@@ -169,6 +169,22 @@ test('offline evaluation cannot reach the network',async()=>{
  assert.equal(typeof globalThis.fetch,'function');
 });
 
+test('overlapping offline evaluations restore the real fetch only when the last one ends',async()=>{
+ const real=globalThis.fetch;
+ let releaseFirst;const firstGate=new Promise(r=>{releaseFirst=r;});
+ // The first call ends before the second: the second must still be blocked.
+ const first=withoutNetwork(()=>firstGate);
+ const second=withoutNetwork(async()=>{releaseFirst();await first;return fetch('https://api.tavily.com/search');});
+ await assert.rejects(second,/Offline benchmark tried to reach the network/);
+ assert.equal(globalThis.fetch,real);
+ // Nested calls behave the same way.
+ await withoutNetwork(async()=>{await withoutNetwork(async()=>{});await assert.rejects(fetch('https://example.org'),/Offline benchmark/);});
+ assert.equal(globalThis.fetch,real);
+ // A task that throws still restores fetch.
+ await assert.rejects(withoutNetwork(async()=>{throw new Error('boom');}),/boom/);
+ assert.equal(globalThis.fetch,real);
+});
+
 test('BEIR: losses spread over the datasets fail the combined check',()=>{
  const ids=d=>Array.from({length:80},(_,i)=>d+':'+i);
  const per=(v)=>Object.fromEntries(['scifact','nfcorpus','fiqa','all'].map(g=>[g,{ndcg_at_k:Object.fromEntries((g==='all'?['scifact','nfcorpus','fiqa'].flatMap(ids):ids(g)).map(id=>[id,v(id)]))}]));
