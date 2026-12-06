@@ -35,7 +35,7 @@ export function verificationPriority(row,terms){
  const identity=registrableDomain(host),registrable=identity.registrable_domain||host;
  const suffix=identity.public_suffix?'.'+identity.public_suffix:'';
  const label=registrable.endsWith(suffix)?registrable.slice(0,registrable.length-suffix.length).split('.').pop():registrable.split('.')[0];
- const reasons=[];let score=0;
+ const reasons=[];let score=0,matchedSnippet=false;
  // The query names a known authority that owns this domain (IANA -> iana.org).
  const foldedTerms=new Set([...terms].map(fold));
  const named=[...terms].some(t=>(NAMED_DOMAINS[t]||[]).includes(registrable));
@@ -52,11 +52,12 @@ export function verificationPriority(row,terms){
   const matched=[...foldedTerms].filter(t=>text.has(t)).length;
   if(!snippet){score=Math.max(1,score-1);reasons.push('snippet_empty');}
   else if(matched<Math.min(2,foldedTerms.size)){score=0;reasons.length=0;reasons.push('primary_signal_without_query_terms');}
+  else matchedSnippet=true;
  }
  // A URL that repeats most of the query is often a generated copy of other pages.
  const pathTerms=new Set(words(path).map(fold));
  const echoed=[...foldedTerms].filter(t=>pathTerms.has(t)).length;
- if(!named&&!(KIND_SCORE[kind]&&score>0)&&foldedTerms.size>=3&&echoed>=3&&echoed/foldedTerms.size>=0.6){score-=2;reasons.push('url_repeats_query');}
+ if(!named&&!(KIND_SCORE[kind]&&matchedSnippet)&&foldedTerms.size>=3&&echoed>=3&&echoed/foldedTerms.size>=0.6){score-=2;reasons.push('url_repeats_query');}
  const first=host.split('.')[0];
  if(host!==registrable&&NON_PRODUCTION_HOST.test(first)){score-=1;reasons.push('non_production_host');}
  return {score,reasons};

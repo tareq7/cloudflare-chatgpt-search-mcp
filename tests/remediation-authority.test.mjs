@@ -22,3 +22,12 @@ test('D02: irrelevant institutional source cannot bypass URL penalty',()=>{
  const result=verificationPriority({url:'https://health.gov/national-health-vaccination-schedule',title:'Contact us'},queryTerms(['national health vaccination schedule']));
  assert.ok(result.score<=0);
 });
+
+test('D02: empty institutional snippets retain descriptive URL penalty',()=>{
+ const r=verificationPriority({url:'https://health.gov/national-health-vaccination-schedule'},queryTerms(['national health vaccination schedule']));
+ assert.ok(r.score<0);assert.ok(r.reasons.includes('url_repeats_query'));
+});
+test('D01: two relevant matches require plural-to-singular folding',()=>{
+ const r=verificationPriority({url:'https://health.gov/info',title:'vaccination schedule'},queryTerms(['vaccination schedules']));
+ assert.ok(r.score>0);
+});
