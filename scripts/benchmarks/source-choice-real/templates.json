@@ -1,0 +1,20 @@
+{
+ "schema": 1,
+ "note": "One query per sampled entity and language: the template with {label} replaced by the entity's Wikidata label in that language. Written and committed before any search was run.",
+ "templates": {
+  "central_bank": {"en": "{label} inflation rate", "ar": "{label} معدل التضخم", "fr": "{label} taux d'inflation"},
+  "statistics_office": {"en": "{label} population census results", "ar": "{label} نتائج التعداد السكاني", "fr": "{label} résultats du recensement de la population"},
+  "health_authority": {"en": "{label} vaccination schedule", "ar": "{label} جدول التطعيمات", "fr": "{label} calendrier vaccinal"},
+  "standards_body": {"en": "{label} list of standards", "ar": "{label} قائمة المعايير", "fr": "{label} liste des normes"},
+  "intergovernmental_organisation": {"en": "{label} annual report", "ar": "{label} التقرير السنوي", "fr": "{label} rapport annuel"},
+  "university": {"en": "{label} admission requirements", "ar": "{label} شروط القبول", "fr": "{label} conditions d'admission"},
+  "open_source_project": {"en": "{label} release notes", "ar": "{label} ملاحظات الإصدار", "fr": "{label} notes de version"},
+  "listed_company": {"en": "{label} investor relations", "ar": "{label} علاقات المستثمرين", "fr": "{label} relations investisseurs"}
+ },
+ "search_protocol": {
+  "tool": "the agent environment's web search tool (one call per query, query text exactly as in queries.json)",
+  "kept": "the first 8 results in the order returned: url, title, and the snippet cut to at most 25 words (content licensing limit; no longer excerpt is stored)",
+  "order": "rounds: round r is the rank-r entity of every class (entities.json, SHA-256 order of the QID), classes in the order of templates, languages en, ar, fr",
+  "stopping_rule": "after each complete round, build the fixtures; a language stops being searched once it has at least 15 cases in both the development and the holdout split after exclusions; searching ends when every language has stopped or the 20 sampled ranks are used up. The rule looks only at case counts, never at benchmark scores."
+ }
+}
