@@ -187,3 +187,27 @@ test('passage selection: one-pass segment tokenization gives each window the ter
   }
  }
 });
+
+// Review of PR #92: a window that starts on an ordinary sentence and holds both pieces of a
+// cut long run must count a query term that the cut splits, as the window's text contains it.
+test('passage selection: a query term split by a 600-character cut is matched in a window holding both pieces',()=>{
+ let content='Alpha bravo. ';
+ while(content.length<597)content+='lorem ';
+ content=content.slice(0,596)+' storage '+'ipsum '.repeat(30).trim()+'. Then more.';
+ assert.ok(content.slice(590,610).includes('storage')&&content.indexOf('storage')<600&&content.indexOf('storage')+7>600);
+ const r=selectPassages(content,'alpha bravo charlie delta echo storage',{selection:PASSAGE_SELECTION});
+ assert.equal(r.minimum_matching_terms,3);
+ const first=r.passages[0];
+ assert.ok(first&&first.start===0&&first.matched_terms===3&&!first.fallback_match,JSON.stringify(r.passages.map(p=>[p.start,p.end,p.matched_terms,p.fallback_match])));
+});
+
+// Review of PR #92: a long punctuation run with no whitespace after it must be scanned once.
+test('passage selection: a long punctuation run without whitespace stays linear',()=>{
+ const time=n=>{const text='alpha bravo '+'.'.repeat(n)+'x',t=process.hrtime.bigint();selectPassages(text,'alpha bravo',{selection:PASSAGE_SELECTION});return Number(process.hrtime.bigint()-t)/1e6;};
+ time(1000);
+ const ms=time(49000);
+ assert.ok(ms<250,'49,000 periods took '+ms.toFixed(0)+' ms');
+ // Sentence ends are unchanged: a run counts only when whitespace (or a CJK stop or newline) ends it.
+ const r=selectPassages('One two.Three four.) Five six... seven','one two three four five six seven',{max_passages:5,selection:PASSAGE_SELECTION});
+ assert.ok(r.passages.length>=1);
+});

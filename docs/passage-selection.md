@@ -349,10 +349,20 @@ The pre-registered K4 text says pieces keep the grid starts; it did not say how 
 
 Because no per-pair score moved, the holdout numbers above describe the current code. The holdout cannot confirm the changed behaviour on long unpunctuated text and short-line pages, which it barely contains (see Limitations).
 
+### Changes after the PR review (also after the holdout evaluation)
+
+PR #92 review (Greptile, Sourcery) found three more issues. None changes a per-pair score: against the committed baselines both checks exit 0 with every row at change 0, and the per-pair reports match the baselines on all 2,653 dev and 7,158 holdout values.
+
+1. Sentence-end matching was quadratic on a long punctuation run without whitespace after it (`[.!?]+…(?=\s)` re-read the run from each start). 49,000 periods took several seconds. The lookahead is now a check after the match, so each run is read once; 200,000 random strings give the same sentence ends as before. Test: 49,000 periods finish within 250 ms (the old code fails it).
+2. A window that starts on an ordinary sentence and holds both pieces of a cut long sentence read the pieces separately, so a query term split by the cut was missed although the window's text contains it. While both pieces are in a window, the word across the cut (read at most 64 characters each side) now counts as one more segment. Fragments of the split word are still counted as they were (and as grid windows count fragments at their edges). Test: a term split at offset 600 brings the window to the threshold (the old code returned a fallback passage).
+3. The tool description and the `fallback_match` schema text now say that fallback passages are returned only when one term short is still at least two terms, so never when `minimum_matching_terms` is 2 or less.
+
+CPU after these changes (`passage-cpu.mjs`, 18 scenarios against 48926db): maximum ratio 0.923 (unpunctuated, frequent quote); every query-only scenario 0.54 to 0.77. In absolute terms a query with a quote on a 50,000-character page still costs about 33 ms (37 ms before this PR): the quote map, not window selection, dominates, and this is above the 10 ms target. It is unchanged by this PR and listed as a follow-up.
+
 ## Limitations
 
 - Pages are built from SciFact abstracts. Real web pages carry navigation, boilerplate and longer, less regular text; the long-page variant approximates distractors with similar abstracts only.
-- SciFact abstracts are well punctuated, so sentence splitting is easy here, and only 16 dev and 31 holdout pairs have a sentence longer than 600 characters. On text without sentence ends, sentence windows are the grid windows (900 characters every 600, each read as one slice). A window that starts on an earlier sentence and holds the first pieces of such a run reads the pieces separately, so a word cut at a multiple of 600 counts there as two fragments; the window that starts on the piece before the cut reads it whole.
+- SciFact abstracts are well punctuated, so sentence splitting is easy here, and only 16 dev and 31 holdout pairs have a sentence longer than 600 characters. On text without sentence ends, sentence windows are the grid windows (900 characters every 600, each read as one slice). A window that starts on an earlier sentence and holds pieces of such a run counts the word across each cut whole, and also its two fragments (section 8).
 - A sentence window counts as containing the quote only if it contains the source span of an occurrence found in the whole text (section 8). Where a window edge cuts a combining sequence or changes a final sigma, the old per-window check could report a quote the whole text does not contain there; such a window no longer does.
 - Paraphrased evidence (section 1, `evidence_paraphrase`) is out of reach for a lexical selector.
 - The fallback fires on a similar share of single pairs on both splits (dev 9.1%, holdout 8.9%), but its precision is lower on the holdout (0.76 against 0.895). Fallback passages therefore stay marked and are not counted as claim evidence.

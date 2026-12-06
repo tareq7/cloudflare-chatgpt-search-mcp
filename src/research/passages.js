@@ -97,9 +97,14 @@ export const foldPlural=t=>{
  if(t.endsWith('ies'))return t.slice(0,-3)+'y';
  return t.endsWith('s')&&!/(?:ss|us|is)$/.test(t)?t.slice(0,-1):t;
 };
-const WINDOW=900,STEP=600;
+const WINDOW=900,STEP=600,NO_HITS=Object.freeze([]);
 // Sentence ends: [.!?]+ and closers before whitespace, CJK full stops, line breaks.
-const SENTENCE_END=/[.!?]+[)\]"'\u2019\u201d]*(?=\s)|[\u3002\uff01\uff1f]|\n/gu;
+// The whitespace check is done after the match, not as a lookahead: a lookahead makes
+// a long punctuation run without following whitespace quadratic (each start position
+// re-reads the run), while this matches each run once. A run's characters are never
+// whitespace, so only the whole run can end a sentence; the results are identical.
+const SENTENCE_END=/[.!?]+[)\]"'\u2019\u201d]*|[\u3002\uff01\uff1f]|\n/gu;
+const isTerminalRun=(content,m)=>m[0]==='\n'||/^[\u3002\uff01\uff1f]$/u.test(m[0])||/\s/u.test(content[m.index+m[0].length]||'');
 function sentenceSegments(content){
  const segments=[];
  const push=(start,end)=>{
@@ -110,7 +115,7 @@ function sentenceSegments(content){
   for(let a=start;a<end;){const b=Math.min(end,(Math.floor(a/STEP)+1)*STEP);segments.push({start:a,end:b,piece:true,cut:a>start});a=b;}
  };
  let from=0;
- for(const m of content.matchAll(SENTENCE_END)){const end=m.index+m[0].length;push(from,m[0]==='\n'?m.index:end);from=end;}
+ for(const m of content.matchAll(SENTENCE_END)){if(!isTerminalRun(content,m))continue;const end=m.index+m[0].length;push(from,m[0]==='\n'?m.index:end);from=end;}
  push(from,content.length);
  return segments;
 }
@@ -163,10 +168,23 @@ export function selectPassages(text,query,{quote,max_passages=3,selection=PASSAG
   }
   const ids=[];for(let k=0,open=0;k<n;k++){open+=inUse[k];if(open)ids.push(k);}
   const segmentHits=segmentHitsOf(segments,ids),count=new Uint16Array(q.length),termHits=settings.weighting==='page_idf';
+  // A cut can split a word between two pieces. While both pieces are in a window, the
+  // whole word counts as one more segment (cutHits), so a query term split by a cut is
+  // still matched, as it is in the window's text. Words are read at most 64 characters
+  // on each side of the cut.
+  const used=new Uint8Array(n);for(const k of ids)used[k]=1;
+  const cutHits=k=>{
+   const c=segments[k];if(!c.cut||!used[k]||!used[k-1])return NO_HITS;
+   if(c.joined)return c.joined;
+   const b=c.start,word=/[\p{L}\p{N}\p{M}]/u;let l=b,r=b;
+   while(l>b-64&&l>0&&word.test(content[l-1]))l--;
+   while(r<b+64&&r<content.length&&word.test(content[r]))r++;
+   return c.joined=l<b&&r>b?hitsOf(content.slice(l,r)):NO_HITS;
+  };
   let distinct=0;
   for(let i=0,j=-1;i<n;i++){
-   if(i)for(const h of segmentHits[i-1])if(--count[h]===0)distinct--;
-   while(j<last[i]){j++;for(const h of segmentHits[j])if(count[h]++===0)distinct++;}
+   if(i){for(const h of segmentHits[i-1])if(--count[h]===0)distinct--;if(i<=j)for(const h of cutHits(i))if(--count[h]===0)distinct--;}
+   while(j<last[i]){j++;for(const h of segmentHits[j])if(count[h]++===0)distinct++;if(j>i)for(const h of cutHits(j))if(count[h]++===0)distinct++;}
    const start=segments[i].start;
    if(slice[i]){const end=segments[j+1]?.cut?start+WINDOW:segments[j].end,hits=hitsOf(content.slice(start,end));windows.push({start,end,matched:hits.length,hits});continue;}
    const w={start,end:segments[j].end,matched:distinct};
