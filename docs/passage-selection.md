@@ -221,7 +221,7 @@ F = K4 + K5 = `{terms:'base', folding:'none', weighting:'count', windows:'senten
 
 ## 7. Chosen change
 
-`PASSAGE_SELECTION` is now F. Windows start at sentence boundaries and hold as many whole sentences as fit in 900 characters. When no window reaches `minimum_matching_terms` and no quote is found, windows one term short (never fewer than 2 terms) are returned with `fallback_match: true`. The threshold, the term list, the term counts, the non-overlap rule and quote handling are unchanged. Additive output: `fallback_match` (optional boolean) in the passage schema. Fallback passages are never sent for semantic ranking, never displace threshold passages of another PDF page run, and are left out of the claim-verification text in `search_and_verify`. Research sessions and external evidence already require `matched_terms >= minimum_matching_terms`, so they ignore fallback passages.
+`PASSAGE_SELECTION` is now F. Windows start at sentence boundaries and hold as many whole sentences as fit in 900 characters. When no window reaches `minimum_matching_terms` and no quote is found, windows one term short (never fewer than 2 terms) are returned with `fallback_match: true`. The threshold, the term list, the term counts, the non-overlap rule and quote handling are unchanged. Additive output: `fallback_match` (optional boolean) in the passage schema. Fallback passages are never sent for semantic ranking, never displace threshold passages of another PDF page run, are not returned for a PDF when any page run contains the quote (see "Change after the holdout evaluation" in section 8), and are left out of the claim-verification text in `search_and_verify`. Research sessions and external evidence already require `matched_terms >= minimum_matching_terms`, so they ignore fallback passages.
 
 ### Dev before and after (48926db vs F)
 
@@ -306,6 +306,10 @@ Relaxed fallback on the holdout (`report.diagnostics`):
 Decision: keep F. The holdout baseline `scripts/benchmarks/passages-holdout-baseline.json` was rewritten with `--write-baseline` in a separate run after the check passed.
 
 Provisional targets on the holdout: long-page top passage 0.349 (target 0.50, not met); single no passage 0.025 (target 0.07, met, through marked fallback passages; 0.113 without them); quote detection 100% and false quote acceptance 0%, kept.
+
+### Change after the holdout evaluation
+
+An integration check found that PDF selection did not follow the K5 rule of section 6 that a found quote always disables the fallback. `selectPdfPassages` runs `selectPassages` once per run of consecutive pages, and each run only saw its own quote. When one run contained the quote but could not return it (its span exceeds the 3,000-character excerpt limit) and another run had only windows one term short, the PDF result returned those marked fallback passages, while the same text outside a PDF returned none. `selectPdfPassages` now returns no fallback passages when any run contains the quote. The change touches only PDF text layers with a quote that is found but cannot be returned, and it has no tuning parameter. The passage benchmark never builds PDF page runs, so no per-pair score can change. The holdout check was rerun once against the committed holdout baseline to confirm this: exit 0, all 13 rows change 0. The dev check also gives all 13 rows change 0.
 
 ## Limitations
 

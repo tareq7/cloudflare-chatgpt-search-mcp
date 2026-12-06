@@ -101,6 +101,21 @@ test('verify_passages never sends fallback-only passages for semantic ranking',a
  assert.equal(r.semantic_rerank.applied,false);
 });
 
+test('verify_passages on a PDF: a quote found in one page run rules out fallback passages from another',async()=>{
+ // Page 1 holds the quote spread over more than the excerpt limit; page 3 has only windows one term short.
+ const words=Array.from({length:20},(_,i)=>'word'+String.fromCharCode(97+i)),quote=words.join(' '),first=words.join(' '.repeat(200)),content=first+'\n'+twoShort;
+ const url='https://example.com/report.pdf',page={url,content,page_map:[{page:1,start:0,end:first.length+1},{page:3,start:first.length+1,end:content.length}],document_pages:3,mapped_pages:2,unreadable_pages:[2],document_sha256:'0'.repeat(64),layout_flags:[],layout_uncertain_pages:[]};
+ const pdf=async()=>page,reader=async()=>assert.fail('Reader not needed');
+ const single=selectPassages(content,SIX,{quote});
+ assert.equal(single.quote_excerpt_status,'exceeds_excerpt_limit');assert.equal(single.passages.length,0);
+ const quoted=await verifyPassages({}, {url,query:SIX,quote},{pdf,reader});
+ assert.equal(quoted.quote_status,'present_in_extracted_text');assert.equal(quoted.quote_excerpt_status,'exceeds_excerpt_limit');
+ assert.deepEqual(quoted.passages,[]);
+ // Without the quote the same PDF returns the marked fallback passages of page 3.
+ const plain=await verifyPassages({}, {url,query:SIX},{pdf,reader});
+ assert.ok(plain.passages.length>=2&&plain.passages.every(p=>p.fallback_match===true&&p.page_start===3));
+});
+
 test('passage selection default: sentence-aligned windows and a marked relaxed fallback',async()=>{
  assert.deepEqual(PASSAGE_SELECTION,{terms:'base',folding:'none',weighting:'count',windows:'sentence',fallback:'relaxed'});
  const sentences='Some filler sentence goes here. '.repeat(27),evidence='Alpha bravo begins this evidence sentence and runs past the boundary at nine hundred.';

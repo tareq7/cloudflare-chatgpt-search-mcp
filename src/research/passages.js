@@ -176,9 +176,10 @@ function selectPdfPassages(page,query,options){
  const first=results[0];
  const present=results.filter(r=>r.quote_status==='present_in_extracted_text');
  const flags=[...new Set(results.flatMap(r=>r.source_flags))];
- // Relaxed fallback passages of one page run never displace threshold passages of another.
+ // Relaxed fallback passages of one page run never displace threshold passages of another,
+ // and a quote found in any run rules them out, as it does within one run.
  const all=results.flatMap(r=>r.passages),strict=all.filter(p=>!p.fallback_match);
- const passages=(strict.length?strict:all).sort((a,b)=>Number(b.quote_match)-Number(a.quote_match)||b.matched_terms-a.matched_terms||a.start-b.start).slice(0,options.max_passages);
+ const passages=(strict.length||present.length?strict:all).sort((a,b)=>Number(b.quote_match)-Number(a.quote_match)||b.matched_terms-a.matched_terms||a.start-b.start).slice(0,options.max_passages);
  return {...first,source_flags:flags,passages:flags.length?passages.map(({untrusted_excerpt,...p})=>({...p,quarantined:true,flags:[...new Set([...p.flags,...flags])]})):passages,quote_status:options.quote?(present.length?'present_in_extracted_text':'not_found_in_extracted_text'):'not_requested',quote_excerpt_status:!options.quote?'not_requested':present.length?(flags.length?'quarantined':passages.some(p=>p.quote_match)?'complete_in_returned_passage':present[0].quote_excerpt_status):'not_found_in_extracted_text'};
 }
 function relevantStructuredRows(page,query){
