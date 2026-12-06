@@ -111,7 +111,10 @@ export function ingestReplay(manifestInput,replay,{splits=['dev']}={}){
   replay:{origin:replay.origin,recorded_at:replay.recorded_at,splits:[...splits]},
   plans:Object.fromEntries(Object.entries(replay.plans).map(([p,s])=>[p,{plan:s.plan,paygo:s.paygo}])),
   usage:{totals,budgets:{...manifest.budgets}}};
- validatePool(pool);
+ const {byQuery}=qrels(validatePool(pool));
+ for(const q of pool.queries){
+  if(Object.values(byQuery.get(q.id)||{}).some(g=>g>0)&&!Array.isArray(pool.rankings[q.id]))fail('Missing ranking for query '+q.id+' from '+pool.ranking_provider);
+ }
  return pool;
 }
 
@@ -125,7 +128,7 @@ export function toAblationItems(pool){
   const grades=byQuery.get(q.id);
   if(!grades||!Object.values(grades).some(g=>g>0))continue;
   const rankings=Object.fromEntries(Object.entries(pool.rankings_by_provider||{}).filter(([,r])=>Array.isArray(r[q.id])).map(([p,r])=>[p,[...r[q.id]]]));
-  items.push({id:q.id,group:q.language,split:q.split,query:q.query,grades:{...grades},rankings});
+  items.push({id:q.id,k:pool.k,group:q.language,split:q.split,query:q.query,grades:{...grades},rankings});
  }
  return items;
 }

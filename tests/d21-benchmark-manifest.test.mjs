@@ -313,7 +313,7 @@ test('D21 queries are disjoint from every committed query set, including the exi
   else if(value&&typeof value==='object'){for(const [k,v] of Object.entries(value)){if(k==='query'&&typeof v==='string')out.push(v);else texts(v,out);}}
   return out;
  };
- const sets=['scripts/benchmarks/source-choice-real-holdout.json','scripts/benchmarks/source-choice-real-dev.json','scripts/benchmarks/source-choice-fixtures.json','tests/fixtures/relevance-judgments.json','tests/fixtures/query-corpus.json','tests/fixtures/judged-pool.synthetic.json','tests/fixtures/telemetry-replay.json'];
+ const sets=['scripts/benchmarks/source-choice-real/queries.json','scripts/benchmarks/source-choice-real-holdout.json','scripts/benchmarks/source-choice-real-dev.json','scripts/benchmarks/source-choice-fixtures.json','tests/fixtures/relevance-judgments.json','tests/fixtures/query-corpus.json','tests/fixtures/judged-pool.synthetic.json','tests/fixtures/telemetry-replay.json'];
  for(const f of sets){
   const seen=new Set(texts(json(join(root,f))).map(normalizeQuery));
   assert.ok(seen.size>0,f);
@@ -342,4 +342,17 @@ test('D21 code has no network path, and fetch was never invoked',()=>{
  }
  assert.match(readFileSync(join(root,'scripts/benchmarks/d21-replay-ingest.mjs'),'utf8'),/globalThis\.fetch=/,'the CLI installs a fetch guard');
  assert.deepEqual(fetchCalls,[]);
+});
+
+test('D21: both documented scorers agree at every accepted cutoff',async()=>{
+ for(const k of [1,3,10,100]){
+  const pool=ingestReplay(manifest,mutateReplay(r=>{r.k=k;}));
+  const report=await evaluatePool(pool,q=>pool.rankings[q.id]);
+  const scores=await offlineEvaluate(toAblationItems(pool),[{id:'selected',rank:it=>it.rankings[pool.ranking_provider]}]);
+  for(const q of report.queries)assert.ok(Math.abs(scores.selected[q.id][0]-q.ndcg_at_k)<1e-12,'k='+k+' '+q.id);
+ }
+});
+test('D21: ingest rejects a missing ranking for a positively judged query',()=>{
+ const r=mutateReplay(r=>{r.records=r.records.filter(x=>!(x.provider===r.ranking_provider&&x.query_id==='d21-en-dev-01'));});
+ assert.throws(()=>ingestReplay(manifest,r),/Missing ranking/);
 });
