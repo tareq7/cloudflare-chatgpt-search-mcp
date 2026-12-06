@@ -84,7 +84,12 @@ async function score(fixtures,{fixturesSha256,split},searchAndVerify,independenc
  return {schema:1,benchmark:'source-choice',split,sample_sha256:fixturesSha256,case_count:rows.length,judgment_origin:fixtures.judgment_origin,limitations:fixtures.limitations,metrics,mcp_vs_search_order:mcpVsSearch,misses,per_query:perQuery};
 }
 
-export async function runSourceChoice({check=false,writeBaseline=false,reportPath,fixturesPath=FIXTURES_PATH,baselinePath=BASELINE_PATH,holdout=false}={}){
+export async function runSourceChoice({check=false,writeBaseline=false,reportPath,fixturesPath,baselinePath,holdout=false}={}){
+ // The hand-labeled baseline is the default only for the hand-labeled fixtures:
+ // another fixture set must name its baseline, so it can never overwrite this one.
+ if(fixturesPath!==undefined&&baselinePath===undefined&&(check||writeBaseline))throw new Error('--fixtures with --check or --write-baseline needs --baseline');
+ if(writeBaseline&&holdout)throw new Error('A holdout is scored once and never gets a baseline: --write-baseline cannot be used with --holdout');
+ fixturesPath??=FIXTURES_PATH;baselinePath??=BASELINE_PATH;
  // Writing a baseline and checking against it in one run would compare the report with itself.
  if(check&&writeBaseline)throw new Error('Use --check or --write-baseline, not both');
  const bytes=readFileSync(fixturesPath),fixtures=JSON.parse(bytes);

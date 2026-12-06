@@ -1,5 +1,7 @@
 // Samples organisations for the real source-choice set from Wikidata.
 //   node scripts/benchmarks/source-choice-real/sample-entities.mjs [--per-class 20] [--pool pool.json] [--save-pool pool.json]
+// Re-derive entities.json from the committed response:
+//   node scripts/benchmarks/source-choice-real/sample-entities.mjs --pool scripts/benchmarks/source-choice-real/wikidata-pool.json.gz
 // For each class the SPARQL query below returns items that are not dissolved
 // (no P576), have an official website (P856) and labels in English, Arabic and
 // French. Eligibility rules, applied mechanically:
@@ -21,6 +23,10 @@
 // instead of querying again; entities.json records its digest and retrieval time.
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+// The Wikidata response used for entities.json (CC0), committed so the sample can be re-derived.
+export const POOL_PATH=new URL('wikidata-pool.json.gz',import.meta.url);
+export const readPool=path=>{const bytes=readFileSync(path);return JSON.parse((String(path).endsWith('.gz')?gunzipSync(bytes):bytes).toString('utf8'));};
 import {loadPublicSuffixList,registrableDomainOfUrl} from './psl.mjs';
 
 const here=name=>new URL(name,import.meta.url);
@@ -134,7 +140,7 @@ if(process.argv[1]?.endsWith('sample-entities.mjs')){
  const perClass=Number(arg('--per-class')||20),poolPath=arg('--pool'),savePool=arg('--save-pool');
  if(!Number.isInteger(perClass)||perClass<1)throw new Error('--per-class needs a positive integer');
  let saved={};
- if(poolPath)saved=JSON.parse(readFileSync(poolPath,'utf8'));
+ if(poolPath)saved=readPool(poolPath);
  if(!saved.pool){saved.retrieved=new Date().toISOString();saved.pool={};for(const cls of CLASSES)saved.pool[cls.id]=await query(sparqlFor(cls),cls.id);}
  if(!saved.languages){
   saved.languages_retrieved=new Date().toISOString();saved.languages=[];

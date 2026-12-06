@@ -4,14 +4,17 @@
 // Offline: nothing here downloads or searches.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync} from 'node:fs';
+import {readFileSync,existsSync,mkdtempSync,writeFileSync,copyFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {runSourceChoice,validateFixtures} from '../scripts/benchmarks/source-choice.mjs';
-import {DEV_PATH,HOLDOUT_PATH,PROVENANCE_PATH,MAX_CANDIDATES,MAX_SNIPPET_WORDS,MAX_SNIPPET_CHARS,TARGET_PER_SPLIT,splitOf} from '../scripts/benchmarks/source-choice-real/build-fixtures.mjs';
+import {DEV_PATH,HOLDOUT_PATH,PROVENANCE_PATH,MAX_CANDIDATES,MAX_SNIPPET_WORDS,MAX_SNIPPET_CHARS,TARGET_PER_SPLIT,splitOf,buildCases,readSearches} from '../scripts/benchmarks/source-choice-real/build-fixtures.mjs';
 import {parseSuffixList,registrableDomain} from '../scripts/benchmarks/source-choice-real/psl.mjs';
-import {sampleEntities,CLASSES,sha256} from '../scripts/benchmarks/source-choice-real/sample-entities.mjs';
+import {sampleEntities,CLASSES,sha256,POOL_PATH,readPool} from '../scripts/benchmarks/source-choice-real/sample-entities.mjs';
 import {rankingView} from '../scripts/benchmarks/source-choice-real/ranking-view.mjs';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -79,7 +82,7 @@ test('real source choice: candidates are capped and labels follow the registrabl
   const official=new Set(entity.p856.map(domainOf));
   assert.deepEqual([...official].sort(),entity.registrable_domains,c.id);
   for(const r of c.candidates){
-   assert.ok(r.content.split(/\s+/).filter(Boolean).length<=MAX_SNIPPET_WORDS&&[...r.content].length<=MAX_SNIPPET_CHARS,c.id+' '+r.url);
+   for(const text of [r.content,r.title])assert.ok(text.split(/\s+/).filter(Boolean).length<=MAX_SNIPPET_WORDS&&[...text].length<=MAX_SNIPPET_CHARS,c.id+' '+r.url);
    assert.ok(domainOf(r.url),'no recorded registrable domain for '+r.url);
    assert.equal(r.label,official.has(domainOf(r.url))?'primary':'secondary',c.id+' '+r.url);
   }
@@ -133,4 +136,71 @@ test('CI checks the real development split',()=>{
  const ci=readFileSync(new URL('../.github/workflows/ci.yml',import.meta.url),'utf8');
  assert.match(ci,/source-choice\.mjs --fixtures scripts\/benchmarks\/source-choice-real-dev\.json --baseline scripts\/benchmarks\/source-choice-real-dev-baseline\.json --check/);
  assert.doesNotMatch(ci,/source-choice-real-holdout/);
+});
+
+// ---- review fixes ----
+test('a non-default fixture set must name its baseline, and a holdout never gets one',async()=>{
+ await assert.rejects(runSourceChoice({fixturesPath:DEV_PATH,writeBaseline:true}),/needs --baseline/);
+ await assert.rejects(runSourceChoice({fixturesPath:DEV_PATH,check:true}),/needs --baseline/);
+ await assert.rejects(runSourceChoice({fixturesPath:HOLDOUT_PATH,holdout:true,writeBaseline:true,baselinePath:join(tmpdir(),'never.json')}),/never gets a baseline/);
+ // A custom baseline path is written and then passes its own check.
+ const dir=mkdtempSync(join(tmpdir(),'scr-')),fixtures=join(dir,'dev.json'),baseline=join(dir,'baseline.json');
+ copyFileSync(DEV_PATH,fixtures);
+ await runSourceChoice({fixturesPath:fixtures,baselinePath:baseline,writeBaseline:true});
+ const {comparison}=await runSourceChoice({fixturesPath:fixtures,baselinePath:baseline,check:true});
+ assert.deepEqual(comparison.regressions,[]);
+ const cli=spawnSync(process.execPath,['scripts/benchmarks/source-choice.mjs','--fixtures','scripts/benchmarks/source-choice-real-dev.json','--write-baseline'],{cwd:root,encoding:'utf8'});
+ assert.notEqual(cli.status,0);assert.match(cli.stderr,/needs --baseline/);
+});
+
+test('the committed Wikidata response is the one entities.json was sampled from',()=>{
+ const pool=readPool(POOL_PATH);
+ assert.equal(sha256(JSON.stringify(pool.pool)),entities.pool_sha256);
+ assert.equal(sha256(JSON.stringify(pool.languages)),entities.languages_sha256);
+ assert.equal(pool.retrieved,entities.retrieved);
+});
+
+test('buildCases: deduplicates URLs, caps text, excludes short and primary-less lists',()=>{
+ const suffixList=parseSuffixList('org\ncom\n');
+ const entitiesIn={entities:[{qid:'Q1',p856:['https://www.official.org/']}]};
+ const queriesIn={queries:['a','b','c'].map(x=>({id:'Q1-'+x,qid:'Q1',language:'en',class:'test',query:'q '+x}))};
+ const long=Array.from({length:40},(_,i)=>'w'+i).join(' ');
+ const records=new Map([
+  ['Q1-a',{results:[{url:'https://news.com/1',title:long,snippet:long},{url:'https://news.com/1',title:'dup',snippet:'dup'},{url:'https://docs.official.org/x',title:'Official',snippet:'text'}]}],
+  ['Q1-b',{results:[{url:'https://www.official.org/',title:'Only',snippet:'one'}]}],
+  ['Q1-c',{results:[{url:'https://a.com/',title:'A',snippet:'a'},{url:'https://b.com/',title:'B',snippet:'b'}]}]
+ ]);
+ const {included,excluded}=buildCases({entities:entitiesIn,queries:queriesIn,records,suffixList});
+ assert.equal(included.length,1);
+ assert.deepEqual(included[0].candidates.map(c=>[c.url,c.label]),[['https://news.com/1','secondary'],['https://docs.official.org/x','primary']]);
+ for(const k of ['title','content'])assert.equal(included[0].candidates[0][k].split(' ').length,MAX_SNIPPET_WORDS);
+ assert.deepEqual(excluded.map(x=>[x.id,x.reason]),[['Q1-b','fewer_than_two_results'],['Q1-c','no_primary_result']]);
+ assert.throws(()=>buildCases({entities:entitiesIn,queries:queriesIn,records:new Map([['Q9-en',{results:[]}]]),suffixList}),/not in queries\.json/);
+});
+
+test('readSearches refuses a case recorded twice and malformed files',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'searches-'));
+ const file=(name,results)=>writeFileSync(join(dir,name),JSON.stringify({search_date:'2026-12-06',source:'test',results}));
+ file('a.json',{'Q1-en':[]});
+ assert.equal(readSearches(pathToFileURL(dir+'/')).records.size,1);
+ file('b.json',{'Q1-en':[]});
+ assert.throws(()=>readSearches(pathToFileURL(dir+'/')),/recorded twice/);
+ const bad=mkdtempSync(join(tmpdir(),'searches-'));writeFileSync(join(bad,'x.json'),JSON.stringify({results:{}}));
+ assert.throws(()=>readSearches(pathToFileURL(bad+'/')),/needs search_date/);
+});
+
+test('registrable domains of recorded hosts match independent Public Suffix List rules',()=>{
+ // Relevant lines of the public suffix list, written out here rather than taken from the build.
+ const list=parseSuffixList('com\nfr\ngouv.fr\nsa\ncom.sa\ngov.sa\nedu.sa\nkr\nac.kr\ndz\nedu.dz\nat\nac.at\n');
+ const expected={'assets.kuehne-nagel.com':'kuehne-nagel.com','dev.data.gouv.fr':'data.gouv.fr','cma.gov.sa':'cma.gov.sa','admissions.kfupm.edu.sa':'kfupm.edu.sa','anb.com.sa':'anb.com.sa','admission.snu.ac.kr':'snu.ac.kr','fac.umc.edu.dz':'umc.edu.dz','aufnahmeverfahren.univie.ac.at':'univie.ac.at'};
+ for(const [host,domain] of Object.entries(expected)){
+  assert.equal(registrableDomain(host,list),domain,host);
+  assert.equal(provenance.host_registrable_domains[host],domain,'recorded '+host);
+ }
+});
+
+test('the ranking view reports how often mergeEvidence changes the first result',async()=>{
+ const view=await rankingView(dev);
+ assert.equal(view.groups.all.cases_with_first_result_changed,view.rows.filter(r=>r.first_result_changed).length);
+ assert.ok(view.groups.all.cases_with_first_result_changed>0);
 });

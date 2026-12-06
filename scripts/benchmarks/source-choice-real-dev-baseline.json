@@ -2,14 +2,14 @@
  "schema": 1,
  "benchmark": "source-choice",
  "split": "real-dev",
- "sample_sha256": "5f3a4619c8576fa4e06a643c41f6a9f7037f62b19bd7c30b3012d0a01aaf4640",
+ "sample_sha256": "1762ae731ab9142b19a5ae69165199a556f5675300a8c7d6c89a0a2353af3668",
  "case_count": 58,
  "judgment_origin": "Mechanical, from Wikidata: a result is primary when its registrable domain (Public Suffix List, commit e371ced15b1b762f8665f8c7e966cf57f8eb9819) equals the registrable domain of one of the entity's official websites (P856); every other result is secondary. No result is labeled copy. Candidate lists are real web search results in the order returned.",
  "limitations": [
   "Labels come from the registrable domain alone: a page on the official site counts as primary even when it does not answer the query, and an official source on another domain (for example a government portal) counts as secondary.",
   "Wikidata P856 values can be outdated or wrong; they were used as retrieved on the date in entities.json.",
   "Cases where the search returned no result on the official site are excluded, so the set only covers queries where a primary source was available.",
-  "Snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals."
+  "Titles and snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals."
  ],
  "metrics": {
   "all": {

@@ -6,7 +6,7 @@
   "Labels come from the registrable domain alone: a page on the official site counts as primary even when it does not answer the query, and an official source on another domain (for example a government portal) counts as secondary.",
   "Wikidata P856 values can be outdated or wrong; they were used as retrieved on the date in entities.json.",
   "Cases where the search returned no result on the official site are excluded, so the set only covers queries where a primary source was available.",
-  "Snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals."
+  "Titles and snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals."
  ],
  "source": {
   "search": "agent environment web search tool",
@@ -1343,7 +1343,7 @@
     },
     {
      "url": "https://nabd.com/s/178562893-304517/",
-     "title": "تطورات التضخم تكتسب أهمية متزايدة في ظل التحولات التي يشهدها الاقتصاد العالمي وما تفرضه من ضرورة مواصلة رصد المؤشرات الاقتصادية وقراءة انعكاساتها على الاقتصادات الوطنية. #النشرة_الاقتصادية",
+     "title": "تطورات التضخم تكتسب أهمية متزايدة في ظل التحولات التي يشهدها الاقتصاد العالمي وما تفرضه من ضرورة مواصلة رصد المؤشرات الاقتصادية وقراءة انعكاساتها على الاقتصادات الوطنية.",
      "content": "وكالة الأنباء العمانية | تطورات التضخم تكتسب أهمية متزايدة في ظل التحولات التي يشهدها الاقتصاد العالمي وما تفرضه من ضرورة مواصلة رصد المؤشرات",
      "label": "secondary"
     },
@@ -2006,7 +2006,7 @@
     },
     {
      "url": "https://www.un.int/samoa/sites/www.un.int/files/Samoa/statement_on_behalf_of_the_alliance_of_small_island_states_aosis_at_the_briefing_by_the_secretary-general_on_his_priorities_for_2023_6_february_2023_new_york_.pdf",
-     "title": "Statement on behalf of the Alliance of Small Island States (AOSIS) at the Briefing by the Secretary-General on his priorities for 2023 6 February 2023, New York",
+     "title": "Statement on behalf of the Alliance of Small Island States (AOSIS) at the Briefing by the Secretary-General on his priorities for 2023 6 February 2023,",
      "content": "We are heartened to hear several of our key issues remain front and center on your priorities for this year. SIDS priorities remain",
      "label": "secondary"
     }

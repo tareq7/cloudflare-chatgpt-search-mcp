@@ -14,8 +14,8 @@ import {LANGUAGES} from './queries.mjs';
 import {loadPublicSuffixList,registrableDomainOfUrl,PSL_COMMIT} from './psl.mjs';
 
 const here=name=>new URL(name,import.meta.url);
-// Snippets: at most 25 words, and at most 200 characters so that scripts written
-// without spaces (Japanese, Chinese) cannot carry a long excerpt as one "word".
+// Titles and snippets: at most 25 words, and at most 200 characters so that scripts
+// written without spaces (Japanese, Chinese) cannot carry a long excerpt as one "word".
 export const MAX_CANDIDATES=8,MAX_SNIPPET_WORDS=25,MAX_SNIPPET_CHARS=200,TARGET_PER_SPLIT=15;
 export const DEV_PATH=new URL('../source-choice-real-dev.json',import.meta.url),HOLDOUT_PATH=new URL('../source-choice-real-holdout.json',import.meta.url);
 export const PROVENANCE_PATH=here('provenance.json');
@@ -29,7 +29,7 @@ const LIMITATIONS=[
  'Labels come from the registrable domain alone: a page on the official site counts as primary even when it does not answer the query, and an official source on another domain (for example a government portal) counts as secondary.',
  'Wikidata P856 values can be outdated or wrong; they were used as retrieved on the date in entities.json.',
  'Cases where the search returned no result on the official site are excluded, so the set only covers queries where a primary source was available.',
- 'Snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals.'
+ 'Titles and snippets are cut to at most 25 words, shorter than what a provider returns, which leaves less text for relevance signals.'
 ];
 
 export function readSearches(dir=here('searches/')){
@@ -59,7 +59,7 @@ export function buildCases({entities,queries,records,suffixList}){
   const seen=new Set(),candidates=[];
   for(const r of record.results.slice(0,MAX_CANDIDATES)){
    if(seen.has(r.url))continue;seen.add(r.url);
-   candidates.push({url:r.url,title:String(r.title||''),content:truncateWords(r.snippet),label:official.has(rd(r.url))?'primary':'secondary'});
+   candidates.push({url:r.url,title:truncateWords(r.title),content:truncateWords(r.snippet),label:official.has(rd(r.url))?'primary':'secondary'});
   }
   const row={id,language:q.language,category:q.class,qid:q.qid,query:q.query,candidates};
   if(candidates.length<2)excluded.push({id,language:q.language,category:q.class,reason:'fewer_than_two_results'});
