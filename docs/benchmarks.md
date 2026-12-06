@@ -9,6 +9,8 @@ These benchmarks score the MCP's own steps on labeled public data. They never ca
 | SciFact passages (`passages.mjs`) | `verifyPassages` passage selection and quote matching | SciFact claims with annotated evidence sentences (`scifact_passages.py`) | development: validation claims (209 pairs, 188 claims); holdout: train claims (564 pairs) |
 | MIRACL ranking (`miracl-ranking.mjs`) | `mergeEvidence` on dataset-provided candidates, Arabic, English, French | MTEB MIRACLReranking | development, holdout, fresh |
 
+The CPU cost of the merge step is measured separately (`merge-cpu.mjs`, no baseline): see `docs/performance.md`.
+
 ## No paid API use
 
 - Evaluators run inside `withoutNetwork` (`scripts/lib/paired-stats.mjs`): any `fetch` during scoring throws, so an accidental provider call fails the run instead of spending credits. Search and reading are stubs or injected page text.

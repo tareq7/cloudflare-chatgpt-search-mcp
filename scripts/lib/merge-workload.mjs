@@ -48,4 +48,3 @@ export function runCase(api,c){
  if(c.fn==='reconciledCandidates')return api.reconciledCandidates(c.groups,{},80);
  return withStubProviders(c.providers,()=>(c.fn==='web_search'?api.webSearch:api.deepSearch)(OFFLINE_ENV,c.args));
 }
-export const isRequest=c=>c.fn==='web_search'||c.fn==='deep_search';
