@@ -364,7 +364,7 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
   const groups=new Map();
   // EFTS ranks documents, not filing accessions. Group the bounded returned page
   // before applying the caller limit; only explicit file_type can establish role.
-  for(const [index,hit] of hits.slice(0,100).entries()){
+  for(const [index,hit] of hits.entries()){
    const s=hit?._source||{};
    let safe;try{safe=publicUrl(secFilingUrl(hit));}catch{continue;}
    const names=Array.isArray(s.display_names)?s.display_names.map(x=>clip(x,140)).filter(Boolean):[];
@@ -395,7 +395,7 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
   const roleOrder={primary:0,exhibit:1,unknown:2};
   results.push(...[...groups.values()].flatMap(group=>group.docs).sort((a,b)=>roleOrder[a.document_role]-roleOrder[b.document_role]).slice(0,n));
   // A filing shown only through documents SEC typed as exhibits has no primary on this
-  // page (at most 100 hits, one request). Say so instead of presenting it as whole.
+  // page (one byte-bounded response, no additional pagination). Say so instead of presenting it as whole.
   const shown=new Set(results.map(r=>r.accession_number).filter(Boolean));
   for(const [adsh,group] of groups){
    if(shown.has(adsh)&&group.docs.every(d=>d.document_role==='exhibit'))missingPrimary.push({accession_number:adsh,filing_index_url:group.index_url,reason:'not_returned_by_upstream'});

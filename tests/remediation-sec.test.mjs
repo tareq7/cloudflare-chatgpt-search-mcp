@@ -93,3 +93,13 @@ test('D09: root_forms independently identifies a primary when form cannot imply 
  assert.equal(r.results[0].document_role,'primary');
  assert.match(r.results[0].url,/root\.htm$/);
 });
+
+test('D09: scan the entire byte-bounded returned page before applying the result limit',async()=>{
+ const hits=Array.from({length:100},(_,i)=>hitOf(a,'ex'+i+'.htm','EX-99.1','10-K'));
+ hits.push(hitOf(a,'primary.htm','10-K','10-K'));
+ const {r,calls}=await counted(hits,1);
+ assert.equal(calls,1);assert.equal(r.results.length,1);
+ assert.equal(r.results[0].document_role,'primary');
+ assert.match(r.results[0].url,/primary\.htm$/);
+ assert.equal(r.partial,false);
+});

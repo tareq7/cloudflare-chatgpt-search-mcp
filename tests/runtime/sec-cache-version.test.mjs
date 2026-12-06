@@ -12,18 +12,18 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {VERSION} from '../../src/catalog.js';
-import {canonicalCacheArgs} from '../../src/core/cache-keys.js';
+import {canonicalCacheArgs,cacheNamespace} from '../../src/core/cache-keys.js';
 
 const hit={_id:'0000789019-25-000077:msft-10k_20250630.htm',_source:{form:'10-K',root_forms:['10-K'],file_type:'10-K',file_date:'2025-07-30',period_ending:'2025-06-30',display_names:['MICROSOFT CORP (MSFT)'],ciks:['0000789019'],adsh:'0000789019-25-000077'}};
 const secArgs={query:'Microsoft',mode:'filings',forms:['10-K'],start_date:'2025-01-01',end_date:'2025-12-31',limit:2};
-const scholarlyArgs={query:'cache isolation',limit:2};
+const wikiArgs={query:'cache isolation',language:'en'};
 
 test('per-tool cache version: old-shape SEC entries are not served and other tools keep their keys',{timeout:120000},async()=>{
- const source=await readFile('src/coordinator.js','utf8');
- const namespace=source.match(/JSON\.stringify\(\['(search-cache-v\d+)'/)?.[1];
- assert.ok(namespace,'shared cache namespace found');
- // The shared key formula before the per-tool version: the bare tool name.
- const legacyKey=(tool,args,secSlot='')=>createHash('sha256').update(JSON.stringify([namespace,VERSION,'','','test-owner','','','',secSlot,tool,canonicalCacheArgs(args)])).digest('hex');
+ // Verify legacy keys against the unchanged v14 namespace independently of
+ // the current implementation; scholarly_search now has a different contract.
+ assert.equal(cacheNamespace('sec_edgar_search'),'search-cache-v14');
+ assert.equal(cacheNamespace('wiki_lookup'),'search-cache-v14');
+ const legacyKey=(tool,args,secSlot='')=>createHash('sha256').update(JSON.stringify(['search-cache-v14',VERSION,'','','test-owner','','','',secSlot,tool,canonicalCacheArgs(args)])).digest('hex');
  const root=await mkdtemp(join(tmpdir(),'sec-cache-version-'));
  let mf,secCalls=0,otherCalls=0;
  try{
@@ -35,11 +35,11 @@ test('per-tool cache version: old-shape SEC entries are not served and other too
    }}));
   const rpc=async(method,args)=>{const r=await mf.dispatchFetch('https://test.example/',{method:'POST',body:JSON.stringify({method,args,owner:'cache-version'})});assert.equal(r.status,200);return r.json();};
   const stale={provider:'sec_edgar_search',mode:'filings',query:'Microsoft',source_urls:{},results:[{source:'sec_edgar',url:'https://www.sec.gov/stale-v14-shape.htm',title:'stale',form:'10-K',filed_date:null,period_ending:null,entity_name:null,cik:null,accession_number:null,content:''}],entities:[],errors:[],partial:false,retrieved_at:'2026-01-01T00:00:00.000Z',note:'stale shape'};
-  const otherTool={provider:'scholarly_search',query:'cache isolation',sources:[],results:[],errors:[],partial:false,retrieved_at:'2026-01-01T00:00:00.000Z',note:'seeded under the shared formula'};
+  const otherTool={provider:'wiki_lookup',language:'en',source_url:'https://en.wikipedia.org/w/api.php',results:[],wikidata:[],errors:[],partial:false,retrieved_at:'2026-01-01T00:00:00.000Z',note:'seeded under the shared formula'};
   assert.equal(await rpc('writeCache',[legacyKey('sec_edgar_search',secArgs,'sec-contact'),stale]),true);
-  assert.equal(await rpc('writeCache',[legacyKey('scholarly_search',scholarlyArgs),otherTool]),true);
+  assert.equal(await rpc('writeCache',[legacyKey('wiki_lookup',wikiArgs),otherTool]),true);
   // Control: the replicated formula is the coordinator's for tools without a per-tool version.
-  const other=await rpc('execute',['scholarly_search',scholarlyArgs]);
+  const other=await rpc('execute',['wiki_lookup',wikiArgs]);
   assert.equal(other.ok,true,JSON.stringify(other).slice(0,300));
   assert.equal(other.value.cache.status,'hit');assert.equal(other.value.note,'seeded under the shared formula');assert.equal(otherCalls,0);
   // The old-shape SEC entry is unreachable: SEC is asked once and the new shape is returned.
