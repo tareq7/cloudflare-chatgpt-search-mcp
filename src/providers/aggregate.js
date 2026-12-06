@@ -16,13 +16,14 @@ import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
 import {VERSION} from '../catalog.js';
 import {independenceUnit} from '../core/source-identity.js';
+import {withoutTracking} from '../core/source-url.js';
 import {LEGAL_RESTRICTION_STATUSES,extractionQuality} from '../research/passages.js';
 
 const safeError=(e)=>({code:e?.code||'PROVIDER_FAILED',message:'Provider or source request failed.',...(Number.isInteger(e?.status??e?.http_status)?{http_status:e.status??e.http_status}:{}),...((e?.retryAfter??e?.retry_after)?{retry_after:String(e.retryAfter??e.retry_after).slice(0,100)}:{})});
+// The public URL without its fragment and tracking parameters; the rest of the query is
+// kept byte for byte (src/core/source-url.js).
 export function canonicalSource(raw){
- const u=new URL(publicUrl(raw));
- for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['fbclid','gclid','msclkid'].includes(k.toLowerCase()))u.searchParams.delete(k);
- return u.href;
+ return withoutTracking(publicUrl(raw));
 }
 function normalizeDomainList(list){
  if(!Array.isArray(list))return [];
@@ -95,7 +96,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
   const scored=new Set(),queryTerms=terms(query);
   for(let i=0;i<(results||[]).length;i++){
-   const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
+   const r=results[i];if(!r||blockedEvidence(r))continue;let url,cited;try{url=canonicalSource(r.url);cited=new URL(r.url).href;}catch{continue;}
    const parsed=new URL(url);
    if(incDomains.length&&!hostMatchesDomain(parsed.hostname,incDomains))continue;
    if(excDomains.length&&hostMatchesDomain(parsed.hostname,excDomains))continue;
@@ -113,6 +114,8 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
    if(typeMatch)e.filetype_match=e.filetype_match==='url_hint'?'url_hint':typeMatch;
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
+   // The citation is the URL a provider returned; keep it when url differs from it.
+   if(cited!==url){e.original_urls??=[];if(!e.original_urls.includes(cited))e.original_urls.push(cited);}
    entries.set(url,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
    if(!e.providers.includes(provider))e.providers.push(provider);

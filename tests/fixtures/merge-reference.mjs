@@ -1,7 +1,13 @@
 // The merge step as it was at 48926db, before the CPU work in docs/performance.md:
 // verbatim copies (only imports and exports adjusted), used as the oracle by
 // tests/merge-equivalence.test.mjs. Do not edit; unchanged helpers come from src.
+// Exception: intentional output changes made after 48926db are applied here, marked
+// "Intentional change", so the oracle keeps checking the CPU work around them:
+// - D16 source URL identity (src/core/source-url.js): canonicalSource keeps the query
+//   bytes; tracking aliases are one source in dedupeContent; families never join two
+//   versions or editions; cited URLs are kept as original_urls.
 import {publicUrl} from '../../src/core/http.js';
+import {withoutTracking,recordIdentity,mergeIdentity} from '../../src/core/source-url.js';
 import {utcDay} from '../../src/core/search-quality.js';
 import {sourceKind} from '../../src/core/source-kind.js';
 import {independenceUnit} from '../../src/core/source-identity.js';
@@ -65,6 +71,14 @@ function sourceUrl(raw) {
 function sourcesOf(r) {
   return unique([r.url, ...(r.source_urls || []), ...(r.alternate_urls || [])].map(sourceUrl));
 }
+// Intentional change (D16).
+function citedOf(r, urls) {
+  const cited = [];
+  for (const raw of [r.url, ...(r.original_urls || [])]) {
+    try { const href = new URL(raw).href; if (!urls.includes(href) && !cited.includes(href)) cited.push(href); } catch {}
+  }
+  return cited;
+}
 function shingleSet(tokens) {
   const out = new Set();
   for (let i = 0; i + 4 < tokens.length; i++) out.add(tokens.slice(i, i + 5).join(' '));
@@ -104,11 +118,16 @@ export function dedupeContent(results = []) {
   // Compare original records, not a mutable representative: later excerpts and
   // overlapping URL aliases can connect more than one existing content family.
   const records = results.slice(0,100).filter(r=>r && sourceUrl(r.url));
-  const nodes = records.map(r=>({raw:r,urls:sourcesOf(r),body:describeContent(r)}));
-  const {find,union} = unionFind(nodes.length), edges = [];
+  // Intentional change (D16): source keys without tracking parameters, and unions only
+  // between families whose versions and editions agree.
+  const nodes = records.map(r=>{const urls=sourcesOf(r);return {raw:r,urls,keys:unique(urls.map(withoutTracking)),identity:recordIdentity(urls),body:describeContent(r)};});
+  const {find,union} = unionFind(nodes.length), edges = [], variants = [], identity = nodes.map(n=>n.identity);
   for (let i=0;i<nodes.length;i++) for(let j=0;j<i;j++) {
-    const method=nodes[i].urls.some(u=>nodes[j].urls.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);
-    if(method){union(i,j);edges.push({i,j,method});}
+    const method=nodes[i].keys.some(u=>nodes[j].keys.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);
+    if(!method)continue;
+    const a=find(i),b=find(j);
+    if(a!==b){const merged=mergeIdentity(identity[a],identity[b]);if(!merged){variants.push([i,j]);continue;}union(a,b);identity[find(a)]=merged;}
+    edges.push({i,j,method});
   }
   const groups=new Map();
   for(let i=0;i<nodes.length;i++){
@@ -121,6 +140,10 @@ export function dedupeContent(results = []) {
     const best=members.reduce((a,b)=>contentOf(nodes[b].raw).length>contentOf(nodes[a].raw).length?b:a,members[0]);
     const selected=nodes[best].raw;
     const source_urls=unique(members.flatMap(i=>nodes[i].urls));
+    // Intentional change (D16).
+    const original_urls=unique(members.flatMap(i=>citedOf(nodes[i].raw,source_urls)));
+    const root=find(members[0]);
+    const version_variant_urls=unique(variants.flatMap(([i,j])=>find(i)===root?nodes[j].urls:find(j)===root?nodes[i].urls:[])).filter(u=>!source_urls.includes(u));
     const familyEdges=edges.filter(e=>find(e.i)===find(members[0]));
     const methods=unique(familyEdges.map(e=>e.method));
     const providers=unique(members.flatMap(i=>nodes[i].raw.providers || (nodes[i].raw.provider?[nodes[i].raw.provider]:[])));
@@ -130,9 +153,11 @@ export function dedupeContent(results = []) {
       if(!publication_dates.some(d=>d.provider===date.provider&&d.date===date.date))publication_dates.push({...date});
     }
     const out={...first,content:contentOf(selected),source_urls,providers,
-      evidence_family:'content-'+index,mirror_count:Math.max(0,source_urls.length-1),
+      evidence_family:'content-'+index,mirror_count:Math.max(0,unique(members.flatMap(i=>nodes[i].keys)).length-1),
       duplicate_method:methods.length===1?methods[0]:methods.length?'transitive_family':null};
     if(source_urls.length>1)out.alternate_urls=source_urls.filter(u=>u!==first.url);
+    if(original_urls.length)out.original_urls=original_urls;else delete out.original_urls;
+    if(version_variant_urls.length)out.version_variant_urls=version_variant_urls;else delete out.version_variant_urls;
     if(queries.length)out.queries=queries;
     if(publication_dates.length){
       out.publication_dates=publication_dates;
@@ -149,10 +174,9 @@ export function dedupeContent(results = []) {
 }
 
 // src/providers/aggregate.js (merge and reconciliation)
+// Intentional change (D16): the query is kept byte for byte.
 export function canonicalSource(raw){
- const u=new URL(publicUrl(raw));
- for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['fbclid','gclid','msclkid'].includes(k.toLowerCase()))u.searchParams.delete(k);
- return u.href;
+ return withoutTracking(publicUrl(raw));
 }
 function normalizeDomainList(list){
  if(!Array.isArray(list))return [];
@@ -199,7 +223,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
   const scored=new Set();
   for(let i=0;i<(results||[]).length;i++){
-   const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
+   const r=results[i];if(!r||blockedEvidence(r))continue;let url,cited;try{url=canonicalSource(r.url);cited=new URL(r.url).href;}catch{continue;}
    const parsed=new URL(url);
    if(incDomains.length&&!hostMatchesDomain(parsed.hostname,incDomains))continue;
    if(excDomains.length&&hostMatchesDomain(parsed.hostname,excDomains))continue;
@@ -217,6 +241,8 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
    if(typeMatch)e.filetype_match=e.filetype_match==='url_hint'?'url_hint':typeMatch;
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
+   // Intentional change (D16).
+   if(cited!==url){e.original_urls??=[];if(!e.original_urls.includes(cited))e.original_urls.push(cited);}
    entries.set(url,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
    if(!e.providers.includes(provider))e.providers.push(provider);

@@ -1,5 +1,6 @@
 import {quoteNorm} from './quote-normalization.js';
 import {sourceIdentity,SOURCE_IDENTITY_LIMITATIONS} from './source-identity.js';
+import {withoutTracking,recordIdentity,mergeIdentity} from './source-url.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 function normalizeKeepCase(text) {
   return String(text || '').normalize('NFKC')
@@ -25,6 +26,14 @@ function sourceUrl(raw) {
 }
 function sourcesOf(r) {
   return unique([r.url, ...(r.source_urls || []), ...(r.alternate_urls || [])].map(sourceUrl));
+}
+// Cited forms (fragment or tracking parameters included) not already among the source URLs.
+function citedOf(r, urls) {
+  const cited = [];
+  for (const raw of [r.url, ...(r.original_urls || [])]) {
+    try { const href = new URL(raw).href; if (!urls.includes(href) && !cited.includes(href)) cited.push(href); } catch {}
+  }
+  return cited;
 }
 function shingleSet(tokens) {
   const out = new Set();
@@ -78,17 +87,27 @@ export function dedupeContent(results = [], described = null) {
   // Compare original records, not a mutable representative: later excerpts and
   // overlapping URL aliases can connect more than one existing content family.
   const records = results.slice(0,100).filter(r=>r && sourceUrl(r.url));
-  const describe = r => ({raw:r,urls:sourcesOf(r),body:describeContent(r)});
+  // keys: one per source, so tracking aliases of a URL are the same source.
+  const describe = r => { const urls = sourcesOf(r); return {raw:r,urls,keys:unique(urls.map(withoutTracking)),identity:recordIdentity(urls),body:describeContent(r)}; };
   const nodes = records.map(r=>{
     if (!described) return describe(r);
     let node = described.get(r);
     if (!node) described.set(r, node = describe(r));
     return node;
   });
-  const {find,union} = unionFind(nodes.length), edges = [];
+  // A family is pairwise compatible: an edge joins two families only when their
+  // explicit versions and editions agree, so v1~plain~v2 never fuses v1 with v2.
+  const {find,union} = unionFind(nodes.length), edges = [], variants = [], identity = nodes.map(n=>n.identity);
   for (let i=0;i<nodes.length;i++) for(let j=0;j<i;j++) {
-    const method=nodes[i].urls.some(u=>nodes[j].urls.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);
-    if(method){union(i,j);edges.push({i,j,method});}
+    const method=nodes[i].keys.some(u=>nodes[j].keys.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);
+    if(!method)continue;
+    const a=find(i),b=find(j);
+    if(a!==b){
+      const merged=mergeIdentity(identity[a],identity[b]);
+      if(!merged){variants.push([i,j]);continue;}
+      union(a,b);identity[find(a)]=merged;
+    }
+    edges.push({i,j,method});
   }
   const groups=new Map();
   for(let i=0;i<nodes.length;i++){
@@ -101,6 +120,9 @@ export function dedupeContent(results = [], described = null) {
     const best=members.reduce((a,b)=>contentOf(nodes[b].raw).length>contentOf(nodes[a].raw).length?b:a,members[0]);
     const selected=nodes[best].raw;
     const source_urls=unique(members.flatMap(i=>nodes[i].urls));
+    const original_urls=unique(members.flatMap(i=>citedOf(nodes[i].raw,source_urls)));
+    const root=find(members[0]);
+    const version_variant_urls=unique(variants.flatMap(([i,j])=>find(i)===root?nodes[j].urls:find(j)===root?nodes[i].urls:[])).filter(u=>!source_urls.includes(u));
     const familyEdges=edges.filter(e=>find(e.i)===find(members[0]));
     const methods=unique(familyEdges.map(e=>e.method));
     const providers=unique(members.flatMap(i=>nodes[i].raw.providers || (nodes[i].raw.provider?[nodes[i].raw.provider]:[])));
@@ -110,9 +132,13 @@ export function dedupeContent(results = [], described = null) {
       if(!publication_dates.some(d=>d.provider===date.provider&&d.date===date.date))publication_dates.push({...date});
     }
     const out={...first,content:contentOf(selected),source_urls,providers,
-      evidence_family:'content-'+index,mirror_count:Math.max(0,source_urls.length-1),
+      evidence_family:'content-'+index,mirror_count:Math.max(0,unique(members.flatMap(i=>nodes[i].keys)).length-1),
       duplicate_method:methods.length===1?methods[0]:methods.length?'transitive_family':null};
     if(source_urls.length>1)out.alternate_urls=source_urls.filter(u=>u!==first.url);
+    // Provenance: the URLs members were cited from, and same-text evidence kept apart
+    // because its stated version or edition differs.
+    if(original_urls.length)out.original_urls=original_urls;else delete out.original_urls;
+    if(version_variant_urls.length)out.version_variant_urls=version_variant_urls;else delete out.version_variant_urls;
     if(queries.length)out.queries=queries;
     if(publication_dates.length){
       out.publication_dates=publication_dates;
@@ -441,6 +467,8 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
   const {find,union}=unionFind(families.length);
   const familyByUrl=new Map();
   for(let i=0;i<families.length;i++)for(const url of families[i].source_urls)familyByUrl.set(url,i);
+  // One text under several versions is still one text for independence counts.
+  for(let i=0;i<families.length;i++)for(const url of families[i].version_variant_urls||[]){const j=familyByUrl.get(url);if(j!==undefined)union(i,j);}
   // Only the internal third argument supplies trusted selected-family grouping.
   // Ignore evidence_family fields on untrusted raw records and caller claims.
   for(const selected of selectedFamilies.slice(0,100)){
