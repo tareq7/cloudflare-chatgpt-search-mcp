@@ -10,6 +10,15 @@ export function canonicalCacheArgs(value,key){
  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalCacheArgs(value[k],k)]));
  return typeof value==='string'&&QUERY_KEYS.includes(key)?normalizeQueryForKey(value):value;
 }
+// Per-tool result-shape versions. The shared namespace in the coordinator
+// ('search-cache-vN') invalidates every tool at once; a tool whose cached result
+// shape changes on its own gets an entry here instead, so its old entries become
+// unreachable while every other tool keeps a byte-identical key. The tag composes
+// with the shared namespace: a later shared bump (e.g. v14 -> v15) still applies.
+// sec_edgar_search 'results-v2': document_role, primary-first ordering and
+// primary_documents_missing (PR #91 follow-up).
+export const TOOL_CACHE_VERSIONS=Object.freeze({sec_edgar_search:'results-v2'});
+export const cacheToolTag=tool=>Object.hasOwn(TOOL_CACHE_VERSIONS,tool)?tool+'#'+TOOL_CACHE_VERSIONS[tool]:tool;
 export async function sha256Hex(value){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value)));
  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
