@@ -98,26 +98,70 @@ export const foldPlural=t=>{
  return t.endsWith('s')&&!/(?:ss|us|is)$/.test(t)?t.slice(0,-1):t;
 };
 const WINDOW=900,STEP=600,NO_HITS=Object.freeze([]);
-// Sentence ends: [.!?]+ and closers before whitespace, CJK full stops, line breaks.
-// The whitespace check is done after the match, not as a lookahead: a lookahead makes
-// a long punctuation run without following whitespace quadratic (each start position
-// re-reads the run), while this matches each run once. A run's characters are never
-// whitespace, so only the whole run can end a sentence; the results are identical.
-const SENTENCE_END=/[.!?]+[)\]"'\u2019\u201d]*|[\u3002\uff01\uff1f]|\n/gu;
-const isTerminalRun=(content,m)=>m[0]==='\n'||/^[\u3002\uff01\uff1f]$/u.test(m[0])||/\s/u.test(content[m.index+m[0].length]||'');
-function sentenceSegments(content){
- const segments=[];
- const push=(start,end)=>{
-  while(start<end&&/\s/u.test(content[start]))start++;
-  if(end-start<=STEP){if(end>start)segments.push({start,end});return;}
+// The items of `heap` in `cmp` order, which must be a total order, sorted lazily as a binary heap
+// (the array is reordered in place): a caller that stops after a few items does not sort the rest.
+function* inOrder(heap,cmp){
+ const down=i=>{for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&cmp(heap[l],heap[m])<0)m=l;if(r<heap.length&&cmp(heap[r],heap[m])<0)m=r;if(m===i)return;const t=heap[i];heap[i]=heap[m];heap[m]=t;i=m;}};
+ for(let i=(heap.length>>1)-1;i>=0;i--)down(i);
+ while(heap.length){const top=heap[0],end=heap.pop();if(heap.length){heap[0]=end;down(0);}yield top;}
+}
+// Sentence ends: [.!?]+ and closers before whitespace, CJK full stops, line breaks. Each
+// punctuation run is read once, then checked for the whitespace after it (a lookahead would
+// re-read a long run without whitespace from each start position, which is quadratic). A run's
+// characters are never whitespace, so only the whole run can end a sentence.
+// The text is scanned by UTF-16 code unit, as /[.!?]+[)\]"'\u2019\u201d]*|[\u3002\uff01\uff1f]|\n/gu
+// would match it: none of these characters is a surrogate. Segments are kept as offsets in typed
+// arrays, not objects or substrings, so a page of many short lines costs no allocation per segment.
+// isSpace(c) is /\s/u for one code unit (WhiteSpace and LineTerminator).
+const isSpace=c=>c===32||(c>=9&&c<=13)||c===160||c===5760||(c>=8192&&c<=8202)||c===8232||c===8233||c===8239||c===8287||c===12288||c===65279;
+const isStop=c=>c===46||c===33||c===63,isCloser=c=>c===41||c===93||c===34||c===39||c===8217||c===8221,isCjkStop=c=>c===12290||c===65281||c===65311;
+const isAsciiWord=c=>(c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122);
+// Segment flags. TOKENS: the segment may give a token. Pure ASCII text gives one only for a run
+// of two or more letters or digits (ASCII is NFKC- and case-stable), and sentence-end characters
+// never do, so a segment without TOKENS gives none. Any other character may give one.
+const PIECE=1,CUT=2,TOKENS=4;
+export function sentenceSegments(content){
+ // Segments never overlap and are never empty, so there are at most length of them.
+ const length=content.length,start=new Int32Array(length),end=new Int32Array(length),flags=new Uint8Array(length);
+ // lastToken: the last position that may give a token (non-ASCII, or the second or later
+ // character of an ASCII letter and digit run). Runs never cross a segment boundary that is not a cut.
+ let n=0,from=0,run=0,lastToken=-1;
+ for(let i=0;i<=length;){
+  // The segment from..b, then the next starts at next.
+  let b,next;
+  if(i===length){b=length;next=++i;}
+  else{
+   const c=content.charCodeAt(i);
+   if(isStop(c)){run=0;let e=i+1;while(e<length&&isStop(content.charCodeAt(e)))e++;while(e<length&&isCloser(content.charCodeAt(e)))e++;i=e;if(e<length&&isSpace(content.charCodeAt(e))){b=e;next=e;}else continue;}
+   else if(c===10){run=0;b=i;next=++i;}
+   else if(isCjkStop(c)){run=0;b=next=++i;}
+   else{if(c>=128){lastToken=i;run=0;}else if(!isAsciiWord(c))run=0;else if(++run>1)lastToken=i;i++;continue;}
+  }
+  let a=from;from=next;
+  while(a<b&&isSpace(content.charCodeAt(a)))a++;
+  if(b-a<=STEP){if(b>a){start[n]=a;end[n]=b;flags[n++]=lastToken>=a?TOKENS:0;}continue;}
   // Unpunctuated text is cut at absolute multiples of 600, so it keeps the grid starts.
-  // cut marks a piece that continues the previous one.
-  for(let a=start;a<end;){const b=Math.min(end,(Math.floor(a/STEP)+1)*STEP);segments.push({start:a,end:b,piece:true,cut:a>start});a=b;}
- };
- let from=0;
- for(const m of content.matchAll(SENTENCE_END)){if(!isTerminalRun(content,m))continue;const end=m.index+m[0].length;push(from,m[0]==='\n'?m.index:end);from=end;}
- push(from,content.length);
- return segments;
+  // CUT marks a piece that continues the previous one.
+  for(let s=a;s<b;){const e=Math.min(b,(Math.floor(s/STEP)+1)*STEP);start[n]=s;end[n]=e;flags[n++]=PIECE|TOKENS|(s>a?CUT:0);s=e;}
+ }
+ return {n,start,end,flags};
+}
+// Window extents of the sentence segments, one window per segment holding the most whole segments
+// that fit in 900 characters: window i holds segments i..last[i], and slice[i] marks a window read
+// as one slice (see selectPassages). used[k]: segment k is in a window that takes the terms of its
+// segments. read lists the used segments that may give a token, cuts the pieces that continue
+// another, both in order.
+function windowExtents({n,start,end,flags}){
+ const last=new Int32Array(n),slice=new Uint8Array(n),used=new Uint8Array(n),read=[],cuts=[];
+ for(let i=0,j=0,cover=-1;i<n;i++){
+  if(j<i)j=i;
+  while(j+1<n&&end[j+1]-start[i]<=WINDOW)j++;
+  last[i]=j;
+  if(flags[i]&PIECE){for(let k=i+1;k<=j+1&&k<n&&!slice[i];k++)slice[i]=flags[k]&CUT?1:0;if(flags[i]&CUT)cuts.push(i);}
+  if(!slice[i]&&j>cover)cover=j;
+  if(i<=cover){used[i]=1;if(flags[i]&TOKENS)read.push(i);}
+ }
+ return {last,slice,used,read,cuts};
 }
 export function selectPassages(text,query,{quote,max_passages=3,selection=PASSAGE_SELECTION}={}){
  const settings=selectionSettings(selection);
@@ -128,19 +172,21 @@ export function selectPassages(text,query,{quote,max_passages=3,selection=PASSAG
  const minimum_matching_terms=q.length?Math.min(q.length,Math.max(2,Math.ceil(q.length*0.4))):1;
  // Indices of the query terms a text contains, in query order.
  const hitsOf=part=>{const tokens=evidenceTokens(part),termSet=new Set(fold?tokens.map(fold):tokens),hits=[];q.forEach((t,i)=>{if(termSet.has(t))hits.push(i);});return hits;};
- // hitsOf of the listed segments in one pass over the text (others get none). The segments are
- // joined with U+0000, which NFKC, whitespace folding and lowercasing never combine with a
- // neighbour, so each part gives the tokens it gives alone. Text that contains U+0000 is read
- // segment by segment.
+ // hitsOf of the listed segments in one pass over the text (others get none): the hits of
+ // segment k are list[from[k]..to[k]), and withHits lists the segments with hits, in order. The
+ // segments are joined with U+0000, which NFKC, whitespace folding and lowercasing never combine
+ // with a neighbour, so each part gives the tokens it gives alone. Text that contains U+0000 is
+ // read segment by segment.
  const segmentHitsOf=(segments,ids)=>{
-  const out=segments.map(()=>[]),slice=k=>content.slice(segments[k].start,segments[k].end);
-  if(content.includes('\u0000')){for(const k of ids)out[k]=hitsOf(slice(k));return out;}
-  const index=new Map(q.map((t,i)=>[t,i]));
+  const from=new Int32Array(segments.n),to=new Int32Array(segments.n),list=[],withHits=[],slice=k=>content.slice(segments.start[k],segments.end[k]);
+  if(content.includes('\u0000')){for(const k of ids){from[k]=list.length;list.push(...hitsOf(slice(k)));to[k]=list.length;if(to[k]>from[k])withHits.push(k);}return {from,to,list,withHits};}
+  const index=new Map(q.map((t,i)=>[t,i])),seen=new Int32Array(q.length).fill(-1);
   let at=0;
-  const add=t=>{const i=index.get(fold?fold(t):t),hits=out[ids[at]];if(i!==undefined&&!hits.includes(i))hits.push(i);};
-  for(const [w] of tokenText(ids.map(slice).join('\u0000')).matchAll(/[\p{L}\p{N}]+|\u0000/gu))if(w==='\u0000')at++;else wordTokens(w,true,add);
-  for(const k of ids)out[k].sort((a,b)=>a-b);
-  return out;
+  // Closes segment ids[at]: its hits, added in token order, are sorted into query order.
+  const close=()=>{const k=ids[at],a=from[k];for(let x=a+1;x<list.length;x++)for(let y=x,h=list[y];y>a&&list[y-1]>h;y--){list[y]=list[y-1];list[y-1]=h;}to[k]=list.length;if(to[k]>a)withHits.push(k);if(++at<ids.length)from[ids[at]]=list.length;};
+  const add=t=>{const i=index.get(fold?fold(t):t);if(i!==undefined&&seen[i]!==at){seen[i]=at;list.push(i);}};
+  if(ids.length){for(const w of tokenText(ids.map(slice).join('\u0000')).match(/[\p{L}\p{N}]+|\u0000/gu)||[])if(w==='\u0000')close();else wordTokens(w,true,add);close();}
+  return {from,to,list,withHits};
  };
  const mapped=qn?normalizedQuoteMap(content):null;
  const present=!!qn&&mapped.text.includes(qn),span=present?quoteSpan(mapped,qn):null;
@@ -149,6 +195,21 @@ export function selectPassages(text,query,{quote,max_passages=3,selection=PASSAG
  // A quotation crossing a window boundary gets its own bounded window, ranked first.
  if(span&&span.end-span.start<=MAX_QUOTE_EXCERPT){const length=span.end-span.start,pad=Math.max(0,Math.min(100,Math.floor((MAX_QUOTE_EXCERPT-length)/2),Math.floor((900-length)/2))),start=Math.max(0,span.start-pad),part=content.slice(start,Math.min(content.length,span.end+pad));
   if(quoteNorm(part).includes(qn))special.push({start,end:start+part.length,hits:hitsOf(part),part,quote_match:true,tier:2});}
+ // Windows that can never be chosen are counted but not kept: below `floor` matched terms,
+ // a window is chosen only for the quote, and a sentence window can contain the quote only if
+ // it contains one of the quote's occurrences in the whole text (without the offset map, any
+ // window can). Occurrence starts and ends both increase, so the first occurrence starting in
+ // a window ends first. A sentence window without hits ranks after every window with hits, so
+ // it is not kept either: ranked() reads those windows in order of start when it reaches them.
+ const relaxed=Math.max(2,minimum_matching_terms-1),fallback=settings.fallback==='relaxed'&&relaxed<minimum_matching_terms;
+ const floor=fallback?relaxed:minimum_matching_terms,lazyQuote=!!qn&&settings.windows==='sentence',occurrences=[];
+ if(lazyQuote&&present&&mapped.from)for(let at=mapped.text.indexOf(qn);at>=0;at=mapped.text.indexOf(qn,at+1))occurrences.push(mapped.from[at],mapped.to[at+qn.length-1]);
+ const holds=(start,end)=>{if(!mapped.from)return true;let lo=0,hi=occurrences.length>>1;while(lo<hi){const mid=(lo+hi)>>1;if(occurrences[2*mid]<start)lo=mid+1;else hi=mid;}return 2*lo<occurrences.length&&occurrences[2*lo+1]<=end;};
+ // Keeps a sentence window that can be chosen (held: it holds a quote occurrence), created
+ // with every field it gets later.
+ const keep=(start,end,matched,hits)=>{const held=matched>0&&lazyQuote&&present&&holds(start,end);if(matched<floor&&!held)return null;const w={start,end,matched,hits,held,part:undefined,quote_match:false,tier:0,rank:0};windows.push(w);return w;};
+ const termHits=settings.weighting==='page_idf',df=termHits?new Uint32Array(q.length):null;
+ let windowCount=0,windowsWithoutHits=null;
  // Overlapping windows across the entire extracted text. Offsets refer
  // to extraction, not original HTML bytes or PDF page numbers.
  if(settings.windows==='sentence'){
@@ -158,83 +219,103 @@ export function selectPassages(text,query,{quote,max_passages=3,selection=PASSAG
   // slice, so unpunctuated text gets the grid windows and terms. Every other window takes the
   // terms of its segments, each tokenized once; count[t] is the number of segments in the
   // current window that contain query term t.
-  const segments=sentenceSegments(content),n=segments.length,last=new Int32Array(n),slice=new Uint8Array(n),inUse=new Int32Array(n+1);
-  for(let i=0,j=0;i<n;i++){
-   if(j<i)j=i;
-   while(j+1<n&&segments[j+1].end-segments[i].start<=WINDOW)j++;
-   last[i]=j;
-   if(segments[i].piece)for(let k=i+1;k<=j+1&&k<n&&!slice[i];k++)slice[i]=segments[k].cut?1:0;
-   if(!slice[i]){inUse[i]++;inUse[j+1]--;}
-  }
-  const ids=[];for(let k=0,open=0;k<n;k++){open+=inUse[k];if(open)ids.push(k);}
-  const segmentHits=segmentHitsOf(segments,ids),count=new Uint16Array(q.length),termHits=settings.weighting==='page_idf';
+  const segments=sentenceSegments(content),{n,start:segStart,end:segEnd,flags}=segments,{last,slice,used,read,cuts}=windowExtents(segments),hit=new Uint8Array(n);
+  const {from,to,list,withHits}=segmentHitsOf(segments,read),count=new Uint16Array(q.length);
   // A cut can split a word between two pieces. While both pieces are in a window, the
   // whole word counts as one more segment (cutHits), so a query term split by a cut is
   // still matched, as it is in the window's text. Words are read at most 64 characters
   // on each side of the cut.
-  const used=new Uint8Array(n);for(const k of ids)used[k]=1;
+  const joined=new Map();
   const cutHits=k=>{
-   const c=segments[k];if(!c.cut||!used[k]||!used[k-1])return NO_HITS;
-   if(c.joined)return c.joined;
-   const b=c.start,word=/[\p{L}\p{N}\p{M}]/u;let l=b,r=b;
+   if(!(flags[k]&CUT)||!used[k]||!used[k-1])return NO_HITS;
+   if(joined.has(k))return joined.get(k);
+   const b=segStart[k],word=/[\p{L}\p{N}\p{M}]/u;let l=b,r=b;
    while(l>b-64&&l>0&&word.test(content[l-1]))l--;
    while(r<b+64&&r<content.length&&word.test(content[r]))r++;
-   return c.joined=l<b&&r>b?hitsOf(content.slice(l,r)):NO_HITS;
+   const hits=l<b&&r>b?hitsOf(content.slice(l,r)):NO_HITS;joined.set(k,hits);return hits;
   };
-  let distinct=0;
-  for(let i=0,j=-1;i<n;i++){
-   if(i){for(const h of segmentHits[i-1])if(--count[h]===0)distinct--;if(i<=j)for(const h of cutHits(i))if(--count[h]===0)distinct--;}
-   while(j<last[i]){j++;for(const h of segmentHits[j])if(count[h]++===0)distinct++;if(j>i)for(const h of cutHits(j))if(count[h]++===0)distinct++;}
-   const start=segments[i].start;
-   if(slice[i]){const end=segments[j+1]?.cut?start+WINDOW:segments[j].end,hits=hitsOf(content.slice(start,end));windows.push({start,end,matched:hits.length,hits});continue;}
-   const w={start,end:segments[j].end,matched:distinct};
-   if(termHits)w.hits=q.flatMap((_,h)=>count[h]?[h]:[]);
-   windows.push(w);
+  // The window of segment i holds segments i..last[i] and the cuts after i up to last[i]. Only
+  // windows that hold a segment or cut with hits (active) can have hits; the others are not
+  // visited. visit(i) moves the current window ci..cj to i. hit[i]: window i has hits.
+  let distinct=0,ci=0,cj=-1;
+  const remove=hits=>{for(const h of hits)if(--count[h]===0)distinct--;},enter=hits=>{for(const h of hits)if(count[h]++===0)distinct++;};
+  const visit=i=>{
+   for(;ci<i&&ci<=cj;ci++){for(let x=from[ci];x<to[ci];x++)if(--count[list[x]]===0)distinct--;if(ci+1<=cj&&flags[ci+1]&CUT)remove(cutHits(ci+1));}
+   ci=i;if(cj<i-1)cj=i-1;
+   while(cj<last[i]){cj++;for(let x=from[cj];x<to[cj];x++)if(count[list[x]]++===0)distinct++;if(cj>i&&flags[cj]&CUT)enter(cutHits(cj));}
+   const start=segStart[i],end=segEnd[cj];
+   if(df)for(let h=0;h<q.length;h++)if(count[h])df[h]++;
+   hit[i]=distinct>0?1:0;
+   const w=keep(start,end,distinct,undefined);
+   if(w&&termHits)w.hits=q.flatMap((_,h)=>count[h]?[h]:[]);
+  };
+  // Active segments in order: segments with hits and cuts with hits, merged.
+  const active=[],cutsWithHits=cuts.filter(k=>cutHits(k).length);
+  for(let x=0,y=0;x<withHits.length||y<cutsWithHits.length;){const a=withHits[x]??n,b=cutsWithHits[y]??n;active.push(Math.min(a,b));if(a<=b)x++;if(b<=a)y++;}
+  for(let x=0,i=0;x<active.length;x++){
+   const k=active[x];
+   // Windows i..k hold active segment k, from the first i whose window reaches k.
+   while(last[i]<k)i++;
+   for(;i<=k;i++)if(!slice[i])visit(i);
   }
- }else for(let start=0;start<content.length;start+=STEP){const end=Math.min(content.length,start+WINDOW);windows.push({start,end,hits:hitsOf(content.slice(start,end))});}
+  // Windows read as one slice.
+  const endOf=i=>{const j=last[i];return slice[i]&&j+1<n&&flags[j+1]&CUT?segStart[i]+WINDOW:segEnd[j];};
+  for(let i=0;i<n;i++){
+   if(!slice[i])continue;
+   const start=segStart[i],end=endOf(i),hits=hitsOf(content.slice(start,end));
+   if(df)for(const h of hits)df[h]++;
+   hit[i]=hits.length>0?1:0;
+   keep(start,end,hits.length,hits);
+  }
+  windowCount=n;
+  // The windows without hits that hold a quote occurrence and do not conflict with a chosen
+  // passage, in order of start.
+  windowsWithoutHits=function*(){
+   for(let i=0;i<n;i++){
+    if(hit[i])continue;
+    const start=segStart[i],end=endOf(i);
+    if(!conflictsWith(start,end)&&holds(start,end))yield {start,end,matched:0,hits:NO_HITS,held:true,part:undefined,quote_match:false,tier:0,rank:0};
+   }
+  };
+ }else{
+  for(let start=0;start<content.length;start+=STEP){const end=Math.min(content.length,start+WINDOW);windows.push({start,end,hits:hitsOf(content.slice(start,end))});}
+  windowCount=windows.length;
+  if(df)for(const w of windows)for(const h of w.hits)df[h]++;
+ }
  // Grid windows are all checked for the quote here. Sentence windows are checked in ranked()
- // below, only while they can still be chosen.
- const lazyQuote=!!qn&&settings.windows==='sentence';
- for(const w of windows){w.part=content.slice(w.start,w.end);w.quote_match=!!qn&&!lazyQuote&&quoteNorm(w.part).includes(qn);w.tier=w.quote_match?1:0;}
+ // below, only while they can still be chosen. A window's text is sliced when first read.
+ const partOf=w=>w.part??=content.slice(w.start,w.end);
+ for(const w of windows){w.quote_match=!!qn&&!lazyQuote&&quoteNorm(partOf(w)).includes(qn);w.tier=w.quote_match?1:0;}
  // page_idf ranks by the within-page rarity of the matched terms; counts still set the threshold.
  let rankOf=w=>w.matched;
- if(settings.weighting==='page_idf'){
-  const df=new Uint32Array(q.length);for(const w of windows)for(const h of w.hits)df[h]++;
-  const weight=Array.from(df,d=>Math.log(1+windows.length/Math.max(1,d)));
+ if(termHits){
+  const weight=Array.from(df,d=>Math.log(1+windowCount/Math.max(1,d)));
   rankOf=w=>w.hits.reduce((s,h)=>s+weight[h],0);
  }
- for(const w of [...special,...windows]){w.matched??=w.hits.length;w.rank=rankOf(w);}
+ for(const list of [special,windows])for(const w of list){w.matched??=w.hits.length;w.rank=rankOf(w);}
  const order=(a,b)=>b.tier-a.tier||b.rank-a.rank||b.matched-a.matched||a.start-b.start;
  const quote_status=quote?(present?'present_in_extracted_text':'not_found_in_extracted_text'):'not_requested';
  const chosen=[],allFlags=new Set(injectionIndicators(content));
- const conflicts=c=>chosen.some(x=>Math.abs(x.start-c.start)<600||Math.min(x.end,c.end)-Math.max(x.start,c.start)>300);
+ const conflictsWith=(start,end)=>chosen.some(x=>Math.abs(x.start-start)<600||Math.min(x.end,end)-Math.max(x.start,start)>300),conflicts=c=>conflictsWith(c.start,c.end);
  // Candidates in `order`: the quote's own window, windows containing the quote, then windows
- // reaching the threshold. A sentence window can contain the quote only if it contains one of
- // the quote's occurrences in the whole text (without the offset map, any window can). It is
- // checked only when choose would look at it (it does not conflict with a chosen passage), so
- // checking lazily changes neither the order nor the chosen passages.
+ // reaching the threshold. A sentence window holding a quote occurrence is checked only when
+ // choose would look at it (it does not conflict with a chosen passage), so checking lazily
+ // changes neither the order nor the chosen passages.
  function* ranked(){
   yield* special;
   const given=new Set();
-  if(lazyQuote&&present){
-   const occurrences=[];
-   if(mapped.from)for(let at=mapped.text.indexOf(qn);at>=0;at=mapped.text.indexOf(qn,at+1))occurrences.push([mapped.from[at],mapped.to[at+qn.length-1]]);
-   // Occurrence starts and ends both increase, so the first occurrence starting in w ends first.
-   const holds=w=>{if(!mapped.from)return true;let lo=0,hi=occurrences.length;while(lo<hi){const mid=(lo+hi)>>1;if(occurrences[mid][0]<w.start)lo=mid+1;else hi=mid;}return lo<occurrences.length&&occurrences[lo][1]<=w.end;};
-   for(const c of windows.filter(holds).sort(order))if(!conflicts(c)&&quoteNorm(c.part).includes(qn)){c.quote_match=true;c.tier=1;given.add(c);yield c;}
-  }
-  yield* windows.filter(w=>!given.has(w)&&(w.tier||w.matched>=minimum_matching_terms)).sort(order);
+  if(lazyQuote&&present)for(const list of [inOrder(windows.filter(w=>w.held),order),windowsWithoutHits()])for(const c of list)if(!conflicts(c)&&quoteNorm(partOf(c)).includes(qn)){c.quote_match=true;c.tier=1;given.add(c);yield c;}
+  yield* inOrder(windows.filter(w=>!given.has(w)&&(w.tier||w.matched>=minimum_matching_terms)),order);
  }
  const choose=(list,fallback_match)=>{for(const c of list){if(conflicts(c))continue;
-  const indicators=[...new Set([...allFlags,...injectionIndicators(c.part)])];
-  chosen.push({start:c.start,end:c.end,matched_terms:c.matched,quote_match:c.quote_match,...(fallback_match?{fallback_match:true}:{}),flags:indicators,quarantined:indicators.length>0,...(!indicators.length?{untrusted_excerpt:c.part}: {})});
+  const part=partOf(c),indicators=[...new Set([...allFlags,...injectionIndicators(part)])];
+  chosen.push({start:c.start,end:c.end,matched_terms:c.matched,quote_match:c.quote_match,...(fallback_match?{fallback_match:true}:{}),flags:indicators,quarantined:indicators.length>0,...(!indicators.length?{untrusted_excerpt:part}: {})});
   if(chosen.length>=max_passages)break;
  }};
  choose(ranked(),false);
  // Relaxed fallback: only when nothing reached the threshold and no quote was found,
  // windows one term short (never fewer than 2 terms) are returned and marked.
- const relaxed=Math.max(2,minimum_matching_terms-1);
- if(settings.fallback==='relaxed'&&!chosen.length&&!present&&relaxed<minimum_matching_terms)choose(windows.filter(w=>w.matched>=relaxed).sort(order),true);
+ if(fallback&&!chosen.length&&!present)choose(inOrder(windows.filter(w=>w.matched>=relaxed),order),true);
  // A window-anchored indicator (e.g. a line-start role marker) taints the whole source.
  for(const p of chosen)for(const f of p.flags)allFlags.add(f);
  if(allFlags.size)for(let i=0;i<chosen.length;i++){const {untrusted_excerpt,...p}=chosen[i];chosen[i]={...p,flags:[...new Set([...p.flags,...allFlags])],quarantined:true};}

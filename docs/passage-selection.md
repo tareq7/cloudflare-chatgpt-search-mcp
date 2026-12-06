@@ -359,6 +359,34 @@ PR #92 review (Greptile, Sourcery) found three more issues. None changes a per-p
 
 CPU after these changes (`passage-cpu.mjs`, 18 scenarios against 48926db): maximum ratio 0.923 (unpunctuated, frequent quote); every query-only scenario 0.54 to 0.77. In absolute terms a query with a quote on a 50,000-character page still costs about 33 ms (37 ms before this PR): the quote map, not window selection, dominates, and this is above the 10 ms target. It is unchanged by this PR and listed as a follow-up.
 
+## 9. CPU on pages of very short segments (D14)
+
+Independent QA after the merge of PR #92 (f07556c) found that sentence windows cost far more than the grid windows of 2c07939 on pages whose segments are a few characters long: `'. '.repeat(25000)` went from 1.7 ms to 27 to 28 ms, `'a\n'.repeat(25000)` from 6.5 ms to 31 to 39 ms, and short mixed lines from 4.17 ms to 10.64 ms. The SciFact layouts of section 7 have at most about 2,900 segments per page, so `passage-cpu.mjs` did not show it.
+
+Cause: work grew with the number of segments, at several allocations each, whatever the segments held. On the `'. '` page (25,000 segments, no token) every segment paid for a `matchAll` match object, a `/\s/u` test per character and a `{start,end}` object (`sentenceSegments`), a hits array, a substring for the U+0000 join, a separator match and a `sort` call (`segmentHitsOf`), then a window object, a 900-character `part` substring and a rank, although no window could reach the threshold. With a quote found at every segment, all 25,000 windows were also sorted.
+
+Changes, none of which changes the output:
+- `sentenceSegments` scans by UTF-16 code unit, as the regular expression matched it, and keeps segments as offsets in typed arrays. It also marks segments that may give a token: pure ASCII text gives one only for a run of two or more letters or digits, so the others are neither sliced nor tokenized.
+- Segment hits are kept in one flat list with per-segment offsets, deduplicated with a stamp array, and the joined text is tokenized with `match` (strings, not match objects).
+- Only windows holding a segment (or a cut word) with hits are visited. A window without hits cannot reach `floor` (the threshold, or the relaxed fallback level when that applies), so it is counted (for `page_idf`) but not kept. With the quote present, windows with hits that hold an occurrence are kept. Windows without hits rank after all others, so `ranked()` reads them in order of start only once it reaches them, and stops when enough passages are chosen.
+- Candidates are taken from a binary heap in `order` (a total order, since starts are unique) instead of a full sort, and a window's text is sliced only when it is read.
+
+Checks: all existing tests pass unchanged. A differential run against f07556c gave identical `selectPassages` output on 33,000 random calls (CJK, final sigma, combining marks, NFKC ligatures, Arabic, U+FEFF, U+0000, lone surrogates, pieces over 600 characters, quotes including very frequent ones, `max_passages` 1 to 16, every selection setting) and on a 336,000-character page beyond the quote-map bound. No benchmark or holdout data was used. New tests (`tests/passage-cpu-guard.test.mjs`) count work instead of timing it, so they cannot be flaky: substrings and regular-expression matches per call must not grow with a page of segments without tokens, and must grow at most linearly otherwise (f07556c fails all three). The scanner is compared with the old regular expression on every UTF-16 code unit and on 2,000 random strings.
+
+CPU, `scripts/benchmarks/passage-cpu-segments.mjs` (generated 50,000-character pages, two queries alternating, 30 warm-up and 300 interleaved calls per module, `process.cpuUsage` medians), 2c07939 as reference. `npm run benchmark:passage-cpu` runs it and exits 1 when a scenario exceeds 1.20.
+
+Two runs, each against its own 2c07939 copy:
+
+| Scenario | 2c07939 | f07556c | ratio | 2c07939 | after | ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| punct_space | 2.055 ms | 41.580 ms | 20.234 (fail) | 1.999 ms | 1.262 ms | 0.631 |
+| one_char_lines | 8.457 ms | 37.023 ms | 4.378 (fail) | 8.907 ms | 1.207 ms | 0.136 |
+| mixed_short_lines | 6.074 ms | 6.912 ms | 1.138 | 6.144 ms | 4.728 ms | 0.770 |
+| dense_hits | 4.770 ms | 5.051 ms | 1.059 | 4.948 ms | 3.393 ms | 0.686 |
+| punct_space_frequent_quote | 37.291 ms | 69.355 ms | 1.860 (fail) | 35.897 ms | 34.801 ms | 0.970 |
+
+After the change every scenario is within the 1.20 guard (largest 0.970). Pages: `punct_space` and `one_char_lines` as in the QA report; `mixed_short_lines` lines of 0 to 4 words from a fixed vocabulary from a fixed-seed generator, ending with a period, an exclamation mark or nothing; `dense_hits` a query hit in every 26-character line; `punct_space_frequent_quote` the `punct_space` page with the quote `. .`, found at every segment.
+
 ## Limitations
 
 - Pages are built from SciFact abstracts. Real web pages carry navigation, boilerplate and longer, less regular text; the long-page variant approximates distractors with similar abstracts only.
