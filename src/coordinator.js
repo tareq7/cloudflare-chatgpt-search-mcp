@@ -232,7 +232,7 @@ export class SearchCoordinator extends DurableObject {
     const {fresh,...cacheArgs}=args;
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     // Search text is normalized for the key only (spacing); the request keeps the caller's text.
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v15',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',
       // SEC filings depend on a valid SEC_CONTACT_EMAIL: results cached with one are not served without one.
       tool==='sec_edgar_search'?(secConfigured(this.env)?'sec-contact':'sec-no-contact'):'',tool,canonicalCacheArgs(cacheArgs)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');

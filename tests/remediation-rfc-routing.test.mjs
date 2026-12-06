@@ -25,13 +25,13 @@ test('D05: missing RFC metadata does not turn the Datatracker timestamp into pub
 test('D05: broad RFC lookup does not fan out per result or invent dates',async()=>{
  let calls=0;
  await mock(async()=>{calls++;return json({objects:[record,{...record,name:'rfc9111',title:'HTTP Caching'}]});},async()=>{
-  const out=await techRegistrySearch({},{query:'HTTP',registry:'rfc',limit:2});assert.equal(calls,1);
+  const out=await techRegistrySearch({},{query:'HTTP',registry:'rfc',limit:2});assert.equal(calls,1);assert.equal(out.results.length,2);
   for(const row of out.results){assert.equal(row.published_date,null);assert.equal(row.publication_date_status,'not_requested_for_broad_search');}
  });
 });
 test('D18: automatic scholarly source selection is visible and truthful',async()=>{
  await mock(async url=>new URL(url).hostname==='api.openalex.org'?json({meta:{count:0},results:[]}):new Response('<feed/>',{headers:{'content-type':'application/atom+xml'}}),async()=>{
-  const out=await scholarlySearch({},{query:'latency',source:'auto'});assert.deepEqual(out.selected_sources,['openalex','arxiv']);assert.equal(out.source_selection,'auto');assert.deepEqual(out.sources.map(s=>s.source),out.selected_sources);
+  const out=await scholarlySearch({},{query:'latency',source:'auto'});assert.deepEqual(out.selected_sources,['openalex','arxiv']);assert.ok(TOOL_OUTPUT_SCHEMAS.scholarly_search.safeParse(out).success);for(const key of ['selected_sources','source_selection']){const incomplete={...out};delete incomplete[key];assert.equal(TOOL_OUTPUT_SCHEMAS.scholarly_search.safeParse(incomplete).success,false);}assert.equal(out.source_selection,'auto');assert.deepEqual(out.sources.map(s=>s.source),out.selected_sources);
  });
 });
 test('D17/D18: published MCP descriptions identify current Eurostat dataset and actual auto routing',()=>{
