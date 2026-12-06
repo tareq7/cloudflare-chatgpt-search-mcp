@@ -115,12 +115,7 @@ export function extractPageDates($,headers){
  const ld=$?jsonLdDates($):{published:null,modified:null};
  let published=ld.published?{date:ld.published,basis:'json_ld'}:$?metaDate($,PUBLISHED_META):null;
  let modified=ld.modified?{date:ld.modified,basis:'json_ld'}:$?metaDate($,MODIFIED_META):null;
- if( if(!published&&$){
-  const time=$('article time[datetime],main time[datetime]').first();
-  const day=toDay(time.attr('datetime'));
-  if(day)published={date:day,basis:'html_time_element'};
- }
- let modified=ld.modified?{date:ld.modified,basis:'json_ld'}:$?metaDate($,MODIFIED_META):null;&(!published||!modified)){
+ if($&&(!published||!modified)){
   const times=htmlTimeDates($);
   if(!published)published=times.published;
   if(!modified)modified=times.modified;
