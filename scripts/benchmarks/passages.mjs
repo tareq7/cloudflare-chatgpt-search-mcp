@@ -19,20 +19,23 @@ export const PASSAGE_METRICS=Object.freeze([{name:'hit_at_1'},{name:'hit_at_3'},
 export const claimOf=id=>String(id).split(':')[0];
 export const QUOTE_PROBES=Object.freeze({exact:true,case_and_spacing:true,typographic:true,other_document:false,altered_number:false});
 
-// The page text and the character span of every sentence of the claim's abstract.
+// The page text, the character span of every sentence of the claim's abstract,
+// and the span of the whole gold abstract (title through its last sentence).
 export function buildPage(pair,variant){
  const docs=variant==='single'?[pair.gold]:[...pair.distractors.slice(0,pair.gold_position),pair.gold,...pair.distractors.slice(pair.gold_position)];
- let content='',spans=[];
+ let content='',spans=[],gold=null;
  docs.forEach((doc,i)=>{
   if(i)content+='\n\n';
+  const start=content.length;
   content+=doc.title+'\n';
   doc.sentences.forEach((sentence,j)=>{
    if(j)content+=' ';
    if(doc===pair.gold)spans.push({start:content.length,end:content.length+sentence.length,rationale:pair.gold.rationale.includes(j)});
    content+=sentence;
   });
+  if(doc===pair.gold)gold={start,end:content.length};
  });
- return {content,title:docs[0].title,rationale:spans.filter(s=>s.rationale),docIds:docs.map(d=>d.doc_id)};
+ return {content,title:docs[0].title,rationale:spans.filter(s=>s.rationale),docIds:docs.map(d=>d.doc_id),gold};
 }
 // A sentence counts as found only when the chosen passages contain all of it.
 const covered=(sentence,windows)=>{
