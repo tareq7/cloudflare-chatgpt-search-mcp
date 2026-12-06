@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as api from '../src/providers/aggregate.js';
-import {buildCases,runCase} from '../scripts/lib/merge-workload.mjs';
+import {buildCases,runCase,checkCase} from '../scripts/lib/merge-workload.mjs';
 import {guardSample} from './fixtures/merge-scenarios.mjs';
 
 // CPU regression guard for the search merge step (docs/performance.md). It counts work
@@ -36,3 +36,14 @@ for(const c of buildCases(guardSample()).filter(c=>(c.fn==='web_search'||c.fn===
   assert.ok(chars<=6*input,'normalized '+chars+' characters for '+input+' input characters ('+(chars/input).toFixed(2)+'x): '+JSON.stringify(calls));
  });
 }
+
+// The benchmark checks each case before timing it, so a request whose providers
+// failed (and so returned early) cannot be reported as a speedup.
+test('merge-cpu workload: every case passes its pre-timing check, and a failing provider is caught',async()=>{
+ const cases=buildCases(guardSample());
+ for(const c of cases)await checkCase(api,c);
+ const c=cases.find(x=>x.fn==='web_search');
+ const [query]=Object.keys(c.providers);
+ const noTavily={...c,providers:{[query]:{...c.providers[query],tavily:null}}};
+ await assert.rejects(checkCase(api,noTavily),/provider errors|rows served/);
+});

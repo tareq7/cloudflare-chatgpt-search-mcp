@@ -12,7 +12,7 @@ import {cpus,tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {buildCases,runCase} from '../lib/merge-workload.mjs';
+import {buildCases,runCase,checkCase} from '../lib/merge-workload.mjs';
 
 const quantile=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)];
 const summary=per=>{const s=[...per].sort((a,b)=>a-b);return {median_ms:Number(quantile(s,0.5).toFixed(3)),p95_ms:Number(quantile(s,0.95).toFixed(3))};};
@@ -21,6 +21,7 @@ const describe=c=>({label:c.label,function:c.fn,candidates:c.candidates,text:c.t
 export async function measureNode(api,cases,{warmup=50,rounds=60,perRound=20}={}){
  const cpuMs=d=>(d.user+d.system)/1000,out=[];
  for(const c of cases){
+  await checkCase(api,c);
   for(let i=0;i<warmup;i++)await runCase(api,c);
   const per=[];
   for(let r=0;r<rounds;r++){const t=process.cpuUsage();for(let i=0;i<perRound;i++)await runCase(api,c);per.push(cpuMs(process.cpuUsage(t))/perRound);}
@@ -33,9 +34,9 @@ export async function measureWorkerd(src,sample,{warmup=50,rounds=30,perRound=20
  const [{build},{Miniflare,convertV4MiniflareOptions}]=await Promise.all([import('esbuild'),import('miniflare')]);
  const root=await mkdtemp(join(tmpdir(),'merge-cpu-'));let mf;
  try{
-  const entry='import * as api from '+JSON.stringify(join(src,'providers/aggregate.js'))+';import {buildCases,runCase} from '+JSON.stringify(new URL('../lib/merge-workload.mjs',import.meta.url).pathname)+';'+
+  const entry='import * as api from '+JSON.stringify(join(src,'providers/aggregate.js'))+';import {buildCases,runCase,checkCase} from '+JSON.stringify(new URL('../lib/merge-workload.mjs',import.meta.url).pathname)+';'+
    'let cases;export default {async fetch(request){const {op,sample,index,calls}=await request.json();'+
-   'if(op==="load"){cases=buildCases(sample);return Response.json(cases.map(c=>c.label));}'+
+   'if(op==="load"){cases=buildCases(sample);for(const c of cases)await checkCase(api,c);return Response.json(cases.map(c=>c.label));}'+
    'for(let i=0;i<calls;i++)await runCase(api,cases[index]);return Response.json({ok:true});}};';
   await build({stdin:{contents:entry,resolveDir:process.cwd(),loader:'js'},bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
   mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:readFileSync(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],outboundService:()=>new Response('offline benchmark',{status:503})}));

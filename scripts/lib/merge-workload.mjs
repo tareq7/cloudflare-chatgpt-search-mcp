@@ -28,17 +28,38 @@ export function buildCases(sample){
 }
 
 // Answers only the two stubbed provider endpoints; anything else is a failure.
-function stubFetch(providers){
+// served (optional) counts the rows handed out per provider.
+function stubFetch(providers,served){
  return async(url,init={})=>{
   const u=new URL(String(url?.url||url));
-  if(u.origin==='https://s.jina.ai'){const rows=providers[decodeURIComponent(u.pathname.slice(1))]?.jina;if(rows)return Response.json({code:200,data:rows});}
-  if(u.origin==='https://api.tavily.com'&&u.pathname==='/search'){const q=JSON.parse(init.body).query,rows=providers[q]?.tavily;if(rows)return Response.json({query:q,results:rows.map((r,i)=>({...r,score:1-i/100})),response_time:0.01});}
+  if(u.origin==='https://s.jina.ai'){const rows=providers[decodeURIComponent(u.pathname.slice(1))]?.jina;if(rows){if(served)served.jina+=rows.length;return Response.json({code:200,data:rows});}}
+  if(u.origin==='https://api.tavily.com'&&u.pathname==='/search'){const q=JSON.parse(init.body).query,rows=providers[q]?.tavily;if(rows){if(served)served.tavily+=rows.length;return Response.json({query:q,results:rows.map((r,i)=>({...r,score:1-i/100})),response_time:0.01});}}
   throw new Error('Offline workload tried to reach '+u.origin);
  };
 }
-export async function withStubProviders(providers,task){
- const original=globalThis.fetch;globalThis.fetch=stubFetch(providers);
+export async function withStubProviders(providers,task,served){
+ const original=globalThis.fetch;globalThis.fetch=stubFetch(providers,served);
  try{return await task();}finally{globalThis.fetch=original;}
+}
+
+// Run once before timing: a request whose providers failed returns early and
+// would look like a speedup. Every query must get all its Jina and Tavily rows,
+// with no provider error and no partial result.
+export async function checkCase(api,c){
+ if(c.fn==='mergeEvidence'||c.fn==='reconciledCandidates'){
+  const out=runCase(api,c),n=Array.isArray(out)?out.length:(out?.results||out?.candidates||[]).length;
+  if(!n)throw new Error(c.label+': the merge returned no candidates');
+  return;
+ }
+ const served={jina:0,tavily:0};
+ const out=await withStubProviders(c.providers,()=>(c.fn==='web_search'?api.webSearch:api.deepSearch)(OFFLINE_ENV,c.args),served);
+ const expected=Object.values(c.providers).reduce((t,p)=>({jina:t.jina+(p.jina?.length||0),tavily:t.tavily+(p.tavily?.length||0)}),{jina:0,tavily:0});
+ const problems=[];
+ if(out?.errors?.length)problems.push('provider errors '+JSON.stringify(out.errors).slice(0,300));
+ if(out?.partial)problems.push('partial result');
+ if(served.jina!==expected.jina||served.tavily!==expected.tavily)problems.push('rows served '+JSON.stringify(served)+', expected '+JSON.stringify(expected));
+ if(!out?.results?.length)problems.push('no results');
+ if(problems.length)throw new Error(c.label+': '+problems.join('; '));
 }
 
 // api: {mergeEvidence,reconciledCandidates,webSearch,deepSearch} from src/providers/aggregate.js.
