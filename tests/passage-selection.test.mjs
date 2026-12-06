@@ -116,6 +116,30 @@ test('verify_passages on a PDF: a quote found in one page run rules out fallback
  assert.ok(plain.passages.length>=2&&plain.passages.every(p=>p.fallback_match===true&&p.page_start===3));
 });
 
+test('verify_passages on a PDF: threshold passages of one page run leave out fallback passages of another',async()=>{
+ // Page 1 has a window with 3 of the 6 terms (the threshold); page 3 has only windows one term short.
+ const first='Alpha bravo charlie appear on page one. '+filler(20)+'.',content=first+'\n'+twoShort;
+ const url='https://example.com/mixed.pdf',page={url,content,page_map:[{page:1,start:0,end:first.length+1},{page:3,start:first.length+1,end:content.length}],document_pages:3,mapped_pages:2,unreadable_pages:[2],document_sha256:'0'.repeat(64),layout_flags:[],layout_uncertain_pages:[]};
+ assert.ok(selectPassages(twoShort,SIX).passages.every(p=>p.fallback_match===true));
+ const r=await verifyPassages({}, {url,query:SIX},{pdf:async()=>page,reader:async()=>assert.fail('Reader not needed')});
+ assert.equal(r.extraction,'pdf_text_layer');assert.ok(r.passages.length>=1);
+ assert.ok(r.passages.every(p=>!('fallback_match' in p)&&p.matched_terms>=r.minimum_matching_terms&&p.page_start===1));
+ assert.ok(TOOL_OUTPUT_SCHEMAS.verify_passages.safeParse(r).success);
+});
+
+test('passage selection default: unpunctuated text gets the overlapping grid windows and terms across offset 600',()=>{
+ const flat='storage latency '.repeat(150);
+ assert.deepEqual(ranges(selectPassages(flat,'storage latency')),[[0,900,2],[600,1500,2],[1200,2100,2]]);
+ assert.deepEqual(ranges(selectPassages(flat,'storage latency')),ranges(selectPassages(flat,'storage latency',legacy)));
+ // 4 of 8 query terms (the threshold) at offsets 582-606; charlie runs across offset 600.
+ const text='lorem '.repeat(97)+'alpha bravo charlie delta '+'lorem '.repeat(200),query='alpha bravo charlie delta echo foxtrot golf hotel';
+ assert.equal(text.slice(594,601),'charlie');
+ const r=selectPassages(text,query);
+ assert.equal(r.minimum_matching_terms,4);
+ assert.deepEqual(ranges(r).slice(0,1),[[0,900,4]]);assert.ok(!('fallback_match' in r.passages[0]));
+ assert.deepEqual(ranges(r),ranges(selectPassages(text,query,legacy)));
+});
+
 test('passage selection default: sentence-aligned windows and a marked relaxed fallback',async()=>{
  assert.deepEqual(PASSAGE_SELECTION,{terms:'base',folding:'none',weighting:'count',windows:'sentence',fallback:'relaxed'});
  const sentences='Some filler sentence goes here. '.repeat(27),evidence='Alpha bravo begins this evidence sentence and runs past the boundary at nine hundred.';

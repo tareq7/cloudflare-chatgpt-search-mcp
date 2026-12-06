@@ -123,7 +123,7 @@ Each candidate is a setting of an internal `selection` option. The legacy value 
 - K1 `terms:'content'` (legacy `'base'`): passage terms are `queryTerms(query)` minus this English function-word list. If nothing is left, use `queryTerms(query)`. `query_term_count` and `minimum_matching_terms` come from the resulting list. `queryTerms` itself is unchanged because `session.js` uses it. List: `about above after again against all also am among an any as at be because been before being below between both but by can could did do does doing during each either had has have having he her here hers him his if in is it its itself may might more most much must my neither no nor not of off on once only onto or other our ours out over own per same shall she should so some such than their theirs them then there these they those through to too toward towards under until up upon us very via we whether while who whom whose will within without would yet you your yours`.
 - K2 `folding:'plural'` (legacy `'none'`): `foldPlural(t)` applies only when `t` matches `/^[a-z]{5,}$/`. A token ending in `ies` becomes `…y`. A token ending in `s`, but not in `ss`, `us` or `is`, loses the final `s`. The fold is applied to both query terms (deduplicated afterwards) and window tokens. Because both sides fold, an exact match is never lost ("kubernetes" still matches "kubernetes").
 - K3 `weighting:'page_idf'` (legacy `'count'`): the candidate windows W are all windows generated, before thresholding. df(t) is the number of windows containing t, and weight(t) = ln(1 + |W|/df(t)). Windows are ranked by the sum of the weights of their matched terms. The threshold and `matched_terms` remain counts. Sort order: tier descending (the quote's own window 2, a window containing the quote 1, otherwise 0), then rank score, then count, then start ascending.
-- K4 `windows:'sentence'` (legacy `'grid'`): split the text into segments at sentence ends: after `[.!?]+` plus optional closing `)]"'’”` when whitespace follows, after `[。！？]`, and at `\n`. Leading whitespace is excluded from a segment. A segment longer than 600 characters is cut at absolute offsets that are multiples of 600, so unpunctuated text keeps the grid starts. Each segment starts one window covering the most whole segments that fit in 900 characters. Each segment is tokenized once, and a window's term set is the union of its segments' sets. The rule for choosing non-overlapping windows is unchanged.
+- K4 `windows:'sentence'` (legacy `'grid'`): split the text into segments at sentence ends: after `[.!?]+` plus optional closing `)]"'’”` when whitespace follows, after `[。！？]`, and at `\n`. Leading whitespace is excluded from a segment. A segment longer than 600 characters is cut at absolute offsets that are multiples of 600, so unpunctuated text keeps the grid starts. Each segment starts one window covering the most whole segments that fit in 900 characters. Each segment is tokenized once, and a window's term set is the union of its segments' sets. The rule for choosing non-overlapping windows is unchanged. (Amended after the review: windows on unpunctuated text now reach 900 characters, section 8.)
 - K5 `fallback:'relaxed'` (legacy `'none'`): applies only when nothing was chosen (no quote window and no window reaching min). Then choose up to `max_passages` windows with count ≥ max(2, min − 1), using the same sort and non-overlap rules. Each gets the additive field `fallback_match: true`. The fallback never adds anything when that bar equals min, so it never returns a single-term window.
 
 ## 4. Decision rule
@@ -165,8 +165,10 @@ The ratio of interleaved medians stays within ±2%, while absolute medians move 
 Workers Free allows 10 ms CPU per request. On this machine the query-only call takes about 7 ms. The quote call takes about 37 ms in the base code already (the quote normalization map over the whole page, plus `quoteNorm` on every window); this is existing behavior, outside this work, and the G3 guardrail only bounds the relative change.
 
 ```sh
-node scripts/benchmarks/passage-cpu.mjs $W/passages-dev.json $W/cpu.json --reference <copy of base>/src/research/passages.js [--current src/research/passages.js] [--runs 300]
+node scripts/benchmarks/passage-cpu.mjs $W/passages-dev.json $W/cpu.json --reference <copy of base>/src/research/passages.js [--current src/research/passages.js] [--runs 300] [--layouts abstracts,lines_80,...]
 ```
+
+These two scenarios on the `abstracts` page are the ones G3 used at decision time. After the review the command measures every layout and a frequent quote by default, prints the largest ratio and exits 1 when it exceeds 1.20 (section 7).
 
 ## 6. Experiments
 
@@ -221,7 +223,7 @@ F = K4 + K5 = `{terms:'base', folding:'none', weighting:'count', windows:'senten
 
 ## 7. Chosen change
 
-`PASSAGE_SELECTION` is now F. Windows start at sentence boundaries and hold as many whole sentences as fit in 900 characters. When no window reaches `minimum_matching_terms` and no quote is found, windows one term short (never fewer than 2 terms) are returned with `fallback_match: true`. The threshold, the term list, the term counts, the non-overlap rule and quote handling are unchanged. Additive output: `fallback_match` (optional boolean) in the passage schema. Fallback passages are never sent for semantic ranking, never displace threshold passages of another PDF page run, are not returned for a PDF when any page run contains the quote (see "Change after the holdout evaluation" in section 8), and are left out of the claim-verification text in `search_and_verify`. Research sessions and external evidence already require `matched_terms >= minimum_matching_terms`, so they ignore fallback passages.
+`PASSAGE_SELECTION` is now F. Windows start at sentence boundaries and hold as many whole sentences as fit in 900 characters. On text without sentence ends they are the grid windows (see "Changes after the review" in section 8). When no window reaches `minimum_matching_terms` and no quote is found, windows one term short (never fewer than 2 terms) are returned with `fallback_match: true`. The threshold, the term list, the term counts, the non-overlap rule and quote handling are unchanged. Additive output: `fallback_match` (optional boolean) in the passage schema, described there and in the `verify_passages` tool description as a weaker lead, not evidence. Fallback passages are never sent for semantic ranking, never displace threshold passages of another PDF page run, are not returned for a PDF when any page run contains the quote (see "Change after the holdout evaluation" in section 8), and are left out of the claim-verification text in `search_and_verify`. Research sessions and external evidence already require `matched_terms >= minimum_matching_terms`, so they ignore fallback passages.
 
 ### Dev before and after (48926db vs F)
 
@@ -257,14 +259,32 @@ On these single abstracts the fallback's top passage is as good as reading from 
 
 ### CPU before and after
 
-`passage-cpu.mjs`, 50,000-character page, 300 interleaved calls per module (48926db copy as reference):
+`passage-cpu.mjs`, 50,000-character page, 300 interleaved calls per module and scenario, 48926db copy as reference. The table at decision time measured only the `abstracts` layout; the review showed that sentence windows as first implemented (4c2c979) cost more on pages with many short lines, so the harness now measures six layouts and a frequent quote, and the implementation was changed (section 8, "Changes after the review"). Every ratio comes from one interleaved run; the 4c2c979 and noise columns are separate runs of the same harness.
 
-| Scenario | 48926db median (p90) | F median (p90) | ratio |
-| --- | --- | --- | --- |
-| query | 7.176 (7.610) ms | 5.720 (6.222) ms | 0.797 |
-| query_quote | 39.014 (40.657) ms | 40.211 (41.672) ms | 1.031 |
+| Scenario | 48926db median | F median (after review) | ratio after review | ratio at 4c2c979 | ratio 48926db against itself |
+| --- | --- | --- | --- | --- | --- |
+| query | 6.693 ms | 4.123 ms | 0.616 | 0.795 | 1.000 |
+| query_quote | 36.968 ms | 33.660 ms | 0.911 | 1.030 | 1.002 |
+| query_frequent_quote | 36.977 ms | 34.184 ms | 0.925 | 1.026 | 0.995 |
+| lines_80_query | 6.806 ms | 4.266 ms | 0.627 | 0.898 | 0.984 |
+| lines_80_query_quote | 36.239 ms | 33.568 ms | 0.926 | 1.247 | 0.997 |
+| lines_80_query_frequent_quote | 36.533 ms | 33.986 ms | 0.930 | 1.248 | 1.000 |
+| pdf_pages_query | 6.661 ms | 4.172 ms | 0.626 | 0.908 | 0.993 |
+| pdf_pages_query_quote | 36.355 ms | 32.863 ms | 0.904 | 1.258 | 0.997 |
+| pdf_pages_query_frequent_quote | 36.840 ms | 33.410 ms | 0.907 | 1.253 | 0.997 |
+| lines_40_query | 6.994 ms | 4.645 ms | 0.664 | 1.082 | 0.980 |
+| lines_40_query_quote | 37.417 ms | 33.866 ms | 0.905 | 1.466 | 1.001 |
+| lines_40_query_frequent_quote | 37.396 ms | 34.319 ms | 0.918 | 1.473 | 0.999 |
+| lines_20_query | 7.121 ms | 5.173 ms | 0.726 | 1.331 | 0.999 |
+| lines_20_query_quote | 37.256 ms | 34.768 ms | 0.933 | 2.046 | 0.996 |
+| lines_20_query_frequent_quote | 37.050 ms | 34.587 ms | 0.934 | 2.020 | 1.001 |
+| unpunctuated_query | 6.806 ms | 5.672 ms | 0.833 | 0.756 | 0.988 |
+| unpunctuated_query_quote | 36.470 ms | 34.548 ms | 0.947 | 0.948 | 0.995 |
+| unpunctuated_query_frequent_quote | 36.916 ms | 35.111 ms | 0.951 | 0.949 | 1.001 |
 
-Base-against-base noise is within ±2% (section 5). Sentence windows tokenize each sentence once instead of each character about 1.5 times, so the query call is about 20% faster. The quote call costs about the same; it remains above the 10 ms Workers Free limit, as in 48926db.
+Layouts (same characters, cut or padded to 50,000): `abstracts` as built (about 330 segments); `lines_80` rewrapped into 80-character lines (646 line breaks), as a PDF text layer ends each visual line with one; `pdf_pages` the same in pages of 40 lines with a page-number line and a running-head line between pages; `lines_40` and `lines_20` (1,346 and 2,917 line breaks), as `fetchPage` ends every `p`, `li`, `tr` and `div` with one; `unpunctuated` with sentence ends replaced by commas and line breaks by spaces. Scenarios: `query` (5 claims in turn), `query_quote` (each with its pair's first evidence sentence, changed like the text; in `pdf_pages` one of the five crosses a page break and is not found) and `query_frequent_quote` (quote `the`, about 390 occurrences on the page).
+
+After the review the largest ratio is 0.951, within the 1.20 guard in all 18 scenarios; at 4c2c979, 8 scenarios exceeded it (up to 2.046). Base against base stays within ±2%. The query-only call takes 4.1 to 5.7 ms, against 6.7 to 7.1 ms in 48926db and 9.9 ms at 4c2c979 on 20-character lines. The quote calls remain above the 10 ms Workers Free limit, as in 48926db; most of their cost is the whole-page quote normalization map, which this work does not change.
 
 ### Provisional targets
 
@@ -311,9 +331,29 @@ Provisional targets on the holdout: long-page top passage 0.349 (target 0.50, no
 
 An integration check found that PDF selection did not follow the K5 rule of section 6 that a found quote always disables the fallback. `selectPdfPassages` runs `selectPassages` once per run of consecutive pages, and each run only saw its own quote. When one run contained the quote but could not return it (its span exceeds the 3,000-character excerpt limit) and another run had only windows one term short, the PDF result returned those marked fallback passages, while the same text outside a PDF returned none. `selectPdfPassages` now returns no fallback passages when any run contains the quote. The change touches only PDF text layers with a quote that is found but cannot be returned, and it has no tuning parameter. The passage benchmark never builds PDF page runs, so no per-pair score can change. The holdout check was rerun once against the committed holdout baseline to confirm this: exit 0, all 13 rows change 0. The dev check also gives all 13 rows change 0.
 
+### Changes after the review (also after the holdout evaluation)
+
+The review of 4c2c979 found two defects in the sentence windows as implemented. Neither fix changes the settings of F, the threshold, the term list, the non-overlap rule or quote presence.
+
+1. CPU grew with the number of segments, not characters. Every window was normalized again for the quote (900 characters per segment), and each window re-collected the terms of all its segments. On 20-character lines the quote call took 2.05 times the 48926db median and the query-only call 1.33 times (section 7). Changes, none of which moves a per-pair score:
+   - All segments are tokenized in one pass: they are joined with U+0000, which NFKC, whitespace folding and lowercasing (including the final-sigma rule) never combine with a neighbour, so each part gives exactly the tokens it gives alone. Text that already contains U+0000 is tokenized segment by segment.
+   - Window term counts are kept with two pointers, adding the segment that enters and removing the one that leaves.
+   - A sentence window is checked for the quote only if it contains the source span of an occurrence found in the whole-text quote map, and only when the selection reaches it without a conflict with a chosen passage. Windows are still taken in the same order, so lazy checking changes no choice. Without the map (texts over its size bound) every window is a candidate, as before. Grid windows (`LEGACY_SELECTION`) are all checked, as in 48926db.
+   - `evidenceTokens` skips the CJK split for words without CJK characters. Its output is unchanged.
+2. Text without sentence ends got 600-character windows that did not overlap: pieces were cut at multiples of 600, and a window starting on a full piece could not add the next one within 900 characters. A window that starts on a piece now runs into the next piece up to 900 characters when it would otherwise stop before it, and a piece window that crosses a cut is read as one slice. Unpunctuated text therefore gets exactly the grid windows and term counts, including words that cross a multiple of 600 (new test). Pieces are now read in the single pass only when some window uses them whole, so this costs no more than the grid did.
+
+The pre-registered K4 text says pieces keep the grid starts; it did not say how far their windows reach. This is a defect fix found in review, made after the holdout evaluation, and it changes passages on text with sentences over 600 characters. Checks:
+- Dev and holdout, against the committed baselines: exit 0, every one of the 13 rows change 0. Comparing the per-pair reports with those of 4c2c979, no metric of any pair changed (209 dev and 564 holdout pairs); the fallback diagnostics are identical. The committed baselines equal the new reports in every field, so they were not rewritten.
+- Output of `selectPassages` on the 7,140 dev calls (each pair and variant, without a quote and with each quote probe, `max_passages` 1, 3 and 16): 11 differ from 4c2c979, all on the long pages of two pairs with a sentence over 600 characters; `LEGACY_SELECTION` still matches 48926db on all 7,140.
+- 18,000 calls on random text with combining marks, final sigma, Arabic, CJK, fullwidth forms, U+FEFF and U+0000, with and without quotes and with the K1, K2 and K3 settings, give the same output as 4c2c979 when no segment exceeds 600 characters, and `evidenceTokens` gives the same tokens on 6,000 random strings. On 300 random unpunctuated texts, sentence windows without the fallback return the grid passages (`max_passages` 16).
+
+Because no per-pair score moved, the holdout numbers above describe the current code. The holdout cannot confirm the changed behaviour on long unpunctuated text and short-line pages, which it barely contains (see Limitations).
+
 ## Limitations
 
 - Pages are built from SciFact abstracts. Real web pages carry navigation, boilerplate and longer, less regular text; the long-page variant approximates distractors with similar abstracts only.
-- SciFact abstracts are well punctuated, so sentence splitting is easy here. On text without sentence ends, K4 falls back to the 600-character grid starts.
+- SciFact abstracts are well punctuated, so sentence splitting is easy here, and only 16 dev and 31 holdout pairs have a sentence longer than 600 characters. On text without sentence ends, sentence windows are the grid windows (900 characters every 600, each read as one slice). A window that starts on an earlier sentence and holds the first pieces of such a run reads the pieces separately, so a word cut at a multiple of 600 counts there as two fragments; the window that starts on the piece before the cut reads it whole.
+- A sentence window counts as containing the quote only if it contains the source span of an occurrence found in the whole text (section 8). Where a window edge cuts a combining sequence or changes a final sigma, the old per-window check could report a quote the whole text does not contain there; such a window no longer does.
 - Paraphrased evidence (section 1, `evidence_paraphrase`) is out of reach for a lexical selector.
 - The fallback fires on a similar share of single pairs on both splits (dev 9.1%, holdout 8.9%), but its precision is lower on the holdout (0.76 against 0.895). Fallback passages therefore stay marked and are not counted as claim evidence.
+- The holdout has now been used to check every change after the decision. It still confirms the per-pair scores, which no later change moved, but it is no longer an untouched set: confirming the changes on text the benchmark lacks (long unpunctuated runs, short-line pages) needs a fresh, independently sourced set.

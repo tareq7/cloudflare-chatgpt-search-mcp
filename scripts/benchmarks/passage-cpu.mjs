@@ -1,13 +1,13 @@
 // CPU time per selectPassages call on a 50,000-character page built from
 // SciFact long pages, for two copies of src/research/passages.js run call by
 // call in alternation (Workers Free allows 10 ms CPU per request).
-//   node passage-cpu.mjs dev-sample.json out.json --reference <passages.js> [--current <passages.js>] [--runs 300]
+//   node passage-cpu.mjs dev-sample.json out.json --reference <passages.js> [--current <passages.js>] [--runs 300] [--layouts abstracts,lines_80,...]
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {buildPage} from './passages.mjs';
 
-export const PAGE_CHARACTERS=50000,WARMUP=30,RUNS=300;
+export const PAGE_CHARACTERS=50000,WARMUP=30,RUNS=300,CPU_GUARD=1.2;
 
 // The page and one query (with the pair's first evidence sentence as quote) per included pair.
 export function cpuPage(sample,characters=PAGE_CHARACTERS){
@@ -20,8 +20,35 @@ export function cpuPage(sample,characters=PAGE_CHARACTERS){
  if(text.length<characters)throw new Error('Sample too small for a '+characters+'-character page');
  return {text:text.slice(0,characters),calls};
 }
-export function cpuScenarios(page){
- return [{name:'query',calls:page.calls.map(c=>({text:page.text,query:c.query}))},{name:'query_quote',calls:page.calls.map(c=>({text:page.text,query:c.query,quote:c.quote}))}];
+// Layouts of the same page, each cut or padded to the same length. abstracts: as built (well
+// punctuated, one title line per abstract). lines_80: rewrapped into 80-character lines, as a
+// PDF text layer ends every visual line with a line break. pdf_pages: lines_80 in pages of 40
+// lines, with a page-number line and a running-head line between pages. lines_40 and lines_20:
+// shorter lines, as fetchPage ends every p, li, tr and div with one (lists, tables).
+// unpunctuated: sentence ends replaced by commas and line breaks by spaces (scripts without
+// sentence punctuation, run-on extractions). Quotes get the same change as the text, so they
+// are still found, except where pdf_pages puts page lines inside one.
+const wrap=(text,width)=>{let out='',line='';for(const w of text.replace(/\s+/g,' ').split(' ')){if(line&&line.length+1+w.length>width){out+=line+'\n';line=w;}else line=line?line+' '+w:w;}return out+line;};
+const sentenceStop=s=>s.replace(/[.!?]+([)\]"'\u2019\u201d]*)(?=\s|$)/g,',$1');
+export const LAYOUTS=Object.freeze({
+ abstracts:{text:t=>t,quote:q=>q},
+ lines_80:{text:t=>wrap(t,80),quote:q=>q},
+ pdf_pages:{text:t=>wrap(t,80).split('\n').map((line,i)=>i&&i%40===0?'Page '+i/40+'\nJournal of Example Studies\n'+line:line).join('\n'),quote:q=>q},
+ lines_40:{text:t=>wrap(t,40),quote:q=>q},
+ lines_20:{text:t=>wrap(t,20),quote:q=>q},
+ unpunctuated:{text:t=>sentenceStop(t).replace(/\n+/g,' '),quote:sentenceStop},
+});
+// Scenarios per layout: query (the claims in turn), query_quote (each with its pair's first
+// evidence sentence as quote) and, with frequent, query_frequent_quote (FREQUENT_QUOTE, which
+// occurs hundreds of times on the page). Names carry a <layout>_ prefix except for abstracts.
+export const FREQUENT_QUOTE='the';
+export function cpuScenarios(page,{layouts=['abstracts'],frequent=false}={}){
+ return layouts.flatMap(name=>{
+  const layout=LAYOUTS[name];if(!layout)throw new Error('Unknown layout '+name);
+  const text=layout.text(page.text).slice(0,page.text.length).padEnd(page.text.length,' x'),prefix=name==='abstracts'?'':name+'_';
+  return [{name:prefix+'query',calls:page.calls.map(c=>({text,query:c.query}))},{name:prefix+'query_quote',calls:page.calls.map(c=>({text,query:c.query,quote:layout.quote(c.quote)}))},
+   ...(frequent?[{name:prefix+'query_frequent_quote',calls:page.calls.map(c=>({text,query:c.query,quote:FREQUENT_QUOTE}))}]:[])];
+ });
 }
 const quantile=(xs,p)=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.min(s.length-1,Math.ceil(p*s.length)-1)];};
 const r4=x=>Math.round(x*1e4)/1e4;
@@ -45,12 +72,16 @@ export async function loadSelection(path,i){return (await import(pathToFileURL(r
 
 if(process.argv[1]?.endsWith('passage-cpu.mjs')){
  const argv=process.argv.slice(2),flag=name=>{const i=argv.indexOf(name);if(i<0)return undefined;const v=argv[i+1];if(!v)throw new Error(name+' requires a value');argv.splice(i,2);return v;};
- const referencePath=flag('--reference'),currentPath=flag('--current')??'src/research/passages.js',runs=Number(flag('--runs')??RUNS);
+ const referencePath=flag('--reference'),currentPath=flag('--current')??'src/research/passages.js',runs=Number(flag('--runs')??RUNS),layouts=(flag('--layouts')??Object.keys(LAYOUTS).join(',')).split(',');
  const [input,output]=argv;
- if(!input||!output||!referencePath||!(runs>0))throw new Error('Usage: passage-cpu.mjs dev-sample.json out.json --reference passages.js [--current passages.js] [--runs 300]');
+ if(!input||!output||!referencePath||!(runs>0))throw new Error('Usage: passage-cpu.mjs dev-sample.json out.json --reference passages.js [--current passages.js] [--runs 300] [--layouts '+Object.keys(LAYOUTS).join(',')+']');
  const page=cpuPage(JSON.parse(readFileSync(input,'utf8')));
  const modules=[{name:'reference',path:referencePath,selectPassages:await loadSelection(referencePath,0)},{name:'current',path:currentPath,selectPassages:await loadSelection(currentPath,1)}];
- const result={schema:1,benchmark:'passage-selection-cpu',page_characters:page.text.length,queries:page.calls.length,modules:modules.map(m=>({name:m.name,path:m.path})),...measureSelectionCpu({modules,scenarios:cpuScenarios(page),runs})};
+ const result={schema:1,benchmark:'passage-selection-cpu',page_characters:page.text.length,queries:page.calls.length,layouts,frequent_quote:FREQUENT_QUOTE,modules:modules.map(m=>({name:m.name,path:m.path})),...measureSelectionCpu({modules,scenarios:cpuScenarios(page,{layouts,frequent:true}),runs})};
  for(const [name,s] of Object.entries(result.scenarios))console.log(name+': reference median '+s.modules.reference.median_ms+' ms (p90 '+s.modules.reference.p90_ms+'), current median '+s.modules.current.median_ms+' ms (p90 '+s.modules.current.p90_ms+'), ratio '+s.ratio_of_medians.current);
+ // The guard (docs/passage-selection.md): at most 1.20 times the reference median in every scenario.
+ result.max_ratio=Math.max(...Object.values(result.scenarios).map(s=>s.ratio_of_medians.current));
+ console.log('max ratio '+result.max_ratio+' (guard '+CPU_GUARD+'): '+(result.max_ratio<=CPU_GUARD?'pass':'FAIL'));
+ if(result.max_ratio>CPU_GUARD)process.exitCode=1;
  writeFileSync(output,JSON.stringify(result,null,1)+'\n');
 }
