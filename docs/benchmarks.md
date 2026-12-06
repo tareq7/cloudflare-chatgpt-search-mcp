@@ -11,6 +11,7 @@ These benchmarks score the MCP's own steps on labeled public data. They never ca
 | MIRACL ranking (`miracl-ranking.mjs`) | `mergeEvidence` on dataset-provided candidates, Arabic, English, French | MTEB MIRACLReranking | development, holdout, fresh |
 | Ranking ablation (`ranking-ablation.mjs`) | each signal of the `mergeEvidence` order, blend/cap/prior grids, deduplication and recorded Jina rankings | the BEIR and MIRACL samples above | development via `ablate`; holdout and fresh only via `confirm` |
 | D21 portable replay (`d21-replay-ingest.mjs`) | ingest of recorded provider results into a judged pool; no scoring of its own | 30 hand-written queries (`d21-manifest.json`) and replay files recorded against them | development 15; holdout 15, only with `--holdout` |
+| D21 collection orchestration (`d21-collect.mjs`) | request planning, pre-dispatch budget and entitlement checks, Brave sanitizing, replay export and a per-dimension report; no scoring of its own | the D21 manifest; mocked runs use the synthetic transport only | development 15 by default; holdout only with `--holdout` at every step |
 
 The ranking ablation, its pre-registered decision rule and its results are in [ranking-ablation.md](ranking-ablation.md).
 
@@ -33,6 +34,85 @@ The CPU cost of the merge step is measured separately (`merge-cpu.mjs`, no basel
 **Brave: aggregate counts only.** A Brave record carries `aggregate: {result_count, distinct_domain_count}` and nothing else. Ingest rejects a record that has any other key (`url`, `urls`, `title`, `snippet`, `description`, `results`, `extra_snippets`, `ranking`, domain lists) or a non-integer count, and its error messages do not quote the record. The whole replay is validated before anything is written, so the CLI writes no output and exits non-zero when a record is rejected. The pool keeps Brave data only under `provider_aggregates.brave`.
 
 **Ingest.** `node scripts/benchmarks/d21-replay-ingest.mjs --replay <recorded.json> --output <pool.json>` reads recorded data only. It installs a `fetch` guard and makes no provider call. It checks that the replay names this manifest (benchmark, version, `content_sha256`). It also checks that every record names a known query ID with the matching `query_sha256` and a provider in the manifest allowlist, with no duplicate query/provider pair. Rankings and judgment document identifiers must use canonical http(s) URLs without credentials; empty rankings are accepted. Self-declared independent-human replay labels are refused pending trusted provenance. Unknown keys are refused at every level. Holdout records are refused unless `--holdout` is passed. The output is a judged pool (`scripts/lib/judgments.mjs`). Ingest rejects any scored query missing any included ranked provider ranking; ablation items preserve the same cutoff as the judged pool. `rankings` holds the replay's `ranking_provider`, and `rankings_by_provider` holds every ranked provider. Score the output with `judged-pool.mjs --pool <pool.json>`. `toAblationItems` in `scripts/lib/replay-ingest.mjs` turns the same pool into items for `offlineEvaluate` in `ranking-ablation.mjs`. `npm run benchmark:d21-manifest` validates the manifest. The format is shown in `tests/fixtures/d21-replay.synthetic.json`, whose rankings and grades are synthetic test values, not provider output or human judgments. With 5 queries per cell, one query moves a per-language split mean by up to 0.2, so D21 checks portability and accounting. It does not have the statistical power to compare rankings.
+
+## D21 collection orchestration
+
+`scripts/benchmarks/d21-collect.mjs` (library: `scripts/lib/d21-collection.mjs`, `scripts/lib/d21-report.mjs`) turns the D21 manifest into a request plan, runs the plan through an injected backend, exports the recorded data in the replay format above and reports on it. **No live collection has been performed.** The repository ships no live transport: the CLI collects only with `--mock`, which uses the synthetic transport (`scripts/lib/d21-synthetic-transport.mjs`, generated results on `example.org` hosts). A real collection needs a separately authorized run. That run must declare and verify free-plan entitlements and inject its own transport through the library.
+
+**Plan.** `buildRequestPlan(manifest, config, {splits})` is pure and deterministic. It verifies the manifest hashes first. It then lists one request per query and provider, in manifest query order and then config provider order. Each request carries the query ID and hash, language, split, provider, backend kind, `max_results` and the declared cost it will reserve. The plan carries the budgets and planned totals, and `plan_sha256` over its own content. The provider config (`tests/fixtures/d21-provider-config.mock.json` shows the format) must declare each manifest provider once, with:
+
+- a backend: `direct` or `remote_mcp`;
+- `max_results` within the API or MCP tool limit: Brave 20, Tavily 20, Jina 16;
+- a full `cost_per_request`;
+- an `entitlement` of `{plan, paygo}`, with the same rules as replay `plans`.
+
+The plan fails closed in these cases:
+
+- a counter the provider is metered on is declared as 0 (an undeclared upstream cost);
+- the plan is paygo, paid or unknown;
+- the planned totals exceed a budget.
+
+Splits default to dev; holdout needs `--holdout`. `verifyPlan` rebuilds the plan from the manifest and the plan's own provider declarations. It refuses any edited, reordered or stale plan.
+
+**Backends.** `createDirectBackend(provider, transport)` uses a provider adapter with a symbolic endpoint (`brave.web_search`, `tavily.search`, `jina.rerank`). The transport's `send({provider, endpoint, params})` resolves to `{status, body, usage}`. `createRemoteMcpBackend(provider, transport)` calls this server's tools (`brave_search`, `tavily_search`, `jina_rerank`). The transport's `callTool({name, arguments})` resolves to `{result, usage}`. Neither has a default transport, and the code holds no endpoint address or credential. Jina is a reranker: it orders the candidates that the ranked search provider named in `candidates_from` (Tavily; never Brave) returned for the same query. Candidate titles and snippets stay in memory only until that rerank, and records keep URLs only.
+
+**Before each dispatch.** The collector does two checks, in this order:
+
+1. It asks the injected `entitlement(provider)` for the current plan. The answer must be a known no-charge plan, with `paygo: false`, and equal to the plan's declaration.
+2. It reserves the request's declared cost against the budgets, less the stated prior usage.
+
+Prior usage is required: `--fresh-budget` or `--prior-usage <usage.json>`. If either check fails, the request is recorded as `refused` and never reaches the transport. The run then halts. After dispatch, the reservation is settled with the usage the transport metered. These cases abort the run, and an aborted collection is never exported:
+
+- usage that is missing or unparseable (`usage_unknown`, charged at the full reservation);
+- usage above the reservation (`usage_exceeds_reservation`, still charged, so the overrun is on record).
+
+A transport that throws is recorded as `transport_error` and charged at its reservation. Errors are recorded by class only, never by message.
+
+**Brave and labels.** Brave responses are reduced to `{result_count, distinct_domain_count}` as soon as they are parsed. No Brave URL, title or snippet is kept in memory-held records or written to any file. Reading a collection back refuses Brave records with any other field. The collector emits no relevance labels. `export` copies judgments unchanged from an existing judged source, a replay or judged pool file, passed as `--judgments`. The source's `judgment_origin` must be `synthetic_fixture` or `public_qrels`. `independent_human` and assessors that declare `kind: "human"` or `independent: true` are refused as self-declared provenance.
+
+**Export.** `export` writes only the fields the strict ingest allows:
+
+- query ID and hash, and provider;
+- metered usage;
+- canonical URLs for ranked providers;
+- aggregate counts for Brave;
+- plans from the declared entitlements.
+
+It then checks its own output with `ingestReplay`. A partial collection (errors, skips or a halt) needs `--allow-partial`, and the export then says in `limitations` what is missing and what it cost. Holdout needs `--holdout`. The ingest CLI accepts the exported file unchanged.
+
+**Report.** `report` prints one table for each of authority, relevance, latency, reliability and resource usage, followed by an "Unsupported / not measured" section. The tables cover:
+
+- **Authority:** host categories of recorded ranked URLs from `src/core/source-kind.js`. These are hints, not accuracy.
+- **Relevance:** judged-pool scoring per ranked provider and language. It needs the pool ingested from this collection's export, and refuses any other pool.
+- **Latency:** nearest-rank percentiles of dispatched requests.
+- **Reliability:** planned, dispatched, ok, error, refused, skipped and zero-result counts.
+- **Resource usage:** budget, prior, planned, spent and remaining for each counter.
+
+No composite or weighted score is computed. The unsupported section lists at least:
+
+- Brave relevance and authority;
+- human-judged relevance;
+- statistical significance;
+- answer quality, citation accuracy and freshness;
+- billed cost;
+- live latency, for synthetic runs;
+- holdout, when it was not collected.
+
+Commands for a mocked run, from the repository root:
+
+```sh
+node scripts/benchmarks/d21-collect.mjs plan --config tests/fixtures/d21-provider-config.mock.json --output /tmp/d21-plan.json
+node scripts/benchmarks/d21-collect.mjs collect --plan /tmp/d21-plan.json --mock --fresh-budget --output /tmp/d21-collection.json
+node scripts/benchmarks/d21-collect.mjs export --collection /tmp/d21-collection.json --judgments tests/fixtures/d21-replay.synthetic.json --output /tmp/d21-replay.json
+node scripts/benchmarks/d21-replay-ingest.mjs --replay /tmp/d21-replay.json --output /tmp/d21-pool.json
+node scripts/benchmarks/d21-collect.mjs report --collection /tmp/d21-collection.json --pool /tmp/d21-pool.json
+```
+
+Every output is byte-stable for the same inputs. The synthetic run uses a fake clock and the fixed timestamp `2000-01-01T00:00:00Z`. `collect` writes the collection even when the run halts or aborts, for audit, and then exits non-zero. Limitations:
+
+- The numbers from a mocked run are generated test values. Its latencies are not live, and its relevance uses the synthetic fixture labels, not human judgments.
+- The transport contract requires each transport to meter the usage of the one upstream request it makes. A real transport must report what the provider charged, not echo the declaration.
+- The entitlement callback in a mocked run returns the config's declaration. A real run must check the provider account.
 
 ## Regression rule
 
