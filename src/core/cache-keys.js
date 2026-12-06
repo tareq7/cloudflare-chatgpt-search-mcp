@@ -23,3 +23,7 @@ export async function sha256Hex(value){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value)));
  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
 }
+
+// Namespace only changed response contracts; unrelated provider caches retain
+// their previous keys when VERSION and RELEASE_COMMIT are unchanged.
+export const cacheNamespace=tool=>['tech_registry_search','scholarly_search','fetch_page','fetch','batch_read','search_and_verify','deep_search'].includes(tool)?'search-cache-v15':'search-cache-v14';

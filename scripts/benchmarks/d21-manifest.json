@@ -1,0 +1,247 @@
+{
+ "schema": 1,
+ "benchmark": "d21-portable",
+ "version": 1,
+ "description": "Portable D21 benchmark query set: 30 search queries (10 English, 10 Arabic, 10 French), 5 development and 5 holdout per language, with declared provider budgets for recording replay data. Results are recorded once, offline replay only; this file carries no results or judgments.",
+ "license": "CC0-1.0",
+ "query_origin": "Hand-authored for D21 on 2026-12-06, independently of the ranking code, and checked to be disjoint from every committed query set (tests/d21-benchmark-manifest.test.mjs). Not sampled from logs or user traffic.",
+ "limitations": [
+  "30 queries: one query changes a per-language split mean by up to 0.2, so D21 is a smoke and portability check, not a statistically powered comparison.",
+  "Queries are general-interest topics written by one author; they do not represent production query mix.",
+  "The holdout split here is new and separate from the existing BEIR, MIRACL, SciFact and source-choice holdouts, which D21 does not use or change."
+ ],
+ "languages": [
+  "en",
+  "ar",
+  "fr"
+ ],
+ "splits": [
+  "dev",
+  "holdout"
+ ],
+ "per_cell": 5,
+ "providers": [
+  "brave",
+  "tavily",
+  "jina"
+ ],
+ "budgets": {
+  "max_upstream_searches": 100,
+  "max_tavily_credits": 30,
+  "max_jina_reranks": 30,
+  "max_cost_usd": 0
+ },
+ "queries": [
+  {
+   "id": "d21-en-dev-01",
+   "language": "en",
+   "split": "dev",
+   "query": "how HTTP/3 congestion control differs from TCP",
+   "sha256": "fc9e61a91db093e7ef7f0ad793dd090acb70b44d0c1080c02aeb71dcca3961bb"
+  },
+  {
+   "id": "d21-en-dev-02",
+   "language": "en",
+   "split": "dev",
+   "query": "WebAssembly component model standardization status",
+   "sha256": "219d2d5136ccb89751b333afee92c72d791dcfe52e1f5f2d011a25f079161e66"
+  },
+  {
+   "id": "d21-en-dev-03",
+   "language": "en",
+   "split": "dev",
+   "query": "sodium-ion battery energy density compared with lithium iron phosphate",
+   "sha256": "c8563ae1af7ffd0187dc2fe9b1a9eb9edde4e7591929003f21f9b5b74321ecb0"
+  },
+  {
+   "id": "d21-en-dev-04",
+   "language": "en",
+   "split": "dev",
+   "query": "Rust two-phase borrows explained",
+   "sha256": "320856cc1d6097c41afa64568288f453937eb66f8a3065d6bb9d68754533be61"
+  },
+  {
+   "id": "d21-en-dev-05",
+   "language": "en",
+   "split": "dev",
+   "query": "OpenTelemetry semantic conventions for database spans",
+   "sha256": "c067cba1059987d34a23fd918de8d7724f820f405c03c36fe7b7675499e68e50"
+  },
+  {
+   "id": "d21-en-holdout-01",
+   "language": "en",
+   "split": "holdout",
+   "query": "PostgreSQL logical replication conflict handling",
+   "sha256": "e014da83a9a062f61031197eedb736d742e4415aae8b6c4c5aac39a113ac5797"
+  },
+  {
+   "id": "d21-en-holdout-02",
+   "language": "en",
+   "split": "holdout",
+   "query": "coral reef bleaching sea temperature threshold",
+   "sha256": "813ce5abdbe6c0620d7a9990bf9addd5d84be1ff9e78142ebf2fa761bbc6d30b"
+  },
+  {
+   "id": "d21-en-holdout-03",
+   "language": "en",
+   "split": "holdout",
+   "query": "IPv6 adoption rate by country",
+   "sha256": "c0cdef6f0ab3f3ca5525d64d4e54adf551159e8d424c11a71dceee0aa8a390c9"
+  },
+  {
+   "id": "d21-en-holdout-04",
+   "language": "en",
+   "split": "holdout",
+   "query": "Unicode normalization forms NFC versus NFKC",
+   "sha256": "b87085eec7ced56387abbc296045a6c81f25a682497221ba97fd0420a676ea0e"
+  },
+  {
+   "id": "d21-en-holdout-05",
+   "language": "en",
+   "split": "holdout",
+   "query": "measles vaccine two-dose effectiveness",
+   "sha256": "565d93d98d47ad56ffa19fa46fd91d03cebce6d44ce897589734730aaca88570"
+  },
+  {
+   "id": "d21-ar-dev-01",
+   "language": "ar",
+   "split": "dev",
+   "query": "متطلبات تأشيرة العمل في كندا",
+   "sha256": "6e6384ba0aafb03c61b545882bb86f02af46dee7007d650b1c2553ed8ddee18d"
+  },
+  {
+   "id": "d21-ar-dev-02",
+   "language": "ar",
+   "split": "dev",
+   "query": "فوائد زيت الزيتون لصحة القلب",
+   "sha256": "9504b3dc6e78cd6393dcb2fa59402ed09fe1250cc655d534f154153b4ad89cdd"
+  },
+  {
+   "id": "d21-ar-dev-03",
+   "language": "ar",
+   "split": "dev",
+   "query": "تاريخ مكتبة الإسكندرية القديمة",
+   "sha256": "82bd4ef145a2b42b31da1e2d847aee1a8a6691b2dcf0f9c5a16dc6a1739963ea"
+  },
+  {
+   "id": "d21-ar-dev-04",
+   "language": "ar",
+   "split": "dev",
+   "query": "طريقة حساب زكاة الذهب",
+   "sha256": "48224823b6d8d2fe2216263e4fbc9fe432b8cd7da983e79dc66f152a7d3dd3d6"
+  },
+  {
+   "id": "d21-ar-dev-05",
+   "language": "ar",
+   "split": "dev",
+   "query": "أسباب ارتفاع أسعار القهوة عالميا",
+   "sha256": "f3a7db22944910f1e55ac973b71a796944f8710628559143133e46fb2853c74e"
+  },
+  {
+   "id": "d21-ar-holdout-01",
+   "language": "ar",
+   "split": "holdout",
+   "query": "طاقة الرياح البحرية في المغرب",
+   "sha256": "3823da6593fa29f795b02951a7c82efeb618a1455132d9b494f08d5869bf2e43"
+  },
+  {
+   "id": "d21-ar-holdout-02",
+   "language": "ar",
+   "split": "holdout",
+   "query": "أعراض نقص فيتامين د عند الأطفال",
+   "sha256": "e4e959a60a3099567e35bac75862647234b108cae6c471a2a687fe2b87e98692"
+  },
+  {
+   "id": "d21-ar-holdout-03",
+   "language": "ar",
+   "split": "holdout",
+   "query": "شروط القبول في الجامعات الألمانية",
+   "sha256": "ec3bafbebd087463caf361c098143268d8fb0963154eb84d72e62cfd7b1a4377"
+  },
+  {
+   "id": "d21-ar-holdout-04",
+   "language": "ar",
+   "split": "holdout",
+   "query": "تحلية مياه البحر بالطاقة الشمسية",
+   "sha256": "a666aab9eefa693b660ffa8ebadc44a4275b61a7b005056b2b163f65e5a21232"
+  },
+  {
+   "id": "d21-ar-holdout-05",
+   "language": "ar",
+   "split": "holdout",
+   "query": "قواعد الإعراب في اللغة العربية للمبتدئين",
+   "sha256": "76704d693f147f8537e0893323d257acb4b052b1f73af149c46cc283032eae55"
+  },
+  {
+   "id": "d21-fr-dev-01",
+   "language": "fr",
+   "split": "dev",
+   "query": "réforme des retraites âge légal de départ",
+   "sha256": "79e234c0af7b2dfe81551afb8ea16c15976808d7ec510719bb114f54bf3a750b"
+  },
+  {
+   "id": "d21-fr-dev-02",
+   "language": "fr",
+   "split": "dev",
+   "query": "recette traditionnelle du cassoulet de Castelnaudary",
+   "sha256": "597a9da4ebb56a67af159c149341a7e3a085834cfdeaa7f1d1d7b5729e87ebc2"
+  },
+  {
+   "id": "d21-fr-dev-03",
+   "language": "fr",
+   "split": "dev",
+   "query": "restauration de la cathédrale Notre-Dame de Paris charpente",
+   "sha256": "0afc50fbd8b03ce029ff92788c4d2232a71033030701eb34909e23cc4a88b3bc"
+  },
+  {
+   "id": "d21-fr-dev-04",
+   "language": "fr",
+   "split": "dev",
+   "query": "mise en service du réacteur EPR de Flamanville",
+   "sha256": "d048369d82db4cd3966ba41ea0f6d566f96e8079c76b53eb680e87d79e60cdf9"
+  },
+  {
+   "id": "d21-fr-dev-05",
+   "language": "fr",
+   "split": "dev",
+   "query": "restitution du dépôt de garantie par le bailleur délai légal",
+   "sha256": "c044283ddd4ee43bbd3e3739a030a9f072e65d3fcf1daa8f686df6dc147c5328"
+  },
+  {
+   "id": "d21-fr-holdout-01",
+   "language": "fr",
+   "split": "holdout",
+   "query": "méthode des prévisions saisonnières de Météo-France",
+   "sha256": "a0a8f95459d91a6340466ee9a59f33d334dd53c0ed6b89813c7b29865efc1c45"
+  },
+  {
+   "id": "d21-fr-holdout-02",
+   "language": "fr",
+   "split": "holdout",
+   "query": "taux de chômage des jeunes en Belgique",
+   "sha256": "e44a2b5eba6581720f0ac5e8f2224ca73ab5e877ed807fb37e46252684c966ef"
+  },
+  {
+   "id": "d21-fr-holdout-03",
+   "language": "fr",
+   "split": "holdout",
+   "query": "conditions d'éligibilité à MaPrimeRénov'",
+   "sha256": "4fffc56e9401aea09f8049c0f750da518e24eaa3af416f89a75599d2e3b16597"
+  },
+  {
+   "id": "d21-fr-holdout-04",
+   "language": "fr",
+   "split": "holdout",
+   "query": "biodiversité des zones humides de Camargue",
+   "sha256": "8aac5bdd3a99a8647e00e372b8d0f39f69a4edcfe94508993607ae66f28bf634"
+  },
+  {
+   "id": "d21-fr-holdout-05",
+   "language": "fr",
+   "split": "holdout",
+   "query": "préparation au DELF B2 français langue étrangère",
+   "sha256": "642f5399051bf41e70a4352c8ff8b53da61bb4c1defcd536f1d8011548bad8e7"
+  }
+ ],
+ "content_sha256": "4aa4e4414b27678d3d706a4d8572f7359d8dfa401b68af1f44dfcab1af9ba851"
+}

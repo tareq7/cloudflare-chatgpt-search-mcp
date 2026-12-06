@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeQueryForKey,canonicalCacheArgs} from '../src/core/cache-keys.js';
+import {normalizeQueryForKey,canonicalCacheArgs,cacheNamespace} from '../src/core/cache-keys.js';
 
 test('cache keys fold whitespace only; case and Unicode forms keep distinct entries',()=>{
  assert.equal(normalizeQueryForKey('  a \t b\n\nc  '),'a b c');
@@ -19,3 +19,5 @@ test('canonical cache arguments are order-independent and normalize only query t
  const polluted=JSON.parse('{"__proto__":{"polluted":true},"query":" a  b "}');
  assert.equal(canonicalCacheArgs(polluted).query,'a b');assert.equal({}.polluted,undefined,'no prototype pollution');
 });
+
+test('cache migration isolates changed response contracts without evicting unrelated searches',()=>{for(const tool of ['tech_registry_search','scholarly_search','fetch_page','fetch','batch_read','search_and_verify','deep_search'])assert.equal(cacheNamespace(tool),'search-cache-v15',tool);for(const tool of ['tavily_search','tavily_usage','jina_search','web_search','github_search','archive_search'])assert.equal(cacheNamespace(tool),'search-cache-v14',tool);});

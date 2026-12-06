@@ -82,7 +82,7 @@ export function qrels(validated){
  for(const p of pairs.values()){
   const sorted=[...p.grades].sort((a,b)=>a-b),grade=sorted[Math.floor((sorted.length-1)/2)];
   if(sorted.length>1){multi++;if(sorted[0]===sorted.at(-1))exact++;else disagreements++;}
-  if(!byQuery.has(p.query_id))byQuery.set(p.query_id,{});
+  if(!byQuery.has(p.query_id))byQuery.set(p.query_id,Object.create(null));
   byQuery.get(p.query_id)[p.document]=grade;
  }
  return {byQuery,agreement:{pairs:pairs.size,multiply_judged_pairs:multi,exact_agreement_pairs:exact,disagreement_pairs:disagreements,exact_agreement_rate:multi?exact/multi:null}};
