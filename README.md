@@ -16,7 +16,7 @@ These are listed by default. Connected clients also receive short server instruc
 | fetch_page | Fast direct HTML/text/JSON/XML extraction with JSON-LD/meta/canonical/DOI metadata |
 | batch_read | Read 2–4 public pages (`provider: "direct" \| "jina" \| "auto"`) |
 | research_start / research_next / research_status / research_stop | Persistent owner-scoped research: start a job, follow `next_call` until the status is `complete` or `exhausted`, read it, or cancel it (`delete: true` also removes it) |
-| scholarly_search / crossref_verify | Papers from OpenAlex, arXiv and Europe PMC (`start_year`/`end_year`); DOI metadata and retraction notices |
+| scholarly_search / crossref_verify | Papers from OpenAlex and arXiv in auto mode; Europe PMC explicitly (`start_year`/`end_year`); DOI metadata and retraction notices |
 | wiki_lookup | Multilingual Wikipedia summaries, cross-language links and Wikidata ids |
 | sec_edgar_search | US SEC EDGAR full-text filings (needs `SEC_CONTACT_EMAIL`) and GLEIF LEI entity lookup |
 | tech_registry_search | OSV.dev vulnerabilities, npm, PyPI and IETF RFC metadata |
