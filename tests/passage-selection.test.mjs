@@ -167,3 +167,23 @@ test('search_and_verify: fallback-only passages give the same claim verification
  assert.deepEqual(fallback.claim_verification,none.claim_verification);
  assert.notDeepEqual(strict.claim_verification,none.claim_verification);
 });
+
+// segmentHitsOf tokenizes all sentence segments in one pass, joined with U+0000, and
+// credits each hit to its segment by counting the delimiters. Each returned window's
+// matched_terms must equal the query terms that its own text contains, also on text
+// where joining could change tokens (final sigma, a combining mark starting a segment,
+// CJK and Arabic) and on text that already contains U+0000 (read segment by segment).
+test('passage selection: one-pass segment tokenization gives each window the terms of its own text',async()=>{
+ const {evidenceTokens,queryTerms}=await import('../src/research/passages.js');
+ const segments=['ΟΔΟΣ ΣΟΦΟΣ.','\u0301accent marks start here.','东京大学的研究成果。','مدينة الرياض عاصمة.','Storage latency rose.','Benchmark results differ.','Το σύστημα ΟΔΟΣ.'];
+ const query='οδος σοφος accent 东京 研究 الرياض عاصمة storage latency benchmark σύστημα';
+ const q=queryTerms(query);
+ for(const text of [Array(6).fill(segments.join('\n')).join('\n'+filler(150)+'.\n'),Array(6).fill(segments.join('\n')+'\u0000').join('\n'+filler(150)+'.\n')]){
+  const r=selectPassages(text,query,{max_passages:40,selection:PASSAGE_SELECTION});
+  assert.ok(r.passages.length>=3,'several windows returned');
+  for(const p of r.passages){
+   const own=new Set(evidenceTokens(text.slice(p.start,p.end)));
+   assert.equal(p.matched_terms,q.filter(t=>own.has(t)).length,JSON.stringify([p.start,p.end,text.includes('\u0000')]));
+  }
+ }
+});
