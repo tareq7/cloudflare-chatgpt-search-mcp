@@ -4,6 +4,8 @@ This study asks why `mergeEvidence` (src/providers/aggregate.js), the step that 
 
 Script: `scripts/benchmarks/ranking-ablation.mjs` (tests: `tests/ranking-ablation.test.mjs`). It runs offline: all scoring runs inside `withoutNetwork`, so no search, reading or reranking provider is called. Jina results come from rankings recorded earlier (`scripts/benchmarks/miracl-jina-v35-rankings.json`).
 
+Outcome: the development data selected a saturating lexical factor (cap at L=0.3). It raised BEIR holdout nDCG@10 from 0.656 to 0.705, but lowered the MIRACL holdout French score by 0.016, which fails the confirmation gate fixed before the run. The change was reverted, so the ranking code is unchanged and the baselines are not rewritten. Neither provisional target (BEIR development 0.655, holdout 0.719) is met by the unchanged code (0.618 and 0.656) or by the tested change (0.649 and 0.705).
+
 ## Findings
 
 The lexical factor in the final sort causes the degradation. With one provider list, `rank_score` is `1/(60+i+1)`, which varies only 1.25 times across 16 positions, while the lexical factor `0.45+0.70*L` varies 2.56 times (0.45 to 1.15). Lexical overlap can therefore reorder the list almost freely, and on these candidates it is a weaker signal than the input order:
@@ -51,6 +53,19 @@ node scripts/benchmarks/ranking-ablation.mjs ablate --beir beir-dev.json --mirac
   --jina-rankings scripts/benchmarks/miracl-jina-v35-rankings.json --jina-report scripts/benchmarks/miracl-jina-v35-report.json \
   --base-beir base-beir-dev.json --base-miracl base-miracl-dev.json --output ablation-dev.json --markdown ablation-dev.md
 node scripts/benchmarks/ranking-ablation.mjs cpu --beir beir-dev.json --label before --output cpu-before.json --markdown cpu-before.md
+```
+
+Confirmation (run once; to reproduce the tested change, check out 16f1be8, where `src` and `CURRENT_CONFIG` carry the cap; on later commits `confirm` reports "no change under test"):
+
+```
+python3 scripts/benchmarks/beir.py --cache <beir-cache> --output beir-holdout.json --holdout
+python scripts/benchmarks/miracl.py --holdout --cache <miracl-cache> --output miracl-holdout.json
+python scripts/benchmarks/miracl.py --fresh ar,en,fr --fresh-size 32 --cache <miracl-cache> --output miracl-fresh.json
+git show 48926db:scripts/benchmarks/beir-holdout-baseline.json > base-beir-holdout.json
+git show 48926db:scripts/benchmarks/miracl-holdout-baseline.json > base-miracl-holdout.json
+node scripts/benchmarks/ranking-ablation.mjs confirm --beir beir-holdout.json --miracl miracl-holdout.json --miracl-fresh miracl-fresh.json \
+  --reserved miracl-dev.json --reserved miracl-holdout.json --base-beir base-beir-holdout.json --base-miracl base-miracl-holdout.json \
+  --output confirm.json --markdown confirm.md
 ```
 
 ## Variants
@@ -136,9 +151,73 @@ BEIR development with the cap is 0.649, below the provisional target of 0.655 (t
 
 The cap has a sharp edge on BEIR: tau=0.35 gives 0.630 on BEIR (FiQA 0.503) against 0.649 at 0.3. Lexical scores take a few discrete values per query (multiples of `0.755/q` for content matches), so moving tau across one of them changes many queries at once. The holdout confirmation below tests whether the gain at 0.3 carries over.
 
+### Tested change (reverted after the confirmation)
+
+Commit 4fb7c23 changed the `mergeEvidence` sort to `rank_score * (0.45 + 0.70 * min(1, lexical_relevance / 0.3))`. A row whose lexical score reaches 0.3 got the full factor 1.15, so rows that match the query reasonably well kept their upstream order; rows below 0.3 were still demoted in proportion to their overlap. For a query of `q` terms, 0.3 corresponds to about 40% of the terms found in the content, or 30% in the title. The reported `rank_score` (RRF, k=60) and `lexical_relevance` were unchanged. It passed every existing test (`npm test` 972/972 with three new cases in `tests/merge-ranking.test.mjs`, `npm run test:runtime`, `npm run benchmark`, `npm run benchmark:sources`), so no fallback candidate was needed. With the change, `ablate` reproduced the new `mergeEvidence` on all 458 parity cases and its `current` scores equalled the cap tau=0.3 scores of the decision run on every query; against the new code the same rule found no further candidate justified. Commit 7686f4e reverts it (see Confirmation).
+
+CPU time per call before the change and with it (same host and method as above; bound: p95 with the change at most p95 before × 1.10 + 0.05 ms, met in every case):
+
+| Function | Case | median before | median with cap | p95 before | p95 with cap |
+| --- | --- | --- | --- | --- | --- |
+| mergeEvidence | 16 candidates, sample text | 2.49 | 2.52 | 3.52 | 3.17 |
+| mergeEvidence | 16 candidates, 3000-character content | 5.10 | 5.08 | 5.21 | 5.17 |
+| mergeEvidence | 64 candidates, sample text | 10.18 | 10.25 | 10.37 | 10.42 |
+| mergeEvidence | 64 candidates, 3000-character content | 20.63 | 20.70 | 20.98 | 20.98 |
+| reconciledCandidates | 64 candidates, sample text | 16.92 | 17.31 | 17.30 | 17.60 |
+| reconciledCandidates | 64 candidates, 3000-character content | 36.67 | 37.36 | 37.13 | 37.93 |
+
+The cap adds one multiplication, a division and a map lookup per candidate; the differences are within run-to-run noise. After the revert the code is the "before" column.
+
+A request runs `reconciledCandidates` twice, so with 64 candidates merging and deduplication alone take about 35 ms of CPU on this host (75 ms with 3000-character content). That is above the 10 ms CPU limit of Workers Free if Workers CPU time is similar. It is a pre-existing cost, not caused by ranking; the profile above points at `protectEvidence` running its patterns on every merged row (it could run only on returned rows) and at repeated text normalization as the first things to reduce. Not changed here.
+
 ## Confirmation gate (pre-registered)
 
 The BEIR holdout, the MIRACL holdout and one fresh MIRACL split run once, after the change is committed, with `ranking-ablation.mjs confirm`. Keep the change unless nDCG@10 regresses against the pre-change code under the regression rule in any BEIR holdout group (SciFact, NFCorpus, FiQA, all) or any MIRACL holdout group (Arabic, English, French, all), or the whole 95% interval of the fresh split's all nDCG@10 change lies below 0. Other flagged rows (MRR, precision, fresh per-language) are review triggers. If the gate fails, the change is reverted and reported as not confirmed. No second candidate is tried after a holdout result.
+
+## Confirmation (run once)
+
+Run once on commit 16f1be8 (the cap in place), after the decision was committed: `ranking-ablation.mjs confirm` on the BEIR holdout (`b21e6d794bfb25ea096d39dbeba2cd703b64aa7815bdd2ac1abd3bb7de09d082`), the MIRACL holdout (`1dd3ca31c32e41da7d5d34d1d21cf79da5fd38381a75b655a503e61fc91d4f90`) and a fresh MIRACL split of 32 queries per language (`0931a5ebd538e3c145d4bca271af2497e32c5a0ee97e66eaa1f6bd8288694030`; disjoint from both reserved samples, 0 contaminated rows dropped; French has exactly 32 unreserved queries). The script checked parity on 554 cases and reproduced the pre-change holdout baselines exactly. "base" is the code before and after this study, "cap" the tested change.
+
+BEIR holdout (BM25 top-16):
+
+| Group | input | base | cap | cap vs base | cap vs input | base vs input |
+| --- | --- | --- | --- | --- | --- | --- |
+| SciFact | 0.8467 | 0.7760 | 0.8127 | +0.0367 (−0.0040..+0.0782) | −0.0340 (−0.0768..+0.0037) | −0.0707 (−0.1204..−0.0221) |
+| NFCorpus | 0.6565 | 0.5924 | 0.6474 | +0.0550 (+0.0229..+0.0905) | −0.0091 (−0.0462..+0.0234) | −0.0641 (−0.1097..−0.0211) |
+| FiQA | 0.6551 | 0.5991 | 0.6537 | +0.0547 (+0.0135..+0.0959) | −0.0014 (−0.0210..+0.0164) | −0.0560 (−0.1000..−0.0154) |
+| all | 0.7194 | 0.6558 | 0.7046 | +0.0488 (+0.0264..+0.0706) | −0.0148 (−0.0347..+0.0032) | −0.0636 (−0.0899..−0.0381) |
+
+MIRACL holdout (already seen by the v1.12.3 calibration):
+
+| Group | input | base | cap | cap vs base | cap vs base, MRR@10 | regression vs base |
+| --- | --- | --- | --- | --- | --- | --- |
+| Arabic | 0.6407 | 0.6273 | 0.6574 | +0.0300 (−0.0240..+0.0846) | +0.0464 | none |
+| English | 0.5631 | 0.5706 | 0.5674 | −0.0032 (−0.0531..+0.0444) | +0.0375 | none |
+| French | 0.5028 | 0.5199 | 0.5039 | −0.0160 (−0.0644..+0.0279) | −0.0336 | nDCG@10, MRR@10 |
+| all | 0.5689 | 0.5726 | 0.5762 | +0.0036 (−0.0237..+0.0329) | +0.0168 | none |
+
+MIRACL fresh split (fewer than 50 queries per language; per-language differences are not statistically reliable):
+
+| Group | input | base | cap | cap vs base | regression vs base |
+| --- | --- | --- | --- | --- | --- |
+| Arabic | 0.7757 | 0.8079 | 0.7830 | −0.0249 (−0.0842..+0.0276) | nDCG@10, MRR@10 |
+| English | 0.5420 | 0.4652 | 0.5554 | +0.0903 (+0.0089..+0.1648) | none |
+| French | 0.3679 | 0.3619 | 0.3657 | +0.0038 (−0.0586..+0.0710) | none |
+| all | 0.5619 | 0.5450 | 0.5680 | +0.0231 (−0.0156..+0.0615) | none |
+
+Gate verdict: **not confirmed.** MIRACL holdout French nDCG@10 drops by 0.016, more than the 0.01 practical threshold, so it is a regression under the rule even though its interval includes 0. Review triggers: MIRACL holdout French MRR@10, fresh Arabic nDCG@10 and MRR@10. The fresh split's all-language interval does not lie below 0. The evaluators agree: `beir-ranking.mjs` on the BEIR holdout passes against the committed holdout baseline with the cap (all 0.6558 to 0.7046), while `miracl-ranking.mjs`, whose per-language check fails on any drop, fails with the cap on the MIRACL holdout ("Per-language regression: en ndcg_at_k", 0.5706 to 0.5674). On the fresh split `miracl-ranking.mjs` reports the dataset order against the cap as all 0.5619 to 0.5680 (Arabic 0.7757 to 0.7830, English 0.5420 to 0.5554, French 0.3679 to 0.3657).
+
+As pre-registered, commit 7686f4e reverts the change (`git revert`, no history rewrite). The ranking code, its tests and the four ranking baselines are as at 48926db, so no baseline is rewritten. No other candidate was tried after the holdout result.
+
+With the code unchanged, the confirmation also measures the existing `mergeEvidence` on unseen data (the "base vs input" columns): on the BEIR holdout it loses 0.064 against the BM25 order (interval −0.090 to −0.038); on the MIRACL fresh split it loses 0.017 against the dataset order (−0.058 to +0.025), with Arabic +0.032, English −0.077 and French −0.006.
+
+## Conclusions
+
+- The degradation on BEIR is caused by the lexical factor of the final sort overriding an upstream order that is more informative than lexical overlap. It costs most when the first input candidate is already relevant, on long queries, and on FiQA. URL canonicalisation, deduplication, source-kind and primary-source signals play no part, and none of the latter applies to search result order.
+- On dataset-provided MIRACL candidates the current blend is close to neutral overall because it also rescues relevant passages buried deep in the list. Results there differ by language.
+- Preserving upstream order among rows that match the query (the cap) improves BM25 candidates consistently: development +0.031, holdout +0.049. It did not hold up across languages: MIRACL holdout French and fresh Arabic fell. Under the rule fixed in advance it is not shipped. The provisional targets of 0.655 and 0.719 are not reached.
+- The BEIR and MIRACL holdouts and this fresh split have now been used to judge this candidate. A later attempt should be chosen on development data and confirmed on a new fresh MIRACL split (Arabic and English have unreserved queries left; French has none) and on recorded live candidate lists.
+- Follow-ups that need their own pre-registered experiment: plural folding lowers MIRACL English (removing it: +0.030 on development), the stop-word list lowers French (+0.020 when stop words are kept), recorded real-provider and multi-provider candidate lists to measure fusion and live behaviour, and the CPU cost of `protectEvidence` and repeated normalization in `reconciledCandidates`.
 
 ## Limitations
 
@@ -151,7 +230,7 @@ The BEIR holdout, the MIRACL holdout and one fresh MIRACL split run once, after 
 
 ## Appendix: generated development tables
 
-Pasted from `ablation-dev.md` (output of the `ablate` command above).
+Pasted from `ablation-dev.md` (output of the `ablate` command above, run on 92cbb52 before any `src` change). "current" here is the code at 48926db. The selection it reports (cap tau=0.3) is the development decision; the confirmation above rejected it.
 
 ### Headline: BEIR development (BM25 top-16 candidates)
 
