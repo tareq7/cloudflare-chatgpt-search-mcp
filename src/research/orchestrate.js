@@ -176,7 +176,8 @@ async function nestedSearch(run,search,onChild,reservedRequests=0){
   if(args.verify_claims&&sources.length){
    const cleanSources=sources.flatMap(v=>{
     if(v.source_flags?.length)return [];
-    const text=(v.passages||[]).filter(p=>!p.quarantined&&p.untrusted_excerpt).map(p=>p.untrusted_excerpt).join('\n');
+    // Relaxed fallback passages are below the term threshold and are not claim evidence.
+    const text=(v.passages||[]).filter(p=>!p.quarantined&&!p.fallback_match&&p.untrusted_excerpt).map(p=>p.untrusted_excerpt).join('\n');
     return text?[{url:v.url,title:v.title,content:text,published_date:v.published_date||null,providers:['verified_passage']}]:[];
    });
    claimVerification=verifyClaims(cleanSources,args.claims||[],search?.results||[]);
