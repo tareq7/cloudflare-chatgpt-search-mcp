@@ -2,7 +2,8 @@
 // queries.json, in search order (round = rank within class and language, then
 // class order, then language).
 //   node scripts/benchmarks/source-choice-real/queries.mjs
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {writeFileAtomic} from '../../lib/atomic-write.mjs';
 
 const here=name=>new URL(name,import.meta.url);
 export const LANGUAGES=Object.freeze(['en','ar','fr']);
@@ -24,6 +25,6 @@ export function expandQueries(entities,templates){
 if(process.argv[1]?.endsWith('queries.mjs')){
  const entities=JSON.parse(readFileSync(here('entities.json'),'utf8')),templates=JSON.parse(readFileSync(here('templates.json'),'utf8'));
  const queries=expandQueries(entities,templates);
- writeFileSync(here('queries.json'),JSON.stringify({schema:1,generated_from:['entities.json','templates.json'],count:queries.length,queries},null,1)+'\n');
+ writeFileAtomic(here('queries.json'),JSON.stringify({schema:1,generated_from:['entities.json','templates.json'],count:queries.length,queries},null,1)+'\n');
  console.log(queries.length+' queries');
 }

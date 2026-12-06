@@ -4,14 +4,15 @@
 // Offline: nothing here downloads or searches.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync,mkdtempSync,writeFileSync,copyFileSync} from 'node:fs';
+import {readFileSync,existsSync,mkdtempSync,writeFileSync,copyFileSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {runSourceChoice,validateFixtures} from '../scripts/benchmarks/source-choice.mjs';
+import {runSourceChoice,validateFixtures,evaluateSourceChoice} from '../scripts/benchmarks/source-choice.mjs';
+import {writeFileAtomic,writeFilesAtomic} from '../scripts/lib/atomic-write.mjs';
 import {DEV_PATH,HOLDOUT_PATH,PROVENANCE_PATH,MAX_CANDIDATES,MAX_SNIPPET_WORDS,MAX_SNIPPET_CHARS,TARGET_PER_SPLIT,splitOf,buildCases,readSearches} from '../scripts/benchmarks/source-choice-real/build-fixtures.mjs';
 import {parseSuffixList,registrableDomain} from '../scripts/benchmarks/source-choice-real/psl.mjs';
 import {sampleEntities,CLASSES,sha256,POOL_PATH,readPool} from '../scripts/benchmarks/source-choice-real/sample-entities.mjs';
@@ -33,12 +34,30 @@ test('real source choice: the development split passes its committed baseline',a
  const baseline=json(DEV_BASELINE);
  assert.equal(baseline.split,'real-dev');
  assert.equal(baseline.sample_sha256,createHash('sha256').update(readFileSync(DEV_PATH)).digest('hex'));
+ // Intervals resample organisations, not cases.
+ assert.equal(report.bootstrap_unit,'entity (qid)');
+ assert.ok(comparison.rows.every(r=>r.clusters===new Set(dev.cases.filter(c=>r.group==='all'||c.language===r.group).map(c=>c.qid)).size),'baseline comparison is clustered by QID');
+});
+
+test('generated artifacts are replaced atomically',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'atomic-'));
+ const a=join(dir,'a.json'),b=join(dir,'b.json');
+ writeFileSync(a,'old a');writeFileSync(b,'old b');
+ writeFilesAtomic([[a,'new a'],[pathToFileURL(b),'new b']]);
+ assert.equal(readFileSync(a,'utf8'),'new a');assert.equal(readFileSync(b,'utf8'),'new b');
+ // A write that fails part-way replaces nothing and leaves no temporary file.
+ assert.throws(()=>writeFilesAtomic([[a,'newer a'],[join(dir,'missing','c.json'),'c']]));
+ assert.equal(readFileSync(a,'utf8'),'new a');
+ writeFileAtomic(a,'single');assert.equal(readFileSync(a,'utf8'),'single');
+ assert.deepEqual(readdirSync(dir).sort(),['a.json','b.json']);
 });
 
 test('real source choice: the holdout is refused without --holdout and has no baseline',async()=>{
  await assert.rejects(runSourceChoice({fixturesPath:HOLDOUT_PATH}),/reserved/);
  await assert.rejects(runSourceChoice({check:true,fixturesPath:HOLDOUT_PATH,baselinePath:DEV_BASELINE}),/reserved/);
  await assert.rejects(rankingView(holdout),/reserved/);
+ // The evaluator refuses it too, so no caller can score it by accident.
+ await assert.rejects(evaluateSourceChoice(holdout,{fixturesSha256:'s'}),/reserved/);
  assert.ok(holdout.reserved&&!dev.reserved);
  assert.ok(!existsSync(new URL('../scripts/benchmarks/source-choice-real-holdout-baseline.json',import.meta.url)));
 });
@@ -55,18 +74,21 @@ test('real source choice: the CLI takes fixture and baseline paths',()=>{
  assert.notEqual(missing.status,0);assert.match(missing.stderr,/--baseline requires a path/);
 });
 
-test('real source choice: both splits are valid, disjoint and follow the SHA-256 split rule',()=>{
+test('real source choice: both splits are valid, disjoint by entity and follow the SHA-256-of-QID split rule',()=>{
  for(const [file,split] of [[dev,'dev'],[holdout,'holdout']]){
   validateFixtures(file);
   assert.equal(file.split,'real-'+split);
-  for(const c of file.cases)assert.equal(splitOf(c.id),split,c.id);
+  for(const c of file.cases)assert.equal(splitOf(c.qid),split,c.id);
   for(const [language,n] of Object.entries(perLanguage(file.cases))){
    assert.ok(n>=TARGET_PER_SPLIT,language+' '+split+' has '+n+' cases');
    assert.equal(n,provenance.counts[language][split]);
   }
  }
- const devIds=new Set(dev.cases.map(c=>c.id));
+ const devIds=new Set(dev.cases.map(c=>c.id)),devQids=new Set(dev.cases.map(c=>c.qid));
  assert.deepEqual(holdout.cases.filter(c=>devIds.has(c.id)),[]);
+ // No organisation appears in both splits, whatever the language.
+ assert.deepEqual(holdout.cases.filter(c=>devQids.has(c.qid)).map(c=>c.id),[]);
+ assert.throws(()=>splitOf('Q1-en'),/needs a QID/);
  // Excluded cases are counted, not silently dropped.
  const excluded=new Set(provenance.excluded.map(x=>x.id));
  assert.equal(dev.cases.length+holdout.cases.length+excluded.size,provenance.counts.all.searched);

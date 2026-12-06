@@ -9,9 +9,10 @@
 // --fixtures and --baseline select another set, such as source-choice-real-dev.json
 // and its baseline. A fixture file with a "reserved" field (the real holdout) is
 // refused unless --holdout is given; see docs/benchmarks.md before using it.
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
+import {writeFileAtomic} from '../lib/atomic-write.mjs';
 
 const here=name=>new URL(name,import.meta.url);
 export const FIXTURES_PATH=here('source-choice-fixtures.json'),BASELINE_PATH=here('source-choice-baseline.json');
@@ -44,14 +45,20 @@ function scores(picks){
  return {primary_at_1:Number(at(0)==='primary'),primary_in_top_2:Number(picks.slice(0,2).some(p=>p.label==='primary')),primary_in_top_3:Number(picks.slice(0,3).some(p=>p.label==='primary')),copy_at_1:Number(at(0)==='copy'),copy_in_top_2:Number(picks.slice(0,2).some(p=>p.label==='copy'))};
 }
 
-export async function evaluateSourceChoice(fixtures,{fixturesSha256,split='fixtures'}={}){
+// Cases about the same organisation (the real set has one per language) are not
+// independent: bootstrap intervals resample whole entities when cases carry a QID.
+export const clusterOfFixtures=fixtures=>{const qid=new Map(fixtures.cases.map(c=>[c.id,c.qid]));return fixtures.cases.every(c=>c.qid)?id=>qid.get(id)??id:undefined;};
+
+export async function evaluateSourceChoice(fixtures,{fixturesSha256,split='fixtures',holdout=false}={}){
+ // A reserved set is scored once, deliberately; never by default, whoever calls this.
+ if(fixtures?.reserved&&!holdout)throw new Error('Fixture set '+(fixtures.split||'')+' is reserved: '+fixtures.reserved+' Pass --holdout (holdout: true) to score it.');
  validateFixtures(fixtures);
  const {searchAndVerify}=await import('../../src/research/orchestrate.js');
  const {independenceUnit}=await import('../../src/core/source-identity.js');
  return withoutNetwork(()=>score(fixtures,{fixturesSha256,split},searchAndVerify,independenceUnit));
 }
 async function score(fixtures,{fixturesSha256,split},searchAndVerify,independenceUnit){
- const rows=[];
+ const rows=[],clusterOf=clusterOfFixtures(fixtures);
  for(const c of fixtures.cases){
   const byUrl=new Map(c.candidates.map(r=>[r.url,r]));
   // The order the search returned, one source per site (what verification read before v1.14).
@@ -74,14 +81,14 @@ async function score(fixtures,{fixturesSha256,split},searchAndVerify,independenc
   metrics[g]={cases:subset.length,search_order:{},mcp:{}};mcpVsSearch[g]={};
   for(const {name} of SOURCE_METRICS){
    for(const system of ['search_order','mcp'])metrics[g][system][name]=mean(subset.map(r=>r[system][name]));
-   const c=pairedDifference(Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]])),Object.fromEntries(subset.map(r=>[r.id,r.search_order[name]])),{label:'source-choice:'+g+':'+name+':mcp-vs-search'});
+   const c=pairedDifference(Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]])),Object.fromEntries(subset.map(r=>[r.id,r.search_order[name]])),{label:'source-choice:'+g+':'+name+':mcp-vs-search',clusterOf});
    mcpVsSearch[g][name]={mean:c.mean,ci95:c.ci95};
   }
   perQuery[g]=Object.fromEntries(SOURCE_METRICS.map(({name})=>[name,Object.fromEntries(subset.map(r=>[r.id,r.mcp[name]]))]));
  }
  // Cases where the first source read is not a primary one, to guide future changes.
  const misses=rows.filter(r=>!r.mcp.primary_at_1).map(r=>({id:r.id,first_pick:r.first_pick,primary_urls:r.primary_urls}));
- return {schema:1,benchmark:'source-choice',split,sample_sha256:fixturesSha256,case_count:rows.length,judgment_origin:fixtures.judgment_origin,limitations:fixtures.limitations,metrics,mcp_vs_search_order:mcpVsSearch,misses,per_query:perQuery};
+ return {schema:1,benchmark:'source-choice',split,sample_sha256:fixturesSha256,case_count:rows.length,bootstrap_unit:clusterOf?'entity (qid)':'case',judgment_origin:fixtures.judgment_origin,limitations:fixtures.limitations,metrics,mcp_vs_search_order:mcpVsSearch,misses,per_query:perQuery};
 }
 
 export async function runSourceChoice({check=false,writeBaseline=false,reportPath,fixturesPath,baselinePath,holdout=false}={}){
@@ -93,12 +100,10 @@ export async function runSourceChoice({check=false,writeBaseline=false,reportPat
  // Writing a baseline and checking against it in one run would compare the report with itself.
  if(check&&writeBaseline)throw new Error('Use --check or --write-baseline, not both');
  const bytes=readFileSync(fixturesPath),fixtures=JSON.parse(bytes);
- // A reserved set is scored once, deliberately; never by a default run.
- if(fixtures.reserved&&!holdout)throw new Error('Fixture set '+(fixtures.split||'')+' is reserved: '+fixtures.reserved+' Pass --holdout to score it.');
- const report=await evaluateSourceChoice(fixtures,{fixturesSha256:createHash('sha256').update(bytes).digest('hex'),split:fixtures.split??'fixtures'});
- if(reportPath)writeFileSync(reportPath,JSON.stringify(report,null,1)+'\n');
- const comparison=check?compareWithBaseline(report,JSON.parse(readFileSync(baselinePath,'utf8')),SOURCE_METRICS):null;
- if(writeBaseline)writeFileSync(baselinePath,JSON.stringify(report,null,1)+'\n');
+ const report=await evaluateSourceChoice(fixtures,{fixturesSha256:createHash('sha256').update(bytes).digest('hex'),split:fixtures.split??'fixtures',holdout});
+ if(reportPath)writeFileAtomic(reportPath,JSON.stringify(report,null,1)+'\n');
+ const comparison=check?compareWithBaseline(report,JSON.parse(readFileSync(baselinePath,'utf8')),SOURCE_METRICS,{clusterOf:clusterOfFixtures(fixtures)}):null;
+ if(writeBaseline)writeFileAtomic(baselinePath,JSON.stringify(report,null,1)+'\n');
  return {report,comparison};
 }
 

@@ -6,10 +6,12 @@
 // result is "primary" when its registrable domain equals the registrable
 // domain of one of the entity's P856 websites, otherwise "secondary"; "copy" is
 // never assigned. Cases without a primary result are excluded and counted.
-// Cases are split by SHA-256 of the case id into a development set and a
-// holdout; the holdout is reserved (see docs/benchmarks.md) and is never scored here.
+// Cases are split by SHA-256 of the entity's QID, so all languages of one
+// organisation land in the same split, into a development set and a holdout;
+// the holdout is reserved (see docs/benchmarks.md) and is never scored here.
 import {createHash} from 'node:crypto';
-import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
+import {writeFilesAtomic} from '../../lib/atomic-write.mjs';
 import {LANGUAGES} from './queries.mjs';
 import {loadPublicSuffixList,registrableDomainOfUrl,PSL_COMMIT} from './psl.mjs';
 
@@ -21,8 +23,10 @@ export const DEV_PATH=new URL('../source-choice-real-dev.json',import.meta.url),
 export const PROVENANCE_PATH=here('provenance.json');
 
 export const truncateWords=(text,limit=MAX_SNIPPET_WORDS,maxChars=MAX_SNIPPET_CHARS)=>[...String(text||'').trim().split(/\s+/).filter(Boolean).slice(0,limit).join(' ')].slice(0,maxChars).join('');
-// Even first 32 bits of SHA-256(case id): development; odd: holdout.
-export const splitOf=id=>createHash('sha256').update(id).digest().readUInt32BE(0)%2===0?'dev':'holdout';
+// Even first 32 bits of SHA-256(QID): development; odd: holdout. Splitting by
+// entity keeps the same organisation (and often the same official site) out
+// of both splits.
+export const splitOf=qid=>{if(!/^Q[1-9]\d*$/.test(qid))throw new Error('splitOf needs a QID, got '+qid);return createHash('sha256').update(qid).digest().readUInt32BE(0)%2===0?'dev':'holdout';};
 
 const JUDGMENT_ORIGIN='Mechanical, from Wikidata: a result is primary when its registrable domain (Public Suffix List, commit '+PSL_COMMIT+') equals the registrable domain of one of the entity\'s official websites (P856); every other result is secondary. No result is labeled copy. Candidate lists are real web search results in the order returned.';
 const LIMITATIONS=[
@@ -64,7 +68,7 @@ export function buildCases({entities,queries,records,suffixList}){
   const row={id,language:q.language,category:q.class,qid:q.qid,query:q.query,candidates};
   if(candidates.length<2)excluded.push({id,language:q.language,category:q.class,reason:'fewer_than_two_results'});
   else if(!candidates.some(c=>c.label==='primary'))excluded.push({id,language:q.language,category:q.class,reason:'no_primary_result'});
-  else included.push({...row,split:splitOf(id)});
+  else included.push({...row,split:splitOf(q.qid)});
  }
  return {included,excluded,hosts};
 }
@@ -110,15 +114,17 @@ if(process.argv[1]?.endsWith('build-fixtures.mjs')){
   search:{tool:'agent environment web search tool (remote_web_search), one call per query',search_dates:searchDates,files:meta,kept:'first '+MAX_CANDIDATES+' results in the order returned; snippets cut to '+MAX_SNIPPET_WORDS+' words; exact duplicate URLs dropped'},
   entities:{source:entities.source,retrieved:entities.retrieved,pool_sha256:entities.pool_sha256,sampled:entities.entities.length},
   public_suffix_list_commit:PSL_COMMIT,
-  split_rule:'SHA-256 of the case id; first 32 bits even: development, odd: holdout',
+  split_rule:'SHA-256 of the QID (all languages of an organisation share a split); first 32 bits even: development, odd: holdout',
+  split_amendment:'The first build split by SHA-256 of the case id, which put 5 organisations in both splits. After review the split became by QID and no searched case was dropped. Under the QID split English had 14 development cases after round 6, below the target of 15, so English round 7 was searched (searches/en-07.json) as the stopping rule requires. Under the QID split Arabic would have stopped after round 15 and French after round 6; their later rounds were already searched and are kept. The holdout has never been scored.',
   stopping:{rule:JSON.parse(readFileSync(here('templates.json'),'utf8')).search_protocol.stopping_rule,last_round_searched:lastRound,languages_at_target:done,queries_not_searched:queries.queries.length-searchedIds.length},
   pilot_v1:{note:'Arabic and French pilot searches under protocol v1, not used as cases (templates.json protocol_amendment)',counts:pilotCounts},
   counts,
   excluded,
   host_registrable_domains:Object.fromEntries(Object.entries(hosts).sort(([a],[b])=>a.localeCompare(b)))};
- writeFileSync(DEV_PATH,JSON.stringify(fixtureFile('dev',included.filter(c=>c.split==='dev'),{searchDates}),null,1)+'\n');
- writeFileSync(HOLDOUT_PATH,JSON.stringify(fixtureFile('holdout',included.filter(c=>c.split==='holdout'),{searchDates}),null,1)+'\n');
- writeFileSync(PROVENANCE_PATH,JSON.stringify(provenance,null,1)+'\n');
+ writeFilesAtomic([
+  [DEV_PATH,JSON.stringify(fixtureFile('dev',included.filter(c=>c.split==='dev'),{searchDates}),null,1)+'\n'],
+  [HOLDOUT_PATH,JSON.stringify(fixtureFile('holdout',included.filter(c=>c.split==='holdout'),{searchDates}),null,1)+'\n'],
+  [PROVENANCE_PATH,JSON.stringify(provenance,null,1)+'\n']]);
  for(const l of [...LANGUAGES,'all'])console.log(l+': '+JSON.stringify(counts[l]));
  console.log('Last round searched: '+JSON.stringify(lastRound)+'; languages at target: '+(done.join(', ')||'none')+'; pilot: '+JSON.stringify(pilotCounts));
 }

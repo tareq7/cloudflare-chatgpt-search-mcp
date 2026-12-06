@@ -22,7 +22,8 @@
 // the first --per-class are sampled. --pool reuses a saved Wikidata response
 // instead of querying again; entities.json records its digest and retrieval time.
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
+import {writeFileAtomic} from '../../lib/atomic-write.mjs';
 import {gunzipSync} from 'node:zlib';
 // The Wikidata response used for entities.json (CC0), committed so the sample can be re-derived.
 export const POOL_PATH=new URL('wikidata-pool.json.gz',import.meta.url);
@@ -147,7 +148,7 @@ if(process.argv[1]?.endsWith('sample-entities.mjs')){
   const qids=[...new Set(Object.values(saved.pool).flat().map(qidOf))].sort();
   for(let i=0;i<qids.length;i+=LANGUAGE_BATCH)saved.languages.push(...await query(languageSparqlFor(qids.slice(i,i+LANGUAGE_BATCH)),'official languages, batch '+(i/LANGUAGE_BATCH+1)));
  }
- if(savePool)writeFileSync(savePool,JSON.stringify(saved)+'\n');
+ if(savePool)writeFileAtomic(savePool,JSON.stringify(saved)+'\n');
  const suffixList=await loadPublicSuffixList();
  const {entities,samples,counts}=sampleEntities(saved.pool,saved.languages,suffixList,{perClass});
  const out={
@@ -167,6 +168,6 @@ if(process.argv[1]?.endsWith('sample-entities.mjs')){
   samples,
   entities
  };
- writeFileSync(ENTITIES_PATH,JSON.stringify(out,null,1)+'\n');
+ writeFileAtomic(ENTITIES_PATH,JSON.stringify(out,null,1)+'\n');
  for(const c of CLASSES)console.log(c.id+': '+JSON.stringify(counts[c.id]));
 }

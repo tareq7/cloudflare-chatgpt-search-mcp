@@ -179,6 +179,12 @@
     "search_date": "2026-12-06",
     "source": "agent environment web search tool (remote_web_search)",
     "cases": 6
+   },
+   {
+    "file": "en-07.json",
+    "search_date": "2026-12-06",
+    "source": "agent environment web search tool (remote_web_search)",
+    "cases": 8
    }
   ],
   "kept": "first 8 results in the order returned; snippets cut to 25 words; exact duplicate URLs dropped"
@@ -190,11 +196,12 @@
   "sampled": 299
  },
  "public_suffix_list_commit": "e371ced15b1b762f8665f8c7e966cf57f8eb9819",
- "split_rule": "SHA-256 of the case id; first 32 bits even: development, odd: holdout",
+ "split_rule": "SHA-256 of the QID (all languages of an organisation share a split); first 32 bits even: development, odd: holdout",
+ "split_amendment": "The first build split by SHA-256 of the case id, which put 5 organisations in both splits. After review the split became by QID and no searched case was dropped. Under the QID split English had 14 development cases after round 6, below the target of 15, so English round 7 was searched (searches/en-07.json) as the stopping rule requires. Under the QID split Arabic would have stopped after round 15 and French after round 6; their later rounds were already searched and are kept. The holdout has never been scored.",
  "stopping": {
   "rule": "after each complete round of a language, build the fixtures; that language stops being searched once it has at least 15 cases in both the development and the holdout split after exclusions, or when its sample is used up. The rule looks only at case counts, never at benchmark scores.",
   "last_round_searched": {
-   "en": 6,
+   "en": 7,
    "ar": 17,
    "fr": 7
   },
@@ -203,7 +210,7 @@
    "ar",
    "fr"
   ],
-  "queries_not_searched": 174
+  "queries_not_searched": 166
  },
  "pilot_v1": {
   "note": "Arabic and French pilot searches under protocol v1, not used as cases (templates.json protocol_amendment)",
@@ -220,14 +227,14 @@
  },
  "counts": {
   "en": {
-   "searched": 48,
+   "searched": 56,
    "excluded": {
-    "no_primary_result": 10,
+    "no_primary_result": 14,
     "fewer_than_two_results": 0
    },
-   "included": 38,
+   "included": 42,
    "dev": 18,
-   "holdout": 20
+   "holdout": 24
   },
   "ar": {
    "searched": 70,
@@ -246,18 +253,18 @@
     "fewer_than_two_results": 0
    },
    "included": 33,
-   "dev": 18,
-   "holdout": 15
+   "dev": 16,
+   "holdout": 17
   },
   "all": {
-   "searched": 165,
+   "searched": 173,
    "excluded": {
-    "no_primary_result": 56,
+    "no_primary_result": 60,
     "fewer_than_two_results": 0
    },
-   "included": 109,
-   "dev": 58,
-   "holdout": 51
+   "included": 113,
+   "dev": 56,
+   "holdout": 57
   }
  },
  "excluded": [
@@ -295,6 +302,12 @@
    "id": "Q12218607-ar",
    "language": "ar",
    "category": "listed_company",
+   "reason": "no_primary_result"
+  },
+  {
+   "id": "Q12623832-en",
+   "language": "en",
+   "category": "standards_body",
    "reason": "no_primary_result"
   },
   {
@@ -383,6 +396,12 @@
   },
   {
    "id": "Q2605975-en",
+   "language": "en",
+   "category": "health_authority",
+   "reason": "no_primary_result"
+  },
+  {
+   "id": "Q2624248-en",
    "language": "en",
    "category": "health_authority",
    "reason": "no_primary_result"
@@ -490,6 +509,12 @@
    "reason": "no_primary_result"
   },
   {
+   "id": "Q51002502-en",
+   "language": "en",
+   "category": "open_source_project",
+   "reason": "no_primary_result"
+  },
+  {
    "id": "Q5474308-en",
    "language": "en",
    "category": "open_source_project",
@@ -499,6 +524,12 @@
    "id": "Q577526-en",
    "language": "en",
    "category": "intergovernmental_organisation",
+   "reason": "no_primary_result"
+  },
+  {
+   "id": "Q642271-en",
+   "language": "en",
+   "category": "listed_company",
    "reason": "no_primary_result"
   },
   {
@@ -628,6 +659,7 @@
   "ar.unesco.org": "unesco.org",
   "arabic.people.com.cn": "people.com.cn",
   "argaamplus.s3.amazonaws.com": "argaamplus.s3.amazonaws.com",
+  "articles.unesco.org": "unesco.org",
   "asc.fasb.org": "fasb.org",
   "asjp.cerist.dz": "cerist.dz",
   "assets.kuehne-nagel.com": "kuehne-nagel.com",
@@ -661,6 +693,7 @@
   "cdn.www.census.gov": "census.gov",
   "census.gov": "census.gov",
   "centralbank.gov.so": "centralbank.gov.so",
+  "chmnu.edu.ua": "chmnu.edu.ua",
   "cie.co.at": "cie.co.at",
   "ciusss-centresudmtl.gouv.qc.ca": "gouv.qc.ca",
   "cloudcampus.hbmsu.ac.ae": "hbmsu.ac.ae",
@@ -673,15 +706,19 @@
   "council.science": "council.science",
   "covid_vac.chp.gov.hk": "chp.gov.hk",
   "csu.gov.cz": "csu.gov.cz",
+  "cyberleninka.ru": "cyberleninka.ru",
+  "d18rn0p25nwr6d.cloudfront.net": "d18rn0p25nwr6d.cloudfront.net",
   "dab.gov.af": "dab.gov.af",
   "darelhilal.com": "darelhilal.com",
   "data.europa.eu": "europa.eu",
+  "data.unicef.org": "unicef.org",
   "dataforafghanistan.org": "dataforafghanistan.org",
   "dev.data.gouv.fr": "data.gouv.fr",
   "directinfosgabon.com": "directinfosgabon.com",
   "dmz1.www.healthlinkbc.ca": "healthlinkbc.ca",
   "docbox.etsi.org": "etsi.org",
   "docs.phpmyadmin.net": "phpmyadmin.net",
+  "docs.wto.org": "wto.org",
   "documents.worldbank.org": "worldbank.org",
   "downloads.bceao.int": "bceao.int",
   "ec.europa.eu": "europa.eu",
@@ -738,6 +775,7 @@
   "gs1ca.org": "gs1ca.org",
   "guindima.sn": "guindima.sn",
   "hct.ac.ae": "hct.ac.ae",
+  "herculesebooks.com": "herculesebooks.com",
   "home.kuehne-nagel.com": "kuehne-nagel.com",
   "ias.sch.ae": "ias.sch.ae",
   "ict.moh.gov.et": "moh.gov.et",
@@ -753,8 +791,10 @@
   "instad.bj": "instad.bj",
   "internationale-studierende.uni-graz.at": "uni-graz.at",
   "interpol.int": "interpol.int",
+  "intranet.sesric.org": "sesric.org",
   "investors.intelsat.com": "intelsat.com",
   "investors.shopify.com": "shopify.com",
+  "investors.thecignagroup.com": "thecignagroup.com",
   "investorshub.advfn.com": "advfn.com",
   "isa.org": "isa.org",
   "it.advfn.com": "advfn.com",
@@ -783,8 +823,11 @@
   "mep.gov.sa": "mep.gov.sa",
   "mhtwyat.com": "mhtwyat.com",
   "microdata.pcbs.gov.ps": "pcbs.gov.ps",
+  "midamv.com": "midamv.com",
+  "minzdrav.gov.ru": "minzdrav.gov.ru",
   "miro.com": "miro.com",
   "ml-eu.globenewswire.com": "globenewswire.com",
+  "mma.gov.mv": "mma.gov.mv",
   "montada.echoroukonline.com": "echoroukonline.com",
   "mtn.com.sy": "mtn.com.sy",
   "mu.menofia.edu.eg": "menofia.edu.eg",
@@ -847,7 +890,9 @@
   "scad.gov.ae": "scad.gov.ae",
   "seedtable.com": "seedtable.com",
   "senaat.com": "senaat.com",
+  "sesric.org": "sesric.org",
   "shatnawiedu.com": "shatnawiedu.com",
+  "sidekiq.org": "sidekiq.org",
   "simple.wikipedia.org": "wikipedia.org",
   "sis.mnc.edu.sa": "mnc.edu.sa",
   "sis.psmchs.edu.sa": "psmchs.edu.sa",
@@ -860,8 +905,10 @@
   "sourcehut.org": "sourcehut.org",
   "spanish.xinhuanet.com": "xinhuanet.com",
   "sr.ht": "sr.ht",
+  "standardsportal.org": "standardsportal.org",
   "statcan.gc.ca": "statcan.gc.ca",
   "static.uni-graz.at": "uni-graz.at",
+  "statisticsmaldives.gov.mv": "statisticsmaldives.gov.mv",
   "statistique.quebec.ca": "quebec.ca",
   "steamdb.info": "steamdb.info",
   "studacy.com": "studacy.com",
@@ -900,6 +947,7 @@
   "weekly.chinacdc.cn": "chinacdc.cn",
   "wesnoth.fandom.com": "fandom.com",
   "wesnoth.itch.io": "itch.io",
+  "whc.unesco.org": "unesco.org",
   "wiki.licenseware.io": "licenseware.io",
   "wikimonde.com": "wikimonde.com",
   "windowsforum.com": "windowsforum.com",
@@ -976,6 +1024,7 @@
   "www.chinacdc.cn": "chinacdc.cn",
   "www.chp.gov.hk": "chp.gov.hk",
   "www.cibeg.com": "cibeg.com",
+  "www.cigna.com": "cigna.com",
   "www.cnr.it": "cnr.it",
   "www.corporate-reporting.com": "corporate-reporting.com",
   "www.covercy.com": "covercy.com",
@@ -994,6 +1043,7 @@
   "www.edarabia.com": "edarabia.com",
   "www.educaprof.com": "educaprof.com",
   "www.educations.com": "educations.com",
+  "www.eklavyaoverseas.com": "eklavyaoverseas.com",
   "www.elbalad.news": "elbalad.news",
   "www.elsan.care": "elsan.care",
   "www.elwatannews.com": "elwatannews.com",
@@ -1055,9 +1105,11 @@
   "www.kering.com": "kering.com",
   "www.khronos.org": "khronos.org",
   "www.kingdom.com.sa": "kingdom.com.sa",
+  "www.ksa.or.kr": "ksa.or.kr",
   "www.kubrussel.ac.be": "kubrussel.ac.be",
   "www.kuehne-nagel.com": "kuehne-nagel.com",
   "www.lareunion.ars.sante.fr": "sante.fr",
+  "www.lawgratis.com": "lawgratis.com",
   "www.lazard.com": "lazard.com",
   "www.lazardfreresgestion.com": "lazardfreresgestion.com",
   "www.lenouvelliste.com": "lenouvelliste.com",
@@ -1065,6 +1117,7 @@
   "www.mfa.gov.tr": "mfa.gov.tr",
   "www.minsa.gob.ni": "minsa.gob.ni",
   "www.mis.bsu.edu.eg": "bsu.edu.eg",
+  "www.mma.gov.mv": "mma.gov.mv",
   "www.mofa.go.jp": "mofa.go.jp",
   "www.moh.gov.gr": "moh.gov.gr",
   "www.moh.gov.ps": "moh.gov.ps",
@@ -1138,6 +1191,7 @@
   "www.techno-science.net": "techno-science.net",
   "www.terabyteunlimited.com": "terabyteunlimited.com",
   "www.tetouan.uaq.ma": "uaq.ma",
+  "www.thecignagroup.com": "thecignagroup.com",
   "www.tovima.com": "tovima.com",
   "www.tuik.gov.tr": "tuik.gov.tr",
   "www.uamr.de": "uamr.de",
@@ -1167,16 +1221,20 @@
   "www.weblio.jp": "weblio.jp",
   "www.weqaya.com.sa": "weqaya.com.sa",
   "www.wesnoth.org": "wesnoth.org",
+  "www.whed.net": "whed.net",
   "www.who.int": "who.int",
   "www.wikiwand.com": "wikiwand.com",
   "www.worldcommunitygrid.org": "worldcommunitygrid.org",
   "www.worldometers.info": "worldometers.info",
+  "www.wto.org": "wto.org",
+  "www.xn--c1ahqrn.xn--p1ai": "xn--c1ahqrn.xn--p1ai",
   "www.yansab.com.sa": "yansab.com.sa",
   "www.zamanalwsl.net": "zamanalwsl.net",
   "www.zamilindustrial.com": "zamilindustrial.com",
   "www.zonebourse.com": "zonebourse.com",
   "www12.statcan.gc.ca": "statcan.gc.ca",
   "www2.census.gov": "census.gov",
+  "www2u.biglobe.ne.jp": "biglobe.ne.jp",
   "yadoct.com": "yadoct.com",
   "yallasyrianews.com": "yallasyrianews.com",
   "yaschools.com": "yaschools.com",
