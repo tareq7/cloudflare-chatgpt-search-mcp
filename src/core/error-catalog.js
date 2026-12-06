@@ -12,6 +12,7 @@ export const ERROR_CATALOG=Object.freeze({
  ADMISSION_RETRY:entry(true,'admission',false,false,'Admission changed during the request; retry the same request.'),
  PROVIDER_COOLDOWN:entry(true,'provider_cooldown',false,false,'The provider is cooling down after a rate limit; retry after the cooldown.'),
  PROVIDER_RECOVERING:entry(true,'provider_cooldown',false,false,'The provider is in a recovery probe window; retry shortly.'),
+ CANCELLED:entry(true,'cancellation',false,false,'The caller cancelled the request; partial work is discarded and never cached.'),
 });
 export const errorMetadata=code=>Object.hasOwn(ERROR_CATALOG,code)?ERROR_CATALOG[code]:undefined;
 // Unlisted codes preserve existing accounting: they count as tool failures.

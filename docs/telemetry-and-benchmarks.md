@@ -27,6 +27,16 @@ Reports are available through the coordinator's `telemetryReport()` and a 7-day 
 
 `tool_metrics` and `search_quality` are frozen, not dropped, so a rollback keeps their data. Rows written by an older release during a rollback window are not re-imported.
 
+## Request telemetry (admission wait vs network time)
+
+`tool_latency` measures wall time including queueing. `provider_health` also carries `request_telemetry`, a passive in-memory view kept since the coordinator instance started (`since`). It is not persisted and costs no storage writes. It has three sections:
+
+- `tools`: per tool, `queue_ms` (wait for a tool slot) and `run_ms` (admitted execution).
+- `providers`: per network resource (`tavily`, `jina_search`, `page` and so on), `queue_ms` (provider gate, request spacing and global network gate) and `network_ms` (dispatch until the response is released). A request aborted while waiting only has `queue_ms`.
+- `provider_results`: per aggregate provider (`tavily`, `jina`, `you_free` and so on), the result outcome reported by `web_search`, `deep_search` and `search_and_verify`.
+
+Its outcome classes are `ok`, `empty`, `partial`, `cache_hit`, `rate_limited` (HTTP 429), `unavailable` (HTTP 5xx), `timeout` (deadline or latency budget), `cancelled` (the client cancelled), `busy`, `skipped` and `failed`. This vocabulary is separate from the stored `tool_latency` classes, which are unchanged. In stored telemetry a cancelled call (`CANCELLED`) is `skipped`. It is not a tool-health failure or an extraction attempt, and it never lowers a provider's search-quality success rate, which routing uses for its health ordering. Every section holds at most 64 keys. Each key has fixed outcome counters and one fixed 12-bucket histogram per phase, so memory does not grow with traffic or queries. Recording never throws and never changes a result. No queries, URLs, hosts or content are kept.
+
 ## Deterministic replay
 
 ```sh

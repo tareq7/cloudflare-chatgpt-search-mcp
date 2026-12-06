@@ -56,7 +56,8 @@ export function bucketLabels(){return [...LATENCY_BOUNDS_MS.map(b=>'le_'+b),'gt_
 // Classified tool outcomes. Unknown or uncoded errors are reported as
 // `unclassified_error` rather than being folded into a confident class.
 export const OUTCOME_CLASSES=Object.freeze(['success','partial','empty','cache_hit','skipped','invalid_request','busy','timeout','rate_limited','auth_or_quota','upstream_error','unclassified_error']);
-const SKIPPED=new Set(['PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','SERVICE_DISABLED','JINA_KEY_REQUIRED']);
+// A caller's cancellation is neither a success nor a tool or provider failure.
+const SKIPPED=new Set(['CANCELLED','PROVIDER_NOT_CONFIGURED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','SERVICE_DISABLED','JINA_KEY_REQUIRED']);
 const INVALID=new Set(['INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','INVALID_CURSOR','INVALID_RANGE','INVALID_COLLECTION','INVALID_RERANK_MODEL','INVALID_WARC_REFERENCE','UNKNOWN_TOOL','UNSUPPORTED_QUERY','URL_BLOCKED','IDEMPOTENCY_CONFLICT','SEMANTIC_POOL_TOO_SMALL','RESEARCH_NOT_FOUND']);
 // Admission/capacity rejections are availability signals, not tool quality: they
 // share the `busy` class and are never counted as timeouts or extraction attempts.
@@ -86,6 +87,72 @@ export function classifyOutcome(value,error){
  if(value.partial||value.incomplete_results||value.errors?.length||value.failed_results?.length)return 'partial';
  if(Array.isArray(value.results)&&value.results.length===0)return 'empty';
  return 'success';
+}
+
+// Request telemetry: passive, in-memory and bounded. It separates admission (queue) wait
+// from work time per tool (queue_ms, run_ms) and per network resource (queue_ms,
+// network_ms), and counts result outcomes per aggregate provider. Its own outcome
+// vocabulary is separate from OUTCOME_CLASSES, so stored columns are unchanged.
+export const REQUEST_OUTCOMES=Object.freeze(['ok','empty','partial','cache_hit','rate_limited','unavailable','timeout','cancelled','busy','skipped','failed']);
+export const REQUEST_SECTIONS=Object.freeze(['tools','providers','provider_results']);
+export const REQUEST_PHASES=Object.freeze(['queue_ms','run_ms','network_ms']);
+const CANCEL=new Set(['CANCELLED']),LATE=new Set(['DEADLINE_EXCEEDED','LATENCY_BUDGET_EXCEEDED','PDF_TIME_LIMIT']);
+export function requestOutcome(value,error){
+ if(error){
+  const code=typeof error?.code==='string'?error.code:'',raw=error?.status??error?.http_status,status=Number.isInteger(raw)?raw:undefined;
+  if(CANCEL.has(code))return 'cancelled';
+  if(LATE.has(code))return 'timeout';
+  if(BUSY.has(code))return 'busy';
+  if(SKIPPED.has(code))return 'skipped';
+  if(status===429||/RATE_LIMITED$/.test(code))return 'rate_limited';
+  if(status>=500)return 'unavailable';
+  return 'failed';
+ }
+ if(!value||typeof value!=='object')return 'failed';
+ if(CACHED.has(value.cache?.status))return 'cache_hit';
+ if(value.partial||value.incomplete_results||value.errors?.length||value.failed_results?.length)return 'partial';
+ if(Array.isArray(value.results)&&value.results.length===0)return 'empty';
+ return 'ok';
+}
+// One network attempt, from the admission release metadata of core/http.js. An upstream
+// status wins over a later abort; an abort is a cancellation only with a CANCELLED reason.
+export function fetchOutcome(status,metadata={},reason){
+ if(status===429)return 'rate_limited';
+ if(status>=500)return 'unavailable';
+ if(metadata?.cancelled)return reason?.code==='CANCELLED'?'cancelled':'timeout';
+ if(metadata?.timed_out)return 'timeout';
+ if(metadata?.dispatched===false)return 'skipped';
+ if(status>=200&&status<400)return 'ok';
+ return 'failed';
+}
+const PHASE_CAP_MS=180000;
+export class RequestTelemetry{
+ constructor({maxKeys=64,clock=Date.now}={}){this.maxKeys=maxKeys;this.clock=clock;this.since=clock();this.dropped=0;this.sections=new Map(REQUEST_SECTIONS.map(s=>[s,new Map()]));}
+ // Never throws and never retains more than maxKeys rows per section; each row is fixed-size.
+ record(section,key,outcome,timings={}){
+  try{
+   const rows=this.sections.get(section);
+   if(!rows||typeof key!=='string'||!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(key))return false;
+   let row=rows.get(key);
+   if(!row){
+    if(rows.size>=this.maxKeys){this.dropped++;return false;}
+    row={count:0,outcomes:Object.fromEntries(REQUEST_OUTCOMES.map(o=>[o,0])),phases:new Map()};rows.set(key,row);
+   }
+   row.count++;row.outcomes[REQUEST_OUTCOMES.includes(outcome)?outcome:'failed']++;
+   for(const phase of REQUEST_PHASES){
+    const ms=timings?.[phase];if(!Number.isFinite(ms))continue;
+    const value=Math.min(PHASE_CAP_MS,Math.max(0,Math.round(ms)));
+    let p=row.phases.get(phase);if(!p){p={count:0,total_ms:0,max_ms:0,buckets:new Array(LATENCY_BUCKETS).fill(0)};row.phases.set(phase,p);}
+    p.count++;p.total_ms+=value;p.max_ms=Math.max(p.max_ms,value);p.buckets[latencyBucket(value)]++;
+   }
+   return true;
+  }catch{return false;}
+ }
+ snapshot(){
+  const out={schema:1,mode:'passive_in_memory',since:this.since,max_keys_per_section:this.maxKeys,dropped_keys:this.dropped,latency_bounds_ms:[...LATENCY_BOUNDS_MS],outcome_classes:[...REQUEST_OUTCOMES]};
+  for(const [section,rows] of this.sections)out[section]=[...rows].sort(([a],[b])=>a.localeCompare(b)).map(([key,row])=>({key,count:row.count,outcomes:{...row.outcomes},...Object.fromEntries([...row.phases].map(([phase,p])=>[phase,{count:p.count,total_ms:p.total_ms,max_ms:p.max_ms,mean_ms:Math.round(p.total_ms/p.count),...histogramSummary(p.buckets)}]))}));
+  return out;
+ }
 }
 
 // Page extraction outcomes. One count per attempted page; skipped/invalid
