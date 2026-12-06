@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q3348506-fr": [
-   {"url": "https://www.afristat.org/", "title": "Observatoire Economique et Statistique d'Afrique Subsaharienne", "snippet": "La Journée africaine de la statistique est un événement célébré chaque année le 18 novembre pour sensibiliser le public à l’importance des statistiques"},
-   {"url": "https://www.afristat.org/presentation/", "title": "Présentation", "snippet": "Y ont adhéré au fil du temps, les États suivants : Burundi, Cabo Verde, Djibouti, Guinée, Guinée-Bissau, Madagascar, Mauritanie, Sao Tomé et Principe."},
-   {"url": "https://www.afristat.org/presentation-2/", "title": "Présentation", "snippet": "En avril 1998, la Guinée-Bissau et la Mauritanie ont rejoint AFRISTAT, tandis que la Guinée, le Cap Vert et le Burundi sont devenus"},
-   {"url": "https://www.afristat.org/category/actualites/", "title": "Actualités", "snippet": "![](https://www.afristat.org/wp-content/uploads/2026/11/Capture-decran-2026-11-11-124452-390x205.png)"},
-   {"url": "https://unstats.un.org/unsd/ccsa/documents/Afristat.pdf", "title": "CCSA directory_rev3 Afristat.doc", "snippet": "AFRISTAT est l'Observatoire économique et statistique d'Afrique subsaharienne dont le siège est à Bamako (Mali)."},
-   {"url": "https://unstats.un.org/unsd/demog/docs/symposium_5f.htm", "title": "Organisation et Financement des Recensements de la Population en Afrique Subsaharienne", "snippet": "Un nombre plus important de pays ont participé aux programmes mondiaux de recensements au cours des décennies 1980 et 1990."},
-   {"url": "https://www.wikiwand.com/fr/Observatoire_%C3%A9conomique_et_statistique_d'Afrique_subsaharienne", "title": "Observatoire économique et statistique d'Afrique subsaharienne", "snippet": "Ce traité est entré en vigueur en 1994 lorsque les parlements d'au moins 7 États l'eurent ratifié."},
-   {"url": "https://www.insee.fr/fr/statistiques/fichier/8211990/00_Sommaire.pdf", "title": "Sommaire", "snippet": "]"}
+   {
+    "url": "https://www.afristat.org/",
+    "title": "Observatoire Economique et Statistique d'Afrique Subsaharienne",
+    "snippet": "La Journée africaine de la statistique est un événement célébré chaque année le 18 novembre pour sensibiliser le public à l’importance des statistiques"
+   },
+   {
+    "url": "https://www.afristat.org/presentation/",
+    "title": "Présentation",
+    "snippet": "Y ont adhéré au fil du temps, les États suivants : Burundi, Cabo Verde, Djibouti, Guinée, Guinée-Bissau, Madagascar, Mauritanie, Sao Tomé et Principe."
+   },
+   {
+    "url": "https://www.afristat.org/presentation-2/",
+    "title": "Présentation",
+    "snippet": "En avril 1998, la Guinée-Bissau et la Mauritanie ont rejoint AFRISTAT, tandis que la Guinée, le Cap Vert et le Burundi sont devenus"
+   },
+   {
+    "url": "https://www.afristat.org/category/actualites/",
+    "title": "Actualités",
+    "snippet": "![](https://www.afristat.org/wp-content/uploads/2026/11/Capture-decran-2026-11-11-124452-390x205.png)"
+   },
+   {
+    "url": "https://unstats.un.org/unsd/ccsa/documents/Afristat.pdf",
+    "title": "CCSA directory_rev3 Afristat.doc",
+    "snippet": "AFRISTAT est l'Observatoire économique et statistique d'Afrique subsaharienne dont le siège est à Bamako (Mali)."
+   },
+   {
+    "url": "https://unstats.un.org/unsd/demog/docs/symposium_5f.htm",
+    "title": "Organisation et Financement des Recensements de la Population en Afrique Subsaharienne",
+    "snippet": "Un nombre plus important de pays ont participé aux programmes mondiaux de recensements au cours des décennies 1980 et 1990."
+   },
+   {
+    "url": "https://www.wikiwand.com/fr/Observatoire_%C3%A9conomique_et_statistique_d'Afrique_subsaharienne",
+    "title": "Observatoire économique et statistique d'Afrique subsaharienne",
+    "snippet": "Ce traité est entré en vigueur en 1994 lorsque les parlements d'au moins 7 États l'eurent ratifié."
+   },
+   {
+    "url": "https://www.insee.fr/fr/statistiques/fichier/8211990/00_Sommaire.pdf",
+    "title": "Sommaire",
+    "snippet": "]"
+   }
   ],
   "Q1138941-en": [
-   {"url": "https://www.khronos.org/about", "title": "The Khronos Group", "snippet": "Our portfolio of industry standards includes: 3D Commerce, ANARI, glTF, Kamaros, KTX, NNEF, OpenCL, OpenGL, OpenGL ES, OpenVG, OpenVX, OpenXR, SPIR, SYCL, Vulkan,"},
-   {"url": "https://en.wikipedia.org/wiki/Khronos_Group", "title": "Khronos Group", "snippet": "The Khronos Group, Inc. is an open standards organization that is driven by over 180 member companies developing, publishing and maintaining royalty-free"},
-   {"url": "https://www.khronos.org/?ref=shadercat.com", "title": "The Khronos Group", "snippet": "Researchers, developers, and industry practitioners are invited to submit technical presentations, short and full research papers, and posters covering HPC, AI/ML, compilers,"},
-   {"url": "https://www.khronos.org/members/ip-framework/list", "title": "The Khronos Group", "snippet": "."},
-   {"url": "https://www.khronos.org/developers/reference-cards", "title": "The Khronos Group", "snippet": "The Khronos Group Reference Guides are available as downloadable PDFs, online viewable format using Slideshare and a hardcopy format from LuLu."},
-   {"url": "https://registry.khronos.org/", "title": "The Khronos Group Inc", "snippet": "The Khronos API Implementers Guide, available in HTML and PDF versions, provides guidelines for implementers of OpenGL ES, OpenVG and other API standards"},
-   {"url": "https://www.khronos.org/developers", "title": "The Khronos Group", "snippet": "Any company, institution, or individual may use the specifications and development resources to implement these standards in their products without royalties or"},
-   {"url": "https://github.khronos.org/", "title": "Khronos Group on GitHub", "snippet": "The public open source repositories behind the Khronos open standards, grouped by standard. The same repositories in GitHub's own listing are on"}
+   {
+    "url": "https://www.khronos.org/about",
+    "title": "The Khronos Group",
+    "snippet": "Our portfolio of industry standards includes: 3D Commerce, ANARI, glTF, Kamaros, KTX, NNEF, OpenCL, OpenGL, OpenGL ES, OpenVG, OpenVX, OpenXR, SPIR, SYCL, Vulkan,"
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Khronos_Group",
+    "title": "Khronos Group",
+    "snippet": "The Khronos Group, Inc. is an open standards organization that is driven by over 180 member companies developing, publishing and maintaining royalty-free"
+   },
+   {
+    "url": "https://www.khronos.org/?ref=shadercat.com",
+    "title": "The Khronos Group",
+    "snippet": "Researchers, developers, and industry practitioners are invited to submit technical presentations, short and full research papers, and posters covering HPC, AI/ML, compilers,"
+   },
+   {
+    "url": "https://www.khronos.org/members/ip-framework/list",
+    "title": "The Khronos Group",
+    "snippet": "."
+   },
+   {
+    "url": "https://www.khronos.org/developers/reference-cards",
+    "title": "The Khronos Group",
+    "snippet": "The Khronos Group Reference Guides are available as downloadable PDFs, online viewable format using Slideshare and a hardcopy format from LuLu."
+   },
+   {
+    "url": "https://registry.khronos.org/",
+    "title": "The Khronos Group Inc",
+    "snippet": "The Khronos API Implementers Guide, available in HTML and PDF versions, provides guidelines for implementers of OpenGL ES, OpenVG and other API standards"
+   },
+   {
+    "url": "https://www.khronos.org/developers",
+    "title": "The Khronos Group",
+    "snippet": "Any company, institution, or individual may use the specifications and development resources to implement these standards in their products without royalties or"
+   },
+   {
+    "url": "https://github.khronos.org/",
+    "title": "Khronos Group on GitHub",
+    "snippet": "The public open source repositories behind the Khronos open standards, grouped by standard. The same repositories in GitHub's own listing are on"
+   }
   ],
   "Q902765-fr": [
-   {"url": "https://iubmb.org/", "title": "IUBMB.ORG", "snippet": "The International Union of Biochemistry and Molecular Biology unites biochemists and molecular biologists in 76 countries and regions."},
-   {"url": "https://en.wikipedia.org/wiki/International_Union_of_Biochemistry_and_Molecular_Biology", "title": "International Union of Biochemistry and Molecular Biology", "snippet": "The International Union of Biochemistry and Molecular Biology (IUBMB) is an international non-governmental organisation concerned with biochemistry and molecular biology. Formed in 1955"},
-   {"url": "https://www.wikiwand.com/fr/Union_internationale_de_biochimie_et_de_biologie_mol%C3%A9culaire", "title": "Union internationale de biochimie et de biologie moléculaire", "snippet": "L'Union internationale de biochimie et de biologie moléculaire (en anglais, International union for biochemistry and molecular biology ou IUBMB) est une Organisation"},
-   {"url": "https://www.weblio.jp/content/%E5%9B%BD%E9%9A%9B%E7%94%9F%E5%8C%96%E5%AD%A6%E5%88%86%E5%AD%90%E7%94%9F%E7%89%A9%E5%AD%A6%E9%80%A3%E5%90%88", "title": "わかりやすく解説 Weblio辞書", "snippet": "IUBMBは3年毎の国際生化学分子生物学学会(Congress of Biochemistry and Molecular Biology)を組織し、それ以外にも多数の定期会議、シンホジウム、教育活動や講演を開催している。"},
-   {"url": "https://www.cnr.it/it/organismo-scientifico-internazionale/27/iubmb-international-union-of-biochemistry-and-molecular-biology", "title": "IUBMB - International Union of Biochemistry and Molecular Biology", "snippet": "La IUBMB promuove norme, valori, standard, etica della scienza ed una libera circolazione senza vincoli degli scienziati di tutte le nazioni interessati"},
-   {"url": "https://www.wikiwand.com/de/International_Union_of_Biochemistry_and_Molecular_Biology", "title": "International Union of Biochemistry and Molecular Biology", "snippet": "Die International Union of Biochemistry and Molecular Biology (IUBMB, englisch für Internationale Vereinigung für Biochemie und Molekularbiologie; bis 1991 International Union of"},
-   {"url": "https://council.science/ar/member/international-union-of-biochemistry-and-molecular-biology-iubmb/", "title": "الاتحاد الدولي للكيمياء الحيوية والبيولوجيا الجزيئية (IUBMB)", "snippet": "يحقق ذلك بعدة طرق. كل ثلاث سنوات يرعى الاتحاد المؤتمر الدولي للكيمياء الحيوية والبيولوجيا الجزيئية. أصبحت الرعاية المشتركة لهذه المؤتمرات من قبل المنظمات"},
-   {"url": "https://syrte.obspm.fr/cofusi/ent/Biochimie-10.pdf", "title": "Comité National de Biochimie.entretiens.2010", "snippet": "LE COMITE NATIONAL DE BIOCHIMIE (CNB)"}
+   {
+    "url": "https://iubmb.org/",
+    "title": "IUBMB.ORG",
+    "snippet": "The International Union of Biochemistry and Molecular Biology unites biochemists and molecular biologists in 76 countries and regions."
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/International_Union_of_Biochemistry_and_Molecular_Biology",
+    "title": "International Union of Biochemistry and Molecular Biology",
+    "snippet": "The International Union of Biochemistry and Molecular Biology (IUBMB) is an international non-governmental organisation concerned with biochemistry and molecular biology. Formed in 1955"
+   },
+   {
+    "url": "https://www.wikiwand.com/fr/Union_internationale_de_biochimie_et_de_biologie_mol%C3%A9culaire",
+    "title": "Union internationale de biochimie et de biologie moléculaire",
+    "snippet": "L'Union internationale de biochimie et de biologie moléculaire (en anglais, International union for biochemistry and molecular biology ou IUBMB) est une Organisation"
+   },
+   {
+    "url": "https://www.weblio.jp/content/%E5%9B%BD%E9%9A%9B%E7%94%9F%E5%8C%96%E5%AD%A6%E5%88%86%E5%AD%90%E7%94%9F%E7%89%A9%E5%AD%A6%E9%80%A3%E5%90%88",
+    "title": "わかりやすく解説 Weblio辞書",
+    "snippet": "IUBMBは3年毎の国際生化学分子生物学学会(Congress of Biochemistry and Molecular Biology)を組織し、それ以外にも多数の定期会議、シンホジウム、教育活動や講演を開催している。"
+   },
+   {
+    "url": "https://www.cnr.it/it/organismo-scientifico-internazionale/27/iubmb-international-union-of-biochemistry-and-molecular-biology",
+    "title": "IUBMB - International Union of Biochemistry and Molecular Biology",
+    "snippet": "La IUBMB promuove norme, valori, standard, etica della scienza ed una libera circolazione senza vincoli degli scienziati di tutte le nazioni interessati"
+   },
+   {
+    "url": "https://www.wikiwand.com/de/International_Union_of_Biochemistry_and_Molecular_Biology",
+    "title": "International Union of Biochemistry and Molecular Biology",
+    "snippet": "Die International Union of Biochemistry and Molecular Biology (IUBMB, englisch für Internationale Vereinigung für Biochemie und Molekularbiologie; bis 1991 International Union of"
+   },
+   {
+    "url": "https://council.science/ar/member/international-union-of-biochemistry-and-molecular-biology-iubmb/",
+    "title": "الاتحاد الدولي للكيمياء الحيوية والبيولوجيا الجزيئية (IUBMB)",
+    "snippet": "يحقق ذلك بعدة طرق. كل ثلاث سنوات يرعى الاتحاد المؤتمر الدولي للكيمياء الحيوية والبيولوجيا الجزيئية. أصبحت الرعاية المشتركة لهذه المؤتمرات من قبل المنظمات"
+   },
+   {
+    "url": "https://syrte.obspm.fr/cofusi/ent/Biochimie-10.pdf",
+    "title": "Comité National de Biochimie.entretiens.2010",
+    "snippet": "LE COMITE NATIONAL DE BIOCHIMIE (CNB)"
+   }
   ],
   "Q30256943-ar": [
-   {"url": "https://yadoct.com/ar/calendrier-vaccination", "title": "رزنامة التلقيح في الجزائر 2026 : تطعيمات الأطفال بالتواريخ (PDF)", "snippet": "مع حاسبة تعطيك التواريخ المقدرة حسب تاريخ ميلاد رضيعك، وتذكيرات تلقائية حتى لا يفوتك أي موعد."},
-   {"url": "https://imadtbn.github.io/ri3aya/pages/vaccine.html", "title": "رزنامة التلقيح في الجزائر", "snippet": "رزنامة تفاعلية وفق جدول التلقيح الجزائري لحساب تواريخ المواعيد والأيام المتبقية ومتابعة اللقاحات المنجزة باستخدام دفتر الصحة."},
-   {"url": "https://www.algerie360.com/calendrier-vaccinal-enfants-algerie/", "title": "Calendrier vaccinal en Algérie", "snippet": "Le calendrier vaccinal 2026 en Algérie prévoit des vaccinations obligatoires et gratuites pour les enfants, de la naissance à l'adolescence."},
-   {"url": "https://yadoct.com/ar/blog/nouveau-calendrier-vaccinal-2026-algerie", "title": "رزنامة التلقيح الجديدة 2026 في الجزائر: ما الذي تغيّر", "snippet": "قرارٌ جديد عدّل رزنامة التلقيح الجزائرية، والدخول المدرسي 2026-2027 يحمل لقاحاً أصبح إجبارياً لمن هم بين 11 و13 سنة."},
-   {"url": "https://www.mofa.go.jp/mofaj/toko/medi/vaccine/pdfs/algeria.pdf", "title": "アルジェリア", "snippet": "A+B肝炎…"},
-   {"url": "https://www.algerie360.com/revision-du-calendrier-vaccinal-au-journal-officiel-ces-vaccins-deviennent-obligatoires-en-algerie/", "title": "Révision du calendrier vaccinal au Journal officiel : ces vaccins deviennent obligatoires en Algérie", "snippet": "!["},
-   {"url": "https://fr.scribd.com/document/816565879/Programme-Elargi-de-la-Vaccination", "title": "Programme Élargi de Vaccination en Algérie", "snippet": "Les Objectifs du PEV 2. Stratégie du PEV 3. Le calendrier vaccinal Algérien I- DÉFINITION ET OBJECTIFS GÉNÉRAUX • La pénétration d’un agent potentiellement pathogène dans"},
-   {"url": "https://fr.scribd.com/document/698860084/programme-elargi-de-vaccination-docx", "title": "Calendrier Vaccinal 2025 en Algérie", "snippet": "Le document décrit le programme élargi de vaccination en Algérie, y compris ses caractéristiques principales, objectifs, résultats et points forts et points faibles."}
+   {
+    "url": "https://yadoct.com/ar/calendrier-vaccination",
+    "title": "رزنامة التلقيح في الجزائر 2026 : تطعيمات الأطفال بالتواريخ (PDF)",
+    "snippet": "مع حاسبة تعطيك التواريخ المقدرة حسب تاريخ ميلاد رضيعك، وتذكيرات تلقائية حتى لا يفوتك أي موعد."
+   },
+   {
+    "url": "https://imadtbn.github.io/ri3aya/pages/vaccine.html",
+    "title": "رزنامة التلقيح في الجزائر",
+    "snippet": "رزنامة تفاعلية وفق جدول التلقيح الجزائري لحساب تواريخ المواعيد والأيام المتبقية ومتابعة اللقاحات المنجزة باستخدام دفتر الصحة."
+   },
+   {
+    "url": "https://www.algerie360.com/calendrier-vaccinal-enfants-algerie/",
+    "title": "Calendrier vaccinal en Algérie",
+    "snippet": "Le calendrier vaccinal 2026 en Algérie prévoit des vaccinations obligatoires et gratuites pour les enfants, de la naissance à l'adolescence."
+   },
+   {
+    "url": "https://yadoct.com/ar/blog/nouveau-calendrier-vaccinal-2026-algerie",
+    "title": "رزنامة التلقيح الجديدة 2026 في الجزائر: ما الذي تغيّر",
+    "snippet": "قرارٌ جديد عدّل رزنامة التلقيح الجزائرية، والدخول المدرسي 2026-2027 يحمل لقاحاً أصبح إجبارياً لمن هم بين 11 و13 سنة."
+   },
+   {
+    "url": "https://www.mofa.go.jp/mofaj/toko/medi/vaccine/pdfs/algeria.pdf",
+    "title": "アルジェリア",
+    "snippet": "A+B肝炎…"
+   },
+   {
+    "url": "https://www.algerie360.com/revision-du-calendrier-vaccinal-au-journal-officiel-ces-vaccins-deviennent-obligatoires-en-algerie/",
+    "title": "Révision du calendrier vaccinal au Journal officiel : ces vaccins deviennent obligatoires en Algérie",
+    "snippet": "!["
+   },
+   {
+    "url": "https://fr.scribd.com/document/816565879/Programme-Elargi-de-la-Vaccination",
+    "title": "Programme Élargi de Vaccination en Algérie",
+    "snippet": "Les Objectifs du PEV 2. Stratégie du PEV 3. Le calendrier vaccinal Algérien I- DÉFINITION ET OBJECTIFS GÉNÉRAUX • La pénétration d’un agent potentiellement pathogène"
+   },
+   {
+    "url": "https://fr.scribd.com/document/698860084/programme-elargi-de-vaccination-docx",
+    "title": "Calendrier Vaccinal 2025 en Algérie",
+    "snippet": "Le document décrit le programme élargi de vaccination en Algérie, y compris ses caractéristiques principales, objectifs, résultats et points forts et points faibles."
+   }
   ],
   "Q5100405-en": [
-   {"url": "https://weekly.chinacdc.cn/ys/en/article/doi/10.46234/ccdcw2026.221?viewType=HTML", "title": "Childhood Immunization Schedule for National Immunization Program Vaccines, China (Version 2026)", "snippet": "In June 2026, the National Disease Control and Prevention Administration and the National Health Commission issued the Childhood Immunization Schedule for National Immunization"},
-   {"url": "https://en.chinacdc.cn/health_topics/immunization/202203/t20220302_257317.html", "title": "Childhood Immunization Schedule for National Immunization Program Vaccines — China (Version 2021)----Chinese Center for Disease Control and Prevention", "snippet": "The second MMR dose, the first hepatitis A vaccine, live (HepA-L) or hepatitis A vaccine, inactivated (HepA-I) dose, and the fourth DTaP are"},
-   {"url": "https://weekly.chinacdc.cn/en/article/pdf/preview/6c7f292b-79bd-4f08-b97a-b39070ca81c8.pdf", "title": "https://weekly.chinacdc.cn/en/article/pdf/preview/6c7f292b-79bd-4f08-b97a-b39070ca81c8.pdf", "snippet": "Vaccines — China (Version 2021)"},
-   {"url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8855077/", "title": "Childhood Immunization Schedule for National Immunization Program Vaccines — China (Version 2021)", "snippet": "JE-I is given in a 4-dose series with an interval between dose 1 and dose 2 of 7 to 10 days. § HepA-L is"},
-   {"url": "https://en.chinacdc.cn/health_topics/immunization/", "title": "Immunization----Chinese Center for Disease Control and Prevention", "snippet": "China has effectively controlled infectious diseases through its vaccination-based national immunization program. By administering oral polio pills, China eradicated the transmission of indigenous"},
-   {"url": "http://weekly.chinacdc.cn/en/", "title": "China CDC Weekly", "snippet": "Childhood Immunization Schedule for National Immunization Program Vaccines, China (Version 2026)[J]. China CDC Weekly, 2026, 8(45): 1361-1369."},
-   {"url": "https://en.chinacdc.cn/", "title": "Chinese Center for Disease Control and Prevention", "snippet": "jpg"},
-   {"url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9547736/", "title": "Vaccinate with Confidence and Finish Strong", "snippet": "2022 Sep 16;4(37):828–831."}
+   {
+    "url": "https://weekly.chinacdc.cn/ys/en/article/doi/10.46234/ccdcw2026.221?viewType=HTML",
+    "title": "Childhood Immunization Schedule for National Immunization Program Vaccines, China (Version 2026)",
+    "snippet": "In June 2026, the National Disease Control and Prevention Administration and the National Health Commission issued the Childhood Immunization Schedule for National Immunization"
+   },
+   {
+    "url": "https://en.chinacdc.cn/health_topics/immunization/202203/t20220302_257317.html",
+    "title": "Childhood Immunization Schedule for National Immunization Program Vaccines — China (Version 2021)----Chinese Center for Disease Control and Prevention",
+    "snippet": "The second MMR dose, the first hepatitis A vaccine, live (HepA-L) or hepatitis A vaccine, inactivated (HepA-I) dose, and the fourth DTaP are"
+   },
+   {
+    "url": "https://weekly.chinacdc.cn/en/article/pdf/preview/6c7f292b-79bd-4f08-b97a-b39070ca81c8.pdf",
+    "title": "https://weekly.chinacdc.cn/en/article/pdf/preview/6c7f292b-79bd-4f08-b97a-b39070ca81c8.pdf",
+    "snippet": "Vaccines — China (Version 2021)"
+   },
+   {
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8855077/",
+    "title": "Childhood Immunization Schedule for National Immunization Program Vaccines — China (Version 2021)",
+    "snippet": "JE-I is given in a 4-dose series with an interval between dose 1 and dose 2 of 7 to 10 days. § HepA-L is"
+   },
+   {
+    "url": "https://en.chinacdc.cn/health_topics/immunization/",
+    "title": "Immunization----Chinese Center for Disease Control and Prevention",
+    "snippet": "China has effectively controlled infectious diseases through its vaccination-based national immunization program. By administering oral polio pills, China eradicated the transmission of indigenous"
+   },
+   {
+    "url": "http://weekly.chinacdc.cn/en/",
+    "title": "China CDC Weekly",
+    "snippet": "Childhood Immunization Schedule for National Immunization Program Vaccines, China (Version 2026)[J]. China CDC Weekly, 2026, 8(45): 1361-1369."
+   },
+   {
+    "url": "https://en.chinacdc.cn/",
+    "title": "Chinese Center for Disease Control and Prevention",
+    "snippet": "jpg"
+   },
+   {
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9547736/",
+    "title": "Vaccinate with Confidence and Finish Strong",
+    "snippet": "2022 Sep 16;4(37):828–831."
+   }
   ],
   "Q392739-en": [
-   {"url": "https://www.iea.org/files/2e65f28e-b5f9-4f1b-86eb-942fc2946ceb/Renewables2026.pdf", "title": "Renewables 2026", "snippet": "Renewables 2026 is the IEA's main annual report on the sector, covering hydropower, solar, wind, geothermal, biofuels and biogases. It presents the latest"},
-   {"url": "https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2024/Oct/IRENA_Renewable_energy_and_jobs_2024.pdf", "title": "Renewable energy and jobs: Annual review 2024", "snippet": "Serving as a centre of excellence and repository of knowledge, IRENA promotes the adoption and sustainable use of all forms of renewable energy,"},
-   {"url": "https://www.irena.org/Publications/2024/Oct/Renewable-energy-and-jobs-Annual-review-2024", "title": "Renewable energy and jobs", "snippet": "It reveals that interest in localising supply chains through industrial policy-making continues to grow, owing to the desire to capture more value and"},
-   {"url": "https://www.irena.org/Publications", "title": "Publications", "snippet": "This report, produced in collaboration with the China Renewable Energy Engineering Institute (CREEI), examines the critical challenges facing modern power systems seeking to"},
-   {"url": "https://www.irena.org/", "title": "IRENA – International Renewable Energy Agency", "snippet": "IRENA Director-General Francesco La Camera, reflects on how COP31 despite falling short of a cover decision, opened a decade of electrification with"},
-   {"url": "https://www.irena.org/-/media/Files/IRENA/Remember/Council/Twenty-sixth-Council-meeting/C_26_2-Annual-Report.pdf", "title": "C_26_2_Annual Report of the Director-General", "snippet": "IRENA Donors (2022-2023)....................................................................................................................."},
-   {"url": "https://www.irena.org/publications?", "title": "Publications", "snippet": "This 2024 Year in Review, issued by the World Meteorological Organization in collaboration with IRENA, highlights growing impacts of climate extremes on clean"},
-   {"url": "https://www.irena.org/-/media/Files/IRENA/Remember/Council/Twenty-eighth-Council-meeting/C_28_2-Annual-Report-of-the-DG-on-the-Implementation-of-the-WPB-for-2024-2025.pdf", "title": "C/28/2 Annual Report of the Director-General", "snippet": "IRENA Donors (2024-2025) (as of 31 August 2024)............................................................"}
+   {
+    "url": "https://www.iea.org/files/2e65f28e-b5f9-4f1b-86eb-942fc2946ceb/Renewables2026.pdf",
+    "title": "Renewables 2026",
+    "snippet": "Renewables 2026 is the IEA's main annual report on the sector, covering hydropower, solar, wind, geothermal, biofuels and biogases. It presents the latest"
+   },
+   {
+    "url": "https://www.irena.org/-/media/Files/IRENA/Agency/Publication/2024/Oct/IRENA_Renewable_energy_and_jobs_2024.pdf",
+    "title": "Renewable energy and jobs: Annual review 2024",
+    "snippet": "Serving as a centre of excellence and repository of knowledge, IRENA promotes the adoption and sustainable use of all forms of renewable energy,"
+   },
+   {
+    "url": "https://www.irena.org/Publications/2024/Oct/Renewable-energy-and-jobs-Annual-review-2024",
+    "title": "Renewable energy and jobs",
+    "snippet": "It reveals that interest in localising supply chains through industrial policy-making continues to grow, owing to the desire to capture more value and"
+   },
+   {
+    "url": "https://www.irena.org/Publications",
+    "title": "Publications",
+    "snippet": "This report, produced in collaboration with the China Renewable Energy Engineering Institute (CREEI), examines the critical challenges facing modern power systems seeking to"
+   },
+   {
+    "url": "https://www.irena.org/",
+    "title": "IRENA – International Renewable Energy Agency",
+    "snippet": "IRENA Director-General Francesco La Camera, reflects on how COP31 despite falling short of a cover decision, opened a decade of electrification with"
+   },
+   {
+    "url": "https://www.irena.org/-/media/Files/IRENA/Remember/Council/Twenty-sixth-Council-meeting/C_26_2-Annual-Report.pdf",
+    "title": "C_26_2_Annual Report of the Director-General",
+    "snippet": "IRENA Donors (2022-2023)....................................................................................................................."
+   },
+   {
+    "url": "https://www.irena.org/publications?",
+    "title": "Publications",
+    "snippet": "This 2024 Year in Review, issued by the World Meteorological Organization in collaboration with IRENA, highlights growing impacts of climate extremes on clean"
+   },
+   {
+    "url": "https://www.irena.org/-/media/Files/IRENA/Remember/Council/Twenty-eighth-Council-meeting/C_28_2-Annual-Report-of-the-DG-on-the-Implementation-of-the-WPB-for-2024-2025.pdf",
+    "title": "C/28/2 Annual Report of the Director-General",
+    "snippet": "IRENA Donors (2024-2025) (as of 31 August 2024)............................................................"
+   }
   ]
  }
 }

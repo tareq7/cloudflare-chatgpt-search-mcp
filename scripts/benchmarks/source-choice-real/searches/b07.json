@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q105094222-ar": [
-   {"url": "https://www.elwatannews.com/news/details/8329921", "title": "بديلة للجامعات.. قائمة المعاهد العليا الخاصة المتاحة لطلاب الثانوية 2026", "snippet": "![بديلة للجامعات.. قائمة المعاهد العليا الخاصة المتاحة لطلاب الثانوية 2026 - 2027](https://media.elwatannews.com/media/img/Large/2026/7/30/2026_7_30_13_15_35_662.jpg)"},
-   {"url": "https://www.unirank.org/tn/uni/ecole-superieure-privee-d-ingenierie-et-de-technologie-appliquee/", "title": "École Supérieure Privée d'Ingénierie et de Technologie Appliquée ESPITA 2026 Rankings, Courses, Tuition & Admissions", "snippet": "École Supérieure Privée d'Ingénierie et de Technologie Appliquée (Private Higher School of Engineering and Applied Technology, المدرسة العليا الخاصة للهندسة والتكنولوجيا التطبيقية) is a for-profit private"},
-   {"url": "https://sis.psmchs.edu.sa/ereg/apply/admission-gate/applicants-services.xhtml?type=normal", "title": "e-Register®", "snippet": "1. أن يكون المتقدم سعودي."},
-   {"url": "https://www.dirasaabroad.com/october-higher-institute-of-engineering-and-technology/", "title": "التخصصات، القبول، والمصاريف - Dirasa Abroad", "snippet": "هو أحد المعاهد المعتمدة في مصر من قِبل مجلس التعليم العالي."},
-   {"url": "https://www.dirasaabroad.com/higher-institute-of-engineering-and-technology-in-new-minya/", "title": "المعهد العالي للهندسة والتكنولوجيا بالمنيا الجديدة: التخصصات، القبول، المصاريف، والتقديم", "snippet": "للهندسة والتكنولوجيا بالمنيا الجديدة: التخصصات، شروط القبول، المصاريف، وكيفية التقديم بواسطةعماد 29 يوليو، 202429 يوليو، 2024 المعهد العالي للهندسة والتكنولوجيا بالمنيا الجديدة هو أحد"},
-   {"url": "https://www.elwatannews.com/news/details/8349217", "title": "«التعليم العالي تعلن قائمة المعاهد العليا الخاصة المستحدثة 2026", "snippet": "«التعليم العالي» تعلن قائمة المعاهد العليا الخاصة المستحدثة 2026 كتب: محرر 12:08 م | الاثنين 31 أغسطس 2026 «التعليم العالي» تعلن قائمة المعاهد"},
-   {"url": "https://www.dirasaabroad.com/al-wady-high-institute-of-engineering-and-technology-in-qalyubia/", "title": "معهد الوادي العالي للهندسة والتكنولوجيا بالقليوبية: التخصصات، القبول، المصاريف، والتقديم", "snippet": "وهي أيضًا مؤسسة (تعليمية) مصريه عربيه تتبع جمعية ذوي الاحتياجات الخاصة."},
-   {"url": "https://units.imamu.edu.sa/deanships/GRADUATE/announcements/Pages/%D9%82%D8%A8%D9%88%D9%84_1443/1444/--001.aspx", "title": "شروط القبول في برامج الدراسات العليا لعام 1444هـ", "snippet": "الحصول على درجة (70) فأكثر في اختبار القدرات للجامعيين قبل أقفال بوابة القبول، مالم يشترط القسم العلمي درجة أعلى."}
+   {
+    "url": "https://www.elwatannews.com/news/details/8329921",
+    "title": "بديلة للجامعات.. قائمة المعاهد العليا الخاصة المتاحة لطلاب الثانوية 2026",
+    "snippet": "![بديلة للجامعات.. قائمة المعاهد العليا الخاصة المتاحة لطلاب الثانوية 2026 - 2027](https://media.elwatannews.com/media/img/Large/2026/7/30/2026_7_30_13_15_35_662.jpg)"
+   },
+   {
+    "url": "https://www.unirank.org/tn/uni/ecole-superieure-privee-d-ingenierie-et-de-technologie-appliquee/",
+    "title": "École Supérieure Privée d'Ingénierie et de Technologie Appliquée ESPITA 2026 Rankings, Courses, Tuition & Admissions",
+    "snippet": "École Supérieure Privée d'Ingénierie et de Technologie Appliquée (Private Higher School of Engineering and Applied Technology, المدرسة العليا الخاصة للهندسة والتكنولوجيا التطبيقية) is a for-profit"
+   },
+   {
+    "url": "https://sis.psmchs.edu.sa/ereg/apply/admission-gate/applicants-services.xhtml?type=normal",
+    "title": "e-Register®",
+    "snippet": "1. أن يكون المتقدم سعودي."
+   },
+   {
+    "url": "https://www.dirasaabroad.com/october-higher-institute-of-engineering-and-technology/",
+    "title": "التخصصات، القبول، والمصاريف - Dirasa Abroad",
+    "snippet": "هو أحد المعاهد المعتمدة في مصر من قِبل مجلس التعليم العالي."
+   },
+   {
+    "url": "https://www.dirasaabroad.com/higher-institute-of-engineering-and-technology-in-new-minya/",
+    "title": "المعهد العالي للهندسة والتكنولوجيا بالمنيا الجديدة: التخصصات، القبول، المصاريف، والتقديم",
+    "snippet": "للهندسة والتكنولوجيا بالمنيا الجديدة: التخصصات، شروط القبول، المصاريف، وكيفية التقديم بواسطةعماد 29 يوليو، 202429 يوليو، 2024 المعهد العالي للهندسة والتكنولوجيا بالمنيا الجديدة هو أحد"
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/8349217",
+    "title": "«التعليم العالي تعلن قائمة المعاهد العليا الخاصة المستحدثة 2026",
+    "snippet": "«التعليم العالي» تعلن قائمة المعاهد العليا الخاصة المستحدثة 2026 كتب: محرر 12:08 م | الاثنين 31 أغسطس 2026 «التعليم العالي» تعلن قائمة المعاهد"
+   },
+   {
+    "url": "https://www.dirasaabroad.com/al-wady-high-institute-of-engineering-and-technology-in-qalyubia/",
+    "title": "معهد الوادي العالي للهندسة والتكنولوجيا بالقليوبية: التخصصات، القبول، المصاريف، والتقديم",
+    "snippet": "وهي أيضًا مؤسسة (تعليمية) مصريه عربيه تتبع جمعية ذوي الاحتياجات الخاصة."
+   },
+   {
+    "url": "https://units.imamu.edu.sa/deanships/GRADUATE/announcements/Pages/%D9%82%D8%A8%D9%88%D9%84_1443/1444/--001.aspx",
+    "title": "شروط القبول في برامج الدراسات العليا لعام 1444هـ",
+    "snippet": "الحصول على درجة (70) فأكثر في اختبار القدرات للجامعيين قبل أقفال بوابة القبول، مالم يشترط القسم العلمي درجة أعلى."
+   }
   ],
   "Q644787-fr": [
-   {"url": "https://www.vub.be/sites/default/files/2026-10/2026_Reglementen_OER_Facultaire_aanvullingen_GF_2627_ENG.pdf", "title": "TEACHING AND EXAMINATION REGULATIONS 2026-2027", "snippet": "– Admission requirements...."},
-   {"url": "https://www.vub.be/sites/default/files/2026-09/2026_Reglementen_Facultaire_aanvullingen_OER_ES_2627_ENG.pdf", "title": "TEACHING AND EXAMINATION REGULATIONS 2026-2027", "snippet": "- Admission requirements 20 CHAPTER IV. - Study contracts and further rules concerning enrolment 32 CHAPTER V. - Establishing the student's individual yearly"},
-   {"url": "https://www.quora.com/How-hard-is-it-to-get-into-KU-Leuven-Campus-Groep-T-for-a-Bachelor%E2%80%99s-in-Engineering-Technology-as-an-international-student", "title": "How hard is it to get into KU Leuven (Campus Groep T) for a Bachelor’s in Engineering Technology as an international student?", "snippet": "1) Acceptance rate for Belgian Students is 100% - Belgians are entitled to university entrance when they have high school degree (College/Atheneum, not"},
-   {"url": "https://www.vub.be/sites/default/files/2026-10/2026_Reglementen_Facultaire_aanvullingen_OER_PE_2627_ENG_0.pdf", "title": "TEACHING AND EXAMINATION REGULATIONS 2026-2027", "snippet": "-"},
-   {"url": "https://www.wikiwand.com/fr/KU_Leuven_Campus_Brussel", "title": "Katholieke Universiteit Leuven campus Brussel", "snippet": "Le campus est situé dans le centre de la capitale belge au coin de la rue Montagne aux Herbes potagères, à 500 mètres de"},
-   {"url": "https://en.wikipedia.org/wiki/Catholic_University_of_Brussels", "title": "Catholic University of Brussels", "snippet": "In the late 1990s, as a result of politically fuelled doubts about the university's survival, student levels fell drastically, with a knock-on effect"},
-   {"url": "https://www.wikiwand.com/en/Catholic_University_of_Brussels", "title": "Catholic University of Brussels", "snippet": "It became recognised as a university by the Flemish Community of Belgium in the early 1990s. It only ever awarded basic undergraduate degrees,"},
-   {"url": "https://wikimonde.com/article/Universit%C3%A9_catholique_de_Bruxelles", "title": "Université catholique de Bruxelles", "snippet": "L'Université catholique de Bruxelles, mieux connue sous son appellation en néerlandais de Katholieke Universiteit Brussel, était une université belge néerlandophone située à"}
+   {
+    "url": "https://www.vub.be/sites/default/files/2026-10/2026_Reglementen_OER_Facultaire_aanvullingen_GF_2627_ENG.pdf",
+    "title": "TEACHING AND EXAMINATION REGULATIONS 2026-2027",
+    "snippet": "– Admission requirements...."
+   },
+   {
+    "url": "https://www.vub.be/sites/default/files/2026-09/2026_Reglementen_Facultaire_aanvullingen_OER_ES_2627_ENG.pdf",
+    "title": "TEACHING AND EXAMINATION REGULATIONS 2026-2027",
+    "snippet": "- Admission requirements 20 CHAPTER IV. - Study contracts and further rules concerning enrolment 32 CHAPTER V. - Establishing the student's individual yearly"
+   },
+   {
+    "url": "https://www.quora.com/How-hard-is-it-to-get-into-KU-Leuven-Campus-Groep-T-for-a-Bachelor%E2%80%99s-in-Engineering-Technology-as-an-international-student",
+    "title": "How hard is it to get into KU Leuven (Campus Groep T) for a Bachelor’s in Engineering Technology as an international student?",
+    "snippet": "1) Acceptance rate for Belgian Students is 100% - Belgians are entitled to university entrance when they have high school degree (College/Atheneum, not"
+   },
+   {
+    "url": "https://www.vub.be/sites/default/files/2026-10/2026_Reglementen_Facultaire_aanvullingen_OER_PE_2627_ENG_0.pdf",
+    "title": "TEACHING AND EXAMINATION REGULATIONS 2026-2027",
+    "snippet": "-"
+   },
+   {
+    "url": "https://www.wikiwand.com/fr/KU_Leuven_Campus_Brussel",
+    "title": "Katholieke Universiteit Leuven campus Brussel",
+    "snippet": "Le campus est situé dans le centre de la capitale belge au coin de la rue Montagne aux Herbes potagères, à 500 mètres de"
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Catholic_University_of_Brussels",
+    "title": "Catholic University of Brussels",
+    "snippet": "In the late 1990s, as a result of politically fuelled doubts about the university's survival, student levels fell drastically, with a knock-on effect"
+   },
+   {
+    "url": "https://www.wikiwand.com/en/Catholic_University_of_Brussels",
+    "title": "Catholic University of Brussels",
+    "snippet": "It became recognised as a university by the Flemish Community of Belgium in the early 1990s. It only ever awarded basic undergraduate degrees,"
+   },
+   {
+    "url": "https://wikimonde.com/article/Universit%C3%A9_catholique_de_Bruxelles",
+    "title": "Université catholique de Bruxelles",
+    "snippet": "L'Université catholique de Bruxelles, mieux connue sous son appellation en néerlandais de Katholieke Universiteit Brussel, était une université belge néerlandophone située à"
+   }
   ],
   "Q214142-en": [
-   {"url": "https://libregamewiki.org/Battle_for_Wesnoth_release_history", "title": "Battle for Wesnoth release history", "snippet": "Initial release."},
-   {"url": "https://en.wikipedia.org/wiki/The_Battle_for_Wesnoth", "title": "The Battle for Wesnoth", "snippet": "The Battle for Wesnoth is a free and open-source[a] turn-based strategy video game with a high fantasy setting (similar to J. R. R."},
-   {"url": "https://wesnoth.itch.io/battle-for-wesnoth", "title": "Battle for Wesnoth by Wesnoth", "snippet": "The Battle for Wesnoth is an open source, turn-based strategy game with a high fantasy theme. Explore the four corners of Irdya in"},
-   {"url": "https://wesnoth.itch.io/battle-for-wesnoth/devlog/830705/wesnoth-1183", "title": "Battle for Wesnoth by Wesnoth", "snippet": "Overall this is a pretty quiet release containing several small fixes or improvements to different areas of the game."},
-   {"url": "https://www.wikiwand.com/fr/La_Bataille_pour_Wesnoth", "title": "La Bataille pour Wesnoth", "snippet": "La Bataille pour Wesnoth (The Battle for Wesnoth) est un jeu vidéo de stratégie au tour par tour[2] en 2D sur plateau découpé"},
-   {"url": "https://wesnoth.fandom.com/wiki/The_Battle_for_Wesnoth", "title": "The Battle for Wesnoth", "snippet": "The Battle for Wesnoth or simply Wesnoth, is a free turn-based strategy game designed in June 2003 by David White. The Battle for"},
-   {"url": "https://github.com/tranceitionalMynd/wesnoth/blob/master/RELEASE_NOTES", "title": "wesnoth/RELEASE_NOTES at master · tranceitionalMynd/wesnoth · GitHub", "snippet": "This file is here to allow devs to easily add stuff in the release notes for the next release, it allows easy syncing with"},
-   {"url": "https://playingtux.com/en/articles/2026/09/wesnoth-v11928-released/", "title": "version 1.19.28 released", "snippet": "Battle for Wesnoth is a turn-based, open-source strategy game set in a fantasy world, where players command armies across campaigns and multiplayer maps."}
+   {
+    "url": "https://libregamewiki.org/Battle_for_Wesnoth_release_history",
+    "title": "Battle for Wesnoth release history",
+    "snippet": "Initial release."
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/The_Battle_for_Wesnoth",
+    "title": "The Battle for Wesnoth",
+    "snippet": "The Battle for Wesnoth is a free and open-source[a] turn-based strategy video game with a high fantasy setting (similar to J. R. R."
+   },
+   {
+    "url": "https://wesnoth.itch.io/battle-for-wesnoth",
+    "title": "Battle for Wesnoth by Wesnoth",
+    "snippet": "The Battle for Wesnoth is an open source, turn-based strategy game with a high fantasy theme. Explore the four corners of Irdya in"
+   },
+   {
+    "url": "https://wesnoth.itch.io/battle-for-wesnoth/devlog/830705/wesnoth-1183",
+    "title": "Battle for Wesnoth by Wesnoth",
+    "snippet": "Overall this is a pretty quiet release containing several small fixes or improvements to different areas of the game."
+   },
+   {
+    "url": "https://www.wikiwand.com/fr/La_Bataille_pour_Wesnoth",
+    "title": "La Bataille pour Wesnoth",
+    "snippet": "La Bataille pour Wesnoth (The Battle for Wesnoth) est un jeu vidéo de stratégie au tour par tour[2] en 2D sur plateau découpé"
+   },
+   {
+    "url": "https://wesnoth.fandom.com/wiki/The_Battle_for_Wesnoth",
+    "title": "The Battle for Wesnoth",
+    "snippet": "The Battle for Wesnoth or simply Wesnoth, is a free turn-based strategy game designed in June 2003 by David White. The Battle for"
+   },
+   {
+    "url": "https://github.com/tranceitionalMynd/wesnoth/blob/master/RELEASE_NOTES",
+    "title": "wesnoth/RELEASE_NOTES at master · tranceitionalMynd/wesnoth · GitHub",
+    "snippet": "This file is here to allow devs to easily add stuff in the release notes for the next release, it allows easy syncing with"
+   },
+   {
+    "url": "https://playingtux.com/en/articles/2026/09/wesnoth-v11928-released/",
+    "title": "version 1.19.28 released",
+    "snippet": "Battle for Wesnoth is a turn-based, open-source strategy game set in a fantasy world, where players command armies across campaigns and multiplayer maps."
+   }
   ],
   "Q2092397-fr": [
-   {"url": "https://psiphon.ca/es/download.html", "title": "Descargar — iOS, macOS y Android — Psiphon VPN", "snippet": "Funciona en Windows 10 y 11."},
-   {"url": "https://psiphon.ca/fr", "title": "Psiphon VPN — Accédez à l'Internet ouvert", "snippet": "Psiphon est conçu pour une utilisation quotidienne d'Internet, y compris la vidéo, les appels, les jeux, les téléchargements, la messagerie et la navigation."},
-   {"url": "https://www.psiphon.ca/en/download", "title": "Download — iOS, macOS & Android — Psiphon VPN", "snippet": "Psiphon for Windows and Android is digitally signed so you can verify that your download was published by Psiphon and has not been"},
-   {"url": "https://psiphon.ca/de/", "title": "Psiphon VPN — Zugang zum offenen Internet", "snippet": "Psiphon ist für die alltägliche Internetnutzung konzipiert, einschließlich Videos, Anrufen, Gaming, Downloads, Messaging und Surfen."},
-   {"url": "https://psiphon.ca/de/security.html", "title": "Schwachstellenoffenlegung & Bug-Bounty-Programm — Psiphon VPN", "snippet": "Weicht eine Übersetzung von der englischen Version ab, ist die englische Version maßgeblich."},
-   {"url": "https://blog.psiphon.ca/de/2014/12/03/a-technical-description-of-psiphon/", "title": "Eine technische Beschreibung von Psiphon", "snippet": "Psiphon 3 ist eine „One-Hop“-Architektur mit sicherer Verbindungsverschlüsselung zwischen Clients und Servern. Wir bieten Clients für die beliebtesten Plattformen an: Windows, Android und"},
-   {"url": "https://psiphon.uptodown.com/windows", "title": "Descarga gratis en Uptodown", "snippet": "![Icono de Psiphon](https://img.utdstc.com/icon/046/e5f/046e5f1d77a202a7f9037f3aff06884676a6a45057c46a7d76c9ba869a098525)"},
-   {"url": "https://psiphon.ca/en/index.html", "title": "Psiphon VPN — Access the open internet", "snippet": "Psiphon VPN keeps you connected to the open internet, whatever network you are on. Open source, free to use, and relied on by"}
+   {
+    "url": "https://psiphon.ca/es/download.html",
+    "title": "Descargar — iOS, macOS y Android — Psiphon VPN",
+    "snippet": "Funciona en Windows 10 y 11."
+   },
+   {
+    "url": "https://psiphon.ca/fr",
+    "title": "Psiphon VPN — Accédez à l'Internet ouvert",
+    "snippet": "Psiphon est conçu pour une utilisation quotidienne d'Internet, y compris la vidéo, les appels, les jeux, les téléchargements, la messagerie et la navigation."
+   },
+   {
+    "url": "https://www.psiphon.ca/en/download",
+    "title": "Download — iOS, macOS & Android — Psiphon VPN",
+    "snippet": "Psiphon for Windows and Android is digitally signed so you can verify that your download was published by Psiphon and has not been"
+   },
+   {
+    "url": "https://psiphon.ca/de/",
+    "title": "Psiphon VPN — Zugang zum offenen Internet",
+    "snippet": "Psiphon ist für die alltägliche Internetnutzung konzipiert, einschließlich Videos, Anrufen, Gaming, Downloads, Messaging und Surfen."
+   },
+   {
+    "url": "https://psiphon.ca/de/security.html",
+    "title": "Schwachstellenoffenlegung & Bug-Bounty-Programm — Psiphon VPN",
+    "snippet": "Weicht eine Übersetzung von der englischen Version ab, ist die englische Version maßgeblich."
+   },
+   {
+    "url": "https://blog.psiphon.ca/de/2014/12/03/a-technical-description-of-psiphon/",
+    "title": "Eine technische Beschreibung von Psiphon",
+    "snippet": "Psiphon 3 ist eine „One-Hop“-Architektur mit sicherer Verbindungsverschlüsselung zwischen Clients und Servern. Wir bieten Clients für die beliebtesten Plattformen an: Windows, Android und"
+   },
+   {
+    "url": "https://psiphon.uptodown.com/windows",
+    "title": "Descarga gratis en Uptodown",
+    "snippet": "![Icono de Psiphon](https://img.utdstc.com/icon/046/e5f/046e5f1d77a202a7f9037f3aff06884676a6a45057c46a7d76c9ba869a098525)"
+   },
+   {
+    "url": "https://psiphon.ca/en/index.html",
+    "title": "Psiphon VPN — Access the open internet",
+    "snippet": "Psiphon VPN keeps you connected to the open internet, whatever network you are on. Open source, free to use, and relied on by"
+   }
   ],
   "Q7501150-en": [
-   {"url": "https://www.shopify.com/investors", "title": "Powering Entrepreneurship Everywhere", "snippet": "Shopify exists to make commerce better for everyone. We're the platform that turns the hardest parts of building a business into simple, powerful"},
-   {"url": "https://www.shopify.com/investors/financial-reports", "title": "Financial Reports", "snippet": "Filed by \"insiders\" prior intended sale of restricted stock."},
-   {"url": "https://investors.shopify.com/resources/email-alerts/default.aspx", "title": "Shopify", "snippet": "- PricewaterhouseCoopers LLP serves as Shopify's independent registered public accounting firm."},
-   {"url": "https://www.shopify.com/investors/press-releases", "title": "Press Releases", "snippet": "Shopify Sustains Rapid Growth with Revenue Up 32% and Free Cash Flow Margin of 22%"},
-   {"url": "https://www.shopify.com/investors/investment-calculator", "title": "Shopify Investor Relations", "snippet": "Return calculations do not include reinvested cash dividends."},
-   {"url": "https://investors.shopify.com/resources/default.aspx", "title": "Shopify", "snippet": "- Shopify's principal office is located at 151 O'Connor Street, Ground floor, Ottawa, ON, K2P 2L8."},
-   {"url": "https://www.shopify.com/investors/press-releases/shopify-announces-results-of-its-2025-annual-meeting-of-shareholders", "title": "Shopify Announces Results of its 2026 Annual Meeting of Shareholders", "snippet": "(GLOBE NEWSWIRE) -- Shopify Inc. (NASDAQ, TSX: SHOP) announced today the results of its annual meeting of shareholders held on June 16, 2026."},
-   {"url": "https://www.shopify.com/investors/podcasts", "title": "Shopify Inc.", "snippet": "Shopify team members and product experts share insights on launches, editions, and industry trends—offering a deeper look at how we think and build"}
+   {
+    "url": "https://www.shopify.com/investors",
+    "title": "Powering Entrepreneurship Everywhere",
+    "snippet": "Shopify exists to make commerce better for everyone. We're the platform that turns the hardest parts of building a business into simple, powerful"
+   },
+   {
+    "url": "https://www.shopify.com/investors/financial-reports",
+    "title": "Financial Reports",
+    "snippet": "Filed by \"insiders\" prior intended sale of restricted stock."
+   },
+   {
+    "url": "https://investors.shopify.com/resources/email-alerts/default.aspx",
+    "title": "Shopify",
+    "snippet": "- PricewaterhouseCoopers LLP serves as Shopify's independent registered public accounting firm."
+   },
+   {
+    "url": "https://www.shopify.com/investors/press-releases",
+    "title": "Press Releases",
+    "snippet": "Shopify Sustains Rapid Growth with Revenue Up 32% and Free Cash Flow Margin of 22%"
+   },
+   {
+    "url": "https://www.shopify.com/investors/investment-calculator",
+    "title": "Shopify Investor Relations",
+    "snippet": "Return calculations do not include reinvested cash dividends."
+   },
+   {
+    "url": "https://investors.shopify.com/resources/default.aspx",
+    "title": "Shopify",
+    "snippet": "- Shopify's principal office is located at 151 O'Connor Street, Ground floor, Ottawa, ON, K2P 2L8."
+   },
+   {
+    "url": "https://www.shopify.com/investors/press-releases/shopify-announces-results-of-its-2025-annual-meeting-of-shareholders",
+    "title": "Shopify Announces Results of its 2026 Annual Meeting of Shareholders",
+    "snippet": "(GLOBE NEWSWIRE) -- Shopify Inc. (NASDAQ, TSX: SHOP) announced today the results of its annual meeting of shareholders held on June 16, 2026."
+   },
+   {
+    "url": "https://www.shopify.com/investors/podcasts",
+    "title": "Shopify Inc.",
+    "snippet": "Shopify team members and product experts share insights on launches, editions, and industry trends—offering a deeper look at how we think and build"
+   }
   ],
   "Q3817709-ar": [
-   {"url": "https://www.yansab.com.sa/ar/our-company", "title": "Yansab", "snippet": "شركة ينبع الوطنية للبتروكيماويات (ينساب)"},
-   {"url": "https://www.yansab.com.sa/ar", "title": "الصفحة الرئيسية", "snippet": "شركة ينبع الوطنية للبتروكيماويات (ينساب) شركة مساهمة سعودية مؤسسة بموجب أنظمة المملكة العربية السعودية تحت سجل تجاري رقم 4700009432 صادر بتاريخ 12 محرم 1427هـ"},
-   {"url": "https://www.mubasher.info/markets/TDWL/stocks/2290/profile", "title": "بيانات شركة شركة ينبع الوطنية للبتروكيماويات (ينساب)", "snippet": "هي شركة عامة مدرجة في السوق المالية السعودية (تداول) منذ فبراير 2006."},
-   {"url": "https://sa.investing.com/equities/yansab-company-profile", "title": "الملف التعريفي لـشركة ينبع الوطنية للبتروكيماويات (2290)", "snippet": "شركة ينبع الوطنية للبتروكيماويات، بما في ذلك نظرة عامة على الشركة (الصناعة والقطاع والموظفين ونوع الأسهم) ومعلومات الاتصال ومفاتيح الإدارة. تعمل شركة ينبع الوطنية للبتروكيماويات في"},
-   {"url": "https://www.yansab.com.sa/ar/news/9884-yansab", "title": "Yansab", "snippet": "تعلن شركة ينساب عن تعيين رئيس تنفيذي جديد للشركة 1/07/2018 تعلن شركة ينبع الوطنية للبتروكيماويات (ينساب) عن قرار مجلس إدارتها بتاريخ 03 يناير 2018م"},
-   {"url": "https://www.argaam.com/ar/company/companyoverview/marketid/3/companyid/88", "title": "أرقام : معلومات الشركة", "snippet": "أرقام : معلومات الشركة - ينساب شركة ينبع الوطنية للبتروكيماويات عنوان التقرير | مرحلي | سنة أرباح ينساب 507.3 مليون ريال (+283%) بنهاية"},
-   {"url": "https://sa.investing.com/equities/yansab", "title": "سعر سهم ينساب (سهم 2290) مباشر", "snippet": "شركة ينبع الوطنية للبتروكيماويات بما في ذلك سعر سهم 2290 اليوم في الوقت الفعلي."},
-   {"url": "https://sa.investing.com/equities/yansab-commentary", "title": "منتديات سهم شركة ينبع الوطنية للبتروكيماويات تعليقات ومناقشات حول الشركة", "snippet": "شركة شركة ينبع الوطنية للبتروكيماويات احصل على آخر الأسعار والشؤون الجارية والمالية للشركة."}
+   {
+    "url": "https://www.yansab.com.sa/ar/our-company",
+    "title": "Yansab",
+    "snippet": "شركة ينبع الوطنية للبتروكيماويات (ينساب)"
+   },
+   {
+    "url": "https://www.yansab.com.sa/ar",
+    "title": "الصفحة الرئيسية",
+    "snippet": "شركة ينبع الوطنية للبتروكيماويات (ينساب) شركة مساهمة سعودية مؤسسة بموجب أنظمة المملكة العربية السعودية تحت سجل تجاري رقم 4700009432 صادر بتاريخ 12 محرم 1427هـ"
+   },
+   {
+    "url": "https://www.mubasher.info/markets/TDWL/stocks/2290/profile",
+    "title": "بيانات شركة شركة ينبع الوطنية للبتروكيماويات (ينساب)",
+    "snippet": "هي شركة عامة مدرجة في السوق المالية السعودية (تداول) منذ فبراير 2006."
+   },
+   {
+    "url": "https://sa.investing.com/equities/yansab-company-profile",
+    "title": "الملف التعريفي لـشركة ينبع الوطنية للبتروكيماويات (2290)",
+    "snippet": "شركة ينبع الوطنية للبتروكيماويات، بما في ذلك نظرة عامة على الشركة (الصناعة والقطاع والموظفين ونوع الأسهم) ومعلومات الاتصال ومفاتيح الإدارة. تعمل شركة ينبع الوطنية للبتروكيماويات"
+   },
+   {
+    "url": "https://www.yansab.com.sa/ar/news/9884-yansab",
+    "title": "Yansab",
+    "snippet": "تعلن شركة ينساب عن تعيين رئيس تنفيذي جديد للشركة 1/07/2018 تعلن شركة ينبع الوطنية للبتروكيماويات (ينساب) عن قرار مجلس إدارتها بتاريخ 03 يناير 2018م"
+   },
+   {
+    "url": "https://www.argaam.com/ar/company/companyoverview/marketid/3/companyid/88",
+    "title": "أرقام : معلومات الشركة",
+    "snippet": "أرقام : معلومات الشركة - ينساب شركة ينبع الوطنية للبتروكيماويات عنوان التقرير | مرحلي | سنة أرباح ينساب 507.3 مليون ريال (+283%) بنهاية"
+   },
+   {
+    "url": "https://sa.investing.com/equities/yansab",
+    "title": "سعر سهم ينساب (سهم 2290) مباشر",
+    "snippet": "شركة ينبع الوطنية للبتروكيماويات بما في ذلك سعر سهم 2290 اليوم في الوقت الفعلي."
+   },
+   {
+    "url": "https://sa.investing.com/equities/yansab-commentary",
+    "title": "منتديات سهم شركة ينبع الوطنية للبتروكيماويات تعليقات ومناقشات حول الشركة",
+    "snippet": "شركة شركة ينبع الوطنية للبتروكيماويات احصل على آخر الأسعار والشؤون الجارية والمالية للشركة."
+   }
   ]
  }
 }

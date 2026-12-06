@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q3433330-fr": [
-   {"url": "https://fr.tradingeconomics.com/madagascar/inflation-rate-mom", "title": "Taux d'inflation mensuel à Madagascar", "snippet": "Le taux d'inflation MoM à Madagascar a en moyenne 0,66 pour cent de 2001 jusqu'en 2026, atteignant un niveau record de 7,90 pour"},
-   {"url": "https://fr.tradingeconomics.com/madagascar/inflation-cpi", "title": "Taux d'inflation à Madagascar", "snippet": "Le taux d'inflation à Madagascar a atteint en moyenne 8,47 % de 1997 à 2026, atteignant un niveau record de 30,40 % en février"},
-   {"url": "https://it.tradingeconomics.com/madagascar/interest-rate", "title": "Tasso di interesse a Madagascar", "snippet": "La Banca centrale del Madagascar ha mantenuto invariato il tasso di riferimento al 12,50% durante la riunione del 3 novembre 2026, confermando un"},
-   {"url": "https://es.tradingeconomics.com/madagascar/interest-rate", "title": "Tasa de interés de Madagascar", "snippet": "El Banco Central de Madagascar mantuvo sin cambios su tasa de política monetaria en el 12,50 % durante una reunión celebrada el 3"},
-   {"url": "https://www.bkam.ma/fr/Statistiques/Prix/Inflation-et-inflation-sous-jacente", "title": "Inflation et inflation sous-jacente", "snippet": "Cette évolution traduit principalement la progression de 4,3% des prix des produits alimentaires à prix volatils, avec en particulier des renchérissements de 10%"},
-   {"url": "http://french.people.com.cn/Afrique/n3/2026/0806/c96852-20485802.html", "title": "la Banque centrale relève son taux directeur à 12,5% pour contenir l'inflation", "snippet": "La Banque centrale de Madagascar (BFM) a annoncé mercredi dans un communiqué le relèvement de son taux directeur de 12% à 12,5%, une"},
-   {"url": "https://www.afdb.org/fr/countries/southern-africa/madagascar", "title": "République de Madagascar", "snippet": "La dette publique a légèrement augmenté, passant de 50,3 % à 50,9 % du PIB, ce qui indique un risque modéré de surendettement."},
-   {"url": "https://documents.worldbank.org/en/publication/documents-reports/documentdetail/099526110162641823", "title": "Macro Poverty Outlook for Madagascar", "snippet": "Inflation re-emerged in mid-2026, driven by non-rice food and energy prices, prompting the central bank to raise its policy rate to 12.5"}
+   {
+    "url": "https://fr.tradingeconomics.com/madagascar/inflation-rate-mom",
+    "title": "Taux d'inflation mensuel à Madagascar",
+    "snippet": "Le taux d'inflation MoM à Madagascar a en moyenne 0,66 pour cent de 2001 jusqu'en 2026, atteignant un niveau record de 7,90 pour"
+   },
+   {
+    "url": "https://fr.tradingeconomics.com/madagascar/inflation-cpi",
+    "title": "Taux d'inflation à Madagascar",
+    "snippet": "Le taux d'inflation à Madagascar a atteint en moyenne 8,47 % de 1997 à 2026, atteignant un niveau record de 30,40 % en février"
+   },
+   {
+    "url": "https://it.tradingeconomics.com/madagascar/interest-rate",
+    "title": "Tasso di interesse a Madagascar",
+    "snippet": "La Banca centrale del Madagascar ha mantenuto invariato il tasso di riferimento al 12,50% durante la riunione del 3 novembre 2026, confermando un"
+   },
+   {
+    "url": "https://es.tradingeconomics.com/madagascar/interest-rate",
+    "title": "Tasa de interés de Madagascar",
+    "snippet": "El Banco Central de Madagascar mantuvo sin cambios su tasa de política monetaria en el 12,50 % durante una reunión celebrada el 3"
+   },
+   {
+    "url": "https://www.bkam.ma/fr/Statistiques/Prix/Inflation-et-inflation-sous-jacente",
+    "title": "Inflation et inflation sous-jacente",
+    "snippet": "Cette évolution traduit principalement la progression de 4,3% des prix des produits alimentaires à prix volatils, avec en particulier des renchérissements de 10%"
+   },
+   {
+    "url": "http://french.people.com.cn/Afrique/n3/2026/0806/c96852-20485802.html",
+    "title": "la Banque centrale relève son taux directeur à 12,5% pour contenir l'inflation",
+    "snippet": "La Banque centrale de Madagascar (BFM) a annoncé mercredi dans un communiqué le relèvement de son taux directeur de 12% à 12,5%, une"
+   },
+   {
+    "url": "https://www.afdb.org/fr/countries/southern-africa/madagascar",
+    "title": "République de Madagascar",
+    "snippet": "La dette publique a légèrement augmenté, passant de 50,3 % à 50,9 % du PIB, ce qui indique un risque modéré de surendettement."
+   },
+   {
+    "url": "https://documents.worldbank.org/en/publication/documents-reports/documentdetail/099526110162641823",
+    "title": "Macro Poverty Outlook for Madagascar",
+    "snippet": "Inflation re-emerged in mid-2026, driven by non-rice food and energy prices, prompting the central bank to raise its policy rate to 12.5"
+   }
   ],
   "Q58234-ar": [
-   {"url": "https://ar.tradingeconomics.com/libya/inflation-cpi", "title": "معدل التضخم في ليبيا", "snippet": "ارتفع معدل التضخم في ليبيا إلى ٢٠٫٣٪ على أساس سنوي في أكتوبر ٢٠٢٦، متسارعًا من ١٦٫٦٪ في سبتمبر، ليسجل أعلى معدل منذ فبراير ٢٠١٨."},
-   {"url": "https://ar.tradingeconomics.com/libya/inflation-rate-mom", "title": "معدل التضخم الشهري في ليبيا", "snippet": "معدل التضخم شهريًا في ليبيا بلغ متوسطه 0.55 في المئة من 2004 حتى 2026، حيث وصل إلى أعلى مستوى له على الإطلاق وهو"},
-   {"url": "https://cbl.gov.ly/economic_indicators/", "title": "مصرف ليبيا المركزي", "snippet": "!["},
-   {"url": "https://ar.tradingeconomics.com/libya/indicators", "title": "المؤشرات الاقتصادية", "snippet": "الوصول إلى واجهة برمجة التطبيقات: مؤشرات اقتصادية ومالية."},
-   {"url": "https://ar.tradingeconomics.com/libya/consumer-price-index-cpi", "title": "مؤشر أسعار المستهلك في ليبيا CPI", "snippet": "ارتفع مؤشر أسعار المستهلك في ليبيا إلى ١١٩٫١٠ نقطة في سبتمبر، من ١١٦٫٦٠ نقطة في أغسطس ٢٠٢٦."},
-   {"url": "https://cbl.gov.ly/history/", "title": "مصرف ليبيا المركزي", "snippet": "�نَّ مصرف ليبيا المركزي مؤسسة مالية مُستقلة ومملوكة بالكامل للدولة الليبية، ويُمثَّل السلطة النقدية بها وقد حدد قانون إنشاء المصرف المركزي والقوانين اللاحقة له"},
-   {"url": "https://www.aljazeera.net/ebusiness/2026/4/13/%D8%AA%D9%88%D8%AD%D9%8A%D8%AF-%D8%A7%D9%84%D9%85%D9%8A%D8%B2%D8%A7%D9%86%D9%8A%D8%A9-%D9%81%D9%8A-%D9%84%D9%8A%D8%A8%D9%8A%D8%A7-%D8%AE%D8%B7%D9%88%D8%A9-%D9%84%D8%AA%D8%B9%D8%B2%D9%8A%D8%B2", "title": "توحيد الميزانية في ليبيا.. خطوة لتعزيز الانضباط المالي وترشيد النفقات", "snippet": "الانقسام السياسي أضعف قدرة مصرف ليبيا المركزي على صياغة سياسة نقدية مستقرة وقابلة للاستمرار (رويترز)"},
-   {"url": "https://www.aljazeera.net/ebusiness/2025/11/14/%D9%84%D9%85%D8%A7%D8%B0%D8%A7-%D9%81%D8%B4%D9%84%D8%AA-%D8%AE%D8%B7%D8%A9-%D8%A5%D9%86%D9%82%D8%A7%D8%B0-%D8%A7%D9%84%D8%AF%D9%8A%D9%86%D8%A7%D8%B1-%D8%A7%D9%84%D9%84%D9%8A%D8%A8%D9%8A", "title": "لماذا فشلت خطة إنقاذ الدينار الليبي؟", "snippet": "ليبيا ما زالت تعاني من نقص السيولة (رويترز)"}
+   {
+    "url": "https://ar.tradingeconomics.com/libya/inflation-cpi",
+    "title": "معدل التضخم في ليبيا",
+    "snippet": "ارتفع معدل التضخم في ليبيا إلى ٢٠٫٣٪ على أساس سنوي في أكتوبر ٢٠٢٦، متسارعًا من ١٦٫٦٪ في سبتمبر، ليسجل أعلى معدل منذ فبراير ٢٠١٨."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/libya/inflation-rate-mom",
+    "title": "معدل التضخم الشهري في ليبيا",
+    "snippet": "معدل التضخم شهريًا في ليبيا بلغ متوسطه 0.55 في المئة من 2004 حتى 2026، حيث وصل إلى أعلى مستوى له على الإطلاق وهو"
+   },
+   {
+    "url": "https://cbl.gov.ly/economic_indicators/",
+    "title": "مصرف ليبيا المركزي",
+    "snippet": "!["
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/libya/indicators",
+    "title": "المؤشرات الاقتصادية",
+    "snippet": "الوصول إلى واجهة برمجة التطبيقات: مؤشرات اقتصادية ومالية."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/libya/consumer-price-index-cpi",
+    "title": "مؤشر أسعار المستهلك في ليبيا CPI",
+    "snippet": "ارتفع مؤشر أسعار المستهلك في ليبيا إلى ١١٩٫١٠ نقطة في سبتمبر، من ١١٦٫٦٠ نقطة في أغسطس ٢٠٢٦."
+   },
+   {
+    "url": "https://cbl.gov.ly/history/",
+    "title": "مصرف ليبيا المركزي",
+    "snippet": "�نَّ مصرف ليبيا المركزي مؤسسة مالية مُستقلة ومملوكة بالكامل للدولة الليبية، ويُمثَّل السلطة النقدية بها وقد حدد قانون إنشاء المصرف المركزي والقوانين اللاحقة له"
+   },
+   {
+    "url": "https://www.aljazeera.net/ebusiness/2026/4/13/%D8%AA%D9%88%D8%AD%D9%8A%D8%AF-%D8%A7%D9%84%D9%85%D9%8A%D8%B2%D8%A7%D9%86%D9%8A%D8%A9-%D9%81%D9%8A-%D9%84%D9%8A%D8%A8%D9%8A%D8%A7-%D8%AE%D8%B7%D9%88%D8%A9-%D9%84%D8%AA%D8%B9%D8%B2%D9%8A%D8%B2",
+    "title": "توحيد الميزانية في ليبيا.. خطوة لتعزيز الانضباط المالي وترشيد النفقات",
+    "snippet": "الانقسام السياسي أضعف قدرة مصرف ليبيا المركزي على صياغة سياسة نقدية مستقرة وقابلة للاستمرار (رويترز)"
+   },
+   {
+    "url": "https://www.aljazeera.net/ebusiness/2025/11/14/%D9%84%D9%85%D8%A7%D8%B0%D8%A7-%D9%81%D8%B4%D9%84%D8%AA-%D8%AE%D8%B7%D8%A9-%D8%A5%D9%86%D9%82%D8%A7%D8%B0-%D8%A7%D9%84%D8%AF%D9%8A%D9%86%D8%A7%D8%B1-%D8%A7%D9%84%D9%84%D9%8A%D8%A8%D9%8A",
+    "title": "لماذا فشلت خطة إنقاذ الدينار الليبي؟",
+    "snippet": "ليبيا ما زالت تعاني من نقص السيولة (رويترز)"
+   }
   ],
   "Q88639597-ar": [
-   {"url": "https://www.moh.gov.sa/en/HealthAwareness/EducationalContent/HealthTips/Documents/Immunization-Schedule.pdf", "title": "National Immunization Schedule جدول التطعيمات الوطني", "snippet": "][1 of 2]"},
-   {"url": "https://www.moh.gov.sa/healthawareness/educationalcontent/vaccination/pages/vaccination1.aspx", "title": "التحصينات - جدول التطعيمات الأساسية", "snippet": "![جدول التطعيمات الأساسية ساسية جدول التطعيمات الأساسية](/HealthAwareness/EducationalContent/vaccination/PublishingImages/2012-12-18.jpg) تهدف التطعيمات الأساسية المحددة في شهادة التطعيمات، منذ الولادة وحتى دخول الصف الأول الابتدائي، إلى حماية الأطفال بالمملكة"},
-   {"url": "https://www.my.gov.sa/wps/portal/snp/servicesDirectory/servicedetails/!ut/p/z0/fc2xCsIwFIXhZ3HofO_VtMSxKBQyWB2UmqXEGNrU2No0FH176yCIguOBn--AhAJkq0ZbqWC7VrlpH2VSii1nlCLlnCjB3WrJ1xsSC8wQBMjPIM8EmwLaz2NxQGTxS7BN38sUpO7aYO4Biqu2oVQ-QuVchLVRLtSD8aPVZvgWfy__im_mbL3RofOPCDknBreLPMWumj0BTV8Rng!!/", "title": "خدمة متابعة التطعيمات", "snippet": "كذلك تتيح متابعة خطة تطعيمات الأطفال من خلال الربط مع نظام سجل التطعيمات الوطني."},
-   {"url": "https://www.moh.gov.sa/healthawareness/educationalcontent/vaccination/pages/questions.aspx", "title": "التحصينات - أسئلة شائعة في التحصينات", "snippet": "تحمي التطعيمات (اللقاحات)، بـإذن الله تعالى، الأطفال من الإصابة ببعض الأمراض المعدية ومضاعفاتها الخطيرة، وبالتالي تؤدي إلى مجتمع معافى خالٍ من هذه الأمراض المعدية والأوبئة التي"},
-   {"url": "https://www.moh.gov.sa/eServices/cards/Pages/VaccinationsDescription.aspx", "title": "بطاقات الخدمة - خدمة التنبيه بمواعيد تطعيمات الأطفال", "snippet": "جميع الأفراد من المواطنين والمقيمين في المملكة العربية السعودية."},
-   {"url": "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/report/National_%20Immunization_Schedule.pdf", "title": "National Immunization Schedule", "snippet": "National Immunization Schedule (NIS) for Infants, Children and Pregnant Women (Vaccine-wise)"},
-   {"url": "https://www.moh.gov.sa/awarenessplateform/childshealth/pages/vaccination.aspx", "title": "صحة الطفل - التطعيمات", "snippet": "وهي وسيلة سهلة وآمنة للجميع حيث أنها تخضع لاختبارات السلامة قبل الموافقة عليها، وتتم مراقبة نتائجها باستمرار."},
-   {"url": "https://www.moh.gov.sa/eServices/cards/Pages/Vaccination-Documentation.aspx", "title": "بطاقات الخدمة - خدمة توثيق تطعيمات الاطفال", "snippet": "1. من الصفحة الرئيسية، اضغط \"المواعيد\". 2. اضغط على خانة المواعيد، ومن ثم \"تطعيمات الأطفال\"."}
+   {
+    "url": "https://www.moh.gov.sa/en/HealthAwareness/EducationalContent/HealthTips/Documents/Immunization-Schedule.pdf",
+    "title": "National Immunization Schedule جدول التطعيمات الوطني",
+    "snippet": "][1 of 2]"
+   },
+   {
+    "url": "https://www.moh.gov.sa/healthawareness/educationalcontent/vaccination/pages/vaccination1.aspx",
+    "title": "التحصينات - جدول التطعيمات الأساسية",
+    "snippet": "![جدول التطعيمات الأساسية ساسية جدول التطعيمات الأساسية](/HealthAwareness/EducationalContent/vaccination/PublishingImages/2012-12-18.jpg) تهدف التطعيمات الأساسية المحددة في شهادة التطعيمات، منذ الولاد"
+   },
+   {
+    "url": "https://www.my.gov.sa/wps/portal/snp/servicesDirectory/servicedetails/!ut/p/z0/fc2xCsIwFIXhZ3HofO_VtMSxKBQyWB2UmqXEGNrU2No0FH176yCIguOBn--AhAJkq0ZbqWC7VrlpH2VSii1nlCLlnCjB3WrJ1xsSC8wQBMjPIM8EmwLaz2NxQGTxS7BN38sUpO7aYO4Biqu2oVQ-QuVchLVRLtSD8aPVZvgWfy__im_mbL3RofOPCDknBreLPMWumj0BTV8Rng!!/",
+    "title": "خدمة متابعة التطعيمات",
+    "snippet": "كذلك تتيح متابعة خطة تطعيمات الأطفال من خلال الربط مع نظام سجل التطعيمات الوطني."
+   },
+   {
+    "url": "https://www.moh.gov.sa/healthawareness/educationalcontent/vaccination/pages/questions.aspx",
+    "title": "التحصينات - أسئلة شائعة في التحصينات",
+    "snippet": "تحمي التطعيمات (اللقاحات)، بـإذن الله تعالى، الأطفال من الإصابة ببعض الأمراض المعدية ومضاعفاتها الخطيرة، وبالتالي تؤدي إلى مجتمع معافى خالٍ من هذه الأمراض المعدية والأوبئة"
+   },
+   {
+    "url": "https://www.moh.gov.sa/eServices/cards/Pages/VaccinationsDescription.aspx",
+    "title": "بطاقات الخدمة - خدمة التنبيه بمواعيد تطعيمات الأطفال",
+    "snippet": "جميع الأفراد من المواطنين والمقيمين في المملكة العربية السعودية."
+   },
+   {
+    "url": "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/report/National_%20Immunization_Schedule.pdf",
+    "title": "National Immunization Schedule",
+    "snippet": "National Immunization Schedule (NIS) for Infants, Children and Pregnant Women (Vaccine-wise)"
+   },
+   {
+    "url": "https://www.moh.gov.sa/awarenessplateform/childshealth/pages/vaccination.aspx",
+    "title": "صحة الطفل - التطعيمات",
+    "snippet": "وهي وسيلة سهلة وآمنة للجميع حيث أنها تخضع لاختبارات السلامة قبل الموافقة عليها، وتتم مراقبة نتائجها باستمرار."
+   },
+   {
+    "url": "https://www.moh.gov.sa/eServices/cards/Pages/Vaccination-Documentation.aspx",
+    "title": "بطاقات الخدمة - خدمة توثيق تطعيمات الاطفال",
+    "snippet": "1. من الصفحة الرئيسية، اضغط \"المواعيد\". 2. اضغط على خانة المواعيد، ومن ثم \"تطعيمات الأطفال\"."
+   }
   ],
   "Q3315346-fr": [
-   {"url": "https://sante.gouv.fr/prevention-en-sante/preserver-sa-sante/vaccination/calendrier-vaccinal", "title": "Ministère de la Santé, de la Famille, de l'Autonomie et des Personnes handicapées", "snippet": "Les recommandations vaccinales formulées avant mai 2017 par le Haut conseil de la santé publique (HCSP) demeurent valables, ses missions autres que celles"},
-   {"url": "https://publications.msss.gouv.qc.ca/msss/document-002057/", "title": "Publications du ministère de la Santé, de la Prévention et des Aînés", "snippet": "![Image de la couverture du document.](/msss/images/img_fiches/F1_calendrier-vaccination-b."},
-   {"url": "https://www.lareunion.ars.sante.fr/calendrier-des-vaccinations-2026", "title": "Agence Régionale de Santé La Réunion", "snippet": "Le calendrier vaccinal 2026 introduit plusieurs évolutions visant à renforcer la protection de la population, en particulier chez les jeunes et les publics"},
-   {"url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F724", "title": "Calendrier des vaccinations", "snippet": "Ce calendrier concerne les personnes qui vivent en France quelle que soit leur nationalité. Certaines vaccinations sont obligatoires, d'autres sont recommandées. Des règles"},
-   {"url": "https://www.service-public.gouv.fr/particuliers/actualites/A16520", "title": "Vaccins -Calendrier vaccinal : quels changements pour 2026 ?", "snippet": "Le calendrier vaccinal 2026 vient d'être rendu public par le ministère de la Santé. Il est susceptible d'être mis à jour en fonction"},
-   {"url": "https://www.elsan.care/fr/nos-actualites/calendrier-vaccinal-2026-vaccins-obligatoires-et-recommandes-par-age", "title": "Calendrier vaccinal 2026 : vaccins obligatoires et recommandés par âge", "snippet": "Les nourrissons doivent obligatoirement être pleinement vaccinés contre : diphtérie, tétanos, poliomyélite, coqueluche, rougeole, oreillons, rubéole, haemophilus influenzae type b, hépatite B, pneumocoque,"},
-   {"url": "https://www.ameli.fr/assure/sante/assurance-maladie/campagnes-vaccination/calendrier-vaccinations-adulte-enfant", "title": "Vaccination : pour les enfants et les adultes aussi", "snippet": "Chaque année, le calendrier des vaccinations, publié par le ministère chargé de la santé, après avis de la Haute Autorité de santé (HAS),"},
-   {"url": "https://www.pasteur.fr/fr/votre-sante/un-centre-medical-votre-service/vaccination-internationale/le-calendrier-vaccinal", "title": "Le calendrier vaccinal", "snippet": "Le calendrier vaccinal est un programme officiel, établi par le Ministère de la Santé et mis à jour annuellement par la Haute Autorité"}
+   {
+    "url": "https://sante.gouv.fr/prevention-en-sante/preserver-sa-sante/vaccination/calendrier-vaccinal",
+    "title": "Ministère de la Santé, de la Famille, de l'Autonomie et des Personnes handicapées",
+    "snippet": "Les recommandations vaccinales formulées avant mai 2017 par le Haut conseil de la santé publique (HCSP) demeurent valables, ses missions autres que celles"
+   },
+   {
+    "url": "https://publications.msss.gouv.qc.ca/msss/document-002057/",
+    "title": "Publications du ministère de la Santé, de la Prévention et des Aînés",
+    "snippet": "![Image de la couverture du document.](/msss/images/img_fiches/F1_calendrier-vaccination-b."
+   },
+   {
+    "url": "https://www.lareunion.ars.sante.fr/calendrier-des-vaccinations-2026",
+    "title": "Agence Régionale de Santé La Réunion",
+    "snippet": "Le calendrier vaccinal 2026 introduit plusieurs évolutions visant à renforcer la protection de la population, en particulier chez les jeunes et les publics"
+   },
+   {
+    "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F724",
+    "title": "Calendrier des vaccinations",
+    "snippet": "Ce calendrier concerne les personnes qui vivent en France quelle que soit leur nationalité. Certaines vaccinations sont obligatoires, d'autres sont recommandées. Des règles"
+   },
+   {
+    "url": "https://www.service-public.gouv.fr/particuliers/actualites/A16520",
+    "title": "Vaccins -Calendrier vaccinal : quels changements pour 2026 ?",
+    "snippet": "Le calendrier vaccinal 2026 vient d'être rendu public par le ministère de la Santé. Il est susceptible d'être mis à jour en fonction"
+   },
+   {
+    "url": "https://www.elsan.care/fr/nos-actualites/calendrier-vaccinal-2026-vaccins-obligatoires-et-recommandes-par-age",
+    "title": "Calendrier vaccinal 2026 : vaccins obligatoires et recommandés par âge",
+    "snippet": "Les nourrissons doivent obligatoirement être pleinement vaccinés contre : diphtérie, tétanos, poliomyélite, coqueluche, rougeole, oreillons, rubéole, haemophilus influenzae type b, hépatite B, pneumoc"
+   },
+   {
+    "url": "https://www.ameli.fr/assure/sante/assurance-maladie/campagnes-vaccination/calendrier-vaccinations-adulte-enfant",
+    "title": "Vaccination : pour les enfants et les adultes aussi",
+    "snippet": "Chaque année, le calendrier des vaccinations, publié par le ministère chargé de la santé, après avis de la Haute Autorité de santé (HAS),"
+   },
+   {
+    "url": "https://www.pasteur.fr/fr/votre-sante/un-centre-medical-votre-service/vaccination-internationale/le-calendrier-vaccinal",
+    "title": "Le calendrier vaccinal",
+    "snippet": "Le calendrier vaccinal est un programme officiel, établi par le Ministère de la Santé et mis à jour annuellement par la Haute Autorité"
+   }
   ],
   "Q20423308-ar": [
-   {"url": "https://www.stats.gov.sa/ar", "title": "الهيئة العامة للإحصاء", "snippet": "الهيئة العامة للإحصاء المرجع الرسمي الوحيد لتنفيذ العمل الإحصائي والمشرف الفني والمنظم له في المملكة العربية السعودية."},
-   {"url": "https://www.stats.gov.sa/faq", "title": "الهيئة العامة للإحصاء", "snippet": "الأفراد والأسر، والقطاع الخاص، والجهات الحكومية، والمنظمات الدولية، والباحثون الأكاديميون، ووسائل الإعلام، وممثلو الهيئة."},
-   {"url": "https://www.stats.gov.sa/ar/w/pcs", "title": "الخصائص السكانية", "snippet": "للتعــدادات السكانية لدراســة التغيرات الديموغرافيــة والاقتصادية والاجتماعية والتنوع الاجتماعي على مستوى المملكة والمناطق الإدارية لخدمة راسمي السياسات ومتخذي القرار والباحثين."},
-   {"url": "https://www.stats.gov.sa/ar/information-board", "title": "لوحات المعلومات", "snippet": "حصل خطأ عند معالجة القالب."},
-   {"url": "https://www.argaam.com/ar/article/articledetail/id/1647809", "title": "عدد السكان 32.2 مليون نسمة", "snippet": "أعلن الدكتور فهد الدوسري رئيس الهيئة العامة للإحصاء نتائج تعداد السعودية 2022، حيث بلغ إجمالي عدد السكان 32.2 مليون نسمة، حيث شكل عدد السعوديين"},
-   {"url": "https://www.stats.gov.sa/65years", "title": "65 عاماً", "snippet": "تحتفل الهيئة العامة للإحصاء بمرور 65 عامًا على تأسيس الهيئة العامة للإحصاء في هذا العام، والتي شكّلت منذ انطلاقتها عام 1960م حجر الأساس"},
-   {"url": "https://www.stats.gov.sa/ar/organization-of-the-general-authority-for-statistics", "title": "تنظيم الهيئة العامة للإحصاء", "snippet": "- الوزارات والهيئات والمؤسسات والمصالح العامة، ويشمل ذلك الشركات المملوكة بالكامل للدولة."},
-   {"url": "https://www.stats.gov.sa/business-statistics", "title": "مركز الأعمال(الخدمات الاحصائية)", "snippet": "تقديم مجموعة متكاملة من الخدمات المتخصصة في المجال الإحصائي، من خلال تنفيذ المشاريع الإحصائية، مع ضمان تحقيق نتائج دقيقة وموثوقة."}
+   {
+    "url": "https://www.stats.gov.sa/ar",
+    "title": "الهيئة العامة للإحصاء",
+    "snippet": "الهيئة العامة للإحصاء المرجع الرسمي الوحيد لتنفيذ العمل الإحصائي والمشرف الفني والمنظم له في المملكة العربية السعودية."
+   },
+   {
+    "url": "https://www.stats.gov.sa/faq",
+    "title": "الهيئة العامة للإحصاء",
+    "snippet": "الأفراد والأسر، والقطاع الخاص، والجهات الحكومية، والمنظمات الدولية، والباحثون الأكاديميون، ووسائل الإعلام، وممثلو الهيئة."
+   },
+   {
+    "url": "https://www.stats.gov.sa/ar/w/pcs",
+    "title": "الخصائص السكانية",
+    "snippet": "للتعــدادات السكانية لدراســة التغيرات الديموغرافيــة والاقتصادية والاجتماعية والتنوع الاجتماعي على مستوى المملكة والمناطق الإدارية لخدمة راسمي السياسات ومتخذي القرار والباحثين."
+   },
+   {
+    "url": "https://www.stats.gov.sa/ar/information-board",
+    "title": "لوحات المعلومات",
+    "snippet": "حصل خطأ عند معالجة القالب."
+   },
+   {
+    "url": "https://www.argaam.com/ar/article/articledetail/id/1647809",
+    "title": "عدد السكان 32.2 مليون نسمة",
+    "snippet": "أعلن الدكتور فهد الدوسري رئيس الهيئة العامة للإحصاء نتائج تعداد السعودية 2022، حيث بلغ إجمالي عدد السكان 32.2 مليون نسمة، حيث شكل عدد السعوديين"
+   },
+   {
+    "url": "https://www.stats.gov.sa/65years",
+    "title": "65 عاماً",
+    "snippet": "تحتفل الهيئة العامة للإحصاء بمرور 65 عامًا على تأسيس الهيئة العامة للإحصاء في هذا العام، والتي شكّلت منذ انطلاقتها عام 1960م حجر الأساس"
+   },
+   {
+    "url": "https://www.stats.gov.sa/ar/organization-of-the-general-authority-for-statistics",
+    "title": "تنظيم الهيئة العامة للإحصاء",
+    "snippet": "- الوزارات والهيئات والمؤسسات والمصالح العامة، ويشمل ذلك الشركات المملوكة بالكامل للدولة."
+   },
+   {
+    "url": "https://www.stats.gov.sa/business-statistics",
+    "title": "مركز الأعمال(الخدمات الاحصائية)",
+    "snippet": "تقديم مجموعة متكاملة من الخدمات المتخصصة في المجال الإحصائي، من خلال تنفيذ المشاريع الإحصائية، مع ضمان تحقيق نتائج دقيقة وموثوقة."
+   }
   ],
   "Q3152412-fr": [
-   {"url": "https://www.insee.fr/fr/information/2008354", "title": "Les résultats des recensements de la population", "snippet": "Les résultats des recensements de la population L'Insee et la statistique publique Dernière mise à jour le : 25/06/2026 Information sur le recensement"},
-   {"url": "https://insee.fr/fr/metadonnees/source/serie/s1169", "title": "Estimations de population", "snippet": "Le recensement de la population sert de base aux estimations annuelles de population. Il fixe les niveaux de référence. Entre deux recensements, des"},
-   {"url": "https://www.insee.fr/fr/information/1303402", "title": "Diffusion infracommunale à façon du recensement de la population (Diaf RP)", "snippet": "Aménageur, urbaniste, chef de projet ville, le service de diffusion infracommunale du recensement de la population (Diaf RP), vous permet d'accéder à des"},
-   {"url": "https://www.insee.fr/fr/information/2383177", "title": "Conseils pour l'utilisation des résultats statistiques", "snippet": "La société évolue rapidement et pour mieux comprendre ses mouvements, la méthode de recensement a été rénovée en 2004. Grâce à cette nouvelle"},
-   {"url": "https://www.data.gouv.fr/datasets/bases-de-donnees-et-fichiers-details-du-recensement-de-la-population", "title": "Jeu de données - Bases de données et fichiers détails du recensement de la population", "snippet": "L'Insee fournit ainsi des statistiques sur les habitants et les logements, leur nombre et leurs caractéristiques : répartition par sexe et âge, professions,"},
-   {"url": "https://www.canada.ca/fr/statistique-canada/nouvelles/2026/09/statistique-canada-remercie-les-canadiens-et-les-canadiennes-pour-leur-participation-exceptionnelle-au-recensement-de-2026.html", "title": "Statistique Canada remercie les Canadiens et les Canadiennes pour leur participation exceptionnelle au Recensement de 2026", "snippet": "Ce chiffre est supérieur au taux de 98 % observé en 2021 et équivalent à celui enregistré en 2016. Le taux de réponse en"},
-   {"url": "https://www.insee.fr/fr/metadonnees/source/serie/s1169/documentation-methodologique", "title": "Documentation sur la méthodologie − Estimations de population", "snippet": "Le recensement de la population sert de base aux estimations annuelles de population."},
-   {"url": "https://www.insee.fr/fr/metadonnees/source/operation/s2150/mandat-institutionnel", "title": "Mandat institutionnel − Recensement de la population 2021", "snippet": "la publication tous les ans des chiffres des populations légales (population municipale, population comptée à part et population totale). Ces chiffres sont"}
+   {
+    "url": "https://www.insee.fr/fr/information/2008354",
+    "title": "Les résultats des recensements de la population",
+    "snippet": "Les résultats des recensements de la population L'Insee et la statistique publique Dernière mise à jour le : 25/06/2026 Information sur le recensement"
+   },
+   {
+    "url": "https://insee.fr/fr/metadonnees/source/serie/s1169",
+    "title": "Estimations de population",
+    "snippet": "Le recensement de la population sert de base aux estimations annuelles de population. Il fixe les niveaux de référence. Entre deux recensements, des"
+   },
+   {
+    "url": "https://www.insee.fr/fr/information/1303402",
+    "title": "Diffusion infracommunale à façon du recensement de la population (Diaf RP)",
+    "snippet": "Aménageur, urbaniste, chef de projet ville, le service de diffusion infracommunale du recensement de la population (Diaf RP), vous permet d'accéder à des"
+   },
+   {
+    "url": "https://www.insee.fr/fr/information/2383177",
+    "title": "Conseils pour l'utilisation des résultats statistiques",
+    "snippet": "La société évolue rapidement et pour mieux comprendre ses mouvements, la méthode de recensement a été rénovée en 2004. Grâce à cette nouvelle"
+   },
+   {
+    "url": "https://www.data.gouv.fr/datasets/bases-de-donnees-et-fichiers-details-du-recensement-de-la-population",
+    "title": "Jeu de données - Bases de données et fichiers détails du recensement de la population",
+    "snippet": "L'Insee fournit ainsi des statistiques sur les habitants et les logements, leur nombre et leurs caractéristiques : répartition par sexe et âge, professions,"
+   },
+   {
+    "url": "https://www.canada.ca/fr/statistique-canada/nouvelles/2026/09/statistique-canada-remercie-les-canadiens-et-les-canadiennes-pour-leur-participation-exceptionnelle-au-recensement-de-2026.html",
+    "title": "Statistique Canada remercie les Canadiens et les Canadiennes pour leur participation exceptionnelle au Recensement de 2026",
+    "snippet": "Ce chiffre est supérieur au taux de 98 % observé en 2021 et équivalent à celui enregistré en 2016. Le taux de réponse en"
+   },
+   {
+    "url": "https://www.insee.fr/fr/metadonnees/source/serie/s1169/documentation-methodologique",
+    "title": "Documentation sur la méthodologie − Estimations de population",
+    "snippet": "Le recensement de la population sert de base aux estimations annuelles de population."
+   },
+   {
+    "url": "https://www.insee.fr/fr/metadonnees/source/operation/s2150/mandat-institutionnel",
+    "title": "Mandat institutionnel − Recensement de la population 2021",
+    "snippet": "la publication tous les ans des chiffres des populations légales (population municipale, population comptée à part et population totale). Ces chiffres sont"
+   }
   ]
  }
 }

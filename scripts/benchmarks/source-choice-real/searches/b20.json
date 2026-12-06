@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q1163280-ar": [
-   {"url": "https://www.dirasaabroad.com/al-manoufia-university/", "title": "جامعة المنوفية: الكليات، القبول، المصاريف، وكيفية التقديم", "snippet": "جامعة المنوفية : الكليات، شروط القبول، المصاريف، وكيفية التقديم للطلاب المصريين والوافدين"},
-   {"url": "https://www.elwatannews.com/news/details/7427778", "title": "شروط القبول بكلية الذكاء الاصطناعي جامعة المنوفية.. اعرف الأقسام والبرامج المتاحة", "snippet": "![شروط القبول بكلية الذكاء الاصطناعي جامعة المنوفية.. اعرف الأقسام والبرامج المتاحة](https://media.elwatannews.com/media/img/mediaarc/large/10285872951720696716.jpg)"},
-   {"url": "https://nabd.com/s/176111704-dd5523/%D8%AA%D9%86%D8%B3%D9%8A%D9%82-%D8%AC%D8%A7%D9%85%D8%B9%D8%A9-%D8%A7%D9%84%D9%85%D9%86%D9%88%D9%81%D9%8A%D8%A9-%D8%A7%D9%84%D8%A3%D9%87%D9%84%D9%8A%D8%A9-2026..-%D8%A7%D9%84%D9%83%D9%84%D9%8A%D8%A7%D8%AA-%D8%A7%D9%84%D9%85%D8%AA%D8%A7%D8%AD%D8%A9-%D9%88%D8%B4%D8%B1%D9%88%D8%B7-%D8%A7%D9%84%D9%82%D8%A8%D9%88%D9%84-%D9%88%D8%AE%D8%B7%D9%88%D8%A7%D8%AA-%D8%A7%D9%84%D8%AA%D9%82%D8%AF%D9%8A%D9%85-%D9%88%D8%A7%D9%84%D8%A3%D9%88%D8%B1%D8%A7%D9%82-%D8%A7%D9%84%D9%85%D8%B7%D9%84%D9%88%D8%A8%D8%A9", "title": "تنسيق جامعة المنوفية الأهلية 2026.. الكليات المتاحة وشروط القبول وخطوات التقديم والأوراق المطلوبة", "snippet": "جامعة المنوفية الأهلية 2026.."},
-   {"url": "https://www.dirasaabroad.com/menoufia-national-university/", "title": "جامعة المنوفية الأهلية 2026", "snippet": "جامعة المنوفية الأهلية هي إحدى الجامعات الأهلية التي يتم إنشاؤها ضمن قرار إنشاء 12 جامعة أهلية منبثقة من الجامعات الحكومية المصرية."},
-   {"url": "https://www.elwatannews.com/news/details/8340551", "title": "تنسيق جامعة المنوفية الأهلية 2026.. الحد الأدنى للكليات والأوراق المطلوبة", "snippet": "تنسيق جامعة المنوفية الأهلية 2026.. الحد الأدنى للكليات والأوراق المطلوبة كتب: عصام علم الدين 06:35 م | الأحد 16 أغسطس 2026 ![تنسيق جامعة المنوفية الأهلية"},
-   {"url": "https://answers.mawdoo3.com/%D9%85%D8%A7-%D9%87%D9%8A-%D8%B4%D8%B1%D9%88%D8%B7-%D8%A7%D9%84%D8%AA%D9%82%D8%AF%D9%8A%D9%85-%D9%84%D9%84%D9%85%D8%AF%D9%86-%D8%A7%D9%84%D8%AC%D8%A7%D9%85%D8%B9%D9%8A%D8%A9-%D9%81%D9%8A-%D8%AC%D8%A7%D9%85%D8%B9%D8%A9-%D8%A7%D9%84%D9%85%D9%86%D9%88%D9%81%D9%8A%D8%A9", "title": "ما هي شروط التقديم للمدن الجامعية في جامعة المنوفية؟", "snippet": "11:20 28 فبراير 2022 312 مشاهدة أميره الزيادات. الهندسة تم تدقيق الإجابة 11:20 28 فبراير 2022 فيما يأتي الشروط العامة للقبول في المدن"},
-   {"url": "https://www.almasryalyoum.com/news/details/3511861", "title": "تنسيق جامعة المنوفية الأهلية 2025 (مصروفات وشروط القبول)", "snippet": "جامعة المنوفية الأهلية 2025 (مصروفات وشروط القبول)"},
-   {"url": "https://www.elwatannews.com/news/details/7475289", "title": "شروط ومصروفات كلية الطب جامعة المنوفية 2024.. الأوراق المطلوبة", "snippet": "جامعة المنوفية 2024، تمهيدا للتقديم بها فور ظهور التنسيق خلال الأيام المقبلة."}
+   {
+    "url": "https://www.dirasaabroad.com/al-manoufia-university/",
+    "title": "جامعة المنوفية: الكليات، القبول، المصاريف، وكيفية التقديم",
+    "snippet": "جامعة المنوفية : الكليات، شروط القبول، المصاريف، وكيفية التقديم للطلاب المصريين والوافدين"
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/7427778",
+    "title": "شروط القبول بكلية الذكاء الاصطناعي جامعة المنوفية.. اعرف الأقسام والبرامج المتاحة",
+    "snippet": "![شروط القبول بكلية الذكاء الاصطناعي جامعة المنوفية.. اعرف الأقسام والبرامج المتاحة](https://media.elwatannews.com/media/img/mediaarc/large/10285872951720696716.jpg)"
+   },
+   {
+    "url": "https://nabd.com/s/176111704-dd5523/%D8%AA%D9%86%D8%B3%D9%8A%D9%82-%D8%AC%D8%A7%D9%85%D8%B9%D8%A9-%D8%A7%D9%84%D9%85%D9%86%D9%88%D9%81%D9%8A%D8%A9-%D8%A7%D9%84%D8%A3%D9%87%D9%84%D9%8A%D8%A9-2026..-%D8%A7%D9%84%D9%83%D9%84%D9%8A%D8%A7%D8%AA-%D8%A7%D9%84%D9%85%D8%AA%D8%A7%D8%AD%D8%A9-%D9%88%D8%B4%D8%B1%D9%88%D8%B7-%D8%A7%D9%84%D9%82%D8%A8%D9%88%D9%84-%D9%88%D8%AE%D8%B7%D9%88%D8%A7%D8%AA-%D8%A7%D9%84%D8%AA%D9%82%D8%AF%D9%8A%D9%85-%D9%88%D8%A7%D9%84%D8%A3%D9%88%D8%B1%D8%A7%D9%82-%D8%A7%D9%84%D9%85%D8%B7%D9%84%D9%88%D8%A8%D8%A9",
+    "title": "تنسيق جامعة المنوفية الأهلية 2026.. الكليات المتاحة وشروط القبول وخطوات التقديم والأوراق المطلوبة",
+    "snippet": "جامعة المنوفية الأهلية 2026.."
+   },
+   {
+    "url": "https://www.dirasaabroad.com/menoufia-national-university/",
+    "title": "جامعة المنوفية الأهلية 2026",
+    "snippet": "جامعة المنوفية الأهلية هي إحدى الجامعات الأهلية التي يتم إنشاؤها ضمن قرار إنشاء 12 جامعة أهلية منبثقة من الجامعات الحكومية المصرية."
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/8340551",
+    "title": "تنسيق جامعة المنوفية الأهلية 2026.. الحد الأدنى للكليات والأوراق المطلوبة",
+    "snippet": "تنسيق جامعة المنوفية الأهلية 2026.. الحد الأدنى للكليات والأوراق المطلوبة كتب: عصام علم الدين 06:35 م | الأحد 16 أغسطس 2026 ![تنسيق جامعة المنوفية الأهلية"
+   },
+   {
+    "url": "https://answers.mawdoo3.com/%D9%85%D8%A7-%D9%87%D9%8A-%D8%B4%D8%B1%D9%88%D8%B7-%D8%A7%D9%84%D8%AA%D9%82%D8%AF%D9%8A%D9%85-%D9%84%D9%84%D9%85%D8%AF%D9%86-%D8%A7%D9%84%D8%AC%D8%A7%D9%85%D8%B9%D9%8A%D8%A9-%D9%81%D9%8A-%D8%AC%D8%A7%D9%85%D8%B9%D8%A9-%D8%A7%D9%84%D9%85%D9%86%D9%88%D9%81%D9%8A%D8%A9",
+    "title": "ما هي شروط التقديم للمدن الجامعية في جامعة المنوفية؟",
+    "snippet": "11:20 28 فبراير 2022 312 مشاهدة أميره الزيادات. الهندسة تم تدقيق الإجابة 11:20 28 فبراير 2022 فيما يأتي الشروط العامة للقبول في المدن"
+   },
+   {
+    "url": "https://www.almasryalyoum.com/news/details/3511861",
+    "title": "تنسيق جامعة المنوفية الأهلية 2025 (مصروفات وشروط القبول)",
+    "snippet": "جامعة المنوفية الأهلية 2025 (مصروفات وشروط القبول)"
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/7475289",
+    "title": "شروط ومصروفات كلية الطب جامعة المنوفية 2024.. الأوراق المطلوبة",
+    "snippet": "جامعة المنوفية 2024، تمهيدا للتقديم بها فور ظهور التنسيق خلال الأيام المقبلة."
+   }
   ],
   "Q7184-fr": [
-   {"url": "https://nato.int/fr/news-and-events/articles/news/2026/03/26/nato-secretary-generals-annual-report-shows-significant-increase-in-defence-investment-from-europe-and-canada", "title": "Le rapport annuel du secrétaire général de l'OTAN fait apparaître des investissements de défense européens et canadiens en forte hausse", "snippet": "Ce jeudi (26 mars 2026), le secrétaire général de l'OTAN, Mark Rutte, a présenté son rapport annuel pour 2025, au siège de l'Organisation,"},
-   {"url": "https://nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report", "title": "Rapport annuel du secrétaire général", "snippet": "Ce rapport reflète l’évolution de l'environnement de sécurité et présente les principales décisions et activités de l’Alliance pour l’année précédente."},
-   {"url": "https://nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report/secretary-generals-annual-report-2025", "title": "Rapport annuel du secrétaire général 2025", "snippet": "Cette posture est défensive, proportionnée et pleinement conforme aux engagements internationaux des Alliés."},
-   {"url": "https://www.nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report/the-secretary-general-s-annual-report-2024", "title": "The Secretary General's Annual Report 2024", "snippet": "En 2024, l’OTAN a procédé à un renforcement significatif de sa posture dans les milieux terrestre, aérien, maritime, cyber et spatial pour pouvoir"},
-   {"url": "https://www.nato.int/content/dam/nato/webready/documents/Administrative-Tribunal/2021-at-annual-report-fr.pdf", "title": "RAPPORT ANNUEL", "snippet": "Le présent document est le neuvième rapport annuel du Tribunal administratif de l'Organisation du Traité de l'Atlantique Nord (OTAN). Établi à l'initiative du"},
-   {"url": "https://www.nato.int/content/dam/nato/webready/documents/publications-and-reports/annual-reports/sgar25-fr.pdf", "title": "Rapport annuel 2025 du secrétaire général", "snippet": ".."},
-   {"url": "https://maroc-diplomatique.net/otan-le-maroc-simpose-comme-partenaire-strategique-dans-le-voisinage-sud/", "title": "Le Maroc s’impose comme partenaire stratégique dans le voisinage sud", "snippet": "Le rapport annuel 2025 de l’OTAN consacre la montée en puissance du Maroc en tant que partenaire stratégique, au moment où l’Alliance intensifie"},
-   {"url": "https://www.nato.int/cps/fr/natohq/index.htm", "title": "Organisation du Traité de l'Atlantique Nord", "snippet": "L'OTAN a massivement renforcé sa posture de dissuasion et de défense, renforçant ainsi sa capacité à protéger et à défendre tous les Alliés."}
+   {
+    "url": "https://nato.int/fr/news-and-events/articles/news/2026/03/26/nato-secretary-generals-annual-report-shows-significant-increase-in-defence-investment-from-europe-and-canada",
+    "title": "Le rapport annuel du secrétaire général de l'OTAN fait apparaître des investissements de défense européens et canadiens en forte hausse",
+    "snippet": "Ce jeudi (26 mars 2026), le secrétaire général de l'OTAN, Mark Rutte, a présenté son rapport annuel pour 2025, au siège de l'Organisation,"
+   },
+   {
+    "url": "https://nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report",
+    "title": "Rapport annuel du secrétaire général",
+    "snippet": "Ce rapport reflète l’évolution de l'environnement de sécurité et présente les principales décisions et activités de l’Alliance pour l’année précédente."
+   },
+   {
+    "url": "https://nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report/secretary-generals-annual-report-2025",
+    "title": "Rapport annuel du secrétaire général 2025",
+    "snippet": "Cette posture est défensive, proportionnée et pleinement conforme aux engagements internationaux des Alliés."
+   },
+   {
+    "url": "https://www.nato.int/fr/about-us/official-texts-and-resources/secretary-generals-annual-report/the-secretary-general-s-annual-report-2024",
+    "title": "The Secretary General's Annual Report 2024",
+    "snippet": "En 2024, l’OTAN a procédé à un renforcement significatif de sa posture dans les milieux terrestre, aérien, maritime, cyber et spatial pour pouvoir"
+   },
+   {
+    "url": "https://www.nato.int/content/dam/nato/webready/documents/Administrative-Tribunal/2021-at-annual-report-fr.pdf",
+    "title": "RAPPORT ANNUEL",
+    "snippet": "Le présent document est le neuvième rapport annuel du Tribunal administratif de l'Organisation du Traité de l'Atlantique Nord (OTAN). Établi à l'initiative du"
+   },
+   {
+    "url": "https://www.nato.int/content/dam/nato/webready/documents/publications-and-reports/annual-reports/sgar25-fr.pdf",
+    "title": "Rapport annuel 2025 du secrétaire général",
+    "snippet": ".."
+   },
+   {
+    "url": "https://maroc-diplomatique.net/otan-le-maroc-simpose-comme-partenaire-strategique-dans-le-voisinage-sud/",
+    "title": "Le Maroc s’impose comme partenaire stratégique dans le voisinage sud",
+    "snippet": "Le rapport annuel 2025 de l’OTAN consacre la montée en puissance du Maroc en tant que partenaire stratégique, au moment où l’Alliance intensifie"
+   },
+   {
+    "url": "https://www.nato.int/cps/fr/natohq/index.htm",
+    "title": "Organisation du Traité de l'Atlantique Nord",
+    "snippet": "L'OTAN a massivement renforcé sa posture de dissuasion et de défense, renforçant ainsi sa capacité à protéger et à défendre tous les Alliés."
+   }
   ],
   "Q695267-en": [
-   {"url": "https://www.embl.org/about/info/annual-report/", "title": "Annual Report – Collaborative discovery in challenging times", "snippet": "Always working at the frontier of science, he saw possibilities far before others – pushing new technologies, reconsidering analytical approaches to expand what"},
-   {"url": "https://www.embl.org/documents/wp-content/uploads/2025/06/20250624_2024_AR_PDF_Digital.pdf", "title": "EMBL Annual Report 2024", "snippet": "This year's annual report offers a glimpse into the ongoing engagement that we sparked - involvement I attribute to our amazing staff and"},
-   {"url": "https://www.embl.org/about/info/annual-report/ar2024", "title": "2024 – Annual Report", "snippet": "Seven cross-cutting research themes offered significant, diverse findings and milestones in 2024: Molecular Building Blocks, Multicellular Dynamics, Microbial Ecosystems, Infection Biology, Human"},
-   {"url": "https://www.embl.org/about/info/annual-report/ar2024/foreword", "title": "Foreword – Annual Report", "snippet": "More broadly, EMBL scientists are shifting from more classical research questions to approaches that take them in new directions, exploring organisms with"},
-   {"url": "https://www.embl.org/documents/wp-content/uploads/2024/07/2023_EMBL_AR_PDF_Digital.pdf", "title": "EMBL Annual Report 2023", "snippet": "When I look back on 2023, the basis of so much of what we have accomplished comes down to the extraordinary cooperation both"},
-   {"url": "https://www.embl.org/documents/wp-content/uploads/2026/03/Highlights-Report-2025-DIGITAL-updated.pdf", "title": "Highlights 2025", "snippet": "EMBL-EBI is proud to provide high-quality data, tools and expertise to help navigate this transformation. We make high-quality biomolecular data openly available"},
-   {"url": "https://www.embl.org/about/info/annual-report/ar2022", "title": "2022 – Annual Report", "snippet": "The year 2022 marked the beginning of a new institutional programme, Molecules to Ecosystems, and with that a broadened research scope that included"},
-   {"url": "https://www.embl.org/about/info/annual-report/ar2023/services", "title": "Services – Annual Report", "snippet": "Each year, EMBL researchers find new ways to improve both the technological offerings to users as well as the way service is provided,"}
+   {
+    "url": "https://www.embl.org/about/info/annual-report/",
+    "title": "Annual Report – Collaborative discovery in challenging times",
+    "snippet": "Always working at the frontier of science, he saw possibilities far before others – pushing new technologies, reconsidering analytical approaches to expand what"
+   },
+   {
+    "url": "https://www.embl.org/documents/wp-content/uploads/2025/06/20250624_2024_AR_PDF_Digital.pdf",
+    "title": "EMBL Annual Report 2024",
+    "snippet": "This year's annual report offers a glimpse into the ongoing engagement that we sparked - involvement I attribute to our amazing staff and"
+   },
+   {
+    "url": "https://www.embl.org/about/info/annual-report/ar2024",
+    "title": "2024 – Annual Report",
+    "snippet": "Seven cross-cutting research themes offered significant, diverse findings and milestones in 2024: Molecular Building Blocks, Multicellular Dynamics, Microbial Ecosystems, Infection Biology, Human"
+   },
+   {
+    "url": "https://www.embl.org/about/info/annual-report/ar2024/foreword",
+    "title": "Foreword – Annual Report",
+    "snippet": "More broadly, EMBL scientists are shifting from more classical research questions to approaches that take them in new directions, exploring organisms with"
+   },
+   {
+    "url": "https://www.embl.org/documents/wp-content/uploads/2024/07/2023_EMBL_AR_PDF_Digital.pdf",
+    "title": "EMBL Annual Report 2023",
+    "snippet": "When I look back on 2023, the basis of so much of what we have accomplished comes down to the extraordinary cooperation both"
+   },
+   {
+    "url": "https://www.embl.org/documents/wp-content/uploads/2026/03/Highlights-Report-2025-DIGITAL-updated.pdf",
+    "title": "Highlights 2025",
+    "snippet": "EMBL-EBI is proud to provide high-quality data, tools and expertise to help navigate this transformation. We make high-quality biomolecular data openly available"
+   },
+   {
+    "url": "https://www.embl.org/about/info/annual-report/ar2022",
+    "title": "2022 – Annual Report",
+    "snippet": "The year 2022 marked the beginning of a new institutional programme, Molecules to Ecosystems, and with that a broadened research scope that included"
+   },
+   {
+    "url": "https://www.embl.org/about/info/annual-report/ar2023/services",
+    "title": "Services – Annual Report",
+    "snippet": "Each year, EMBL researchers find new ways to improve both the technological offerings to users as well as the way service is provided,"
+   }
   ],
   "Q574606-fr": [
-   {"url": "https://www.ulb.be/fr/inscriptions/etudiants-francais", "title": "Étudiants français", "snippet": "Pour être admis dans tout programme de bachelier, vous devez être titulaire de votre diplôme de fin d'études secondaires (dans votre cas, le"},
-   {"url": "https://www.ulb.be/fr/inscriptions", "title": "inscriptions", "snippet": "1. Préparer votre dossier 2. Déposer votre candidature 3."},
-   {"url": "https://www.studyu.org/en/university-ulb", "title": "Université libre de Bruxelles (ULB): Admission", "snippet": "Most non-EU nationals pay $6,100 (€5,369) a year in 2026/27 for any bachelor's or master's programme. Non-EU applicants living outside the EU"},
-   {"url": "https://www.globaladmissions.com/university/universite-libre-de-bruxelles/admissions", "title": "Université Libre de Bruxelles Admissions Guide (2026)", "snippet": "For first-year undergraduate admission, you will generally need a secondary-school qualification that gives you access to higher education and meets the program's"},
-   {"url": "https://studacy.com/fr/universites/ulb", "title": "Inscription à l'ULB pour étudiants hors UE · Studacy", "snippet": "L'Université libre de Bruxelles accueille des étudiants de plus de cent nationalités au cœur de la capitale européenne. Voici, étape par étape, ce"},
-   {"url": "https://college-council.com/fr/blog/guide-vrije-universiteit-brussel-etudiants-internationaux", "title": "Guide complet pour les étudiants internationaux", "snippet": "VUB Bruxelles 2026 : QS #294, THE 201-250, 24 % d'étudiants internationaux, UE €1 157/an, hors-EEE €4 960, dossier avant le 31 mars"},
-   {"url": "https://app.tychr.com/library/universite-libre-de-bruxelles", "title": "Université Libre de Bruxelles · TYCHR", "snippet": "Founded in 1834 on the radical principle of free inquiry — free from state and religious authority — ULB is Belgium's most internationally"},
-   {"url": "https://college-council.com/it/blog/guida-universite-libre-de-bruxelles-studenti-internazionali", "title": "Guida per Studenti Internazionali", "snippet": "ULB Bruxelles per studenti internazionali 2026: QS #227, ~33.000 studenti, EU da €835, extra-UE €1.194 + €4.175, 5 premi Nobel, carriere nelle istituzioni"}
+   {
+    "url": "https://www.ulb.be/fr/inscriptions/etudiants-francais",
+    "title": "Étudiants français",
+    "snippet": "Pour être admis dans tout programme de bachelier, vous devez être titulaire de votre diplôme de fin d'études secondaires (dans votre cas, le"
+   },
+   {
+    "url": "https://www.ulb.be/fr/inscriptions",
+    "title": "inscriptions",
+    "snippet": "1. Préparer votre dossier 2. Déposer votre candidature 3."
+   },
+   {
+    "url": "https://www.studyu.org/en/university-ulb",
+    "title": "Université libre de Bruxelles (ULB): Admission",
+    "snippet": "Most non-EU nationals pay $6,100 (€5,369) a year in 2026/27 for any bachelor's or master's programme. Non-EU applicants living outside the EU"
+   },
+   {
+    "url": "https://www.globaladmissions.com/university/universite-libre-de-bruxelles/admissions",
+    "title": "Université Libre de Bruxelles Admissions Guide (2026)",
+    "snippet": "For first-year undergraduate admission, you will generally need a secondary-school qualification that gives you access to higher education and meets the program's"
+   },
+   {
+    "url": "https://studacy.com/fr/universites/ulb",
+    "title": "Inscription à l'ULB pour étudiants hors UE · Studacy",
+    "snippet": "L'Université libre de Bruxelles accueille des étudiants de plus de cent nationalités au cœur de la capitale européenne. Voici, étape par étape, ce"
+   },
+   {
+    "url": "https://college-council.com/fr/blog/guide-vrije-universiteit-brussel-etudiants-internationaux",
+    "title": "Guide complet pour les étudiants internationaux",
+    "snippet": "VUB Bruxelles 2026 : QS #294, THE 201-250, 24 % d'étudiants internationaux, UE €1 157/an, hors-EEE €4 960, dossier avant le 31 mars"
+   },
+   {
+    "url": "https://app.tychr.com/library/universite-libre-de-bruxelles",
+    "title": "Université Libre de Bruxelles · TYCHR",
+    "snippet": "Founded in 1834 on the radical principle of free inquiry — free from state and religious authority — ULB is Belgium's most internationally"
+   },
+   {
+    "url": "https://college-council.com/it/blog/guida-universite-libre-de-bruxelles-studenti-internazionali",
+    "title": "Guida per Studenti Internazionali",
+    "snippet": "ULB Bruxelles per studenti internazionali 2026: QS #227, ~33.000 studenti, EU da €835, extra-UE €1.194 + €4.175, 5 premi Nobel, carriere nelle istituzioni"
+   }
   ],
   "Q1452568-en": [
-   {"url": "https://www.nvsu.edu.ph/assets/downloads/infographics/NVSU%20Profile.pdf", "title": "NVSU Profile.pdf", "snippet": "It is also one of only 19 state universities in the Philippines to achieve SUC Level IV accreditation and holds ISO 9001:2015 certification"},
-   {"url": "https://edurank.org/uni/nueva-vizcaya-state-university/", "title": "Nueva Vizcaya State University [Acceptance Rate + Statistics]", "snippet": "(Undergraduate) : High School Diploma and entrance exam; (Postgraduate) : Bachelor's degree or equivalent with a GPA of at least 2.00 for"},
-   {"url": "https://www.nvsu.edu.ph/assets/downloads/annual-reports/NVSU-ANNUAL-2018.pdf", "title": "Annual Report 2018_Content ed1.cdr", "snippet": "Through: Hon. J. PROSPERO E. DE VERA III, DPA Chairperson, Commission on Higher EducaƟon Dear Mr. President, This is to submit the Nueva"},
-   {"url": "https://nvsu.edu.ph/assets/downloads/newsletters/The%20Podium%20(Apr%20to%20Jun%202024).pdf", "title": "Philippine American Educational Foundation (Fulbright Commission in the Philippines)/MOA", "snippet": "'Every inch of NVSU is ISO - certified' - Pres."},
-   {"url": "https://nvsu.edu.ph/", "title": "Nueva Vizcaya State University", "snippet": "https://www.nvsu.edu.ph/assets/img/video/nvsu-story.mp4)"},
-   {"url": "https://nvsu.edu.ph/assets/downloads/annual-reports/NVSU-ANNUAL-2019.pdf", "title": "https://nvsu.edu.ph/assets/downloads/annual-reports/NVSU-ANNUAL-2019.pdf", "snippet": "Diversity, Technological Advancement, and Social Responsibility."},
-   {"url": "https://mabumbe.com/za/nueva-vizcaya-state-university-profile-and-contacts/", "title": "Nueva Vizcaya State University Admission, Courses, Fees, Contacts, online Application", "snippet": "Officially recognized by the Commission on Higher Education of the Philippines, Nueva Vizcaya State University (NSVU) is a medium-sized (University enrollment / admissions ranges"},
-   {"url": "https://nvsu.edu.ph/assets/downloads/newsletters/The%20Podium%20(Oct%20to%20Dec%202025).pdf", "title": "2025 The Podium Volume 2 | Issue 4", "snippet": "determination: PODIUM The Volume 2 | Issue 4 | October - December 2025 Volume 2 | Issue 4 | October - December 2025"}
+   {
+    "url": "https://www.nvsu.edu.ph/assets/downloads/infographics/NVSU%20Profile.pdf",
+    "title": "NVSU Profile.pdf",
+    "snippet": "It is also one of only 19 state universities in the Philippines to achieve SUC Level IV accreditation and holds ISO 9001:2015 certification"
+   },
+   {
+    "url": "https://edurank.org/uni/nueva-vizcaya-state-university/",
+    "title": "Nueva Vizcaya State University [Acceptance Rate + Statistics]",
+    "snippet": "(Undergraduate) : High School Diploma and entrance exam; (Postgraduate) : Bachelor's degree or equivalent with a GPA of at least 2.00 for"
+   },
+   {
+    "url": "https://www.nvsu.edu.ph/assets/downloads/annual-reports/NVSU-ANNUAL-2018.pdf",
+    "title": "Annual Report 2018_Content ed1.cdr",
+    "snippet": "Through: Hon. J. PROSPERO E. DE VERA III, DPA Chairperson, Commission on Higher EducaƟon Dear Mr. President, This is to submit the Nueva"
+   },
+   {
+    "url": "https://nvsu.edu.ph/assets/downloads/newsletters/The%20Podium%20(Apr%20to%20Jun%202024).pdf",
+    "title": "Philippine American Educational Foundation (Fulbright Commission in the Philippines)/MOA",
+    "snippet": "'Every inch of NVSU is ISO - certified' - Pres."
+   },
+   {
+    "url": "https://nvsu.edu.ph/",
+    "title": "Nueva Vizcaya State University",
+    "snippet": "https://www.nvsu.edu.ph/assets/img/video/nvsu-story.mp4)"
+   },
+   {
+    "url": "https://nvsu.edu.ph/assets/downloads/annual-reports/NVSU-ANNUAL-2019.pdf",
+    "title": "https://nvsu.edu.ph/assets/downloads/annual-reports/NVSU-ANNUAL-2019.pdf",
+    "snippet": "Diversity, Technological Advancement, and Social Responsibility."
+   },
+   {
+    "url": "https://mabumbe.com/za/nueva-vizcaya-state-university-profile-and-contacts/",
+    "title": "Nueva Vizcaya State University Admission, Courses, Fees, Contacts, online Application",
+    "snippet": "Officially recognized by the Commission on Higher Education of the Philippines, Nueva Vizcaya State University (NSVU) is a medium-sized (University enrollment / admissions ranges"
+   },
+   {
+    "url": "https://nvsu.edu.ph/assets/downloads/newsletters/The%20Podium%20(Oct%20to%20Dec%202025).pdf",
+    "title": "2025 The Podium Volume 2 | Issue 4",
+    "snippet": "determination: PODIUM The Volume 2 | Issue 4 | October - December 2025 Volume 2 | Issue 4 | October - December 2025"
+   }
   ],
   "Q7795-ar": [
-   {"url": "https://nabd.com/s/179045231-7f9d82/", "title": "أوبك تطلق أول تقرير سنوي لها حول البيئة والمناخ والتنمية المستدامة 2026 - توقعات بزيادة عدد سكان العالم إلى 9.7 مليار نسمة بحلول 2050", "snippet": "أوبك تطلق أول تقرير سنوي لها حول البيئة والمناخ والتنمية المستدامة 2026"},
-   {"url": "https://publications.opecfund.org/AR24-AR", "title": "OPEC Fund Annual Report 2024", "snippet": "التقـر يـر السنوي الاستثمار اليوم لتمكين الغد 2024 التقـر يـر السنوي قائمة المحتويات صندوق أوبك للتنمية الدولية 2024 التقرير السنو"},
-   {"url": "https://publications.opecfund.org/AR24-AR/18/", "title": "OPEC Fund Annual Report 2024", "snippet": "OPEC Fund Annual Report 2024 - Arabic – فعالية التنمية المعالم البارزة l 01 فعالية التنمية إحداث تأثير في جميع أنحاء العالم يهدف صندوق أوبك"},
-   {"url": "https://www.almasryalyoum.com/news/details/3506342", "title": "تقرير: الدول العربية سجلت 53% من احتياطيات النفط العالمية", "snippet": "لمنظمة الأقطار العربية المصدرة للبترول (أوابك)."},
-   {"url": "https://www.elbalad.news/4976883", "title": "الثلاثاء المقبل.. أوبك تعرض في تقريرها السنوي آفاق صناعة النفط عالميًا", "snippet": "للبترول \"أوبك\"، يوم الثلاثاء المقبل، التقرير السنوي حول آفاق النفط العالمي، وذلك من خلال مؤتمر يُعقَد بتقنية الفيديوكونفرانس."},
-   {"url": "https://sabq.org/article/Bn6ns-a", "title": "النفط المصدر الأول للطاقة حتى 2045.. \"أوبك\" تؤكد وتشرح الأسباب", "snippet": "\"أوبك\" تؤكد وتشرح الأسباب 2021-09-30T09:30:01.000Z أكدت منظمة أوبك، أمس، أن النفط سيستمر المصدر الأول للطاقة في العالم لعقود، خاصة في ظل سعي"},
-   {"url": "https://www.elbalad.news/5506653", "title": "بـ 12.3 تريليون دولار.. أوبك ترفع توقعاتها لطلب النفط وتطالب بالاستثمار بالقطاع", "snippet": "وحافظت أوبك في التقرير على رؤيتها أن الطلب العالمي على النفط لن يستقر إلا بعد عام 2035."},
-   {"url": "https://darelhilal.com/News/3357292.aspx", "title": "أمين عام \"أوبك\": غياب المنظمة يُدخل السوق العالمية في اضطراب حاد وخسائر بالمليارات", "snippet": "أمين عام \"أوبك\": غياب المنظمة يُدخل السوق العالمية في اضطراب حاد وخسائر بالمليارات 4-12-2026 | 17:29 ![](https://darelhilal.com/Media/News/2026/12/4/2026-639320021236544784-654.jpg) هيثم الغيص فند الأمين العام"}
+   {
+    "url": "https://nabd.com/s/179045231-7f9d82/",
+    "title": "أوبك تطلق أول تقرير سنوي لها حول البيئة والمناخ والتنمية المستدامة 2026 - توقعات بزيادة عدد سكان العالم إلى 9.7 مليار نسمة بحلول 2050",
+    "snippet": "أوبك تطلق أول تقرير سنوي لها حول البيئة والمناخ والتنمية المستدامة 2026"
+   },
+   {
+    "url": "https://publications.opecfund.org/AR24-AR",
+    "title": "OPEC Fund Annual Report 2024",
+    "snippet": "التقـر يـر السنوي الاستثمار اليوم لتمكين الغد 2024 التقـر يـر السنوي قائمة المحتويات صندوق أوبك للتنمية الدولية 2024 التقرير السنو"
+   },
+   {
+    "url": "https://publications.opecfund.org/AR24-AR/18/",
+    "title": "OPEC Fund Annual Report 2024",
+    "snippet": "OPEC Fund Annual Report 2024 - Arabic – فعالية التنمية المعالم البارزة l 01 فعالية التنمية إحداث تأثير في جميع أنحاء العالم يهدف صندوق أوبك"
+   },
+   {
+    "url": "https://www.almasryalyoum.com/news/details/3506342",
+    "title": "تقرير: الدول العربية سجلت 53% من احتياطيات النفط العالمية",
+    "snippet": "لمنظمة الأقطار العربية المصدرة للبترول (أوابك)."
+   },
+   {
+    "url": "https://www.elbalad.news/4976883",
+    "title": "الثلاثاء المقبل.. أوبك تعرض في تقريرها السنوي آفاق صناعة النفط عالميًا",
+    "snippet": "للبترول \"أوبك\"، يوم الثلاثاء المقبل، التقرير السنوي حول آفاق النفط العالمي، وذلك من خلال مؤتمر يُعقَد بتقنية الفيديوكونفرانس."
+   },
+   {
+    "url": "https://sabq.org/article/Bn6ns-a",
+    "title": "النفط المصدر الأول للطاقة حتى 2045.. \"أوبك\" تؤكد وتشرح الأسباب",
+    "snippet": "\"أوبك\" تؤكد وتشرح الأسباب 2021-09-30T09:30:01.000Z أكدت منظمة أوبك، أمس، أن النفط سيستمر المصدر الأول للطاقة في العالم لعقود، خاصة في ظل سعي"
+   },
+   {
+    "url": "https://www.elbalad.news/5506653",
+    "title": "بـ 12.3 تريليون دولار.. أوبك ترفع توقعاتها لطلب النفط وتطالب بالاستثمار بالقطاع",
+    "snippet": "وحافظت أوبك في التقرير على رؤيتها أن الطلب العالمي على النفط لن يستقر إلا بعد عام 2035."
+   },
+   {
+    "url": "https://darelhilal.com/News/3357292.aspx",
+    "title": "أمين عام \"أوبك\": غياب المنظمة يُدخل السوق العالمية في اضطراب حاد وخسائر بالمليارات",
+    "snippet": "أمين عام \"أوبك\": غياب المنظمة يُدخل السوق العالمية في اضطراب حاد وخسائر بالمليارات 4-12-2026 | 17:29 ![](https://darelhilal.com/Media/News/2026/12/4/2026-639320021236544784-654.jpg) هيثم الغيص فند الأ"
+   }
   ]
  }
 }

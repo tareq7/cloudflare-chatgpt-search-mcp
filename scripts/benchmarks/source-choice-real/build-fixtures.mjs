@@ -14,11 +14,13 @@ import {LANGUAGES} from './queries.mjs';
 import {loadPublicSuffixList,registrableDomainOfUrl,PSL_COMMIT} from './psl.mjs';
 
 const here=name=>new URL(name,import.meta.url);
-export const MAX_CANDIDATES=8,MAX_SNIPPET_WORDS=25,TARGET_PER_SPLIT=15;
+// Snippets: at most 25 words, and at most 200 characters so that scripts written
+// without spaces (Japanese, Chinese) cannot carry a long excerpt as one "word".
+export const MAX_CANDIDATES=8,MAX_SNIPPET_WORDS=25,MAX_SNIPPET_CHARS=200,TARGET_PER_SPLIT=15;
 export const DEV_PATH=new URL('../source-choice-real-dev.json',import.meta.url),HOLDOUT_PATH=new URL('../source-choice-real-holdout.json',import.meta.url);
 export const PROVENANCE_PATH=here('provenance.json');
 
-export const truncateWords=(text,limit=MAX_SNIPPET_WORDS)=>String(text||'').trim().split(/\s+/).filter(Boolean).slice(0,limit).join(' ');
+export const truncateWords=(text,limit=MAX_SNIPPET_WORDS,maxChars=MAX_SNIPPET_CHARS)=>[...String(text||'').trim().split(/\s+/).filter(Boolean).slice(0,limit).join(' ')].slice(0,maxChars).join('');
 // Even first 32 bits of SHA-256(case id): development; odd: holdout.
 export const splitOf=id=>createHash('sha256').update(id).digest().readUInt32BE(0)%2===0?'dev':'holdout';
 

@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q10829131-en": [
-   {"url": "https://fae-en.hcmute.edu.vn/media/training/attachments/12_FIE_CNKT_XD_150TC_English_10_10_2025.pdf", "title": "Bộ…………", "snippet": "High school graduates (Vietnamese Upper Secondary Education Diploma or equivalent)"},
-   {"url": "https://fae-en.hcmute.edu.vn/media/training/attachments/8_FIE_CNCHETAOMAY__150TC_English_10_10_2025.pdf", "title": "UNDERGRADUATE PROGRAM Major of MACHINE MANUFACTURING TECHNOLOGY", "snippet": "Admission Requirements: High School Graduate 3."},
-   {"url": "https://fae-en.hcmute.edu.vn/media/training/attachments/11_FIE_CNKT_NHIET_150TC_English_10_10_2025.pdf", "title": "THERMAL ENGINEERING TECHNOLOGY", "snippet": "ADMISSION REQUIREMENTS: High-school Graduation 3."},
-   {"url": "https://fae-en.hcmute.edu.vn/media/training/attachments/16_FIE_CNKTHOAHOC_150TC_English_10_10_2025.pdf", "title": "Bộ…………", "snippet": "Admission Requirements: High school Graduates 3."},
-   {"url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-civil-engineering", "title": "Ho Chi Minh City University of Technology Bachelor in Civil Engineering", "snippet": "The programme prepares engineers to tackle diverse problems across infrastructure, structural engineering, geotechnical, transportation and water-resources systems, emphasizing design, construction and technical"},
-   {"url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-chemical-engineering", "title": "Ho Chi Minh City University of Technology Bachelor in Chemical Engineering", "snippet": "About: The Bachelor in Chemical Engineering at Ho Chi Minh City University of Technology (HCMUT), ranked among the top 170 universities in Asia"},
-   {"url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-biomedical-engineering", "title": "Ho Chi Minh City University of Technology Bachelor in Biomedical Engineering", "snippet": "Ho Chi Minh City University of Technology offers this Bachelor in Biomedical Engineering within its engineering and management portfolio. Students learn to develop"},
-   {"url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-computer-engineering", "title": "Ho Chi Minh City University of Technology Bachelor in Computer Engineering", "snippet": "- Training duration: 4 years at HCMUT, Vietnam."}
+   {
+    "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/12_FIE_CNKT_XD_150TC_English_10_10_2025.pdf",
+    "title": "Bộ…………",
+    "snippet": "High school graduates (Vietnamese Upper Secondary Education Diploma or equivalent)"
+   },
+   {
+    "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/8_FIE_CNCHETAOMAY__150TC_English_10_10_2025.pdf",
+    "title": "UNDERGRADUATE PROGRAM Major of MACHINE MANUFACTURING TECHNOLOGY",
+    "snippet": "Admission Requirements: High School Graduate 3."
+   },
+   {
+    "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/11_FIE_CNKT_NHIET_150TC_English_10_10_2025.pdf",
+    "title": "THERMAL ENGINEERING TECHNOLOGY",
+    "snippet": "ADMISSION REQUIREMENTS: High-school Graduation 3."
+   },
+   {
+    "url": "https://fae-en.hcmute.edu.vn/media/training/attachments/16_FIE_CNKTHOAHOC_150TC_English_10_10_2025.pdf",
+    "title": "Bộ…………",
+    "snippet": "Admission Requirements: High school Graduates 3."
+   },
+   {
+    "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-civil-engineering",
+    "title": "Ho Chi Minh City University of Technology Bachelor in Civil Engineering",
+    "snippet": "The programme prepares engineers to tackle diverse problems across infrastructure, structural engineering, geotechnical, transportation and water-resources systems, emphasizing design, construction an"
+   },
+   {
+    "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-chemical-engineering",
+    "title": "Ho Chi Minh City University of Technology Bachelor in Chemical Engineering",
+    "snippet": "About: The Bachelor in Chemical Engineering at Ho Chi Minh City University of Technology (HCMUT), ranked among the top 170 universities in Asia"
+   },
+   {
+    "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-biomedical-engineering",
+    "title": "Ho Chi Minh City University of Technology Bachelor in Biomedical Engineering",
+    "snippet": "Ho Chi Minh City University of Technology offers this Bachelor in Biomedical Engineering within its engineering and management portfolio. Students learn to develop"
+   },
+   {
+    "url": "https://www.educations.com/institutions/bach-khoa-university/bachelor-in-computer-engineering",
+    "title": "Ho Chi Minh City University of Technology Bachelor in Computer Engineering",
+    "snippet": "- Training duration: 4 years at HCMUT, Vietnam."
+   }
   ],
   "Q37765-ar": [
-   {"url": "https://nahrainuniv.edu.iq/ar/p_graduate", "title": "Al-Nahrain University", "snippet": "25/08/2026 - 12:29 | 03/08/2026 - 14:15 | 28/07/2026 - 21:31 | تعلن رئاسة جامعة النهرين عن درجات الامتحان التنافسي للمتقدمين إلى..."},
-   {"url": "https://www.nu.edu.sa/web/deanship-of-admission-and-registration/tests", "title": "Deanship of Admission and Registration", "snippet": "!["},
-   {"url": "https://www.nu.edu.sa/admission-requirements", "title": "NAJRAN UNIVERSITY", "snippet": "يشترط لقبول الطالب المستجد في الجامعة الآتي: - لا يقبل الطالب إلا بعد احتساب معدله الحاصل عليه وهو 30% من القدرات العامة 30%من الاختبار"},
-   {"url": "https://nahrainuniv.edu.iq/ar/planning", "title": "Al-Nahrain University", "snippet": "الخطة الاستراتيجية لجامعة النهرين 2021 - 2026 الاحصائية السنوية 2025 التعليم الالكتروني إحصائيات أعداد التدريسيين موزعين حسب اللقب العلمي في تشكيلات الجامعة للفترة 2019-2024"},
-   {"url": "https://en.wikipedia.org/wiki/Nahrain_University", "title": "Nahrain University", "snippet": "Nahrain University (Arabic: جامعة النهرين), also known as Al-Nahrain University, is a coeducational public university established in 1987 and located in Baghdad, Iraq."},
-   {"url": "https://eng.nahrainuniv.edu.iq/dept_news.php?id=19", "title": "جامعة النهرين", "snippet": "يسعدنا انضمامكم إلى هذا المجال الرائد الذي يجمع بين العلم والتكنولوجيا لتشكيل ا....."},
-   {"url": "https://pnu.edu.sa/en/RegAdm/RegBSC/Pages/new-students.aspx", "title": "Admission to Bachelor's", "snippet": "Princess Nourah Bint Abdulrahman University congratulates t new students on their acceptance, we welcome you and wish you a successful journey with us."},
-   {"url": "https://coie-nahrain.edu.iq/", "title": "كلية هندسة المعلومات - جامعة النهرين", "snippet": "بيئة أكاديمية متخصصة في هندسة المعلومات، الشبكات، الذكاء الاصطناعي، والأمن السيبراني."}
+   {
+    "url": "https://nahrainuniv.edu.iq/ar/p_graduate",
+    "title": "Al-Nahrain University",
+    "snippet": "25/08/2026 - 12:29 | 03/08/2026 - 14:15 | 28/07/2026 - 21:31 | تعلن رئاسة جامعة النهرين عن درجات الامتحان التنافسي للمتقدمين إلى..."
+   },
+   {
+    "url": "https://www.nu.edu.sa/web/deanship-of-admission-and-registration/tests",
+    "title": "Deanship of Admission and Registration",
+    "snippet": "!["
+   },
+   {
+    "url": "https://www.nu.edu.sa/admission-requirements",
+    "title": "NAJRAN UNIVERSITY",
+    "snippet": "يشترط لقبول الطالب المستجد في الجامعة الآتي: - لا يقبل الطالب إلا بعد احتساب معدله الحاصل عليه وهو 30% من القدرات العامة 30%من الاختبار"
+   },
+   {
+    "url": "https://nahrainuniv.edu.iq/ar/planning",
+    "title": "Al-Nahrain University",
+    "snippet": "الخطة الاستراتيجية لجامعة النهرين 2021 - 2026 الاحصائية السنوية 2025 التعليم الالكتروني إحصائيات أعداد التدريسيين موزعين حسب اللقب العلمي في تشكيلات الجامعة للفترة 2019-2024"
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Nahrain_University",
+    "title": "Nahrain University",
+    "snippet": "Nahrain University (Arabic: جامعة النهرين), also known as Al-Nahrain University, is a coeducational public university established in 1987 and located in Baghdad, Iraq."
+   },
+   {
+    "url": "https://eng.nahrainuniv.edu.iq/dept_news.php?id=19",
+    "title": "جامعة النهرين",
+    "snippet": "يسعدنا انضمامكم إلى هذا المجال الرائد الذي يجمع بين العلم والتكنولوجيا لتشكيل ا....."
+   },
+   {
+    "url": "https://pnu.edu.sa/en/RegAdm/RegBSC/Pages/new-students.aspx",
+    "title": "Admission to Bachelor's",
+    "snippet": "Princess Nourah Bint Abdulrahman University congratulates t new students on their acceptance, we welcome you and wish you a successful journey with us."
+   },
+   {
+    "url": "https://coie-nahrain.edu.iq/",
+    "title": "كلية هندسة المعلومات - جامعة النهرين",
+    "snippet": "بيئة أكاديمية متخصصة في هندسة المعلومات، الشبكات، الذكاء الاصطناعي، والأمن السيبراني."
+   }
   ],
   "Q498517-fr": [
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/AD_CU_CUCI_RapportActivites_CU_JM_2024-2025.pdf", "title": "RAPPORT ANNUEL", "snippet": "CIUSSS du Centre-Sud-de-l'Île-de-Montréal (CCSMTL)"},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/RAG_RapportAnnuelGestion_CCSMTL_2022_2023_0.pdf", "title": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/RAG_RapportAnnuelGestion_CCSMTL_2022_2023_0.pdf", "snippet": "Le rapport annuel de gestion 2022-2023 est une production de la Direction adjointe des communications, des affaires publiques, du marketing et de la"},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/RapportPlaintes_2023_2024.pdf", "title": "COMMISSAIRE LOCALE AUX PLAINTES ET À LA QUALITÉ DES SERVICES", "snippet": "Le Rapport annuel 2023-2024 sur l'application de la procédure d'examen des plaintes, la satisfaction des usagers de même que le respect de leurs"},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/2023_2024_RapportMesuresControle.pdf", "title": "denti", "snippet": "Adopté le 27 novembre 2024 par le conseil d'administration du CCSMTL."},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/Rapport%20annuel%202021-2022.pdf", "title": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/Rapport%20annuel%202021-2022.pdf", "snippet": "Approuvé par le conseil d'administration le 22 septembre 2021."},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/2023_2024_FormulaireAS_471.pdf", "title": "1104-5184_AS-471_2023-2024_V1_0.pdf", "snippet": "Formule autorisée et prescrite par ordre du ministre de la Santé et des Services sociaux, en vertu de l'article 295 de la Loi"},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/2019_2020_RapportAnnuelApplicationExamenPlaintes.pdf", "title": "Rapport", "snippet": "Approuvé par le conseil d'administration le 16 septembre 2020."},
-   {"url": "https://ciusss-centresudmtl.gouv.qc.ca/propos/documentation-et-rapports/rapports/rapports-annuels", "title": "Rapports annuels", "snippet": "La vaccination contre la grippe et la COVID-19 est offerte sur rendez-vous seulement, et ce, pour une durée indéterminée."}
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/AD_CU_CUCI_RapportActivites_CU_JM_2024-2025.pdf",
+    "title": "RAPPORT ANNUEL",
+    "snippet": "CIUSSS du Centre-Sud-de-l'Île-de-Montréal (CCSMTL)"
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/RAG_RapportAnnuelGestion_CCSMTL_2022_2023_0.pdf",
+    "title": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/RAG_RapportAnnuelGestion_CCSMTL_2022_2023_0.pdf",
+    "snippet": "Le rapport annuel de gestion 2022-2023 est une production de la Direction adjointe des communications, des affaires publiques, du marketing et de la"
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/RapportPlaintes_2023_2024.pdf",
+    "title": "COMMISSAIRE LOCALE AUX PLAINTES ET À LA QUALITÉ DES SERVICES",
+    "snippet": "Le Rapport annuel 2023-2024 sur l'application de la procédure d'examen des plaintes, la satisfaction des usagers de même que le respect de leurs"
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/2023_2024_RapportMesuresControle.pdf",
+    "title": "denti",
+    "snippet": "Adopté le 27 novembre 2024 par le conseil d'administration du CCSMTL."
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/Rapport%20annuel%202021-2022.pdf",
+    "title": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/Rapport%20annuel%202021-2022.pdf",
+    "snippet": "Approuvé par le conseil d'administration le 22 septembre 2021."
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/2023_2024_FormulaireAS_471.pdf",
+    "title": "1104-5184_AS-471_2023-2024_V1_0.pdf",
+    "snippet": "Formule autorisée et prescrite par ordre du ministre de la Santé et des Services sociaux, en vertu de l'article 295 de la Loi"
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/sites/ciussscsmtl/files/media/document/2019_2020_RapportAnnuelApplicationExamenPlaintes.pdf",
+    "title": "Rapport",
+    "snippet": "Approuvé par le conseil d'administration le 16 septembre 2020."
+   },
+   {
+    "url": "https://ciusss-centresudmtl.gouv.qc.ca/propos/documentation-et-rapports/rapports/rapports-annuels",
+    "title": "Rapports annuels",
+    "snippet": "La vaccination contre la grippe et la COVID-19 est offerte sur rendez-vous seulement, et ce, pour une durée indéterminée."
+   }
   ],
   "Q352742-en": [
-   {"url": "https://blog.adblockplus.org/releases", "title": "Adblock Plus and (a little) more", "snippet": "The highlights of this release is that the popup allowlisting button now does 7 day smart allowlisting. It also contains a potential fix"},
-   {"url": "https://addons.mozilla.org/en-US/firefox/addon/adblock-plus/versions/", "title": "25 versions – Add-ons for Firefox (en-US)", "snippet": "These versions are displayed for testing and reference purposes.You should always use the latest version of an add-on."},
-   {"url": "https://addons.mozilla.org/en-CA/android/addon/adblock-plus/versions/", "title": "25 versions – Add-ons for Firefox Android (en-CA)", "snippet": "Added support for experimental filters delivered via experiment flags. When an experiment flag whose ID ends in :filters is active, the filters it"},
-   {"url": "https://blog.adblockplus.org/releases/adblock-plus-324-for-chrome-firefox-microsoft-edge-and-opera", "title": "Adblock Plus 3.24 for Chrome, Microsoft Edge and Opera", "snippet": "This release includes various improvements to the out-of-the-box ad-filtering experience and it enhances the Premium cookie wall blocking feature."},
-   {"url": "https://new.adblockplus.org/update?s=ipmnt", "title": "Adblock Plus has been updated", "snippet": "Adblock Plus helps you to browse the web faster, safer, and with more control over your internet experience."},
-   {"url": "https://new.adblockplus.org/update", "title": "Adblock Plus has been updated", "snippet": "You can now block cookie banners, auto-play videos, newsletter pop-ups, and other annoyances in fewer clicks when you have Adblock Plus Premium. (For"},
-   {"url": "http://malwaretips.com/threads/adblock-plus-updates.128315/latest", "title": "Adblock Plus updates", "snippet": "- Added a banner on the desktop options page to notify users on unsupported browser versions that they will no longer receive extension updates"},
-   {"url": "https://en.wikipedia.org/wiki/Adblock_Plus", "title": "Adblock Plus", "snippet": "It is developed by Eyeo GmbH, a German software company."}
+   {
+    "url": "https://blog.adblockplus.org/releases",
+    "title": "Adblock Plus and (a little) more",
+    "snippet": "The highlights of this release is that the popup allowlisting button now does 7 day smart allowlisting. It also contains a potential fix"
+   },
+   {
+    "url": "https://addons.mozilla.org/en-US/firefox/addon/adblock-plus/versions/",
+    "title": "25 versions – Add-ons for Firefox (en-US)",
+    "snippet": "These versions are displayed for testing and reference purposes.You should always use the latest version of an add-on."
+   },
+   {
+    "url": "https://addons.mozilla.org/en-CA/android/addon/adblock-plus/versions/",
+    "title": "25 versions – Add-ons for Firefox Android (en-CA)",
+    "snippet": "Added support for experimental filters delivered via experiment flags. When an experiment flag whose ID ends in :filters is active, the filters it"
+   },
+   {
+    "url": "https://blog.adblockplus.org/releases/adblock-plus-324-for-chrome-firefox-microsoft-edge-and-opera",
+    "title": "Adblock Plus 3.24 for Chrome, Microsoft Edge and Opera",
+    "snippet": "This release includes various improvements to the out-of-the-box ad-filtering experience and it enhances the Premium cookie wall blocking feature."
+   },
+   {
+    "url": "https://new.adblockplus.org/update?s=ipmnt",
+    "title": "Adblock Plus has been updated",
+    "snippet": "Adblock Plus helps you to browse the web faster, safer, and with more control over your internet experience."
+   },
+   {
+    "url": "https://new.adblockplus.org/update",
+    "title": "Adblock Plus has been updated",
+    "snippet": "You can now block cookie banners, auto-play videos, newsletter pop-ups, and other annoyances in fewer clicks when you have Adblock Plus Premium. (For"
+   },
+   {
+    "url": "http://malwaretips.com/threads/adblock-plus-updates.128315/latest",
+    "title": "Adblock Plus updates",
+    "snippet": "- Added a banner on the desktop options page to notify users on unsupported browser versions that they will no longer receive extension updates"
+   },
+   {
+    "url": "https://en.wikipedia.org/wiki/Adblock_Plus",
+    "title": "Adblock Plus",
+    "snippet": "It is developed by Eyeo GmbH, a German software company."
+   }
   ],
   "Q8475-ar": [
-   {"url": "https://www.interpol.int/ar", "title": "منظمة الشرطة الجنائية الدولية", "snippet": "الخبرةالنشرات تسمح نشرات الإنتربول المرمّزة الألوان للبلدان بتبادل التنبيهات والطلبات للحصول على المعلومات في أنحاء العالم."},
-   {"url": "https://www.interpol.int/ar/2/7/1", "title": "تقاريرنا التحليلية", "snippet": "كاعتقال مجرمين و/أو ضبط أصول أو عائدات إجرامية أو مصادرتها و/أو تفكيك مجموعة إجرامية."},
-   {"url": "https://www.interpol.int/ar/3/4", "title": "ما هو الإنتربول؟", "snippet": "المنظمة الدولية للشرطة الجنائية: هذا اسمنا الكامل، ونحن منظمة حكومية دولية فيها 196 بلداً عضواً."},
-   {"url": "https://www.interpol.int/ar/3/12", "title": "تاريخنا", "snippet": "يعمل الإنتربول منذ إنشائه قبل أكثر من مائة عام على الوصل بين أجهزة إنفاذ القانون على الصعيد العالمي وتمكينها من أجل عالم أكثر أمانا."},
-   {"url": "https://www.un.org/pga/wp-content/uploads/sites/111/2026/11/PGA81-ICC-Report-2-November-2026.pdf", "title": "Excellencies, Distinguished Delegates,", "snippet": "The United Nations recognizes the International Criminal Court as an independent judicial institution, established under the Rome Statute, with a mandate distinct from"},
-   {"url": "https://www.interpol.int/ar/1/1/2023/2", "title": "الإنتربول يُحيي مائة عام من التعاون الشرطي الدولي", "snippet": "ليون (فرنسا) - إن أكبر منظمة شرطة في العالم تُحيي رسميا الذكرى المئوية لتأسيسها وتحتفل بمائة عام من التعاون الشرطي الدولي."},
-   {"url": "https://www-staging.interpol.int/ar", "title": "منظمة الشرطة الجنائية الدولية", "snippet": "الأطفال هم من أضعف حلقات المجتمع وقد يقعون ضحايا لمختلف أشكال العنف. - الأخبار45,000 malicious IP addresses taken down in international cyber operation Police"},
-   {"url": "https://www.interpol.int/ar/2/10", "title": "قواعد البيانات", "snippet": "على أجهزة الشرطة أن تبقى على اطلاع على آخر البيانات العالمية عن المجرمين لكي تتمكن من إجراء التحقيقات الدولية الناجحة."}
+   {
+    "url": "https://www.interpol.int/ar",
+    "title": "منظمة الشرطة الجنائية الدولية",
+    "snippet": "الخبرةالنشرات تسمح نشرات الإنتربول المرمّزة الألوان للبلدان بتبادل التنبيهات والطلبات للحصول على المعلومات في أنحاء العالم."
+   },
+   {
+    "url": "https://www.interpol.int/ar/2/7/1",
+    "title": "تقاريرنا التحليلية",
+    "snippet": "كاعتقال مجرمين و/أو ضبط أصول أو عائدات إجرامية أو مصادرتها و/أو تفكيك مجموعة إجرامية."
+   },
+   {
+    "url": "https://www.interpol.int/ar/3/4",
+    "title": "ما هو الإنتربول؟",
+    "snippet": "المنظمة الدولية للشرطة الجنائية: هذا اسمنا الكامل، ونحن منظمة حكومية دولية فيها 196 بلداً عضواً."
+   },
+   {
+    "url": "https://www.interpol.int/ar/3/12",
+    "title": "تاريخنا",
+    "snippet": "يعمل الإنتربول منذ إنشائه قبل أكثر من مائة عام على الوصل بين أجهزة إنفاذ القانون على الصعيد العالمي وتمكينها من أجل عالم أكثر أمانا."
+   },
+   {
+    "url": "https://www.un.org/pga/wp-content/uploads/sites/111/2026/11/PGA81-ICC-Report-2-November-2026.pdf",
+    "title": "Excellencies, Distinguished Delegates,",
+    "snippet": "The United Nations recognizes the International Criminal Court as an independent judicial institution, established under the Rome Statute, with a mandate distinct from"
+   },
+   {
+    "url": "https://www.interpol.int/ar/1/1/2023/2",
+    "title": "الإنتربول يُحيي مائة عام من التعاون الشرطي الدولي",
+    "snippet": "ليون (فرنسا) - إن أكبر منظمة شرطة في العالم تُحيي رسميا الذكرى المئوية لتأسيسها وتحتفل بمائة عام من التعاون الشرطي الدولي."
+   },
+   {
+    "url": "https://www-staging.interpol.int/ar",
+    "title": "منظمة الشرطة الجنائية الدولية",
+    "snippet": "الأطفال هم من أضعف حلقات المجتمع وقد يقعون ضحايا لمختلف أشكال العنف. - الأخبار45,000 malicious IP addresses taken down in international cyber operation Police"
+   },
+   {
+    "url": "https://www.interpol.int/ar/2/10",
+    "title": "قواعد البيانات",
+    "snippet": "على أجهزة الشرطة أن تبقى على اطلاع على آخر البيانات العالمية عن المجرمين لكي تتمكن من إجراء التحقيقات الدولية الناجحة."
+   }
   ],
   "Q3551667-fr": [
-   {"url": "https://ustboniface.ca/exigences-admission", "title": "Université de Saint-Boniface", "snippet": "Sélectionne, parmi les catégories ci-dessous, celle qui correspond le mieux à ton parcours."},
-   {"url": "https://ustboniface.ca/demande-admission", "title": "Université de Saint-Boniface", "snippet": "Voici ce dont tu auras besoin pour assurer un processus fluide."},
-   {"url": "https://ustboniface.ca/admissions", "title": "Université de Saint-Boniface", "snippet": "Le premier pas vers tes études."},
-   {"url": "https://ustboniface.ca/", "title": "Université de Saint-Boniface", "snippet": "Tu as jusqu'au 1er décembre pour faire ta demande d'admission."},
-   {"url": "https://ustboniface.ca/admission-tardive", "title": "Université de Saint-Boniface", "snippet": "L'Université de Saint-Boniface se réserve le droit de modifier sans préavis les dates limites pour soumettre une demande d'admission tardive et de fermer"},
-   {"url": "https://ustboniface.ca/admission/formulaire-inscription-universitaire-um", "title": "Formulaire inscription universitaire UM 2025-2026", "snippet": "- L'inscription est possible à condition que vos frais de scolarité soient acquittés. Si vous êtes en suspension financière, contactez la direction des"},
-   {"url": "https://ustboniface.ca/programmes/universite-1", "title": "Université de Saint-Boniface", "snippet": "Les cours suivis en U1 feront partie intégrante du baccalauréat que tu choisiras."},
-   {"url": "https://ustboniface.ca/bourses-et-aide-financiere", "title": "Université de Saint-Boniface", "snippet": "![Récipiendaires de bourses rassemblés lors de la Soirée d’excellence.](/sites/default/files/styles/hero_banner_x1_2xl/public/2025-03/etudiants-soiree-dexcellence_0.jpg?h=b15b2a90&itok=zKIV2vsT) Les études postsecondaires représentent un investissement important. L’Université de Saint-Boniface offre ainsi un programme"}
+   {
+    "url": "https://ustboniface.ca/exigences-admission",
+    "title": "Université de Saint-Boniface",
+    "snippet": "Sélectionne, parmi les catégories ci-dessous, celle qui correspond le mieux à ton parcours."
+   },
+   {
+    "url": "https://ustboniface.ca/demande-admission",
+    "title": "Université de Saint-Boniface",
+    "snippet": "Voici ce dont tu auras besoin pour assurer un processus fluide."
+   },
+   {
+    "url": "https://ustboniface.ca/admissions",
+    "title": "Université de Saint-Boniface",
+    "snippet": "Le premier pas vers tes études."
+   },
+   {
+    "url": "https://ustboniface.ca/",
+    "title": "Université de Saint-Boniface",
+    "snippet": "Tu as jusqu'au 1er décembre pour faire ta demande d'admission."
+   },
+   {
+    "url": "https://ustboniface.ca/admission-tardive",
+    "title": "Université de Saint-Boniface",
+    "snippet": "L'Université de Saint-Boniface se réserve le droit de modifier sans préavis les dates limites pour soumettre une demande d'admission tardive et de fermer"
+   },
+   {
+    "url": "https://ustboniface.ca/admission/formulaire-inscription-universitaire-um",
+    "title": "Formulaire inscription universitaire UM 2025-2026",
+    "snippet": "- L'inscription est possible à condition que vos frais de scolarité soient acquittés. Si vous êtes en suspension financière, contactez la direction des"
+   },
+   {
+    "url": "https://ustboniface.ca/programmes/universite-1",
+    "title": "Université de Saint-Boniface",
+    "snippet": "Les cours suivis en U1 feront partie intégrante du baccalauréat que tu choisiras."
+   },
+   {
+    "url": "https://ustboniface.ca/bourses-et-aide-financiere",
+    "title": "Université de Saint-Boniface",
+    "snippet": "![Récipiendaires de bourses rassemblés lors de la Soirée d’excellence.](/sites/default/files/styles/hero_banner_x1_2xl/public/2025-03/etudiants-soiree-dexcellence_0.jpg?h=b15b2a90&itok=zKIV2vsT) Les é"
+   }
   ]
  }
 }

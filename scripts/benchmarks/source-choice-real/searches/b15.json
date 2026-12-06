@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q528468-fr": [
-   {"url": "https://www.sandoz.com/investors/financials/", "title": "Financials", "snippet": "![Sandoz Lightbulb filament Icon Blue](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)"},
-   {"url": "https://www.sandoz.com/us-en/about-us/corporate-responsibility/investor-information/", "title": "Investor Information and Relations", "snippet": "Sandoz serves a clear purpose: to pioneer access for patients. We are a global leader in Generics and Biosimilars. The off-patent medicines market"},
-   {"url": "https://www.sandoz.com/investors/stock/", "title": "Shareholder information", "snippet": "!["},
-   {"url": "https://www.sandoz.com/investors/why-sandoz/", "title": "Why Sandoz", "snippet": "Sandoz is a global leader in generics and biosimilars, with one of the broadest portfolios in the industry. We provide around 1,300 products"},
-   {"url": "https://www.sandoz.com/agm", "title": "Sandoz Leadership and Governance Structure", "snippet": "The Sandoz share register is managed by Computershare Switzerland Ltd., and provides support on share register accounts."},
-   {"url": "https://www.sandoz.com/sandoz-hosts-capital-markets-day-and-unveils-bio100-ambition-maximising-sandoz-value-its-golden/", "title": "Sandoz hosts Capital Markets Day and unveils Bio100 ambition – maximising Sandoz value in its golden decade for biosimilars", "snippet": "Basel, 8 September 2026 - Sandoz (SIX:SDZ / OTCQX:SDZNY), the global leader in affordable medicines, today hosts its Capital Markets Day for investors"},
-   {"url": "https://www.corporate-reporting.com/s/CCR_Reporting_Times_24_v8_CH_30.pdf", "title": "I N V E S T O R R E L A T I O N S", "snippet": "At Sandoz, we spent much of 2023 explaining to investors, media and other stakeholders how a standalone company would drive shareholder returns and"},
-   {"url": "https://www.sandoz.com/sandoz-host-capital-markets-day-maximising-sandoz-value-its-golden-decade-biosimilars/", "title": "Sandoz to host capital markets day: maximising Sandoz value in its golden decade for biosimilars", "snippet": "Sandoz (SIX: SDZ; OTCQX: SDZNY) is the global leader in affordable medicines, with a growth strategy driven by its Purpose: pioneering access for"}
+   {
+    "url": "https://www.sandoz.com/investors/financials/",
+    "title": "Financials",
+    "snippet": "![Sandoz Lightbulb filament Icon Blue](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)"
+   },
+   {
+    "url": "https://www.sandoz.com/us-en/about-us/corporate-responsibility/investor-information/",
+    "title": "Investor Information and Relations",
+    "snippet": "Sandoz serves a clear purpose: to pioneer access for patients. We are a global leader in Generics and Biosimilars. The off-patent medicines market"
+   },
+   {
+    "url": "https://www.sandoz.com/investors/stock/",
+    "title": "Shareholder information",
+    "snippet": "!["
+   },
+   {
+    "url": "https://www.sandoz.com/investors/why-sandoz/",
+    "title": "Why Sandoz",
+    "snippet": "Sandoz is a global leader in generics and biosimilars, with one of the broadest portfolios in the industry. We provide around 1,300 products"
+   },
+   {
+    "url": "https://www.sandoz.com/agm",
+    "title": "Sandoz Leadership and Governance Structure",
+    "snippet": "The Sandoz share register is managed by Computershare Switzerland Ltd., and provides support on share register accounts."
+   },
+   {
+    "url": "https://www.sandoz.com/sandoz-hosts-capital-markets-day-and-unveils-bio100-ambition-maximising-sandoz-value-its-golden/",
+    "title": "Sandoz hosts Capital Markets Day and unveils Bio100 ambition – maximising Sandoz value in its golden decade for biosimilars",
+    "snippet": "Basel, 8 September 2026 - Sandoz (SIX:SDZ / OTCQX:SDZNY), the global leader in affordable medicines, today hosts its Capital Markets Day for investors"
+   },
+   {
+    "url": "https://www.corporate-reporting.com/s/CCR_Reporting_Times_24_v8_CH_30.pdf",
+    "title": "I N V E S T O R R E L A T I O N S",
+    "snippet": "At Sandoz, we spent much of 2023 explaining to investors, media and other stakeholders how a standalone company would drive shareholder returns and"
+   },
+   {
+    "url": "https://www.sandoz.com/sandoz-host-capital-markets-day-maximising-sandoz-value-its-golden-decade-biosimilars/",
+    "title": "Sandoz to host capital markets day: maximising Sandoz value in its golden decade for biosimilars",
+    "snippet": "Sandoz (SIX: SDZ; OTCQX: SDZNY) is the global leader in affordable medicines, with a growth strategy driven by its Purpose: pioneering access for"
+   }
   ],
   "Q806180-en": [
-   {"url": "https://www.bcb.gob.bo/?q=indicadores_inflacion", "title": "Indicadores de Inflación", "snippet": "31 Diciembre 2021 | 0.90%"},
-   {"url": "https://tradingeconomics.com/bolivia/inflation-cpi", "title": "Bolivia Inflation Rate", "snippet": "The annual inflation rate in Bolivia rose to 7.08% in October 2026, following a 5.70% gain in the previous month, marking the highest"},
-   {"url": "https://www.bcb.gob.bo/webdocs/politicasbcb/IEF%20jul26%20VF.pdf", "title": "INFORME DE ESTABILIDAD FINANCIERA", "snippet": "[PAGE BREAK][1 of 102]"},
-   {"url": "https://tradingeconomics.com/bolivia/inflation-rate-mom", "title": "Bolivia Inflation Rate MoM", "snippet": "Inflation Rate MoM in Bolivia averaged 2.57 percent from 1967 until 2026, reaching an all time high of 182.60 percent in February of"},
-   {"url": "https://www.riotimesonline.com/bolivia-inflation-september-2026", "title": "Bolivia Inflation Rises to 5.70% as Tomatoes Jump 38%", "snippet": "Bolivia inflation reached 5.70% over 12 months, up from 5.02% in August, and prices are 3.88% higher than in December."},
-   {"url": "https://www.ine.gob.bo/index.php/bolivia-reporto-una-variacion-positiva-de-014-en-el-indice-de-precios-al-consumidor-en-abril-de-2026/", "title": "Bolivia reportó una variación positiva de 0,14% en el Índice de Precios al Consumidor en abril de 2026", "snippet": "Con este resultado, la inflación acumulada en lo que va del año alcanzó un 0,47%, mientras que la variación a doce meses se"},
-   {"url": "https://www.prensalibre.com/ahora/internacional/bolivia-acumula-una-inflacion-del-6-03-hasta-octubre-de-2026/", "title": "Bolivia acumula una inflación del 6.03% hasta octubre de 2026", "snippet": "En agosto, el Banco Central de Bolivia había proyectado una inflación del 9.22% para el cierre de 2026, mientras que el Gobierno presentó"},
-   {"url": "https://www.bcb.gob.bo/", "title": "Banco Central de Bolivia", "snippet": "USD./O.T.F."}
+   {
+    "url": "https://www.bcb.gob.bo/?q=indicadores_inflacion",
+    "title": "Indicadores de Inflación",
+    "snippet": "31 Diciembre 2021 | 0.90%"
+   },
+   {
+    "url": "https://tradingeconomics.com/bolivia/inflation-cpi",
+    "title": "Bolivia Inflation Rate",
+    "snippet": "The annual inflation rate in Bolivia rose to 7.08% in October 2026, following a 5.70% gain in the previous month, marking the highest"
+   },
+   {
+    "url": "https://www.bcb.gob.bo/webdocs/politicasbcb/IEF%20jul26%20VF.pdf",
+    "title": "INFORME DE ESTABILIDAD FINANCIERA",
+    "snippet": "[PAGE BREAK][1 of 102]"
+   },
+   {
+    "url": "https://tradingeconomics.com/bolivia/inflation-rate-mom",
+    "title": "Bolivia Inflation Rate MoM",
+    "snippet": "Inflation Rate MoM in Bolivia averaged 2.57 percent from 1967 until 2026, reaching an all time high of 182.60 percent in February of"
+   },
+   {
+    "url": "https://www.riotimesonline.com/bolivia-inflation-september-2026",
+    "title": "Bolivia Inflation Rises to 5.70% as Tomatoes Jump 38%",
+    "snippet": "Bolivia inflation reached 5.70% over 12 months, up from 5.02% in August, and prices are 3.88% higher than in December."
+   },
+   {
+    "url": "https://www.ine.gob.bo/index.php/bolivia-reporto-una-variacion-positiva-de-014-en-el-indice-de-precios-al-consumidor-en-abril-de-2026/",
+    "title": "Bolivia reportó una variación positiva de 0,14% en el Índice de Precios al Consumidor en abril de 2026",
+    "snippet": "Con este resultado, la inflación acumulada en lo que va del año alcanzó un 0,47%, mientras que la variación a doce meses se"
+   },
+   {
+    "url": "https://www.prensalibre.com/ahora/internacional/bolivia-acumula-una-inflacion-del-6-03-hasta-octubre-de-2026/",
+    "title": "Bolivia acumula una inflación del 6.03% hasta octubre de 2026",
+    "snippet": "En agosto, el Banco Central de Bolivia había proyectado una inflación del 9.22% para el cierre de 2026, mientras que el Gobierno presentó"
+   },
+   {
+    "url": "https://www.bcb.gob.bo/",
+    "title": "Banco Central de Bolivia",
+    "snippet": "USD./O.T.F."
+   }
   ],
   "Q806163-ar": [
-   {"url": "https://ar.tradingeconomics.com/eritrea/inflation-cpi", "title": "معدل التضخم في إريتريا", "snippet": "معدل التضخم في إريتريا بلغ متوسطه 9.82 في المئة من 1993 حتى 2025، حيث وصل إلى أعلى مستوى له على الإطلاق وهو 34.70"},
-   {"url": "https://ar.tradingeconomics.com/country-list/inflation-rate-", "title": "المؤشرات الاقتصادية", "snippet": "معدل التضخم - معطيات - المؤشرات الاقتصادية - الجدول !["},
-   {"url": "https://ar.tradingeconomics.com/country-list/inflation-rate", "title": "معدل التضخم", "snippet": "معدل التضخم - الدول - قائمة"},
-   {"url": "https://calculatorlib.com/ar/data/inflation", "title": "التضخم حسب البلد — أرقام رسمية مع الفترة والمصدر", "snippet": "أسعار المستهلك عامًا بعد عام، وآخر شهر حيث ينشره مكتب الإحصاء."},
-   {"url": "https://ar.tradingeconomics.com/turkey/inflation-cpi", "title": "معدل التضخم في تركيا", "snippet": "ارتفع معدل التضخم السنوي في تركيا إلى ٣٠٫٠٨٪ في نوفمبر ٢٠٢٦، من ٢٩٫٧٧٪ في أكتوبر، مقتربًا من توقعات السوق البالغة ٣٠٫١٪. وشكّل ذلك الشهر الثاني"},
-   {"url": "https://ar.tradingeconomics.com/euro-area/inflation-cpi", "title": "معدل التضخم في منطقة اليورو", "snippet": "تسارع التضخم السنوي في منطقة اليورو إلى ٤٫٠٪ في أكتوبر ٢٠٢٦، وهو أعلى مستوى له منذ سبتمبر ٢٠٢٣، وضعف هدف البنك المركزي الأوروبي البالغ ٢٫٠٪."},
-   {"url": "https://ar.tradingeconomics.com/eritrea/gdp-growth-annual", "title": "معدل نمو الناتج المحلي الإجمالي السنوي في إريتريا", "snippet": "نما الناتج المحلي الإجمالي في إريتريا بنسبة 3.20 في المئة في الربع الرابع من عام 2025 مقارنةً بنفس الربع من العام السابق."},
-   {"url": "https://ar.tradingeconomics.com/somalia/inflation-cpi", "title": "معدل التضخم في الصومال", "snippet": "انخفض معدل التضخم السنوي في الصومال بشكل طفيف إلى ٦٫٨٪ في سبتمبر ٢٠٢٦، مقارنةً بـ٦٫٩٪ في الشهر السابق."}
+   {
+    "url": "https://ar.tradingeconomics.com/eritrea/inflation-cpi",
+    "title": "معدل التضخم في إريتريا",
+    "snippet": "معدل التضخم في إريتريا بلغ متوسطه 9.82 في المئة من 1993 حتى 2025، حيث وصل إلى أعلى مستوى له على الإطلاق وهو 34.70"
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/country-list/inflation-rate-",
+    "title": "المؤشرات الاقتصادية",
+    "snippet": "معدل التضخم - معطيات - المؤشرات الاقتصادية - الجدول !["
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/country-list/inflation-rate",
+    "title": "معدل التضخم",
+    "snippet": "معدل التضخم - الدول - قائمة"
+   },
+   {
+    "url": "https://calculatorlib.com/ar/data/inflation",
+    "title": "التضخم حسب البلد — أرقام رسمية مع الفترة والمصدر",
+    "snippet": "أسعار المستهلك عامًا بعد عام، وآخر شهر حيث ينشره مكتب الإحصاء."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/turkey/inflation-cpi",
+    "title": "معدل التضخم في تركيا",
+    "snippet": "ارتفع معدل التضخم السنوي في تركيا إلى ٣٠٫٠٨٪ في نوفمبر ٢٠٢٦، من ٢٩٫٧٧٪ في أكتوبر، مقتربًا من توقعات السوق البالغة ٣٠٫١٪. وشكّل ذلك الشهر الثاني"
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/euro-area/inflation-cpi",
+    "title": "معدل التضخم في منطقة اليورو",
+    "snippet": "تسارع التضخم السنوي في منطقة اليورو إلى ٤٫٠٪ في أكتوبر ٢٠٢٦، وهو أعلى مستوى له منذ سبتمبر ٢٠٢٣، وضعف هدف البنك المركزي الأوروبي البالغ ٢٫٠٪."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/eritrea/gdp-growth-annual",
+    "title": "معدل نمو الناتج المحلي الإجمالي السنوي في إريتريا",
+    "snippet": "نما الناتج المحلي الإجمالي في إريتريا بنسبة 3.20 في المئة في الربع الرابع من عام 2025 مقارنةً بنفس الربع من العام السابق."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/somalia/inflation-cpi",
+    "title": "معدل التضخم في الصومال",
+    "snippet": "انخفض معدل التضخم السنوي في الصومال بشكل طفيف إلى ٦٫٨٪ في سبتمبر ٢٠٢٦، مقارنةً بـ٦٫٩٪ في الشهر السابق."
+   }
   ],
   "Q2528877-fr": [
-   {"url": "https://fr.tradingeconomics.com/mauritania/inflation-cpi", "title": "Taux d'inflation en Mauritanie", "snippet": "Le taux d’inflation annuel en Mauritanie est monté à 10,3 % en octobre 2026, atteignant son niveau le plus élevé depuis janvier 2023,"},
-   {"url": "https://fr.tradingeconomics.com/mauritania/inflation-rate-mom", "title": "Taux d'inflation mensuel en Mauritanie", "snippet": "Taux d'inflation | 10.30 | 9.30 | Pour Cent |"},
-   {"url": "https://it.tradingeconomics.com/mauritania/inflation-cpi", "title": "Tasso di inflazione in Mauritania", "snippet": "Nel lungo periodo, secondo i nostri modelli econometrici, il tasso di inflazione in Mauritania dovrebbe aggirarsi intorno al 6,50 per cento nel 2027"},
-   {"url": "https://it.tradingeconomics.com/mauritania/inflation-rate-mom", "title": "Tasso di inflazione Mauritania MoM", "snippet": "L'indice dei prezzi al consumo in Mauritania è aumentato dell'1,10 per cento nell'ottobre 2026 rispetto al mese precedente."},
-   {"url": "https://www.bom.mu/sites/default/files/governor_muthoora_thakoor_mpc_press_statement_11_feb_2026.pdf", "title": "https://www.bom.mu/sites/default/files/governor_muthoora_thakoor_mpc_press_statement_11_feb_2026.pdf", "snippet": "is, the policy rate, at 4.50 per cent per annum."},
-   {"url": "https://tradingeconomics.com/mauritania/inflation-cpi", "title": "Mauritania Inflation Rate", "snippet": "The annual inflation rate in Mauritania rose to 9.3% in September 2026, marking the highest reading since January 2023, picking up from 8.9%"},
-   {"url": "https://fr.tradingeconomics.com/mauritania/indicators", "title": "INDICATEURS ÉCONOMIQUES", "snippet": "Taux d'inflation | 10.3 | 9.3 | 15.3 | -0.6 | Pour Cent |"},
-   {"url": "https://www.afdb.org/fr/countries/mauritania/mauritania-economic-outlook", "title": "Perspectives économiques en Mauritanie", "snippet": "Dans ce contexte de désinflation, la Banque centrale de Mauritanie a poursuivi sa politique d'assouplissement monétaire, abaissant son taux directeur à 6,0 %"}
+   {
+    "url": "https://fr.tradingeconomics.com/mauritania/inflation-cpi",
+    "title": "Taux d'inflation en Mauritanie",
+    "snippet": "Le taux d’inflation annuel en Mauritanie est monté à 10,3 % en octobre 2026, atteignant son niveau le plus élevé depuis janvier 2023,"
+   },
+   {
+    "url": "https://fr.tradingeconomics.com/mauritania/inflation-rate-mom",
+    "title": "Taux d'inflation mensuel en Mauritanie",
+    "snippet": "Taux d'inflation | 10.30 | 9.30 | Pour Cent |"
+   },
+   {
+    "url": "https://it.tradingeconomics.com/mauritania/inflation-cpi",
+    "title": "Tasso di inflazione in Mauritania",
+    "snippet": "Nel lungo periodo, secondo i nostri modelli econometrici, il tasso di inflazione in Mauritania dovrebbe aggirarsi intorno al 6,50 per cento nel 2027"
+   },
+   {
+    "url": "https://it.tradingeconomics.com/mauritania/inflation-rate-mom",
+    "title": "Tasso di inflazione Mauritania MoM",
+    "snippet": "L'indice dei prezzi al consumo in Mauritania è aumentato dell'1,10 per cento nell'ottobre 2026 rispetto al mese precedente."
+   },
+   {
+    "url": "https://www.bom.mu/sites/default/files/governor_muthoora_thakoor_mpc_press_statement_11_feb_2026.pdf",
+    "title": "https://www.bom.mu/sites/default/files/governor_muthoora_thakoor_mpc_press_statement_11_feb_2026.pdf",
+    "snippet": "is, the policy rate, at 4.50 per cent per annum."
+   },
+   {
+    "url": "https://tradingeconomics.com/mauritania/inflation-cpi",
+    "title": "Mauritania Inflation Rate",
+    "snippet": "The annual inflation rate in Mauritania rose to 9.3% in September 2026, marking the highest reading since January 2023, picking up from 8.9%"
+   },
+   {
+    "url": "https://fr.tradingeconomics.com/mauritania/indicators",
+    "title": "INDICATEURS ÉCONOMIQUES",
+    "snippet": "Taux d'inflation | 10.3 | 9.3 | 15.3 | -0.6 | Pour Cent |"
+   },
+   {
+    "url": "https://www.afdb.org/fr/countries/mauritania/mauritania-economic-outlook",
+    "title": "Perspectives économiques en Mauritanie",
+    "snippet": "Dans ce contexte de désinflation, la Banque centrale de Mauritanie a poursuivi sa politique d'assouplissement monétaire, abaissant son taux directeur à 6,0 %"
+   }
   ],
   "Q2624680-en": [
-   {"url": "https://www.census.gov/programs-surveys/popest/about.html", "title": "About Population and Housing Unit Estimates", "snippet": "The Census Bureau's Population Estimates Program (PEP) produces estimates of the population for the United States, its states, counties, cities, and towns,"},
-   {"url": "https://census.gov/services/current/index.html", "title": "Press Release", "snippet": "Author: US Census Bureau"},
-   {"url": "https://census.gov/quickfacts/", "title": "U.S. Census Bureau QuickFacts", "snippet": "QuickFacts provides statistics for all states and counties."},
-   {"url": "https://www.census.gov/programs-surveys/popest/about/fscpe.html", "title": "The Federal-State Cooperative for Population Estimates (FSCPE)", "snippet": "The Census Bureau and FSCPE members combine census and administrative records information to produce current population estimates consistent with the last decennial"},
-   {"url": "https://www.census.gov/search-results.html?cssp=SERP&q=state%20population&searchType=web", "title": "Search Results", "snippet": "Population growth in the United States at 0.5%, between July 2024 and July 2025...NA-EST2025-POP Monthly Population Estimates for the United States: April 1,"},
-   {"url": "https://www.census.gov/popclock/index.php", "title": "Population Clock", "snippet": "United States | 342,620,143 | 8."},
-   {"url": "https://www2.census.gov/about/census-at-a-glance.pdf", "title": "U.S. Census Bureau at a Glance", "snippet": "The results of the decennial census determine the number of seats for each state in the U.S. House of Representatives and are"},
-   {"url": "https://www.census.gov/programs-surveys/decennial-census/about/why.html", "title": "Why We Conduct the Decennial Census of Population and Housing", "snippet": "The results of the census help determine how trillions of dollars in federal funding, including grants and support to states, counties and communities"}
+   {
+    "url": "https://www.census.gov/programs-surveys/popest/about.html",
+    "title": "About Population and Housing Unit Estimates",
+    "snippet": "The Census Bureau's Population Estimates Program (PEP) produces estimates of the population for the United States, its states, counties, cities, and towns,"
+   },
+   {
+    "url": "https://census.gov/services/current/index.html",
+    "title": "Press Release",
+    "snippet": "Author: US Census Bureau"
+   },
+   {
+    "url": "https://census.gov/quickfacts/",
+    "title": "U.S. Census Bureau QuickFacts",
+    "snippet": "QuickFacts provides statistics for all states and counties."
+   },
+   {
+    "url": "https://www.census.gov/programs-surveys/popest/about/fscpe.html",
+    "title": "The Federal-State Cooperative for Population Estimates (FSCPE)",
+    "snippet": "The Census Bureau and FSCPE members combine census and administrative records information to produce current population estimates consistent with the last decennial"
+   },
+   {
+    "url": "https://www.census.gov/search-results.html?cssp=SERP&q=state%20population&searchType=web",
+    "title": "Search Results",
+    "snippet": "Population growth in the United States at 0.5%, between July 2024 and July 2025...NA-EST2025-POP Monthly Population Estimates for the United States: April 1,"
+   },
+   {
+    "url": "https://www.census.gov/popclock/index.php",
+    "title": "Population Clock",
+    "snippet": "United States | 342,620,143 | 8."
+   },
+   {
+    "url": "https://www2.census.gov/about/census-at-a-glance.pdf",
+    "title": "U.S. Census Bureau at a Glance",
+    "snippet": "The results of the decennial census determine the number of seats for each state in the U.S. House of Representatives and are"
+   },
+   {
+    "url": "https://www.census.gov/programs-surveys/decennial-census/about/why.html",
+    "title": "Why We Conduct the Decennial Census of Population and Housing",
+    "snippet": "The results of the census help determine how trillions of dollars in federal funding, including grants and support to states, counties and communities"
+   }
   ],
   "Q127038297-ar": [
-   {"url": "https://en.wikipedia.org/wiki/National_Agency_for_Statistics,_Demographic_and_Economic_Analysis", "title": "National Agency for Statistics, Demographic and Economic Analysis", "snippet": "The National Agency for Statistics, Demographic and Economic Analysis (Arabic: الوكالة الوطنية للإحصاء والتحليل الديموغرافي والاقتصادي, French: Agence Nationale de la Statistique, de l'Analyse Démographique"},
-   {"url": "https://nabd.com/s/178817449-3b77aa/", "title": "الإحصاءات :بيانات التعداد 2026 تشكل قاعدة للتخطيط للخدمات والمشروعات المستقبلية", "snippet": "جهينة نيوز - انطلقت اليوم الخميس أعمال التعداد العام للسكان والمساكن لعام 2026، الذي تنفذه دائرة الإحصاءات العامة في مختلف مناطق المملكة،"},
-   {"url": "https://www.census.gov/newsroom/press-releases/2020/2020-demographic-analysis-estimates/2020-demographic-analysis-estimates-arabic.html", "title": "مكتب الإحصاء يصدر تقديرات السكان بالتحليل الديموغرافي 2020", "snippet": "2020الديموغرافي، الذي يوفر مجموعة من التقديرات — المنخفضة والمتوسطة والمرتفعة - لسكان الأمة اعتبارًا من 1 أبريل / نيسان 2020."},
-   {"url": "https://www.elwatannews.com/news/details/8363900", "title": "«الإحصاء: ننتظر موافقة رئيس الوزراء للبدء في أعمال التعداد السكاني 2027", "snippet": "![«الإحصاء»: ننتظر موافقة رئيس الوزراء للبدء في أعمال التعداد السكاني 2027](https://media.elwatannews.com/media/img/Large/2026/9/23/2026_9_23_13_40_13_14.jpg)"},
-   {"url": "https://nabd.com/t/178664738-443b5f", "title": "الحكومة: تدخل الحكام الإداريين في بعض الحالات لضمان تنفيذ التعداد السكاني", "snippet": "قال وزير الاتصال الحكومي، الناطق الرسمي باسم الحكومة محمد المومني، إن التعداد السكاني سيبدأ الخميس الأول من تشرين الأول 2026، ويستمر لمدة شهر، بمشاركة"},
-   {"url": "https://nabd.com/s/177363782-00f14d/", "title": "الحكومة: الأول من تشرين الأول موعدا لانطلاق التعداد السكاني", "snippet": "وكالة الناس الأخباري | الحكومة: الأول من تشرين الأول موعدا لانطلاق التعداد السكاني وكالة الناس الأخباري الحكومة: الأول من تشرين الأول موعدا لانطلاق التعداد السكاني"},
-   {"url": "https://nabd.com/t/177362653-a301c4", "title": "الحكومة تحدد الأول من تشرين الأول موعدا لانطلاق التعداد السكاني", "snippet": "![](https://balkinews.com/assets/2026-08-30/images/11_news_1788106116.jpeg) حدد مجلس الوزراء في جلسته التي عقدها الأحد، برئاسة رئيس الوزراء جعفر حسان يوم الأول من تشرين"},
-   {"url": "https://nabd.com/s/177435829-3b041f/", "title": "عاجل \"الإحصاءات العامة\": التعداد العام للسكان يمتد شهرا كاملا", "snippet": "الثلاثاء، ١ سبتمبر / أيلول ٢٠٢٦ ![](https://pbs.twimg.com/news_img/2094718081444507648/x1ZmgkjW?format=jpg&name=orig) أعلن المدير العام لدائرة الإحصاءات العامة حيدر فريحات، الثلاثاء، أن التعداد العام"}
+   {
+    "url": "https://en.wikipedia.org/wiki/National_Agency_for_Statistics,_Demographic_and_Economic_Analysis",
+    "title": "National Agency for Statistics, Demographic and Economic Analysis",
+    "snippet": "The National Agency for Statistics, Demographic and Economic Analysis (Arabic: الوكالة الوطنية للإحصاء والتحليل الديموغرافي والاقتصادي, French: Agence Nationale de la Statistique, de l'Analyse Démogra"
+   },
+   {
+    "url": "https://nabd.com/s/178817449-3b77aa/",
+    "title": "الإحصاءات :بيانات التعداد 2026 تشكل قاعدة للتخطيط للخدمات والمشروعات المستقبلية",
+    "snippet": "جهينة نيوز - انطلقت اليوم الخميس أعمال التعداد العام للسكان والمساكن لعام 2026، الذي تنفذه دائرة الإحصاءات العامة في مختلف مناطق المملكة،"
+   },
+   {
+    "url": "https://www.census.gov/newsroom/press-releases/2020/2020-demographic-analysis-estimates/2020-demographic-analysis-estimates-arabic.html",
+    "title": "مكتب الإحصاء يصدر تقديرات السكان بالتحليل الديموغرافي 2020",
+    "snippet": "2020الديموغرافي، الذي يوفر مجموعة من التقديرات — المنخفضة والمتوسطة والمرتفعة - لسكان الأمة اعتبارًا من 1 أبريل / نيسان 2020."
+   },
+   {
+    "url": "https://www.elwatannews.com/news/details/8363900",
+    "title": "«الإحصاء: ننتظر موافقة رئيس الوزراء للبدء في أعمال التعداد السكاني 2027",
+    "snippet": "![«الإحصاء»: ننتظر موافقة رئيس الوزراء للبدء في أعمال التعداد السكاني 2027](https://media.elwatannews.com/media/img/Large/2026/9/23/2026_9_23_13_40_13_14.jpg)"
+   },
+   {
+    "url": "https://nabd.com/t/178664738-443b5f",
+    "title": "الحكومة: تدخل الحكام الإداريين في بعض الحالات لضمان تنفيذ التعداد السكاني",
+    "snippet": "قال وزير الاتصال الحكومي، الناطق الرسمي باسم الحكومة محمد المومني، إن التعداد السكاني سيبدأ الخميس الأول من تشرين الأول 2026، ويستمر لمدة شهر، بمشاركة"
+   },
+   {
+    "url": "https://nabd.com/s/177363782-00f14d/",
+    "title": "الحكومة: الأول من تشرين الأول موعدا لانطلاق التعداد السكاني",
+    "snippet": "وكالة الناس الأخباري | الحكومة: الأول من تشرين الأول موعدا لانطلاق التعداد السكاني وكالة الناس الأخباري الحكومة: الأول من تشرين الأول موعدا لانطلاق التعداد السكاني"
+   },
+   {
+    "url": "https://nabd.com/t/177362653-a301c4",
+    "title": "الحكومة تحدد الأول من تشرين الأول موعدا لانطلاق التعداد السكاني",
+    "snippet": "![](https://balkinews.com/assets/2026-08-30/images/11_news_1788106116.jpeg) حدد مجلس الوزراء في جلسته التي عقدها الأحد، برئاسة رئيس الوزراء جعفر حسان يوم الأول من تشرين"
+   },
+   {
+    "url": "https://nabd.com/s/177435829-3b041f/",
+    "title": "عاجل \"الإحصاءات العامة\": التعداد العام للسكان يمتد شهرا كاملا",
+    "snippet": "الثلاثاء، ١ سبتمبر / أيلول ٢٠٢٦ ![](https://pbs.twimg.com/news_img/2094718081444507648/x1ZmgkjW?format=jpg&name=orig) أعلن المدير العام لدائرة الإحصاءات العامة حيدر فريحات، الثلاثاء، أن التعداد العام"
+   }
   ]
  }
 }

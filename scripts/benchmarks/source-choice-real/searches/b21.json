@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q1342374-en": [
-   {"url": "https://wiki.licenseware.io/vendors/pspad/lifecycle/", "title": "PSPad product lifecycle", "snippet": "Release dates, version history and support and end-of-life dates as published by PSPad. Dates within the next 12 months are highlighted; past dates"},
-   {"url": "http://www.pspad.com/es", "title": "editor gratuito HTML, editor gratis, editor PHP, XHTML, JavaScript, ASP, Perl, C, editor HEX, editor HEXA", "snippet": "El editor PSPad es un Microsoft Windows editor gratuito para programadores que... utilizan varios entornos de programación desean utilizar resaltado sintáctico (syntax highlighting) necesitan"},
-   {"url": "https://www.pspad.com/fr/", "title": "freeware HTML editor, PHP editor, XHTML, JavaScript, ASP, Perl, C , HEX editor", "snippet": "Version actuelle de PSPad: 5.5."},
-   {"url": "http://www.pspad.com/en/download.htm", "title": "freeware text editor", "snippet": "PSPad does not require installation, it can be simply unpacked into any directory. The archive contains subdirectories and must be unpacked with subdirectory"},
-   {"url": "https://www.pspad.com/", "title": "Freeware Universal Text Editor for Developers with HTML, PHP, Python, JavaScript, and Unicode Support", "snippet": "With no complicated setup required, PSPad is ready to use straight out of the box. It supports a wide variety of file types"},
-   {"url": "https://windowsforum.com/news/pspad-5-5-3-adds-sftp-markdown-preview-and-powershell-support-for-windows.450870/", "title": "PSPad 5.5.3 Adds SFTP, Markdown Preview and PowerShell Support for Windows", "snippet": "PSPad 5.5.3 (build 895) is out, and the headline addition is SFTP. The long-running Windows programmer's editor has also gained Markdown, PowerShell and"},
-   {"url": "https://www.fosshub.com/PSPad.html", "title": "PSPad Text Editor Review", "snippet": "3 (895) (November 2, 2026)"},
-   {"url": "https://github.com/pspad-text-editor/pspad-editor", "title": "https://github.com/pspad-text-editor/pspad-editor", "snippet": "PSPad is a Windows text and source code editor for programmers and web developers. It combines syntax highlighting, file tools, code navigation, and"}
+   {
+    "url": "https://wiki.licenseware.io/vendors/pspad/lifecycle/",
+    "title": "PSPad product lifecycle",
+    "snippet": "Release dates, version history and support and end-of-life dates as published by PSPad. Dates within the next 12 months are highlighted; past dates"
+   },
+   {
+    "url": "http://www.pspad.com/es",
+    "title": "editor gratuito HTML, editor gratis, editor PHP, XHTML, JavaScript, ASP, Perl, C, editor HEX, editor HEXA",
+    "snippet": "El editor PSPad es un Microsoft Windows editor gratuito para programadores que... utilizan varios entornos de programación desean utilizar resaltado sintáctico (syntax highlighting) necesitan"
+   },
+   {
+    "url": "https://www.pspad.com/fr/",
+    "title": "freeware HTML editor, PHP editor, XHTML, JavaScript, ASP, Perl, C , HEX editor",
+    "snippet": "Version actuelle de PSPad: 5.5."
+   },
+   {
+    "url": "http://www.pspad.com/en/download.htm",
+    "title": "freeware text editor",
+    "snippet": "PSPad does not require installation, it can be simply unpacked into any directory. The archive contains subdirectories and must be unpacked with subdirectory"
+   },
+   {
+    "url": "https://www.pspad.com/",
+    "title": "Freeware Universal Text Editor for Developers with HTML, PHP, Python, JavaScript, and Unicode Support",
+    "snippet": "With no complicated setup required, PSPad is ready to use straight out of the box. It supports a wide variety of file types"
+   },
+   {
+    "url": "https://windowsforum.com/news/pspad-5-5-3-adds-sftp-markdown-preview-and-powershell-support-for-windows.450870/",
+    "title": "PSPad 5.5.3 Adds SFTP, Markdown Preview and PowerShell Support for Windows",
+    "snippet": "PSPad 5.5.3 (build 895) is out, and the headline addition is SFTP. The long-running Windows programmer's editor has also gained Markdown, PowerShell and"
+   },
+   {
+    "url": "https://www.fosshub.com/PSPad.html",
+    "title": "PSPad Text Editor Review",
+    "snippet": "3 (895) (November 2, 2026)"
+   },
+   {
+    "url": "https://github.com/pspad-text-editor/pspad-editor",
+    "title": "https://github.com/pspad-text-editor/pspad-editor",
+    "snippet": "PSPad is a Windows text and source code editor for programmers and web developers. It combines syntax highlighting, file tools, code navigation, and"
+   }
   ],
   "Q498746-en": [
-   {"url": "https://www.sec.gov/Archives/edgar/data/1045309/000095013606003618/file001.htm", "title": "https://www.sec.gov/Archives/edgar/data/1045309/000095013606003618/file001.htm", "snippet": "W. R. GRACE & CO. 7500 Grace Drive Columbia, Maryland 21044 Large accelerated filer 67,848,221 shares of Common Stock, $0.01 par value, were outstanding"},
-   {"url": "https://grace.com/", "title": "Home", "snippet": "A global leader in specialty chemicals, Grace produces high-performance chemicals and science-based solutions that enable industries to enhance modern life."},
-   {"url": "https://www.sec.gov/files/litigation/investreport/34-39157.txt", "title": "https://www.sec.gov/files/litigation/investreport/34-39157.txt", "snippet": "The staff of the Division of Enforcement has conducted an investigation into whether W. R. Grace &amp; Co. (\"WRG\") violated certain provisions of"},
-   {"url": "https://grace.com/newsroom/press-releases/2025-press-releases/grace-acquires-art-hydroprocessing/", "title": "Grace Acquires ART Hydroprocessing™, Deepens Commitment to Refining Industry", "snippet": "Columbia, MD – November 3, 2025 – W. R. Grace & Co. (Grace), a leading global supplier of specialty chemicals and solutions that"},
-   {"url": "https://finance.yahoo.com/news/w-r-grace-co-gra-190415270.html", "title": "W R Grace & Co (GRA) Q1 2019 Earnings Call Transcript", "snippet": "SOMETHING_WENT_WRONG SKIP_TO_NAVIGATION SKIP_NAVIGATION SKIP_DOCK Trending Tickers BTC-USD 44560.58 ( -13.57% ) ^ ^GSPC 7297.07 ( -1.47% ) ETH-USD 1402.66 ( -10.75% ) ^ ^IXIC"},
-   {"url": "https://contracts.justia.com/companies/w-r-grace-co-1746/contract/87642/", "title": "Description of W. R. Grace & Co. Common Stock Registered Under", "snippet": "Grace & Co.'s common stock, which is registered under the Securities Exchange Act of 1934. It outlines shareholder rights, including voting and dividend"},
-   {"url": "https://th.gcpat.com/en-gb/about/news/press-releases/grace-and-gcp-applied-technologies-host-investor-day", "title": "Grace and GCP Applied Technologies to Host Investor Day", "snippet": "Grace & Co. (NYSE:GRA) today announced that it will host an investor day on Tuesday, 26 Jan., 2016 in New York City at"},
-   {"url": "https://ca.gcpat.com/en/about/news/press-releases/grace-and-gcp-applied-technologies-host-investor-day", "title": "Grace and GCP Applied Technologies to Host Investor Day", "snippet": "COLUMBIA, Md., Jan. 12, 2016 (GLOBE NEWSWIRE) -- W. R. Grace & Co. (NYSE:GRA) today announced that it will host an investor"}
+   {
+    "url": "https://www.sec.gov/Archives/edgar/data/1045309/000095013606003618/file001.htm",
+    "title": "https://www.sec.gov/Archives/edgar/data/1045309/000095013606003618/file001.htm",
+    "snippet": "W. R. GRACE & CO. 7500 Grace Drive Columbia, Maryland 21044 Large accelerated filer 67,848,221 shares of Common Stock, $0.01 par value, were outstanding"
+   },
+   {
+    "url": "https://grace.com/",
+    "title": "Home",
+    "snippet": "A global leader in specialty chemicals, Grace produces high-performance chemicals and science-based solutions that enable industries to enhance modern life."
+   },
+   {
+    "url": "https://www.sec.gov/files/litigation/investreport/34-39157.txt",
+    "title": "https://www.sec.gov/files/litigation/investreport/34-39157.txt",
+    "snippet": "The staff of the Division of Enforcement has conducted an investigation into whether W. R. Grace &amp; Co. (\"WRG\") violated certain provisions of"
+   },
+   {
+    "url": "https://grace.com/newsroom/press-releases/2025-press-releases/grace-acquires-art-hydroprocessing/",
+    "title": "Grace Acquires ART Hydroprocessing™, Deepens Commitment to Refining Industry",
+    "snippet": "Columbia, MD – November 3, 2025 – W. R. Grace & Co. (Grace), a leading global supplier of specialty chemicals and solutions that"
+   },
+   {
+    "url": "https://finance.yahoo.com/news/w-r-grace-co-gra-190415270.html",
+    "title": "W R Grace & Co (GRA) Q1 2019 Earnings Call Transcript",
+    "snippet": "SOMETHING_WENT_WRONG SKIP_TO_NAVIGATION SKIP_NAVIGATION SKIP_DOCK Trending Tickers BTC-USD 44560.58 ( -13.57% ) ^ ^GSPC 7297.07 ( -1.47% ) ETH-USD 1402.66 ( -10.75% ) ^ ^IXIC"
+   },
+   {
+    "url": "https://contracts.justia.com/companies/w-r-grace-co-1746/contract/87642/",
+    "title": "Description of W. R. Grace & Co. Common Stock Registered Under",
+    "snippet": "Grace & Co.'s common stock, which is registered under the Securities Exchange Act of 1934. It outlines shareholder rights, including voting and dividend"
+   },
+   {
+    "url": "https://th.gcpat.com/en-gb/about/news/press-releases/grace-and-gcp-applied-technologies-host-investor-day",
+    "title": "Grace and GCP Applied Technologies to Host Investor Day",
+    "snippet": "Grace & Co. (NYSE:GRA) today announced that it will host an investor day on Tuesday, 26 Jan., 2016 in New York City at"
+   },
+   {
+    "url": "https://ca.gcpat.com/en/about/news/press-releases/grace-and-gcp-applied-technologies-host-investor-day",
+    "title": "Grace and GCP Applied Technologies to Host Investor Day",
+    "snippet": "COLUMBIA, Md., Jan. 12, 2016 (GLOBE NEWSWIRE) -- W. R. Grace & Co. (NYSE:GRA) today announced that it will host an investor"
+   }
   ],
   "Q4783214-ar": [
-   {"url": "https://play.google.com/store/apps/details?hl=ar&id=com.euroland.irapp.sa_1080", "title": "التطبيقات على Google Play", "snippet": "الفعلي مباشرة من البنك العربي الوطني. مع التركيز على الشفافية وسهولة الاستخدام، يوفر التطبيق كل ما تحتاجه للبقاء على اطلاع حول أداء البنك العربي"},
-   {"url": "https://anb.com.sa/ar/web/anb/market-related-products-services", "title": "منتجات وخدمات متعلقة بالسوق من البنك العربي الوطني", "snippet": "منتجات وخدمات متعلقة بالسوق من البنك العربي الوطني |"},
-   {"url": "https://anb.com.sa/ar/web/anb/real-estate", "title": "حلول التمويل العقاري من البنك العربي الوطني", "snippet": "بالضغط على \"قبول الكل\"، فإنك توافق على استخدامنا لملفات تعريف الارتباط."},
-   {"url": "https://argaamplus.s3.amazonaws.com/cb8d7be3-3093-4e55-8ddd-96d4b848e1f9.pdf", "title": "البنك العربي الوطني", "snippet": "(May Allah protect him)"},
-   {"url": "https://www.argaam.com/ar/article/articledetail/id/1933128", "title": "العربي الوطني يعتزم إصدار صكوك رأسمال إضافي من الشريحة الأولى بالدولار", "snippet": "أعلن البنك العربي الوطني عزمه إصدار صكوك رأس المال الإضافي من الشريحة الأولى مقوّمة بالدولار الأمريكي، بموجب برنامجه الدولي لإصدار صكوك رأس المال الإضافي"},
-   {"url": "https://anb.com.sa/ar/web/anb/anb-platinum-program-offer", "title": "عروض برنامج البلاتينوم من البنك العربي الوطني", "snippet": "عروض برنامج البلاتينوم من البنك العربي الوطني | مزايا حصرية للعملاء الممتازين - anb رشح أحد من أفراد أسرتك أو أصدقائك إلى برنامج المصرفية"},
-   {"url": "https://sa.investing.com/equities/arab-national-bank-company-profile", "title": "الملف التعريفي لـالبنك العربي الوطني (1080)", "snippet": "(1080) البنك العربي الوطني 1080 أبحاث برو (بالإنجليزية) تأخر البيانات·14:32:37 نبذة عن البنك العربي الوطني احصل على نظرة عميقة لملف البنك العربي الوطني، بما"},
-   {"url": "https://www.argaam.com/ar/company/companyoverview/marketid/3/companyid/45", "title": "أرقام : معلومات الشركة", "snippet": "عنوان التقرير | مرحلي | سنة أرباح البنك العربي الوطني 4.13 مليار ريال (+4%) بنهاية التسعة أشهر الأولى 2026.."}
+   {
+    "url": "https://play.google.com/store/apps/details?hl=ar&id=com.euroland.irapp.sa_1080",
+    "title": "التطبيقات على Google Play",
+    "snippet": "الفعلي مباشرة من البنك العربي الوطني. مع التركيز على الشفافية وسهولة الاستخدام، يوفر التطبيق كل ما تحتاجه للبقاء على اطلاع حول أداء البنك العربي"
+   },
+   {
+    "url": "https://anb.com.sa/ar/web/anb/market-related-products-services",
+    "title": "منتجات وخدمات متعلقة بالسوق من البنك العربي الوطني",
+    "snippet": "منتجات وخدمات متعلقة بالسوق من البنك العربي الوطني |"
+   },
+   {
+    "url": "https://anb.com.sa/ar/web/anb/real-estate",
+    "title": "حلول التمويل العقاري من البنك العربي الوطني",
+    "snippet": "بالضغط على \"قبول الكل\"، فإنك توافق على استخدامنا لملفات تعريف الارتباط."
+   },
+   {
+    "url": "https://argaamplus.s3.amazonaws.com/cb8d7be3-3093-4e55-8ddd-96d4b848e1f9.pdf",
+    "title": "البنك العربي الوطني",
+    "snippet": "(May Allah protect him)"
+   },
+   {
+    "url": "https://www.argaam.com/ar/article/articledetail/id/1933128",
+    "title": "العربي الوطني يعتزم إصدار صكوك رأسمال إضافي من الشريحة الأولى بالدولار",
+    "snippet": "أعلن البنك العربي الوطني عزمه إصدار صكوك رأس المال الإضافي من الشريحة الأولى مقوّمة بالدولار الأمريكي، بموجب برنامجه الدولي لإصدار صكوك رأس المال الإضافي"
+   },
+   {
+    "url": "https://anb.com.sa/ar/web/anb/anb-platinum-program-offer",
+    "title": "عروض برنامج البلاتينوم من البنك العربي الوطني",
+    "snippet": "عروض برنامج البلاتينوم من البنك العربي الوطني | مزايا حصرية للعملاء الممتازين - anb رشح أحد من أفراد أسرتك أو أصدقائك إلى برنامج المصرفية"
+   },
+   {
+    "url": "https://sa.investing.com/equities/arab-national-bank-company-profile",
+    "title": "الملف التعريفي لـالبنك العربي الوطني (1080)",
+    "snippet": "(1080) البنك العربي الوطني 1080 أبحاث برو (بالإنجليزية) تأخر البيانات·14:32:37 نبذة عن البنك العربي الوطني احصل على نظرة عميقة لملف البنك العربي الوطني، بما"
+   },
+   {
+    "url": "https://www.argaam.com/ar/company/companyoverview/marketid/3/companyid/45",
+    "title": "أرقام : معلومات الشركة",
+    "snippet": "عنوان التقرير | مرحلي | سنة أرباح البنك العربي الوطني 4.13 مليار ريال (+4%) بنهاية التسعة أشهر الأولى 2026.."
+   }
   ],
   "Q753684-fr": [
-   {"url": "https://atari-investisseurs.fr/en/", "title": "ATARI Investors – Financial Information & Shareholder Relations", "snippet": "The Atari family of brands includes game developers Coatsink, Digital Eclipse, Early Morning Studios, Hipster Whale, Implicit Conversions, Infogrames, Nightdive Studios, Stormteller Games,"},
-   {"url": "https://atari-investisseurs.fr/en/about-atari/", "title": "About Atari GOVERNANCE", "snippet": "Atari is listed on the Euronext Growth Paris stock exchange and affiliated with Nasdaq International under the ticker PONGF on the U.S. OTC"},
-   {"url": "https://atari-investisseurs.fr/en/about-governance/", "title": "ATARI Investisseurs", "snippet": "Atari is an interactive entertainment company and an iconic brand in the video game industry, transcending generations and audiences. The Group is globally"},
-   {"url": "https://atari-investisseurs.fr/download/50/2023/5389/update-on-atari-usa-otc-markets-listing-2.pdf", "title": "UPDATE ON ATARI USA OTC MARKETS LISTING", "snippet": "Tel + 331 83646157 - investisseur@atari-sa.com | www.atari.com/news/"},
-   {"url": "https://atari-investisseurs.fr/en/legal-notices/", "title": "ATARI Investisseurs", "snippet": "This website is published by ATARI SA, a public limited company registered in Luxembourg under number B303594, with its registered office at 8-10,"},
-   {"url": "https://atari-investisseurs.fr/download/60/2026/6234/refinancing-and-capital-increase-in-relation-to-the-repayment-in-shares-of-loans-from-irata-llc-2.pdf", "title": "in shares of loans from IRATA LLC", "snippet": "These transactions were approved by the Board of Directors of Atari S.A. (\"Atari\") at its meeting held on August 16, 2026, the"},
-   {"url": "https://atari-investisseurs.fr/", "title": "ATARI Investisseurs – Informations financières & relation actionnaires", "snippet": "Atari est une société de divertissement interactif et une marque iconique du secteur des jeux vidéo, qui transcende les générations et les publics."},
-   {"url": "https://atari-investisseurs.fr/mentions-legales/", "title": "ATARI Investisseurs", "snippet": "Ce site est édité par ATARI SA, société anonyme, immatriculée au Luxembourg sous le numéro B303594, ayant son siège social au 8-10, avenue"}
+   {
+    "url": "https://atari-investisseurs.fr/en/",
+    "title": "ATARI Investors – Financial Information & Shareholder Relations",
+    "snippet": "The Atari family of brands includes game developers Coatsink, Digital Eclipse, Early Morning Studios, Hipster Whale, Implicit Conversions, Infogrames, Nightdive Studios, Stormteller Games,"
+   },
+   {
+    "url": "https://atari-investisseurs.fr/en/about-atari/",
+    "title": "About Atari GOVERNANCE",
+    "snippet": "Atari is listed on the Euronext Growth Paris stock exchange and affiliated with Nasdaq International under the ticker PONGF on the U.S. OTC"
+   },
+   {
+    "url": "https://atari-investisseurs.fr/en/about-governance/",
+    "title": "ATARI Investisseurs",
+    "snippet": "Atari is an interactive entertainment company and an iconic brand in the video game industry, transcending generations and audiences. The Group is globally"
+   },
+   {
+    "url": "https://atari-investisseurs.fr/download/50/2023/5389/update-on-atari-usa-otc-markets-listing-2.pdf",
+    "title": "UPDATE ON ATARI USA OTC MARKETS LISTING",
+    "snippet": "Tel + 331 83646157 - investisseur@atari-sa.com | www.atari.com/news/"
+   },
+   {
+    "url": "https://atari-investisseurs.fr/en/legal-notices/",
+    "title": "ATARI Investisseurs",
+    "snippet": "This website is published by ATARI SA, a public limited company registered in Luxembourg under number B303594, with its registered office at 8-10,"
+   },
+   {
+    "url": "https://atari-investisseurs.fr/download/60/2026/6234/refinancing-and-capital-increase-in-relation-to-the-repayment-in-shares-of-loans-from-irata-llc-2.pdf",
+    "title": "in shares of loans from IRATA LLC",
+    "snippet": "These transactions were approved by the Board of Directors of Atari S.A. (\"Atari\") at its meeting held on August 16, 2026, the"
+   },
+   {
+    "url": "https://atari-investisseurs.fr/",
+    "title": "ATARI Investisseurs – Informations financières & relation actionnaires",
+    "snippet": "Atari est une société de divertissement interactif et une marque iconique du secteur des jeux vidéo, qui transcende les générations et les publics."
+   },
+   {
+    "url": "https://atari-investisseurs.fr/mentions-legales/",
+    "title": "ATARI Investisseurs",
+    "snippet": "Ce site est édité par ATARI SA, société anonyme, immatriculée au Luxembourg sous le numéro B303594, ayant son siège social au 8-10, avenue"
+   }
   ],
   "Q571182-ar": [
-   {"url": "https://ar.tradingeconomics.com/bahrain/inflation-cpi", "title": "معدل التضخم في البحرين", "snippet": "تسارع معدل التضخم السنوي في البحرين إلى ٤٫٠٪ في أكتوبر ٢٠٢٦، مقارنةً بـ٣٫١٪ في سبتمبر، مسجلاً أعلى مستوى له منذ سبتمبر ٢٠٢٢."},
-   {"url": "https://ar.tradingeconomics.com/bahrain/inflation-rate-mom", "title": "معدل التضخم الشهري في البحرين", "snippet": "معدل التضخم شهريًا في البحرين بلغ متوسطه 0.13 في المئة من 2007 حتى 2026، حيث وصل إلى أعلى مستوى له على الإطلاق وهو"},
-   {"url": "https://ar.tradingview.com/symbols/ECONOMICS-BHIRYY/", "title": "Bahrain Inflation Rate YoY — البيانات الاقتصادية والرسم البياني — TradingView", "snippet": "البحرين بالأرقام - انظر المزيد من المؤشرات الاقتصادية المرتبطة بـ BHIRYY."},
-   {"url": "https://www.cbb.gov.bh/ar/", "title": "مصرف البحرين المركزي", "snippet": "بإصدار قانون مصرف البحرين المركزي والمؤسسات المالية."},
-   {"url": "https://www.cbb.gov.bh/ar/fact-sheet/", "title": "بيان عن القطاع المالي", "snippet": "المواطنون البحرينيون | 10,434 (69.7%)"},
-   {"url": "https://ar.tradingview.com/symbols/ECONOMICS-BHIRMM/", "title": "Bahrain Inflation Rate MoM — البيانات الاقتصادية والرسم البياني — TradingView", "snippet": "البحرين بالأرقام - انظر المزيد من المؤشرات الاقتصادية المرتبطة بـ BHIRMM."},
-   {"url": "https://ar.tradingeconomics.com/bahrain/consumer-price-index-cpi", "title": "مؤشر أسعار المستهلك في البحرين (CPI)", "snippet": "ارتفع مؤشر أسعار المستهلك في البحرين إلى ١٠٥٫٨٠ نقطة في أكتوبر، من ١٠٤٫٩٠ نقطة في سبتمبر ٢٠٢٦."},
-   {"url": "https://ar.tradingeconomics.com/bahrain/indicators", "title": "المؤشرات الاقتصادية", "snippet": "معدل التضخم | 4 | 3.1 | 5.22 | -3."}
+   {
+    "url": "https://ar.tradingeconomics.com/bahrain/inflation-cpi",
+    "title": "معدل التضخم في البحرين",
+    "snippet": "تسارع معدل التضخم السنوي في البحرين إلى ٤٫٠٪ في أكتوبر ٢٠٢٦، مقارنةً بـ٣٫١٪ في سبتمبر، مسجلاً أعلى مستوى له منذ سبتمبر ٢٠٢٢."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/bahrain/inflation-rate-mom",
+    "title": "معدل التضخم الشهري في البحرين",
+    "snippet": "معدل التضخم شهريًا في البحرين بلغ متوسطه 0.13 في المئة من 2007 حتى 2026، حيث وصل إلى أعلى مستوى له على الإطلاق وهو"
+   },
+   {
+    "url": "https://ar.tradingview.com/symbols/ECONOMICS-BHIRYY/",
+    "title": "Bahrain Inflation Rate YoY — البيانات الاقتصادية والرسم البياني — TradingView",
+    "snippet": "البحرين بالأرقام - انظر المزيد من المؤشرات الاقتصادية المرتبطة بـ BHIRYY."
+   },
+   {
+    "url": "https://www.cbb.gov.bh/ar/",
+    "title": "مصرف البحرين المركزي",
+    "snippet": "بإصدار قانون مصرف البحرين المركزي والمؤسسات المالية."
+   },
+   {
+    "url": "https://www.cbb.gov.bh/ar/fact-sheet/",
+    "title": "بيان عن القطاع المالي",
+    "snippet": "المواطنون البحرينيون | 10,434 (69.7%)"
+   },
+   {
+    "url": "https://ar.tradingview.com/symbols/ECONOMICS-BHIRMM/",
+    "title": "Bahrain Inflation Rate MoM — البيانات الاقتصادية والرسم البياني — TradingView",
+    "snippet": "البحرين بالأرقام - انظر المزيد من المؤشرات الاقتصادية المرتبطة بـ BHIRMM."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/bahrain/consumer-price-index-cpi",
+    "title": "مؤشر أسعار المستهلك في البحرين (CPI)",
+    "snippet": "ارتفع مؤشر أسعار المستهلك في البحرين إلى ١٠٥٫٨٠ نقطة في أكتوبر، من ١٠٤٫٩٠ نقطة في سبتمبر ٢٠٢٦."
+   },
+   {
+    "url": "https://ar.tradingeconomics.com/bahrain/indicators",
+    "title": "المؤشرات الاقتصادية",
+    "snippet": "معدل التضخم | 4 | 3.1 | 5.22 | -3."
+   }
   ],
   "Q2883379-fr": [
-   {"url": "https://fr.tradingeconomics.com/haiti/inflation-rate-mom", "title": "Taux d'inflation mensuel en Haïti", "snippet": "Le taux d'inflation MoM mesure la variation d'un mois à l'autre dans le prix des biens et services."},
-   {"url": "https://it.tradingeconomics.com/haiti/inflation-rate-mom", "title": "Tasso di inflazione mensile in Haiti", "snippet": "L'indice dei prezzi al consumo ad Haiti è aumentato dell'1,40 per cento nell'ottobre 2026 rispetto al mese precedente."},
-   {"url": "https://es.tradingeconomics.com/haiti/inflation-cpi", "title": "Tasa de inflación en Haití", "snippet": "La tasa de inflación anual de Haití se situó en el 16,4% interanual en septiembre de 2026, por debajo del 17,0% del mes anterior."},
-   {"url": "https://www.lenouvelliste.com/article/271252/diminution-de-linflation-et-de-ses-causes-selon-la-note-mensuelle-de-la-brh", "title": "Diminution de l’inflation et de ses causes, selon la note mensuelle de la BRH", "snippet": "En glissement annuel, il est ressorti à 18,9 %, marquant un repli de 1,1 point de pourcentage par rapport au mois antérieur »,"},
-   {"url": "https://tradingeconomics.com/haiti/inflation-cpi", "title": "Haiti Inflation Rate", "snippet": "The annual inflation rate in Haiti rose to 16.2% in October, easing from 16.4% in the previous month, marking the lowest reading since"},
-   {"url": "https://www.lenouvelliste.com/article/271290/trois-fonctions-de-consommation-a-elles-seules-expliquent-a-plus-de-90-la-hausse-des-prix-en-juin", "title": "Trois fonctions de consommation, à elles seules, expliquent à plus de 90% la hausse des prix en juin", "snippet": "«"},
-   {"url": "https://lenouvelliste.com/article/270306/linflation-baisse-mais-la-vie-chere-persiste", "title": "L’inflation baisse, mais la vie chère persiste", "snippet": "Parmi les indicateurs analysés, il a souligné une décélération de l’inflation, estimé à 20 % en mai 2026, après avoir atteint un pic de"},
-   {"url": "https://www.lenouvelliste.com/en/article/274221/162-la-deceleration-de-linflation-haitienne-suit-son-cours-en-octobre-2026", "title": "16.2%: The Deceleration of Haitian Inflation Continues in October 2026", "snippet": "However, in comparison to the sharp increase observed at the same time last year, prices continue to decelerate on a year-over-year basis,"}
+   {
+    "url": "https://fr.tradingeconomics.com/haiti/inflation-rate-mom",
+    "title": "Taux d'inflation mensuel en Haïti",
+    "snippet": "Le taux d'inflation MoM mesure la variation d'un mois à l'autre dans le prix des biens et services."
+   },
+   {
+    "url": "https://it.tradingeconomics.com/haiti/inflation-rate-mom",
+    "title": "Tasso di inflazione mensile in Haiti",
+    "snippet": "L'indice dei prezzi al consumo ad Haiti è aumentato dell'1,40 per cento nell'ottobre 2026 rispetto al mese precedente."
+   },
+   {
+    "url": "https://es.tradingeconomics.com/haiti/inflation-cpi",
+    "title": "Tasa de inflación en Haití",
+    "snippet": "La tasa de inflación anual de Haití se situó en el 16,4% interanual en septiembre de 2026, por debajo del 17,0% del mes anterior."
+   },
+   {
+    "url": "https://www.lenouvelliste.com/article/271252/diminution-de-linflation-et-de-ses-causes-selon-la-note-mensuelle-de-la-brh",
+    "title": "Diminution de l’inflation et de ses causes, selon la note mensuelle de la BRH",
+    "snippet": "En glissement annuel, il est ressorti à 18,9 %, marquant un repli de 1,1 point de pourcentage par rapport au mois antérieur »,"
+   },
+   {
+    "url": "https://tradingeconomics.com/haiti/inflation-cpi",
+    "title": "Haiti Inflation Rate",
+    "snippet": "The annual inflation rate in Haiti rose to 16.2% in October, easing from 16.4% in the previous month, marking the lowest reading since"
+   },
+   {
+    "url": "https://www.lenouvelliste.com/article/271290/trois-fonctions-de-consommation-a-elles-seules-expliquent-a-plus-de-90-la-hausse-des-prix-en-juin",
+    "title": "Trois fonctions de consommation, à elles seules, expliquent à plus de 90% la hausse des prix en juin",
+    "snippet": "«"
+   },
+   {
+    "url": "https://lenouvelliste.com/article/270306/linflation-baisse-mais-la-vie-chere-persiste",
+    "title": "L’inflation baisse, mais la vie chère persiste",
+    "snippet": "Parmi les indicateurs analysés, il a souligné une décélération de l’inflation, estimé à 20 % en mai 2026, après avoir atteint un pic de"
+   },
+   {
+    "url": "https://www.lenouvelliste.com/en/article/274221/162-la-deceleration-de-linflation-haitienne-suit-son-cours-en-octobre-2026",
+    "title": "16.2%: The Deceleration of Haitian Inflation Continues in October 2026",
+    "snippet": "However, in comparison to the sharp increase observed at the same time last year, prices continue to decelerate on a year-over-year basis,"
+   }
   ]
  }
 }

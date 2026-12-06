@@ -3,64 +3,256 @@
  "source": "agent environment web search tool (remote_web_search)",
  "results": {
   "Q3578163-ar": [
-   {"url": "https://www.albawaba.ma/apres-bac/ecole-nationale-forestiere-dingenieurs-enfi-sale", "title": "المدرسة الوطنية الغابوية للمهندسين ENFI بسلا", "snippet": "تأهيل مهندسي المياه والغابات. ويعين المهندسون الذين تم تأهيلهم للعمل بالأجهزة العامة والخاصة، ويعهد إلى المدرسة بتلقين تعليم عال علمي وتقني واقتصادي واجتماعي يتعلق"},
-   {"url": "https://www.tawjihnet.net/vb/threads/135089/", "title": "طرق للهندسة الفلاحية", "snippet": "المدارس المتخصصة في الهندسة الفلاحية بالمغرب."},
-   {"url": "https://www.satsphere.com/ja/resource/university/ecole-nationale-d-ingenieurs-de-gabes", "title": "École Nationale d'Ingénieurs de GabèsのSAT要件と出願情報", "snippet": "École Nationale d'Ingénieurs de Gabèsは、チュニジアのガベス県ガベスに所在する公立高等教育機関で、学際的な高等教育と職業能力開発に重点を置いています。"},
-   {"url": "https://alwadifa-maroc.com/dalil_ecole_public/show/id/5", "title": "دليل المدارس و المعاهد العمومية", "snippet": "المدرسة الوطنية الغابوية للمهندسين المدرسة الوطنية لربابنة الجو - الدار البيضاء"},
-   {"url": "https://tawjih.info/ena.php", "title": "ENA المدرسة الوطنية للهندسة المعمارية Ecoles Nationales d’Architecture", "snippet": "يهدف التكوين إلى إعداد أطر عليا ( مهندسي الدولة ) متخصصة في مجال الهندسة المعمارية."},
-   {"url": "https://5c8fede7b1433.site123.me/%D8%A7%D9%84%D8%A8%D8%AD%D8%AB-%D8%A7%D9%84%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A/%D8%A7%D9%84%D8%AA%D9%83%D9%88%D9%8A%D9%86", "title": "الجمعية الوطنية لمساندة الفلاح", "snippet": "المنظم للتعليم العالي. تنظيم الدراسة في إطار تنفيذ القانون 01.00 المتعلق بإصلاح التعليم العالي، يتم العمل حاليا على اعتماد نظام لسانس- ماستر – دكتوراه بالإضافة"},
-   {"url": "https://www.wajahnibdarija.com/2025/12/ena-architecture-2026.html", "title": "كيفاش تولي مهندس معماري؟ (شروط الولوج، المباراة، ورابط التسجيل)", "snippet": "ENA Ecole National d'Architecture : كيفاش تولي مهندس معماري؟ (شروط الولوج، المباراة، ورابط التسجيل)"},
-   {"url": "https://orientation-chabab.com/actualite/118", "title": "Conseils aux bacheliers", "snippet": "![Conseils aux bacheliers](https://orientation-chabab.com/images/587945concours10.png) السلام عليكم بسم الله الرحمان الرحيم و الصلاة و السلام على أزكى الأنبياء و أخر المرسلين سيدنا محمد"}
+   {
+    "url": "https://www.albawaba.ma/apres-bac/ecole-nationale-forestiere-dingenieurs-enfi-sale",
+    "title": "المدرسة الوطنية الغابوية للمهندسين ENFI بسلا",
+    "snippet": "تأهيل مهندسي المياه والغابات. ويعين المهندسون الذين تم تأهيلهم للعمل بالأجهزة العامة والخاصة، ويعهد إلى المدرسة بتلقين تعليم عال علمي وتقني واقتصادي واجتماعي يتعلق"
+   },
+   {
+    "url": "https://www.tawjihnet.net/vb/threads/135089/",
+    "title": "طرق للهندسة الفلاحية",
+    "snippet": "المدارس المتخصصة في الهندسة الفلاحية بالمغرب."
+   },
+   {
+    "url": "https://www.satsphere.com/ja/resource/university/ecole-nationale-d-ingenieurs-de-gabes",
+    "title": "École Nationale d'Ingénieurs de GabèsのSAT要件と出願情報",
+    "snippet": "École Nationale d'Ingénieurs de Gabèsは、チュニジアのガベス県ガベスに所在する公立高等教育機関で、学際的な高等教育と職業能力開発に重点を置いています。"
+   },
+   {
+    "url": "https://alwadifa-maroc.com/dalil_ecole_public/show/id/5",
+    "title": "دليل المدارس و المعاهد العمومية",
+    "snippet": "المدرسة الوطنية الغابوية للمهندسين المدرسة الوطنية لربابنة الجو - الدار البيضاء"
+   },
+   {
+    "url": "https://tawjih.info/ena.php",
+    "title": "ENA المدرسة الوطنية للهندسة المعمارية Ecoles Nationales d’Architecture",
+    "snippet": "يهدف التكوين إلى إعداد أطر عليا ( مهندسي الدولة ) متخصصة في مجال الهندسة المعمارية."
+   },
+   {
+    "url": "https://5c8fede7b1433.site123.me/%D8%A7%D9%84%D8%A8%D8%AD%D8%AB-%D8%A7%D9%84%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A/%D8%A7%D9%84%D8%AA%D9%83%D9%88%D9%8A%D9%86",
+    "title": "الجمعية الوطنية لمساندة الفلاح",
+    "snippet": "المنظم للتعليم العالي. تنظيم الدراسة في إطار تنفيذ القانون 01.00 المتعلق بإصلاح التعليم العالي، يتم العمل حاليا على اعتماد نظام لسانس- ماستر – دكتوراه بالإضافة"
+   },
+   {
+    "url": "https://www.wajahnibdarija.com/2025/12/ena-architecture-2026.html",
+    "title": "كيفاش تولي مهندس معماري؟ (شروط الولوج، المباراة، ورابط التسجيل)",
+    "snippet": "ENA Ecole National d'Architecture : كيفاش تولي مهندس معماري؟ (شروط الولوج، المباراة، ورابط التسجيل)"
+   },
+   {
+    "url": "https://orientation-chabab.com/actualite/118",
+    "title": "Conseils aux bacheliers",
+    "snippet": "![Conseils aux bacheliers](https://orientation-chabab.com/images/587945concours10.png) السلام عليكم بسم الله الرحمان الرحيم و الصلاة و السلام على أزكى الأنبياء و أخر المرسلين سيدنا محمد"
+   }
   ],
   "Q2557355-fr": [
-   {"url": "https://www.satsphere.com/fr/resource/university/universit-de-moncton", "title": "Université de Moncton : conditions SAT et admission", "snippet": "Fondée en 1963 par la fusion du Collège Saint-Joseph, du Collège du Sacré-Cœur et du Collège Saint-Louis, l'Université de Moncton accueille plus de"},
-   {"url": "https://www.usgs.gov/node/316455", "title": "Choisir l’Université de Moncton", "snippet": "Et ça commence en cliquant ici. 1 université, 3 campus Étudiant d’un jour Étudiant d’un jour Quoi de mieux que d’essayer avant de faire"},
-   {"url": "https://www.schoolfinder.com/Schools/Admissions/University/umonc04/Universit%C3%A9-de-Moncton", "title": "Université de Moncton", "snippet": "Afin d'être admissible aux programmes de premier cycle, la candidate ou le candidat doit être titulaire d'un diplôme de fin d'études secondaires comprenant"},
-   {"url": "https://umonctonca.elluciancrmrecruit.com/Apply/Account/Create", "title": "Créer un compte", "snippet": "- Veuillez noter que tous nos programmes ne sont pas offerts dans les 3 campus."},
-   {"url": "https://nb.211.ca/details-fr/88777467/", "title": "Université de Moncton - Campus de Shippagan", "snippet": "- programmes (certificat, de diplôme, de baccalauréat, de maîtrise, de doctorat, de programmes courts, de microprogrammes et de mineures)"},
-   {"url": "https://fr.scribd.com/document/988331839/Brochure-UMoncton", "title": "Brochure UMoncton", "snippet": "L'Université de Moncton est la plus grande université canadienne de langue française en dehors du Québec, offrant plus de 165 programmes d'études dans"},
-   {"url": "https://fr.scribd.com/document/844901768/uMoncton-Questionnaire-LLM", "title": "Admission Maîtrise en Droit - UMoncton", "snippet": "à l'Université de Moncton, y compris les dates limites, les conditions d'admission et les documents requis. Les candidats doivent démontrer une formation en"},
-   {"url": "https://nb.211.ca/details-fr/75157661/", "title": "Université de Moncton - Université de Moncton", "snippet": "1-800-363-8336 - Canada et États-Unis Bureau 506-858-4000 - Campus de Moncton et renseignements généraux Site Internet"}
+   {
+    "url": "https://www.satsphere.com/fr/resource/university/universit-de-moncton",
+    "title": "Université de Moncton : conditions SAT et admission",
+    "snippet": "Fondée en 1963 par la fusion du Collège Saint-Joseph, du Collège du Sacré-Cœur et du Collège Saint-Louis, l'Université de Moncton accueille plus de"
+   },
+   {
+    "url": "https://www.usgs.gov/node/316455",
+    "title": "Choisir l’Université de Moncton",
+    "snippet": "Et ça commence en cliquant ici. 1 université, 3 campus Étudiant d’un jour Étudiant d’un jour Quoi de mieux que d’essayer avant de faire"
+   },
+   {
+    "url": "https://www.schoolfinder.com/Schools/Admissions/University/umonc04/Universit%C3%A9-de-Moncton",
+    "title": "Université de Moncton",
+    "snippet": "Afin d'être admissible aux programmes de premier cycle, la candidate ou le candidat doit être titulaire d'un diplôme de fin d'études secondaires comprenant"
+   },
+   {
+    "url": "https://umonctonca.elluciancrmrecruit.com/Apply/Account/Create",
+    "title": "Créer un compte",
+    "snippet": "- Veuillez noter que tous nos programmes ne sont pas offerts dans les 3 campus."
+   },
+   {
+    "url": "https://nb.211.ca/details-fr/88777467/",
+    "title": "Université de Moncton - Campus de Shippagan",
+    "snippet": "- programmes (certificat, de diplôme, de baccalauréat, de maîtrise, de doctorat, de programmes courts, de microprogrammes et de mineures)"
+   },
+   {
+    "url": "https://fr.scribd.com/document/988331839/Brochure-UMoncton",
+    "title": "Brochure UMoncton",
+    "snippet": "L'Université de Moncton est la plus grande université canadienne de langue française en dehors du Québec, offrant plus de 165 programmes d'études dans"
+   },
+   {
+    "url": "https://fr.scribd.com/document/844901768/uMoncton-Questionnaire-LLM",
+    "title": "Admission Maîtrise en Droit - UMoncton",
+    "snippet": "à l'Université de Moncton, y compris les dates limites, les conditions d'admission et les documents requis. Les candidats doivent démontrer une formation en"
+   },
+   {
+    "url": "https://nb.211.ca/details-fr/75157661/",
+    "title": "Université de Moncton - Université de Moncton",
+    "snippet": "1-800-363-8336 - Canada et États-Unis Bureau 506-858-4000 - Campus de Moncton et renseignements généraux Site Internet"
+   }
   ],
   "Q5474308-en": [
-   {"url": "https://www.polymorph.games/foundation/news/category/release-notes/", "title": "Release Notes", "snippet": "We are excited to bring you the very first post-1.0 Quality of Life update. This update delivers greater freedom, flexibility, and clarity as"},
-   {"url": "https://magic.wizards.com/en/news/feature/foundations-release-notes", "title": "The Gathering Foundations Release Notes", "snippet": "The Release Notes include information concerning the release of a new Magic: The Gathering set, as well as a collection of clarifications and"},
-   {"url": "https://support.buildclinical.com/article/368-7-1-0-release-notes", "title": "7.1.0 Release Notes", "snippet": "This release brings follow-up scheduling, lead assignment, and reusable text templates to Engage, adds call and te Author: BuildClinical twitter:description: Foundation Release Notes"},
-   {"url": "https://steamdb.info/patchnotes/21591080/", "title": "Patch 1.11.0.12 is live · Foundation update for 22 January 2026 · SteamDB", "snippet": "We have just released a patch with fixes for several reported issues. Thank you for your continued reports and feedback."},
-   {"url": "https://support.buildclinical.com/article/367-7-0-0-release-notes", "title": "7.0.0 Release Notes", "snippet": "This release brings calling, texting, and email into Foundation, adds an automation builder for outreach, introduc Author: BuildClinical twitter:description: Foundation – Release"},
-   {"url": "https://steamdb.info/patchnotes/17193433/", "title": "Foundation 1.0 Is Now Available! · Foundation update for 31 January 2025 · SteamDB", "snippet": "The first thing you will see is an overhauled main menu that now includes rulesets! Customise your new games using a selection of"},
-   {"url": "https://www.polymorph.games/foundation/news/2025/01/31/foundation-full-release/", "title": "Foundation 1.0 Is Now Available!", "snippet": "Residential housing has been revamped for a more seamless and organic experience. Not only that, you can now expand your city further with"},
-   {"url": "https://github.com/acas/tfs-release-notes", "title": "acas/tfs-release-notes: Generates release notes out of TFS · GitHub", "snippet": "TFS Release Notes automatically generates release notes for a project hosted on Team Foundation Server using Excel. The release notes contain all PBIs"}
+   {
+    "url": "https://www.polymorph.games/foundation/news/category/release-notes/",
+    "title": "Release Notes",
+    "snippet": "We are excited to bring you the very first post-1.0 Quality of Life update. This update delivers greater freedom, flexibility, and clarity as"
+   },
+   {
+    "url": "https://magic.wizards.com/en/news/feature/foundations-release-notes",
+    "title": "The Gathering Foundations Release Notes",
+    "snippet": "The Release Notes include information concerning the release of a new Magic: The Gathering set, as well as a collection of clarifications and"
+   },
+   {
+    "url": "https://support.buildclinical.com/article/368-7-1-0-release-notes",
+    "title": "7.1.0 Release Notes",
+    "snippet": "This release brings follow-up scheduling, lead assignment, and reusable text templates to Engage, adds call and te Author: BuildClinical twitter:description: Foundation Release Notes"
+   },
+   {
+    "url": "https://steamdb.info/patchnotes/21591080/",
+    "title": "Patch 1.11.0.12 is live · Foundation update for 22 January 2026 · SteamDB",
+    "snippet": "We have just released a patch with fixes for several reported issues. Thank you for your continued reports and feedback."
+   },
+   {
+    "url": "https://support.buildclinical.com/article/367-7-0-0-release-notes",
+    "title": "7.0.0 Release Notes",
+    "snippet": "This release brings calling, texting, and email into Foundation, adds an automation builder for outreach, introduc Author: BuildClinical twitter:description: Foundation – Release"
+   },
+   {
+    "url": "https://steamdb.info/patchnotes/17193433/",
+    "title": "Foundation 1.0 Is Now Available! · Foundation update for 31 January 2025 · SteamDB",
+    "snippet": "The first thing you will see is an overhauled main menu that now includes rulesets! Customise your new games using a selection of"
+   },
+   {
+    "url": "https://www.polymorph.games/foundation/news/2025/01/31/foundation-full-release/",
+    "title": "Foundation 1.0 Is Now Available!",
+    "snippet": "Residential housing has been revamped for a more seamless and organic experience. Not only that, you can now expand your city further with"
+   },
+   {
+    "url": "https://github.com/acas/tfs-release-notes",
+    "title": "acas/tfs-release-notes: Generates release notes out of TFS · GitHub",
+    "snippet": "TFS Release Notes automatically generates release notes for a project hosted on Team Foundation Server using Excel. The release notes contain all PBIs"
+   }
   ],
   "Q1464506-fr": [
-   {"url": "https://friendi.ca/", "title": "friendica – A Decentralized Social Network", "snippet": "Friendica runs on PHP with MySQL as a database. If you can run WordPress, you can run Friendica."},
-   {"url": "https://github.com/friendica/friendica/releases?after=2021.04", "title": "Releases · friendica/friendica", "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Blutwurz\" 2026.05. In addition to several improvements and"},
-   {"url": "https://github.com/friendica/friendica/releases/tag/2024.03", "title": "Release Friendica 2024.03 released · friendica/friendica · GitHub", "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Yellow Archangel\" 2024.03. In addition to several improvements"},
-   {"url": "https://github.com/friendica/friendica/releases/tag/2023.05", "title": "Release Friendica 2023.05 released · friendica/friendica · GitHub", "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Giant Rhubarb\" 2023.05. This release contains a security"},
-   {"url": "https://github.com/friendica/friendica/wiki/New-release-preparations", "title": "New release preparations · friendica/friendica Wiki · GitHub", "snippet": "Write the release notes down in Markdown as it needs to be copied at 3 places. Luckily WordPress can now parse Markdown so it"},
-   {"url": "https://slite.com/nl/learn/notas-de-la-version", "title": "Cómo escribir notas de la versión (y redactarlas con IA)", "snippet": "Una nota de la versión es un registro breve, por versión, de lo que ha cambiado y por qué le importa al lector; un"},
-   {"url": "https://github.com/friendica/friendica/releases/tag/2026.01", "title": "Release Friendica 2026.01 released · friendica/friendica · GitHub", "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Blutwurz\" 2026.01. In addition to several improvements and"},
-   {"url": "https://github.com/friendica/friendica/releases/tag/2023.12", "title": "Release Friendica 2023.12 released · friendica/friendica · GitHub", "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Yellow Archangel\" 2023.12."}
+   {
+    "url": "https://friendi.ca/",
+    "title": "friendica – A Decentralized Social Network",
+    "snippet": "Friendica runs on PHP with MySQL as a database. If you can run WordPress, you can run Friendica."
+   },
+   {
+    "url": "https://github.com/friendica/friendica/releases?after=2021.04",
+    "title": "Releases · friendica/friendica",
+    "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Blutwurz\" 2026.05. In addition to several improvements and"
+   },
+   {
+    "url": "https://github.com/friendica/friendica/releases/tag/2024.03",
+    "title": "Release Friendica 2024.03 released · friendica/friendica · GitHub",
+    "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Yellow Archangel\" 2024.03. In addition to several improvements"
+   },
+   {
+    "url": "https://github.com/friendica/friendica/releases/tag/2023.05",
+    "title": "Release Friendica 2023.05 released · friendica/friendica · GitHub",
+    "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Giant Rhubarb\" 2023.05. This release contains a security"
+   },
+   {
+    "url": "https://github.com/friendica/friendica/wiki/New-release-preparations",
+    "title": "New release preparations · friendica/friendica Wiki · GitHub",
+    "snippet": "Write the release notes down in Markdown as it needs to be copied at 3 places. Luckily WordPress can now parse Markdown so it"
+   },
+   {
+    "url": "https://slite.com/nl/learn/notas-de-la-version",
+    "title": "Cómo escribir notas de la versión (y redactarlas con IA)",
+    "snippet": "Una nota de la versión es un registro breve, por versión, de lo que ha cambiado y por qué le importa al lector; un"
+   },
+   {
+    "url": "https://github.com/friendica/friendica/releases/tag/2026.01",
+    "title": "Release Friendica 2026.01 released · friendica/friendica · GitHub",
+    "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Blutwurz\" 2026.01. In addition to several improvements and"
+   },
+   {
+    "url": "https://github.com/friendica/friendica/releases/tag/2023.12",
+    "title": "Release Friendica 2023.12 released · friendica/friendica · GitHub",
+    "snippet": "We are very happy to announce the availability of the new stable release of Friendica “Yellow Archangel\" 2023.12."
+   }
   ],
   "Q931207-en": [
-   {"url": "https://www.kering.com/en/finance", "title": "Finance", "snippet": "Kering shares may be held in three ways: as pure registered shares, administered registered shares, or bearer shares."},
-   {"url": "https://www.kering.com/fr/finance/informations-actionnaires/", "title": "Informations destinées aux actionnaires", "snippet": "Les actions Kering peuvent être détenus selon trois modes : au nominatif pur, au nominatif administré ou au porteur. Découvrez leurs caractéristiques et avantages."},
-   {"url": "https://www.kering.com/fr/finance/informations-actionnaires/vos-publications/", "title": "Lettre aux actionnaires & Guide de l'actionnaire", "snippet": "Ce document est envoyé par email à toutes les personnes qui en font la demande à actionnaire@kering.com ou au +33 (0)1 45 64"},
-   {"url": "https://www.kering.com/en/finance/shareholders-information/", "title": "Shareholders information", "snippet": "To assist its shareholders, Kering provides them with information and publications containing Group news and key highlights."},
-   {"url": "https://www.kering.com/en/finance/shareholders-information/general-meeting/", "title": "General Meeting for shareholders", "snippet": "For assistance with Sharinbox (access or use), please contact the Nomilia Shareholder Relations Center at +33 (0)2 51 85 67 89, Monday through"},
-   {"url": "https://www.kering.com/en/finance/shareholders-contacts/", "title": "Shareholders contacts", "snippet": "+"},
-   {"url": "https://www.kering.com/jp/finance/", "title": "Finance", "snippet": "On December 2, 2026, Kering will hold its Kering Jewelry Day at Laennec, presenting the strategy of its jewelry business. Follow this event"},
-   {"url": "https://www.kering.com/api/download-file/?path=Kering_Investor_Presentation_September_2022_661a08a402.pdf", "title": "PowerPoint Presentation", "snippet": "The Group expressly disclaims any and all liability which may be based on such information, errors therein or omissions therefrom."}
+   {
+    "url": "https://www.kering.com/en/finance",
+    "title": "Finance",
+    "snippet": "Kering shares may be held in three ways: as pure registered shares, administered registered shares, or bearer shares."
+   },
+   {
+    "url": "https://www.kering.com/fr/finance/informations-actionnaires/",
+    "title": "Informations destinées aux actionnaires",
+    "snippet": "Les actions Kering peuvent être détenus selon trois modes : au nominatif pur, au nominatif administré ou au porteur. Découvrez leurs caractéristiques et avantages."
+   },
+   {
+    "url": "https://www.kering.com/fr/finance/informations-actionnaires/vos-publications/",
+    "title": "Lettre aux actionnaires & Guide de l'actionnaire",
+    "snippet": "Ce document est envoyé par email à toutes les personnes qui en font la demande à actionnaire@kering.com ou au +33 (0)1 45 64"
+   },
+   {
+    "url": "https://www.kering.com/en/finance/shareholders-information/",
+    "title": "Shareholders information",
+    "snippet": "To assist its shareholders, Kering provides them with information and publications containing Group news and key highlights."
+   },
+   {
+    "url": "https://www.kering.com/en/finance/shareholders-information/general-meeting/",
+    "title": "General Meeting for shareholders",
+    "snippet": "For assistance with Sharinbox (access or use), please contact the Nomilia Shareholder Relations Center at +33 (0)2 51 85 67 89, Monday through"
+   },
+   {
+    "url": "https://www.kering.com/en/finance/shareholders-contacts/",
+    "title": "Shareholders contacts",
+    "snippet": "+"
+   },
+   {
+    "url": "https://www.kering.com/jp/finance/",
+    "title": "Finance",
+    "snippet": "On December 2, 2026, Kering will hold its Kering Jewelry Day at Laennec, presenting the strategy of its jewelry business. Follow this event"
+   },
+   {
+    "url": "https://www.kering.com/api/download-file/?path=Kering_Investor_Presentation_September_2022_661a08a402.pdf",
+    "title": "PowerPoint Presentation",
+    "snippet": "The Group expressly disclaims any and all liability which may be based on such information, errors therein or omissions therefrom."
+   }
   ],
   "Q4783384-ar": [
-   {"url": "https://www.mubasher.info/markets/TDWL/stocks/8070/profile", "title": "بيانات شركة شركة الدرع العربي للتأمين التعاوني", "snippet": "هي شركة عامة مدرجة في السوق المالية السعودية (تداول) منذ يونيو 2007."},
-   {"url": "https://www.der3.com/", "title": "Arabian Shield Cooperative Insurance Company", "snippet": "إن كنت تبحث عن تأمين على السيارات فقد وصلت إلى المكان الصحيح."},
-   {"url": "https://www.argaam.com/ar/article/articledetail/id/1702761", "title": "مصرف الإنماء يُعلن إتمام صفقة شرائه 4.6 مليون سهم في الدرع العربي", "snippet": "- 4330 - الرياض ريت - 4331 - الجزيرة ريت - 4332 - جدوى ريت الحرمين - 4333 - تعليم ريت -"},
-   {"url": "https://www.argaam.com/ar/company/companyorganizationstructure/marketid/3/companyid/879/arabian-shield-cooperative-insurance-company", "title": "أرقام : الهيكل التنظيمي", "snippet": "(الدرع العربي)"},
-   {"url": "https://sa.investing.com/equities/arabian-shield-ownership", "title": "من يملك الدرع العربي؟ المساهمون في 8070", "snippet": "اكتشف من يملك الدرع العربي. إليك نظرة عامة على هيكل الملكية وكبار المساهمين في الدرع العربي والمؤسسات وكبار مستثمري صناديق الاستثمار المشتركة. اعرف المساهمين"},
-   {"url": "https://www.shahin.com.sa/files/insurances/c06bf955-f64b-4a24-8be6-dee324e4ac96-ar.pdf", "title": "شــركـة الــدرع العــربـي للـتأمــيـن الـتعـاونـي", "snippet": "SAUDI PUBLIC JOINT STOCK CO."},
-   {"url": "https://sa.investing.com/equities/arabian-shield", "title": "سعر سهم الدرع العربي (سهم 8070) مباشر", "snippet": "(8070) الدرع العربي للتأمين التعاوني المعلومات المالية حول سهم الدرع العربي للتأمين التعاوني بما في ذلك سعر سهم 8070 اليوم في الوقت الفعلي."},
-   {"url": "https://sa.investing.com/equities/arabian-shield-company-profile", "title": "الملف التعريفي لـالدرع العربي للتأمين التعاوني (8070)", "snippet": "(8070) الدرع العربي للتأمين التعاوني 8070 أبحاث برو (بالإنجليزية) مغلق·17/09 نبذة عن الدرع العربي للتأمين التعاوني احصل على نظرة عميقة لملف الدرع العربي للتأمين التعاوني،"}
+   {
+    "url": "https://www.mubasher.info/markets/TDWL/stocks/8070/profile",
+    "title": "بيانات شركة شركة الدرع العربي للتأمين التعاوني",
+    "snippet": "هي شركة عامة مدرجة في السوق المالية السعودية (تداول) منذ يونيو 2007."
+   },
+   {
+    "url": "https://www.der3.com/",
+    "title": "Arabian Shield Cooperative Insurance Company",
+    "snippet": "إن كنت تبحث عن تأمين على السيارات فقد وصلت إلى المكان الصحيح."
+   },
+   {
+    "url": "https://www.argaam.com/ar/article/articledetail/id/1702761",
+    "title": "مصرف الإنماء يُعلن إتمام صفقة شرائه 4.6 مليون سهم في الدرع العربي",
+    "snippet": "- 4330 - الرياض ريت - 4331 - الجزيرة ريت - 4332 - جدوى ريت الحرمين - 4333 - تعليم ريت -"
+   },
+   {
+    "url": "https://www.argaam.com/ar/company/companyorganizationstructure/marketid/3/companyid/879/arabian-shield-cooperative-insurance-company",
+    "title": "أرقام : الهيكل التنظيمي",
+    "snippet": "(الدرع العربي)"
+   },
+   {
+    "url": "https://sa.investing.com/equities/arabian-shield-ownership",
+    "title": "من يملك الدرع العربي؟ المساهمون في 8070",
+    "snippet": "اكتشف من يملك الدرع العربي. إليك نظرة عامة على هيكل الملكية وكبار المساهمين في الدرع العربي والمؤسسات وكبار مستثمري صناديق الاستثمار المشتركة. اعرف المساهمين"
+   },
+   {
+    "url": "https://www.shahin.com.sa/files/insurances/c06bf955-f64b-4a24-8be6-dee324e4ac96-ar.pdf",
+    "title": "شــركـة الــدرع العــربـي للـتأمــيـن الـتعـاونـي",
+    "snippet": "SAUDI PUBLIC JOINT STOCK CO."
+   },
+   {
+    "url": "https://sa.investing.com/equities/arabian-shield",
+    "title": "سعر سهم الدرع العربي (سهم 8070) مباشر",
+    "snippet": "(8070) الدرع العربي للتأمين التعاوني المعلومات المالية حول سهم الدرع العربي للتأمين التعاوني بما في ذلك سعر سهم 8070 اليوم في الوقت الفعلي."
+   },
+   {
+    "url": "https://sa.investing.com/equities/arabian-shield-company-profile",
+    "title": "الملف التعريفي لـالدرع العربي للتأمين التعاوني (8070)",
+    "snippet": "(8070) الدرع العربي للتأمين التعاوني 8070 أبحاث برو (بالإنجليزية) مغلق·17/09 نبذة عن الدرع العربي للتأمين التعاوني احصل على نظرة عميقة لملف الدرع العربي للتأمين التعاوني،"
+   }
   ]
  }
 }
