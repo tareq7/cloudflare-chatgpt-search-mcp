@@ -136,6 +136,27 @@ BEIR development with the cap is 0.649, below the provisional target of 0.655 (t
 
 The cap has a sharp edge on BEIR: tau=0.35 gives 0.630 on BEIR (FiQA 0.503) against 0.649 at 0.3. Lexical scores take a few discrete values per query (multiples of `0.755/q` for content matches), so moving tau across one of them changes many queries at once. The holdout confirmation below tests whether the gain at 0.3 carries over.
 
+### Shipped change
+
+`mergeEvidence` now sorts by `rank_score * (0.45 + 0.70 * min(1, lexical_relevance / 0.3))` (`LEXICAL_SATURATION` in src/providers/aggregate.js). A row whose lexical score reaches 0.3 gets the full factor 1.15, so rows that match the query reasonably well keep their upstream order; rows below 0.3 are still demoted in proportion to their overlap, and a row with no overlap keeps the factor 0.45. For a query of `q` terms, 0.3 corresponds to about 40% of the terms found in the content, or 30% in the title. The reported `rank_score` (RRF, k=60) and `lexical_relevance` are unchanged.
+
+The first candidate passed every existing test, so no fallback was needed. `tests/merge-ranking.test.mjs` adds a case that fails on the previous code (two matching rows keep their upstream order), a case showing that weak matches are still demoted, and checks that `rank_score` and `lexical_relevance` keep their values.
+
+After the change, `ablate` reproduces the new `mergeEvidence` on all 458 parity cases, and its `current` scores equal the cap tau=0.3 scores of the decision run on every query. Rerun against the new code, the same rule finds no further candidate justified (no admissible candidate gains J of 0.01 over the cap).
+
+CPU time per call, before and after (same host and method as above; bound: p95 after at most p95 before × 1.10 + 0.05 ms):
+
+| Function | Case | median before | median after | p95 before | p95 after |
+| --- | --- | --- | --- | --- | --- |
+| mergeEvidence | 16 candidates, sample text | 2.49 | 2.52 | 3.52 | 3.17 |
+| mergeEvidence | 16 candidates, 3000-character content | 5.10 | 5.08 | 5.21 | 5.17 |
+| mergeEvidence | 64 candidates, sample text | 10.18 | 10.25 | 10.37 | 10.42 |
+| mergeEvidence | 64 candidates, 3000-character content | 20.63 | 20.70 | 20.98 | 20.98 |
+| reconciledCandidates | 64 candidates, sample text | 16.92 | 17.31 | 17.30 | 17.60 |
+| reconciledCandidates | 64 candidates, 3000-character content | 36.67 | 37.36 | 37.13 | 37.93 |
+
+The change adds one multiplication, a division and a map lookup per candidate; the differences are within run-to-run noise. A request runs `reconciledCandidates` twice, so with 64 candidates merging and deduplication alone take about 35 ms of CPU on this host (75 ms with 3000-character content), before and after the change. That is above the 10 ms CPU limit of Workers Free if Workers CPU time is similar. It is a pre-existing cost, not caused by the ranking; the profile above points at `protectEvidence` running its patterns on every merged row (it could run only on returned rows) and at repeated text normalization as the first things to reduce. Not changed here.
+
 ## Confirmation gate (pre-registered)
 
 The BEIR holdout, the MIRACL holdout and one fresh MIRACL split run once, after the change is committed, with `ranking-ablation.mjs confirm`. Keep the change unless nDCG@10 regresses against the pre-change code under the regression rule in any BEIR holdout group (SciFact, NFCorpus, FiQA, all) or any MIRACL holdout group (Arabic, English, French, all), or the whole 95% interval of the fresh split's all nDCG@10 change lies below 0. Other flagged rows (MRR, precision, fresh per-language) are review triggers. If the gate fails, the change is reverted and reported as not confirmed. No second candidate is tried after a holdout result.

@@ -78,6 +78,7 @@ function present(text,tokenSet,t){
  if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
  const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
 }
+const LEXICAL_SATURATION=0.3;
 function lexicalScore(r,query){
  const q=terms(query);if(q.length<2)return 0.5;
  const title=normalizeText(r.title),content=normalizeText(r.content||r.snippet),url=normalizeText(r.url);
@@ -120,10 +121,12 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    e.lexical_relevance=Math.max(e.lexical_relevance,lexicalScore({title,content,url},query));if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
   }
  }
- // Calibrated against MIRACL development and disjoint holdout pools: preserve
- // upstream rank more strongly instead of letting lexical overlap dominate.
- const counts=new Map(),out=[];
- for(const e of [...new Set(entries.values())].sort((a,b)=>b.rank_score*(0.45+0.70*b.lexical_relevance)-a.rank_score*(0.45+0.70*a.lexical_relevance)||a.url.localeCompare(b.url))){
+ // Upstream rank times a lexical factor that saturates at LEXICAL_SATURATION: rows that
+ // match the query at least that well keep their upstream order, and only weaker matches
+ // are demoted. Chosen on BEIR and MIRACL development data: docs/ranking-ablation.md.
+ const counts=new Map(),out=[],unique=[...new Set(entries.values())];
+ const key=new Map(unique.map(e=>[e,e.rank_score*(0.45+0.70*Math.min(1,e.lexical_relevance/LEXICAL_SATURATION))]));
+ for(const e of unique.sort((a,b)=>key.get(b)-key.get(a)||a.url.localeCompare(b.url))){
   const host=new URL(e.url).hostname.replace(/^www\./,''),unit=independenceUnit(e.url)||host,bucket=filters.diversify_by_site?unit:host;
   if((counts.get(bucket)||0)>=maxPerDomain)continue;
   const dates=[...new Set(e.publication_dates.map(x=>x.date))];
