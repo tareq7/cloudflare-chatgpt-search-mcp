@@ -3,6 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 import {sourcePriority} from '../core/source-kind.js';
+import {queryTerms as authorityTerms,verificationPriority} from './source-priority.js';
 import {independenceUnit} from '../core/source-identity.js';
 const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
@@ -120,6 +121,10 @@ async function verifyExistingStart(row,args,now){
 }
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
 const candidateDomain=(state,x)=>optedIn(state)?independenceUnit(x.url)||x.domain:x.domain;
+// Preserve a compact authority signal at discovery time, without retaining the
+// untrusted snippet. Older stored candidates fall back to their title and URL.
+const candidatePriority=(state,x)=>Number.isFinite(x.verification_priority)?x.verification_priority:verificationPriority(x,authorityTerms([x.verification_query||state.query])).score;
+const compareSourceQuality=(state,a,b)=>candidatePriority(state,b)-candidatePriority(state,a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain);
 function domains(s){const hashes=new Set(),hosts=new Set(),useUnit=optedIn(s);for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);const d=useUnit?(independenceUnit(x.verification?.url||x.url)||x.verified_domain):x.verified_domain;if(d)hosts.add(d);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
 // automatic search queries. Source text is never reinterpreted as instructions.
@@ -331,7 +336,7 @@ export function nextAction(state){
  // host-coverage group, until one usable counter read exists.
  const counterRead=checked.some(x=>counterMember(x)&&cleanRead(x)&&usable(x));
  const counterRank=x=>early&&!counterRead?Number(counterMember(x)):0;
- const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(candidateDomain(state,a)))-Number(verifiedDomains.has(candidateDomain(state,b)))||counterRank(b)-counterRank(a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain));
+ const candidates=state.sources.filter(x=>!x.checked&&!x.title_flags?.length).sort((a,b)=>Number(verifiedDomains.has(candidateDomain(state,a)))-Number(verifiedDomains.has(candidateDomain(state,b)))||counterRank(b)-counterRank(a)||compareSourceQuality(state,a,b));
  const canSearch=state.searched.length<state.max_rounds&&checked.length<state.max_sources;
  const readsAtLastSearch=state.searched.at(-1)?.checked_sources_at_search||0;
  const explicitAngle=state.planned_queries.find(x=>isCallerAngle(x)&&!state.searched.some(y=>y.query===x.query));
@@ -366,6 +371,12 @@ export function addSources(state,results,step){
    const title=String(r.title||'').slice(0,240);
    const flags=[...new Set([...injectionIndicators(title),...(Array.isArray(r.source_flags)?r.source_flags:[])])];
    const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:isCallerAngle(step)||['curated_term_substitution','caller_objective'].includes(step.method)?step.query:state.query,...(state.schema===2&&step.method?{found_by:step.method}:{}),...(optedIn(state)&&(r.content_truncated||r.truncated)?{result_truncated:true}:{}),checked:false};
+   if(state.schema===2){
+    // Use the finding query for localized/caller angles; keep the original
+    // query as an additional cue when the same authority is named there.
+    const {score,reasons}=verificationPriority({url,title,content:flags.length?'':String(r.content||r.snippet||'').slice(0,3000)},authorityTerms([state.query,step.query||state.query]));
+    source.verification_priority=score;source.verification_priority_reasons=reasons;
+   }
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;
     // Keep checked evidence and active leases intact. Refresh the bounded
@@ -375,13 +386,13 @@ export function addSources(state,results,step){
     const protectCounter=optedIn(state)&&!state.sources.some(x=>x.checked&&counterMember(x)&&cleanRead(x)&&usable(x));
     const incomingCounter=protectCounter&&counterMember(source);
     const replaceable=state.sources.map((x,index)=>({x,index})).filter(({x})=>!x.checked&&!(protectCounter&&counterMember(x)))
-      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(candidateDomain(state,b.x)))-Number(verified.has(candidateDomain(state,a.x)))||(a.x.search_rank_score||0)-(b.x.search_rank_score||0));
+      .sort((a,b)=>Number(!!b.x.title_flags?.length)-Number(!!a.x.title_flags?.length)||Number(verified.has(candidateDomain(state,b.x)))-Number(verified.has(candidateDomain(state,a.x)))||compareSourceQuality(state,b.x,a.x));
     const victim=replaceable[0];
     if(!victim)continue;
     if(!victim.x.title_flags?.length&&!incomingCounter){
      const victimCovered=verified.has(candidateDomain(state,victim.x)),sourceCovered=verified.has(candidateDomain(state,source));
      if(!victimCovered&&sourceCovered)continue;
-     if(victimCovered===sourceCovered&&source.search_rank_score<=(victim.x.search_rank_score||0))continue;
+     if(victimCovered===sourceCovered&&compareSourceQuality(state,source,victim.x)>=0)continue;
     }
     state.sources.splice(victim.index,1,source);
    }else state.sources.push(source);
