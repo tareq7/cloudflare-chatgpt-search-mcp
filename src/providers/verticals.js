@@ -314,6 +314,17 @@ function secFilingUrl(hit){
  return cik?`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(cik)}`:'https://www.sec.gov/edgar/search/';
 }
 
+// Form keys compare case- and spacing-insensitively: " 10-k / a " is 10-K/A.
+const secFormKey=v=>String(v??'').toUpperCase().replace(/\s+/g,' ').replace(/ ?([/-]) ?/g,'$1').trim();
+// Attachments that are never a filing's primary document.
+const SEC_ATTACHMENT_TYPE=/^(?:EX(?:[-.].*)?|GRAPHIC|XML|ZIP|JSON|EXCEL)$/;
+function secFilingIndexUrl(src){
+ const cik=String((Array.isArray(src.ciks)?src.ciks[0]:src.cik)||'').replace(/^0+/,'');
+ const adsh=String(src.adsh||'').trim();
+ if(!cik||!/^\d{10}-\d{2}-\d{6}$/.test(adsh))return null;
+ try{return publicUrl(`https://www.sec.gov/Archives/edgar/data/${cik}/${adsh.replace(/-/g,'')}/${adsh}-index.htm`);}catch{return null;}
+}
+
 async function getSecJson(url,headers,sleep){
  for(let attempt=1;;attempt++){
   // Decided before the request: the network layer is told the failure will be retried.
@@ -336,7 +347,7 @@ async function getSecJson(url,headers,sleep){
 export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,end_date,entity,limit=10},deps={}){
  if(start_date&&end_date&&start_date>end_date)throw failure('INVALID_ARGUMENT','start_date must not exceed end_date.');
  const n=limitOf(limit,10,20);
- const errors=[],results=[],entities=[],sourceUrls={};
+ const errors=[],results=[],entities=[],sourceUrls={},missingPrimary=[];
 
  const fetchFilings=async()=>{
   const params={q:query};
@@ -357,12 +368,14 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
    const s=hit?._source||{};
    let safe;try{safe=publicUrl(secFilingUrl(hit));}catch{continue;}
    const names=Array.isArray(s.display_names)?s.display_names.map(x=>clip(x,140)).filter(Boolean):[];
-   const fileType=typeof s.file_type==='string'?clip(s.file_type,80).trim().toUpperCase():null;
-   const form=String(s.root_form||s.form||'').trim().toUpperCase();
-   const role=fileType&&/^EX(?:[-.]|$)/.test(fileType)?'exhibit':fileType&&form&&fileType===form?'primary':'unknown';
+   const fileType=typeof s.file_type==='string'?secFormKey(clip(s.file_type,80))||null:null;
+   // An amendment's primary document may be typed as the filed form (10-K/A) or its root (10-K).
+   const forms=new Set([s.form,s.root_form,...(Array.isArray(s.root_forms)?s.root_forms:[])].map(secFormKey).filter(Boolean));
+   for(const f of [...forms])if(f.endsWith('/A'))forms.add(f.slice(0,-2));
+   const role=fileType&&SEC_ATTACHMENT_TYPE.test(fileType)?'exhibit':fileType&&forms.has(fileType)?'primary':'unknown';
    const groupKey=s.adsh?String(s.adsh):'missing-accession-'+index;
-   if(!groups.has(groupKey))groups.set(groupKey,[]);
-   groups.get(groupKey).push({
+   if(!groups.has(groupKey))groups.set(groupKey,{index_url:secFilingIndexUrl(s),docs:[]});
+   groups.get(groupKey).docs.push({
     source:'sec_edgar',
     url:safe,
     title:clip([s.form,names[0]||s.entity_name,s.file_date].filter(Boolean).join(' — ')||'SEC EDGAR Filing',300),
@@ -377,8 +390,16 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
     content:clip(s.file_description||s.root_form||'',600),
    });
   }
+  // Primaries of every accession first, then exhibits, then untyped documents; the
+  // sort is stable, so accession and page order hold within each role.
   const roleOrder={primary:0,exhibit:1,unknown:2};
-  results.push(...[...groups.values()].flatMap(group=>group.sort((a,b)=>roleOrder[a.document_role]-roleOrder[b.document_role])).slice(0,n));
+  results.push(...[...groups.values()].flatMap(group=>group.docs).sort((a,b)=>roleOrder[a.document_role]-roleOrder[b.document_role]).slice(0,n));
+  // A filing shown only through documents SEC typed as exhibits has no primary on this
+  // page (at most 100 hits, one request). Say so instead of presenting it as whole.
+  const shown=new Set(results.map(r=>r.accession_number).filter(Boolean));
+  for(const [adsh,group] of groups){
+   if(shown.has(adsh)&&group.docs.every(d=>d.document_role==='exhibit'))missingPrimary.push({accession_number:adsh,filing_index_url:group.index_url,reason:'not_returned_by_upstream'});
+  }
  };
 
  const fetchEntities=async()=>{
@@ -417,7 +438,8 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
   throw Object.assign(failure(first.code||'UPSTREAM_HTTP',message),{status:first.http_status,retryAfter:first.retry_after,...(typeof cause.hint==='string'?{hint:cause.hint}:{}),...(typeof cause.retryable==='boolean'?{retryable:cause.retryable}:{})});
  }
 
- return {provider:'sec_edgar_search',mode,query,source_urls:sourceUrls,results,entities,errors,partial:errors.length>0,retrieved_at:now(),note:'Official US SEC EDGAR filings and global GLEIF LEI registry records. Discovery metadata only; inspect linked filing documents before citing figures.'};
+ const note='Official US SEC EDGAR filings and global GLEIF LEI registry records. Discovery metadata only; inspect linked filing documents before citing figures.'+(missingPrimary.length?` SEC returned only exhibits, no primary document, for ${missingPrimary.length} filing${missingPrimary.length===1?'':'s'} on this result page; open filing_index_url in primary_documents_missing to find it.`:'');
+ return {provider:'sec_edgar_search',mode,query,source_urls:sourceUrls,results,entities,errors,partial:errors.length>0||missingPrimary.length>0,...(missingPrimary.length?{incomplete_reason:'primary_document_not_returned',primary_documents_missing:missingPrimary}:{}),retrieved_at:now(),note};
 }
 
 // MediaWiki and Wikibase report failures (maxlag, readonly, badvalue...) as
