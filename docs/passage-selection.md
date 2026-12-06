@@ -274,4 +274,42 @@ Base-against-base noise is within ±2% (section 5). Sentence windows tokenize ea
 
 ## 8. Holdout
 
-Pending.
+Holdout split: SciFact train claims, 564 claim/abstract pairs, 505 claims, sample sha256 `aa01a34b…` (identical to the sample of the committed 48926db holdout baseline). It was evaluated once, after F had been adopted, with no tuning afterwards:
+
+```sh
+/path/to/python scripts/benchmarks/scifact_passages.py --cache <SciFact cache> --output $W/passages-holdout.json --split holdout
+node scripts/benchmarks/passages.mjs $W/passages-holdout.json $W/report-holdout.json --baseline scripts/benchmarks/passages-holdout-baseline.json
+```
+
+The check exited 0: no row regresses under the benchmarks.md rule. Paired differences against the 48926db holdout baseline, claim-clustered 95% intervals, as printed by the check:
+
+| Metric | single before | single after | change [95% CI] | long before | long after | change [95% CI] |
+| --- | --- | --- | --- | --- | --- | --- |
+| hit@1 | 0.5372 | 0.6791 | +0.1418 [+0.1095, +0.1727] | 0.2872 | 0.3493 | +0.0621 [+0.0339, +0.0928] |
+| hit@3 | 0.7872 | 0.8706 | +0.0833 [+0.0577, +0.1099] | 0.5798 | 0.6223 | +0.0426 [+0.0105, +0.0757] |
+| coverage@3 | 0.7173 | 0.7992 | +0.0819 [+0.0550, +0.1100] | 0.4852 | 0.5353 | +0.0501 [+0.0226, +0.0798] |
+| no passage | 0.1223 | 0.0248 | −0.0975 [−0.1232, −0.0736] | 0.0071 | 0.0000 | −0.0071 [−0.0145, −0.0017] |
+
+Reading from the top (lead), unchanged: single hit@1 0.4415, hit@3 0.9415; long hit@1 0.0780, hit@3 0.2092. Quotes: exact, case/spacing and typographic quotes are found 564 of 564; other-document (564) and altered-number (390) quotes are never matched, as before.
+
+Relaxed fallback on the holdout (`report.diagnostics`):
+
+| | single | long |
+| --- | --- | --- |
+| pairs with fallback passages | 50 of 564 | 1 of 564 |
+| top 3 contains evidence (precision) | 38 of 50 = 0.76, 95% CI [0.64, 0.88] | 0 of 1 |
+| top passage contains evidence | 35 of 50 = 0.70 | 0 of 1 |
+| fallback passages that contain evidence | 0.643 | 0 |
+| lead hit@1 on the same pairs | 0.48 | 0 |
+| no threshold passage at all (strict no passage) | 64 of 564 = 0.113 | 1 of 564 |
+
+Decision: keep F. The holdout baseline `scripts/benchmarks/passages-holdout-baseline.json` was rewritten with `--write-baseline` in a separate run after the check passed.
+
+Provisional targets on the holdout: long-page top passage 0.349 (target 0.50, not met); single no passage 0.025 (target 0.07, met, through marked fallback passages; 0.113 without them); quote detection 100% and false quote acceptance 0%, kept.
+
+## Limitations
+
+- Pages are built from SciFact abstracts. Real web pages carry navigation, boilerplate and longer, less regular text; the long-page variant approximates distractors with similar abstracts only.
+- SciFact abstracts are well punctuated, so sentence splitting is easy here. On text without sentence ends, K4 falls back to the 600-character grid starts.
+- Paraphrased evidence (section 1, `evidence_paraphrase`) is out of reach for a lexical selector.
+- The fallback fires on a similar share of single pairs on both splits (dev 9.1%, holdout 8.9%), but its precision is lower on the holdout (0.76 against 0.895). Fallback passages therefore stay marked and are not counted as claim evidence.
