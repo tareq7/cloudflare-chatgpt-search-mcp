@@ -573,11 +573,13 @@ if(process.argv[1]?.endsWith('ranking-ablation.mjs')){
  if(command==='ablate'){
   need('beir','miracl','jina-rankings','jina-report','base-beir','base-miracl','output');
   result=await runAblate({beir:loadSample(values.beir),miracl:loadSample(values.miracl),jinaRankings:json(values['jina-rankings']),jinaReport:json(values['jina-report']),baseBeir:json(values['base-beir']),baseMiracl:json(values['base-miracl'])});
+  writeFileSync(values.output,JSON.stringify(result)+'\n');
   md=ablateMarkdown(result);
   console.log('Selection: '+(result.selection.justified?result.selection.chosen:'no change justified')+'. '+result.selection.reasons.join(' '));
  }else if(command==='confirm'){
   need('beir','miracl','miracl-fresh','base-beir','base-miracl','output');
   result=await runConfirm({beir:loadSample(values.beir),miracl:loadSample(values.miracl),fresh:loadSample(values['miracl-fresh']),reserved:(values.reserved||[]).map(loadSample),baseBeir:json(values['base-beir']),baseMiracl:json(values['base-miracl'])});
+  writeFileSync(values.output,JSON.stringify(result)+'\n');
   md=confirmMarkdown(result);
   console.log('Gate: '+result.gate.verdict+(result.gate.failures.length?' ('+result.gate.failures.join(', ')+')':''));
  }else if(command==='cpu'){
@@ -585,9 +587,9 @@ if(process.argv[1]?.endsWith('ranking-ablation.mjs')){
   const beir=loadSample(values.beir);validateBeirSample(beir.data);
   if(beir.data.split!=='dev')throw new Error('cpu uses the BEIR development sample');
   result={label:values.label,sample_sha256:beir.sha256,...await withoutNetwork(async()=>measureCpu(beir.data))};
+  writeFileSync(values.output,JSON.stringify(result)+'\n');
   md=cpuMarkdown(result,values.label);
  }else throw new Error('Usage: ranking-ablation.mjs ablate|confirm|cpu [options] (see the header of this file)');
- writeFileSync(values.output,JSON.stringify(result)+'\n');
  if(values.markdown)writeFileSync(values.markdown,md);
  console.log(md.split('\n').slice(0,40).join('\n'));
 }
