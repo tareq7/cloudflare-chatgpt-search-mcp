@@ -1,0 +1,283 @@
+{
+ "schema": 1,
+ "kind": "d21-replay",
+ "manifest": {
+  "benchmark": "d21-portable",
+  "version": 1,
+  "content_sha256": "4aa4e4414b27678d3d706a4d8572f7359d8dfa401b68af1f44dfcab1af9ba851"
+ },
+ "origin": "synthetic_fixture",
+ "license": "CC0-1.0",
+ "recorded_at": "2026-12-06T00:00:00Z",
+ "plans": {
+  "brave": {
+   "plan": "free",
+   "paygo": false
+  },
+  "tavily": {
+   "plan": "free",
+   "paygo": false
+  },
+  "jina": {
+   "plan": "free",
+   "paygo": false
+  }
+ },
+ "ranking_provider": "tavily",
+ "k": 10,
+ "judgment_origin": "synthetic_fixture",
+ "limitations": [
+  "Interface fixture for the D21 replay format. Rankings, counts and grades are hand-authored software test values on reserved example.org URLs, not recorded provider output and not human relevance judgments.",
+  "Assessor IDs are fixture placeholders, not people."
+ ],
+ "assessors": [
+  {
+   "id": "fixture-assessor-a",
+   "kind": "fixture",
+   "independent": false
+  },
+  {
+   "id": "fixture-assessor-b",
+   "kind": "fixture",
+   "independent": false
+  }
+ ],
+ "judgments": [
+  {
+   "query_id": "d21-en-dev-01",
+   "document": "https://a.example.org/d21-en-dev-01/good",
+   "assessor": "fixture-assessor-a",
+   "grade": 3
+  },
+  {
+   "query_id": "d21-en-dev-01",
+   "document": "https://b.example.org/d21-en-dev-01/partial",
+   "assessor": "fixture-assessor-a",
+   "grade": 1
+  },
+  {
+   "query_id": "d21-en-dev-01",
+   "document": "https://c.example.org/d21-en-dev-01/off",
+   "assessor": "fixture-assessor-a",
+   "grade": 0
+  },
+  {
+   "query_id": "d21-en-dev-01",
+   "document": "https://a.example.org/d21-en-dev-01/good",
+   "assessor": "fixture-assessor-b",
+   "grade": 2
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "document": "https://a.example.org/d21-ar-dev-01/good",
+   "assessor": "fixture-assessor-a",
+   "grade": 3
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "document": "https://b.example.org/d21-ar-dev-01/partial",
+   "assessor": "fixture-assessor-a",
+   "grade": 1
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "document": "https://c.example.org/d21-ar-dev-01/off",
+   "assessor": "fixture-assessor-a",
+   "grade": 0
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "document": "https://a.example.org/d21-ar-dev-01/good",
+   "assessor": "fixture-assessor-b",
+   "grade": 2
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "document": "https://a.example.org/d21-fr-dev-01/good",
+   "assessor": "fixture-assessor-a",
+   "grade": 3
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "document": "https://b.example.org/d21-fr-dev-01/partial",
+   "assessor": "fixture-assessor-a",
+   "grade": 1
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "document": "https://c.example.org/d21-fr-dev-01/off",
+   "assessor": "fixture-assessor-a",
+   "grade": 0
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "document": "https://a.example.org/d21-fr-dev-01/good",
+   "assessor": "fixture-assessor-b",
+   "grade": 2
+  }
+ ],
+ "records": [
+  {
+   "query_id": "d21-en-dev-01",
+   "query_sha256": "fc9e61a91db093e7ef7f0ad793dd090acb70b44d0c1080c02aeb71dcca3961bb",
+   "provider": "brave",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 0,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "aggregate": {
+    "result_count": 8,
+    "distinct_domain_count": 5
+   }
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "query_sha256": "6e6384ba0aafb03c61b545882bb86f02af46dee7007d650b1c2553ed8ddee18d",
+   "provider": "brave",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 0,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "aggregate": {
+    "result_count": 8,
+    "distinct_domain_count": 5
+   }
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "query_sha256": "79e234c0af7b2dfe81551afb8ea16c15976808d7ec510719bb114f54bf3a750b",
+   "provider": "brave",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 0,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "aggregate": {
+    "result_count": 8,
+    "distinct_domain_count": 5
+   }
+  },
+  {
+   "query_id": "d21-en-dev-02",
+   "query_sha256": "219d2d5136ccb89751b333afee92c72d791dcfe52e1f5f2d011a25f079161e66",
+   "provider": "brave",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 0,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "aggregate": {
+    "result_count": 6,
+    "distinct_domain_count": 4
+   }
+  },
+  {
+   "query_id": "d21-en-dev-01",
+   "query_sha256": "fc9e61a91db093e7ef7f0ad793dd090acb70b44d0c1080c02aeb71dcca3961bb",
+   "provider": "tavily",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 1,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "ranking": [
+    "https://c.example.org/d21-en-dev-01/off",
+    "https://b.example.org/d21-en-dev-01/partial",
+    "https://a.example.org/d21-en-dev-01/good",
+    "https://d.example.org/d21-en-dev-01/unjudged"
+   ]
+  },
+  {
+   "query_id": "d21-en-dev-01",
+   "query_sha256": "fc9e61a91db093e7ef7f0ad793dd090acb70b44d0c1080c02aeb71dcca3961bb",
+   "provider": "jina",
+   "usage": {
+    "upstream_searches": 0,
+    "tavily_credits": 0,
+    "jina_reranks": 1,
+    "cost_usd": 0
+   },
+   "ranking": [
+    "https://a.example.org/d21-en-dev-01/good",
+    "https://b.example.org/d21-en-dev-01/partial",
+    "https://d.example.org/d21-en-dev-01/unjudged",
+    "https://c.example.org/d21-en-dev-01/off"
+   ]
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "query_sha256": "6e6384ba0aafb03c61b545882bb86f02af46dee7007d650b1c2553ed8ddee18d",
+   "provider": "tavily",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 1,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "ranking": [
+    "https://c.example.org/d21-ar-dev-01/off",
+    "https://b.example.org/d21-ar-dev-01/partial",
+    "https://a.example.org/d21-ar-dev-01/good",
+    "https://d.example.org/d21-ar-dev-01/unjudged"
+   ]
+  },
+  {
+   "query_id": "d21-ar-dev-01",
+   "query_sha256": "6e6384ba0aafb03c61b545882bb86f02af46dee7007d650b1c2553ed8ddee18d",
+   "provider": "jina",
+   "usage": {
+    "upstream_searches": 0,
+    "tavily_credits": 0,
+    "jina_reranks": 1,
+    "cost_usd": 0
+   },
+   "ranking": [
+    "https://a.example.org/d21-ar-dev-01/good",
+    "https://b.example.org/d21-ar-dev-01/partial",
+    "https://d.example.org/d21-ar-dev-01/unjudged",
+    "https://c.example.org/d21-ar-dev-01/off"
+   ]
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "query_sha256": "79e234c0af7b2dfe81551afb8ea16c15976808d7ec510719bb114f54bf3a750b",
+   "provider": "tavily",
+   "usage": {
+    "upstream_searches": 1,
+    "tavily_credits": 1,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "ranking": [
+    "https://c.example.org/d21-fr-dev-01/off",
+    "https://b.example.org/d21-fr-dev-01/partial",
+    "https://a.example.org/d21-fr-dev-01/good",
+    "https://d.example.org/d21-fr-dev-01/unjudged"
+   ]
+  },
+  {
+   "query_id": "d21-fr-dev-01",
+   "query_sha256": "79e234c0af7b2dfe81551afb8ea16c15976808d7ec510719bb114f54bf3a750b",
+   "provider": "jina",
+   "usage": {
+    "upstream_searches": 0,
+    "tavily_credits": 0,
+    "jina_reranks": 1,
+    "cost_usd": 0
+   },
+   "ranking": [
+    "https://a.example.org/d21-fr-dev-01/good",
+    "https://b.example.org/d21-fr-dev-01/partial",
+    "https://d.example.org/d21-fr-dev-01/unjudged",
+    "https://c.example.org/d21-fr-dev-01/off"
+   ]
+  }
+ ]
+}

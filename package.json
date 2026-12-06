@@ -16,6 +16,7 @@
     "test:acceptance": "node --test tests/release-acceptance.test.mjs",
     "benchmark": "node scripts/relevance-benchmark.mjs --check",
     "benchmark:sources": "node scripts/benchmarks/source-choice.mjs --check",
+    "benchmark:d21-manifest": "node scripts/benchmarks/d21-replay-ingest.mjs --check-manifest",
     "schema:sync": "node scripts/sync-tool-schema.mjs",
     "schema:check": "node scripts/sync-tool-schema.mjs --check"
   },
