@@ -3,7 +3,7 @@ import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 import {sourcePriority} from '../core/source-kind.js';
-import {queryTerms as authorityTerms,verificationPriority} from './source-priority.js';
+import {queryTerms as authorityTerms,verificationPriority,PRIORITY_POLICY} from './source-priority.js';
 import {independenceUnit} from '../core/source-identity.js';
 const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
@@ -122,8 +122,9 @@ async function verifyExistingStart(row,args,now){
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
 const candidateDomain=(state,x)=>optedIn(state)?independenceUnit(x.url)||x.domain:x.domain;
 // Preserve a compact authority signal at discovery time, without retaining the
-// untrusted snippet. Older stored candidates fall back to their title and URL.
-const candidatePriority=(state,x)=>Number.isFinite(x.verification_priority)?x.verification_priority:verificationPriority(x,authorityTerms([x.verification_query||state.query])).score;
+// untrusted snippet. Older stored candidates, and priorities stored under
+// another scoring policy, are rescored from their title and URL.
+const candidatePriority=(state,x)=>Number.isFinite(x.verification_priority)&&x.verification_priority_policy===PRIORITY_POLICY?x.verification_priority:verificationPriority(x,authorityTerms([x.verification_query||state.query])).score;
 const compareSourceQuality=(state,a,b)=>candidatePriority(state,b)-candidatePriority(state,a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain);
 function domains(s){const hashes=new Set(),hosts=new Set(),useUnit=optedIn(s);for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);const d=useUnit?(independenceUnit(x.verification?.url||x.url)||x.verified_domain):x.verified_domain;if(d)hosts.add(d);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
@@ -375,7 +376,7 @@ export function addSources(state,results,step){
     // Use the finding query for localized/caller angles; keep the original
     // query as an additional cue when the same authority is named there.
     const {score,reasons}=verificationPriority({url,title,content:flags.length?'':String(r.content||r.snippet||'').slice(0,3000)},authorityTerms([state.query,step.query||state.query]));
-    source.verification_priority=score;source.verification_priority_reasons=reasons;
+    source.verification_priority=score;source.verification_priority_reasons=reasons;source.verification_priority_policy=PRIORITY_POLICY;
    }
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;

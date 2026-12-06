@@ -181,9 +181,10 @@ test('only known authority domains earn the named-domain bonus; lookalikes do no
  const ranked=rankForVerification(rows,[query]).map(r=>[r.row.url,r.score,r.reasons]);
  assert.deepEqual(ranked,[
   ['https://www.iana.org/help/example-domains',3,['domain_named_in_query']],
-  ['https://www.iana.org/domains/reserved',2,['domain_named_in_query','snippet_empty']],
   ['https://iana.net/reserved',1,['domain_label_matches_query']],
-  ['https://iana-support.com/reserved-domains',0,[]]
+  ['https://iana-support.com/reserved-domains',0,[]],
+  // A missing snippet is no evidence of relevance: the named domain earns nothing.
+  ['https://www.iana.org/domains/reserved',0,['primary_signal_without_query_terms','snippet_empty']]
  ]);
 });
 
