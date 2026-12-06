@@ -613,7 +613,7 @@ export async function techRegistrySearch(env,{query,registry='auto',ecosystem,ve
   throw failure('INVALID_ARGUMENT','Unknown registry: '+selected);
  }
 
- return {provider:'tech_registry_search',registry:selected,query:q,source_url:sourceUrl,results,retrieved_at:now(),note:'Official software/standards metadata from keyless public registries (OSV.dev, npm, PyPI, IETF Datatracker and RFC Editor). RFC publication metadata is month-precision for exact lookups; broad RFC searches leave it unknown. Absence of listed vulnerabilities does not guarantee safety.'};
+ return {provider:'tech_registry_search',registry:selected,query:q,source_url:sourceUrl,results,partial:results.some(r=>r.publication_date_status==='metadata_unavailable'),retrieved_at:now(),note:'Official software/standards metadata from keyless public registries (OSV.dev, npm, PyPI, IETF Datatracker and RFC Editor). RFC publication metadata is month-precision for exact lookups; broad RFC searches leave it unknown. Absence of listed vulnerabilities does not guarantee safety.'};
 }
 
 function queryMatcher(query){
@@ -777,6 +777,6 @@ export const VERTICAL_HOSTS={
  'registry.npmjs.org':'npm_registry',
  'pypi.org':'pypi',
  'datatracker.ietf.org':'ietf',
- 'www.rfc-editor.org':'ietf',
+ 'www.rfc-editor.org':'rfc_editor',
  ...Object.fromEntries(WIKI_LANGS.map(l=>[`${l}.wikipedia.org`,'wikipedia'])),
 };

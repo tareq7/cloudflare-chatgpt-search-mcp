@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {techRegistrySearch,scholarlySearch} from '../src/providers/verticals.js';
+import {techRegistrySearch,scholarlySearch,VERTICAL_HOSTS} from '../src/providers/verticals.js';
 import {TOOL_OUTPUT_SCHEMAS} from '../src/output-schema.js';
 import {TOOL_SCHEMA} from '../src/generated/tool-schema.js';
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
@@ -19,7 +19,7 @@ test('D05: exact RFC lookup separates Datatracker timestamp from actual month-pr
 });
 test('D05: missing RFC metadata does not turn the Datatracker timestamp into publication',async()=>{
  await mock(async url=>new URL(url).hostname==='datatracker.ietf.org'?json({objects:[record]}):json({},503),async()=>{
-  const row=(await techRegistrySearch({},{query:'RFC 9110',registry:'rfc'})).results[0];assert.equal(row.published_date,null);assert.equal(row.publication_date_status,'metadata_unavailable');assert.equal(row.publication_year,undefined);
+  const out=await techRegistrySearch({},{query:'RFC 9110',registry:'rfc'});assert.equal(out.partial,true);const row=out.results[0];assert.equal(row.published_date,null);assert.equal(row.publication_date_status,'metadata_unavailable');assert.equal(row.publication_year,undefined);
  });
 });
 test('D05: broad RFC lookup does not fan out per result or invent dates',async()=>{
@@ -41,3 +41,5 @@ test('D17/D18: published MCP descriptions identify current Eurostat dataset and 
  assert.match(scholarly.inputSchema.properties.source.description,/auto.*OpenAlex.*arXiv/i);
  assert.match(scholarly.inputSchema.properties.source.description,/Europe PMC.*explicit/i);
 });
+
+test('D05: RFC Editor has a separate resource circuit from Datatracker',()=>{assert.equal(VERTICAL_HOSTS['datatracker.ietf.org'],'ietf');assert.equal(VERTICAL_HOSTS['www.rfc-editor.org'],'rfc_editor');});
