@@ -86,3 +86,29 @@ test('stored priorities from another scoring policy are rescored, current ones r
  assert.equal(t.sources[0].verification_priority,-2);
  assert.equal(t.sources[0].verification_priority_policy,policy);
 });
+
+test('separate query angles cannot combine unrelated words to gain a named authority bonus',()=>{
+ const row={url:'https://iana.org/info',title:'Reserved latency'};
+ const ranked=rankForVerification([row],['IANA reserved domains','benchmark latency throughput']);
+ assert.equal(ranked[0].score,0);
+ assert.ok(!ranked[0].reasons.includes('domain_named_in_query'));
+});
+test('stale priorities are rescored using the original query as well as the finding angle',()=>{
+ const s=initialState({query:'IANA reserved domains',max_rounds:1,max_sources:2,min_domains:2},0);
+ s.searched.push({...s.planned_queries[0],checked_sources_at_search:0});
+ const u='https://iana.org/domains/reserved';
+ s.sources=[{url:u,domain:'iana.org',title:'IANA reserved domains',verification_query:'DNS address allocation',verification_priority:0,checked:false,search_rank_score:0.1},{url:'https://example.org/guide',domain:'example.org',title:'DNS address allocation',verification_query:'DNS address allocation',checked:false,search_rank_score:0.9}];
+ assert.equal(nextAction(s).url,u);
+});
+test('later duplicate results can improve priority without retaining snippets or changing the initial finder',()=>{
+ const s=initialState({query:'IANA reserved domains',max_rounds:1,max_sources:2,min_domains:2},0);
+ const url='https://iana.org/domains/reserved';
+ const first={...s.planned_queries[0],method:'caller_objective'};
+ addSources(s,[{url,title:'Contact us'}],first);
+ assert.equal(s.sources[0].verification_priority,0);
+ addSources(s,[{url,title:'IANA reserved domains',content:'Reserved domains for examples.'}],{...first,method:'curated_term_substitution'});
+ assert.equal(s.sources.length,1);assert.equal(s.sources[0].verification_priority,3);
+ assert.equal(s.sources[0].found_by,first.method);
+ assert.equal(s.sources[0].content,undefined);
+ assert.equal(s.sources[0].title,'IANA reserved domains');
+});

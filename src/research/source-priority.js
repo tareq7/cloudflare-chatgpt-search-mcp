@@ -85,10 +85,19 @@ export function verificationPriority(row,terms){
  return {score,reasons};
 }
 
+// Score each search angle independently: combining partial token matches
+// across unrelated queries must not manufacture evidence of relevance.
+// A positive signal needs support in at least one complete angle; when no
+// angle supports a bonus, retain the strongest observed penalty.
+export function priorityForQueries(row,queries){
+ const angles=[...new Set((queries||[]).filter(Boolean))];
+ const scores=(angles.length?angles:['']).map(q=>verificationPriority(row,queryTerms([q])));
+ const positive=scores.filter(s=>s.score>0);
+ return (positive.length?positive.sort((a,b)=>b.score-a.score):scores.sort((a,b)=>a.score-b.score))[0];
+}
 // Stable order: priority first, then the search ranking.
 export function rankForVerification(rows,queries){
- const terms=queryTerms(queries);
- return (rows||[]).map((row,index)=>({row,index,...verificationPriority(row,terms)}))
+ return (rows||[]).map((row,index)=>({row,index,...priorityForQueries(row,queries)}))
   .sort((a,b)=>b.score-a.score||a.index-b.index);
 }
 
@@ -96,7 +105,7 @@ export function rankForVerification(rows,queries){
 // stale and must be recomputed. Besides the version, the fingerprint covers the
 // tables and the scores of fixed probes, so a rule change that forgets to bump
 // the version still invalidates stored priorities.
-const POLICY_VERSION=2;
+const POLICY_VERSION=3;
 const POLICY_PROBES=[
  ['IANA reserved domains','https://www.iana.org/domains/reserved','IANA reserved domains',''],
  ['IANA reserved domains list','https://www.iana.org/iana-reserved-domains-list','',''],
