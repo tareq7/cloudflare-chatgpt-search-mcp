@@ -87,10 +87,8 @@ function extractHtmlMetadata($, pageUrl) {
     try { walkLd(JSON.parse(raw), 0); } catch {}
   });
 
-  if (!pubRaw) {
-    const t = $("article time[datetime],main time[datetime]").first().attr("datetime")?.trim();
-    if (t) pubRaw = t;
-  }
+  // Generic HTML time elements are handled exclusively by extractPageDates,
+  // which requires an explicit publication or modification label.
   const pubDay = validPastOrToday(pubRaw);
   const modDay = validPastOrToday(modRaw);
   if (pubDay) meta.published_date = pubDay;
