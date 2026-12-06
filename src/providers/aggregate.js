@@ -72,16 +72,19 @@ function crossrefDay(published){const p=published?.['date-parts']?.[0];return Ar
 
 const STOP=new Set(['a','an','and','are','as','at','by','for','from','in','is','of','on','or','the','to','with','official','best','what','how','\u0641\u064a','\u0645\u0646','\u0639\u0644\u0649','\u0627\u0644\u0649','\u0639\u0646','\u0648','de','du','des','le','la','les','et']);
 const normalizeText=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g,'').replace(/[\u0622\u0623\u0625]/g,'\u0627');
-function terms(s){return [...new Set((normalizeText(s).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>t.length>=2&&!STOP.has(t)))];}
+const termsOf=normalized=>(normalized.match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu)||[]).filter(t=>t.length>=2&&!STOP.has(t));
+function terms(s){return [...new Set(termsOf(normalizeText(s)))];}
+// The terms of a normalizeText result; normalizeText returns its own ASCII results unchanged.
+const termSet=normalized=>new Set(termsOf(/^[\x00-\x7f]*$/.test(normalized)?normalized:normalizeText(normalized)));
 function present(text,tokenSet,t){
  if(tokenSet.has(t))return true;
  if(t==='docs'||t==='documentation')return tokenSet.has('docs')||tokenSet.has('documentation');
  const alt=t.replace(/[._-]/g,' ');return alt!==t&&text.includes(alt)||t.length>=5&&(/^[a-z]+$/.test(t)?tokenSet.has(t+'s')||t.endsWith('s')&&tokenSet.has(t.slice(0,-1)):text.includes(t));
 }
-function lexicalScore(r,query){
- const q=terms(query);if(q.length<2)return 0.5;
+function lexicalScore(r,query,q=terms(query)){
+ if(q.length<2)return 0.5;
  const title=normalizeText(r.title),content=normalizeText(r.content||r.snippet),url=normalizeText(r.url);
- const tt=new Set(terms(title)),ct=new Set(terms(content)),ut=new Set(terms(url));
+ const tt=termSet(title),ct=termSet(content),ut=termSet(url);
  let weight=0,matched=0;
  for(const t of q){if(present(title,tt,t)){weight+=1;matched++;}else if(present(content,ct,t)){weight+=0.65;matched++;}else if(present(url,ut,t)){weight+=0.20;matched++;}}
  return Math.min(1,0.7*weight/q.length+0.3*matched/q.length);
@@ -90,7 +93,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  const entries=new Map();const slashAliases=new Map();
  const incDomains=normalizeDomainList(filters.include_domains),excDomains=normalizeDomainList(filters.exclude_domains);
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
-  const scored=new Set();
+  const scored=new Set(),queryTerms=terms(query);
   for(let i=0;i<(results||[]).length;i++){
    const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
    const parsed=new URL(url);
@@ -117,7 +120,7 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    if(content.length>e.content.length){e.content=content;e.content_truncated=content_truncated;}
    const day=publishedDay(r.published_date);
    if(day&&!e.publication_dates.some(d=>d.provider===provider&&d.date===day))e.publication_dates.push({provider,date:day});
-   e.lexical_relevance=Math.max(e.lexical_relevance,lexicalScore({title,content,url},query));if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
+   e.lexical_relevance=Math.max(e.lexical_relevance,lexicalScore({title,content,url},query,queryTerms));if(!scored.has(e)){e.rank_score+=1/(60+i+1);scored.add(e);}
   }
  }
  // Calibrated against MIRACL development and disjoint holdout pools: preserve
@@ -135,12 +138,23 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  }
  return out.map(protectEvidence);
 }
-export function reconciledCandidates(groups,args,candidateLimit){
+const reconcilesAll=args=>args.content_dedup!==false&&!!(args.require_published_date||args.start_date||args.end_date);
+const reconciliationMerge=(groups,args,limit)=>mergeEvidence(groups,limit,limit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true,defer_publication_filter:reconcilesAll(args)});
+// One unbounded merge serves every reconciliation of the same groups and args:
+// mergeEvidence(groups,L,L) is the first L rows of the unbounded merge, because no
+// bucket can reach the per-domain cap of L before L rows are out. The pool also keeps
+// each row's deduplication description. Its rows are shared, so never mutate them.
+export function mergePool(groups,args){
+ return {groups:[...groups],args,rows:reconciliationMerge(groups,args,Infinity),described:new Map()};
+}
+// A pool is used only for the same args and the same group objects in the same order.
+const poolFits=(pool,groups,args)=>!!pool&&pool.args===args&&pool.groups.length===groups.length&&pool.groups.every((g,i)=>g===groups[i]);
+export function reconciledCandidates(groups,args,candidateLimit,pool=null){
  const dedupe=args.content_dedup!==false;
- const dateRestricted=!!(args.require_published_date||args.start_date||args.end_date);
- const reconcileAll=dedupe&&dateRestricted;
+ const reconcileAll=reconcilesAll(args);
  const poolLimit=reconcileAll?Infinity:candidateLimit;
- let results=mergeEvidence(groups,poolLimit,poolLimit,args.max_chars_per_result||1000,{...args,retain_content_for_analysis:true,defer_publication_filter:reconcileAll});
+ const fits=poolFits(pool,groups,args);
+ let results=fits?pool.rows.slice(0,poolLimit):reconciliationMerge(groups,args,poolLimit);
  const observed=results.length;
  const uncomparedQueries=new Set();
  if(dedupe&&observed>100){
@@ -155,7 +169,7 @@ export function reconciledCandidates(groups,args,candidateLimit){
  }
  const truncated=dedupe&&results.length<observed;
  const before=results.length;
- if(dedupe)results=dedupeContent(results);
+ if(dedupe)results=dedupeContent(results,fits?pool.described:null);
  const duplicates=before-results.length;
  // Reconcile observed families before filtering; report when the bounded
  // comparison pool cannot establish exhaustive mirror-date coverage.
@@ -260,7 +274,7 @@ async function runSearch(env,queries,args){
  };
  if(!jobSpecs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
  if(run)run.onDeadline=()=>{settled=true;report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
- let softBudgetExceeded=false;
+ let softBudgetExceeded=false,merged=null;
  const budgetError=(provider,query,started)=>({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:started===undefined?'Latency budget was exhausted before the request started.':'Provider exceeded caller latency_budget_ms.',...(started===undefined?{}:{elapsed_ms:Date.now()-started})});
  // Runs one stage in a child run sized to the remaining budget. Resolves to the stage's value, or
  // undefined when the budget expired first; onExpire then ran synchronously, before the aborted
@@ -286,7 +300,9 @@ async function runSearch(env,queries,args){
   // from the combined reconciled families so a later date conflict cannot
   // discard an angle's only result after its fallback was skipped. Do not
   // impose the final result limit when checking each angle's contribution.
-  const coverage=reconciledCandidates(groups,args,Infinity);
+  // The final reconciliation reuses this merge unless fallback groups were added.
+  merged=mergePool(groups,args);
+  const coverage=reconciledCandidates(groups,args,Infinity,merged);
   const usableQueries=new Set([...coverage.results.flatMap(row=>row.queries||[]),...coverage.uncomparedQueries]);
   const empty=queries.filter(query=>!usableQueries.has(query)),g0=groups.length,e0=errors.length,order=x=>empty.indexOf(x.query);
   // Late fallback results arriving after an expiry are dropped, like late initial-wave jobs.
@@ -301,7 +317,7 @@ async function runSearch(env,queries,args){
  report();
  if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
  const candidateLimit=Math.min(80,Math.max((args.limit||10)*4,32));
- let {results,duplicates:contentDuplicates,truncated:reconciliationTruncated,observed:observedCandidates,compared:comparedCandidates}=reconciledCandidates(groups,args,candidateLimit);
+ let {results,duplicates:contentDuplicates,truncated:reconciliationTruncated,observed:observedCandidates,compared:comparedCandidates}=reconciledCandidates(groups,args,candidateLimit,merged);
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;
  let rerankDetails=[];
  if(args.rerank&&results.length){
@@ -311,7 +327,9 @@ async function runSearch(env,queries,args){
   // completed candidates are returned in their un-reranked order.
   let rerankClosed=false;const rerankPending=new Map();
   const rerank=()=>Promise.all(queries.map(async query=>{
-   const pool=[...results].sort((a,b)=>Number(b.queries?.includes(query))-Number(a.queries?.includes(query))||lexicalScore(b,query)-lexicalScore(a,query)).slice(0,16);
+   // Score each candidate once, not once per comparison.
+   const queryTerms=terms(query),lexical=new Map(results.map(r=>[r,lexicalScore(r,query,queryTerms)]));
+   const pool=[...results].sort((a,b)=>Number(b.queries?.includes(query))-Number(a.queries?.includes(query))||lexical.get(b)-lexical.get(a)).slice(0,16);
    rerankPending.set(query,Date.now());
    try{
     const ranking=await jinaRerank(env,{query,documents:pool.map(r=>(r.title+'\n'+r.content).slice(0,1500)),top_n:pool.length,model:args.rerank_model});
@@ -343,8 +361,9 @@ async function runSearch(env,queries,args){
  }
  const selectedResults=selectResults(results,args);
  const selectedUrls=new Set(selectedResults.flatMap(r=>[r.url,...(r.source_urls||[]),...(r.alternate_urls||[])]));
- const verificationSources=groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r)||injectionIndicators(r.title+'\n'+(r.content||r.snippet||'')).length)return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
- return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason,...(routing.suggested_tools?.length?{suggested_tools:routing.suggested_tools}:{})},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(reconciliationTruncated?{content_reconciliation:{partial:true,observed:observedCandidates,compared:comparedCandidates,reason:"MIRROR_COMPARISON_LIMIT"}}:{}),specialist_coverage:specialistCoverage,...(rerankDetails.length?{rerank_details:rerankDetails}:{}),...(args.verify_claims?{verification:verifyClaims(verificationSources,args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:softBudgetExceeded||reconciliationTruncated||errors.length>0||groups.some(g=>g.partial),reranked},40000);
+ // Built (and scanned) only when claims are verified.
+ const verificationSources=()=>groups.flatMap(g=>g.results.flatMap(r=>{if(!r||blockedEvidence(r)||injectionIndicators(r.title+'\n'+(r.content||r.snippet||'')).length)return [];try{const url=canonicalSource(r.url);return selectedUrls.has(url)?[{...r,url,providers:[g.provider]}]:[];}catch{return [];}}));
+ return truncateOutput({queries,expansion,routing:{category:routing.category,providers:routing.providers,reason:routing.reason,...(routing.suggested_tools?.length?{suggested_tools:routing.suggested_tools}:{})},retrieved_at,results:selectedResults.map(r=>({...r,content:r.content.slice(0,args.max_chars_per_result||1000),content_truncated:!!r.content_truncated||r.content.length>(args.max_chars_per_result||1000)})),content_duplicates_removed:contentDuplicates,...(reconciliationTruncated?{content_reconciliation:{partial:true,observed:observedCandidates,compared:comparedCandidates,reason:"MIRROR_COMPARISON_LIMIT"}}:{}),specialist_coverage:specialistCoverage,...(rerankDetails.length?{rerank_details:rerankDetails}:{}),...(args.verify_claims?{verification:verifyClaims(verificationSources(),args.claims||[],selectedResults)}:{}),blocked_results_removed:removed,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors,partial:softBudgetExceeded||reconciliationTruncated||errors.length>0||groups.some(g=>g.partial),reranked},40000);
 }
 export function webSearch(env,args){return runSearch(env,[args.query],args);}
 export function deepSearch(env,args){return runSearch(env,[...new Set(args.queries)],args);}

@@ -13,6 +13,8 @@ These benchmarks score the MCP's own steps on labeled public data. They never ca
 
 The ranking ablation, its pre-registered decision rule and its results are in [ranking-ablation.md](ranking-ablation.md).
 
+The CPU cost of the merge step is measured separately (`merge-cpu.mjs`, no baseline): see `docs/performance.md`.
+
 ## No paid API use
 
 - Evaluators run inside `withoutNetwork` (`scripts/lib/paired-stats.mjs`): any `fetch` during scoring throws, so an accidental provider call fails the run instead of spending credits. Search and reading are stubs or injected page text.
