@@ -75,12 +75,145 @@ Known before registration (listed in the registration): the BEIR/MIRACL input-or
 
 ## 4. Commands
 
-To be filled in with the run.
+Everything below runs offline. Outputs: `scripts/benchmarks/d03-d07-results.json` (machine-readable: every summary, interval, gate and per-query score of the committed pools) and `docs/d03-d07-results.md` (generated tables, including per-language columns, diagnostics and gate details).
+
+```
+npm run benchmark:strategies          # writes both outputs (about 2 s)
+node scripts/benchmarks/strategy-comparison.mjs --output scripts/benchmarks/d03-d07-results.json \
+  --markdown docs/d03-d07-results.md --check   # fails if a rerun differs from the committed outputs
+node --test tests/ranking-strategies.test.mjs  # 16 tests for the strategies and the harness
+```
+
+Context runs of the existing offline scripts (unchanged, development data only):
+
+```
+node scripts/benchmarks/source-choice.mjs --check
+node scripts/benchmarks/source-choice.mjs --fixtures scripts/benchmarks/source-choice-real-dev.json \
+  --baseline scripts/benchmarks/source-choice-real-dev-baseline.json --check
+node scripts/benchmarks/source-choice-real/ranking-view.mjs
+```
+
+The ranking view reproduces the registered prior knowledge: MRR of the first primary result 0.8796 in search order against 0.6117 after `mergeEvidence` (change −0.2679, 95% interval −0.3571 to −0.1761); `mergeEvidence` changes the first result in 34 of 56 cases. `ranking-ablation.mjs ablate` was not run: it needs the uncommitted BEIR/MIRACL development samples.
+
+Before scoring, the run checks that the re-implemented production sort key (`ranking-ablation.mjs`, used by the rerank-pool strategy) reproduces `mergeEvidence` on all 293 items of all pools, and that every strategy returns a permutation of the baseline's candidates.
 
 ## 5. Results
 
-To be filled in with the run.
+nDCG@10 is the primary metric. Intervals are 95% paired bootstrap intervals against the baseline (entities resampled on the real pools). Each comparison has its own seed label, so strategies with identical scores show slightly different intervals.
+
+### Primary pool: `source-choice-real-dev` (real lists, proxy labels, 56 cases)
+
+| Strategy | nDCG@10 | vs baseline | MRR@10 vs baseline | Recall@3 vs baseline |
+| --- | --- | --- | --- | --- |
+| baseline (`mergeEvidence`) | 0.7275 | | 0.6117 | 0.2602 |
+| preserve | 0.8891 | +0.1616 (+0.1056..+0.2237) | +0.2679 (+0.1762..+0.3637) | +0.2460 (+0.1555..+0.3429) |
+| rrf:k=60 | 0.8891 | +0.1616 (+0.1055..+0.2243) | +0.2679 (+0.1800..+0.3660) | +0.2460 (+0.1540..+0.3502) |
+| tiebreak:eps=0 | 0.8891 | +0.1616 (+0.1046..+0.2194) | +0.2679 (+0.1803..+0.3722) | +0.2460 (+0.1552..+0.3440) |
+| tiebreak:eps=0.005 | 0.8891 | +0.1616 (+0.1053..+0.2260) | +0.2679 (+0.1785..+0.3611) | +0.2460 (+0.1536..+0.3471) |
+| authority:M=1 | 0.8891 | +0.1616 (+0.1043..+0.2236) | +0.2679 (+0.1786..+0.3669) | +0.2460 (+0.1555..+0.3453) |
+| authority:M=3 | 0.8999 | +0.1724 (+0.1128..+0.2336) | +0.2752 (+0.1728..+0.3809) | +0.2877 (+0.1802..+0.3924) |
+| pool:global-N=3 | 0.8144 | +0.0869 (+0.0537..+0.1245) | +0.1280 (+0.0697..+0.1934) | +0.2460 (+0.1516..+0.3458) |
+| pool:global-N=5 | 0.7691 | +0.0416 (+0.0233..+0.0626) | +0.0587 (+0.0342..+0.0941) | +0.0807 (+0.0261..+0.1408) |
+| pool:per-provider-n=2 | 0.8475 | +0.1200 (+0.0736..+0.1713) | +0.1876 (+0.1115..+0.2695) | +0.2460 (+0.1517..+0.3494) |
+| pool:per-provider-n=3 | 0.8144 | +0.0869 (+0.0516..+0.1237) | +0.1280 (+0.0669..+0.1931) | +0.2460 (+0.1510..+0.3489) |
+
+On one provider list, preserve, RRF and both tie-breaks return the search order (0 of 56 lists reordered). So do `authority:M=1` (see 5.3) and the pool strategies outside their pool. Every row is better than `mergeEvidence` in every language (per-language columns in `docs/d03-d07-results.md`). Any strategy that keeps the search order wins on this pool because the search tool already tends to rank the official site first, and the label rewards exactly that.
+
+### Consistency pools (nDCG@10 change against the baseline)
+
+| Strategy | sim2 seed 1 | sim2 seed 2 | sim2 seed 3 | synthetic fixtures | synthetic suite | D21 synthetic |
+| --- | --- | --- | --- | --- | --- | --- |
+| baseline nDCG@10 | 0.7314 | 0.7420 | 0.7327 | 0.8343 | 1.0000 | 1.0000 |
+| preserve | +0.1514 | +0.1493 | +0.1508 | −0.0057 | −0.3557 **reg** | −0.3410 **reg** |
+| rrf:k=60 | +0.1092 | +0.1297 | +0.1199 | −0.0057 | 0 | 0 |
+| tiebreak:eps=0 | +0.1064 | +0.1275 | +0.1119 | −0.0057 | 0 | 0 |
+| tiebreak:eps=0.005 | +0.1045 | +0.1154 | +0.1104 | −0.0057 | 0 | 0 |
+| authority:M=1 | +0.1092 | +0.1297 | +0.1199 | −0.0057 | 0 | 0 |
+| authority:M=3 | +0.1203 | +0.1431 | +0.1397 | +0.0422 | 0 | 0 |
+| pool:global-N=3 | +0.0619 | +0.0707 | +0.0538 | −0.0004 | 0 | 0 |
+| pool:global-N=5 | +0.0234 | +0.0186 | +0.0203 | 0 | 0 | 0 |
+| pool:per-provider-n=2 | +0.0889 | +0.0869 | +0.0718 | −0.0090 | 0 | 0 |
+| pool:per-provider-n=3 | +0.0556 | +0.0580 | +0.0476 | −0.0004 | 0 | 0 |
+
+Outside the gates (G5 checks the "all" group): on the synthetic fixtures, preserve, RRF, both tie-breaks and `authority:M=1` regress in English (−0.0187) and French (−0.0134), and `pool:per-provider-n=2` regresses in English (−0.0201), all under the practical clause with intervals that include 0. Losers and per-language rows are all in `docs/d03-d07-results.md`.
+
+### 5.1 BEIR-style development subsets (G4)
+
+The development candidates are not in the repository, so no strategy could be re-scored on them. The check in code shows that preserve, RRF, both tie-breaks and both authority settings return the input order unchanged on 123 single-list probe lists with benchmark URLs (the 56 real lists and 5 lists whose lexical overlap rises with position, each in BEIR and MIRACL URL form, plus probe P2). Their BEIR/MIRACL development result is therefore the committed input-order result. The four pool strategies reorder such lists, so they are not evaluable.
+
+Committed input order against the current code (BEIR intervals from `beir-baseline.json`; MIRACL has means only):
+
+| Benchmark | Group | nDCG@10 input − current | MRR@10 | P@10 |
+| --- | --- | --- | --- | --- |
+| BEIR dev | SciFact / NFCorpus / FiQA / all | +0.0379 / +0.0080 / +0.0641 / +0.0367 (+0.0115..+0.0618) | +0.0446 / +0.0384 / +0.0599 / +0.0476 | +0.0025 / −0.0025 / +0.0112 / +0.0038 |
+| MIRACL dev | Arabic / English / French / all | **−0.0109** / −0.0030 / +0.0130 / −0.0003 | +0.0166 / +0.0249 / +0.0443 / +0.0286 | **−0.0114** / −0.0043 / −0.0086 / −0.0081 |
+
+MIRACL Arabic nDCG@10 (−0.0109) and P@10 (−0.0114) are regressions under the practical clause, so every input-preserving strategy fails G4. The ranking ablation also flagged MIRACL all P@10 for the input order under the statistical clause, which cannot be recomputed here without the samples. BEIR shows no regression for the input order.
+
+### 5.2 Behaviour probes (G6)
+
+| Strategy | P1 | P2 | P3 |
+| --- | --- | --- | --- |
+| baseline | ok | ok | ok |
+| preserve | FAIL | FAIL | FAIL |
+| rrf:k=60, tiebreak (both), authority:M=1 | FAIL | FAIL | ok |
+| authority:M=3 | ok | FAIL | ok |
+| pool:global-N=3, per-provider-n=2, per-provider-n=3 | ok | FAIL | ok |
+| pool:global-N=5 | ok | ok | ok |
+
+P1: a relevant result from one provider outranks an unrelated result returned by two. Pure RRF puts the two-provider result first. P2: the BEIR evaluator case must improve on the input order, which an order-preserving strategy cannot do by construction. P3: the synthetic suite keeps nDCG=MRR=1; preserve's round-robin puts an unrelated first result of one provider first. These are behaviours that existing tests pin (`tests/v14-providers.test.mjs`, `tests/benchmark-tier1.test.mjs`, `tests/relevance-benchmark.test.mjs`). A strategy that fails them would need those tests changed, which this study does not do.
+
+### 5.3 Notes on individual strategies
+
+- **authority:M=1 never reorders anything.** With effective position `i − M·prior` and ties going to the RRF position, a candidate passes at most ⌈M·prior⌉ − 1 others. So M=1 is a no-op, and M=3 moves a candidate at most 2 places (1 for prior 0.5). The registration states "moves up at most M", which is an upper bound. This property was noticed after the run and is pinned by a test. It is reported, not corrected: correcting it would add a configuration chosen after seeing results.
+- **The authority rules act as entity-class detectors on the real pool.** The queries come from one template per entity class, so intents fire on 34 of 56 queries: statistics 12, scholarly 10, standards 9, health 2, software docs 2. Government and intergovernmental hosts are often the official sites that the label rewards. The +0.0108 that M=3 gains over RRF on the real pool is therefore coupled to how the labels were made, beyond the general bias of proxy labels.
+- **The tie-break only fires where fused scores tie.** It fires on the simulated two-provider pools (7-8 of 56 lists at eps=0, 19-24 at eps=0.005) and never on single lists. Where it fires, it lowers nDCG@10 slightly against pure RRF on every seed (−0.0022 to −0.0143). Lexical overlap is not a useful tie signal on these labels either.
+- **Rerank pools.** Lexical reordering of a smaller pool does less damage than reordering the whole list (N=3 +0.087, N=5 +0.042, whole list = baseline). The gain is the share of `mergeEvidence`'s loss that is avoided, not a gain from the reranker.
 
 ## 6. Gate outcomes and decision
 
-To be filled in with the run.
+| Strategy | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | pass* |
+| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
+| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
+| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
+| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
+| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | pass* |
+| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass* |
+| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | pass* |
+| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass* |
+| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass* |
+
+\* G8 is met only formally. `source-choice-real-holdout.json` (57 cases) is reserved and has never been scored, but it carries the same proxy labels, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist. The D21 holdout queries have no recordings and no judgments.
+
+**Decision: no promotion.** No production change is proposed, and `src/` is unchanged. The blocking evidence:
+
+1. **Proxy-only labels (G7, all strategies).** No development pool combines real provider candidate lists with independent human or public relevance judgments. The only real pool labels any page on the entity's official domain as relevant. With 4.5 of 8 candidates relevant on average, the label rewards keeping the search tool's order rather than answering the query.
+2. **BEIR-style regression (G4).** Every input-preserving strategy inherits the committed MIRACL Arabic development drop: nDCG@10 −0.0109 and P@10 −0.0114 against the current code. The pool strategies cannot be scored on BEIR/MIRACL offline.
+3. **Existing behaviour (G6).** Nine of ten configurations break behaviour that existing tests pin (P1 cross-provider agreement, P2 BEIR evaluator case, P3 synthetic suite). The exception is `pool:global-N=5`, which fails G4 (not evaluable) and G7.
+4. **Sample size.** 56 real cases from 51 organisations, one search tool on one day, 8 candidates each, and no real multi-provider lists. Fusion, ties and rerank pools are exercised only on simulated second lists. One case moves the pool mean by up to 0.018, so per-language intervals (16-22 cases) are wide.
+
+The real-pool results are consistent with the ranking ablation: `mergeEvidence`'s lexical factor overrides an upstream order that is more informative than lexical overlap. They do not show which alternative is better for real queries.
+
+### What a later promotion would need
+
+Recorded multi-provider candidate lists for the D21 development queries, independently judged (the D21 replay and judged-pool interfaces already exist), and the BEIR/MIRACL development samples regenerated locally to score the pool strategies. Then:
+
+- choose on development data with this registration, or a new one committed first;
+- confirm once on the D21 holdout and, for source selection, `source-choice-real-holdout.json`;
+- keep, or deliberately and visibly change, the P1-P3 tests.
+
+The BEIR and MIRACL holdouts were already used for the cap and do not count as fresh.
+
+## 7. Harness correction made after the first run
+
+In the first run, the check that decides whether a strategy inherits the committed BEIR/MIRACL input-order results used 13 constructed lists. On those lists, lexical reordering of the top 3 never showed, so the check wrongly passed the four pool strategies. It now uses the 123 lists described in 5.1, and a test pins the verdict for every strategy. No strategy, parameter, gate or pool changed. The correction only made the four pool strategies "not evaluable" instead of inheriting the input-order rows. Their G4 outcome (fail) did not change, because the input-order rows also fail.
+
+## 8. Limitations
+
+- No re-run on BEIR/MIRACL: section 5.1 relies on committed development results and on an equivalence check, not on new scoring.
+- The simulated second provider is a perturbed copy of the real list (seeded, sd 2 positions, 25% drop). Real providers disagree in other ways. These pools only test consistency and exercise ties.
+- The synthetic pools were written by the heuristic's author or as interface fixtures. Two of them have 6 and 3 queries.
+- Rerank pools are reordered with the production lexical key, because no reranker can be called offline. The study measures pool selection, not Jina.
+- Node v24.13.0 on Linux. Results are deterministic (seeded bootstrap, no clock, no randomness outside seeded generators), and `--check` verifies a rerun byte for byte.
