@@ -1,0 +1,967 @@
+{
+ "schema": 1,
+ "benchmark": "source-choice",
+ "split": "fixtures",
+ "sample_sha256": "6629ab908bd45e9800bcd0e3c25477fa28baeb985bb158d9338261dfb7f13857",
+ "case_count": 60,
+ "judgment_origin": "hand-labeled synthetic candidate lists written by the benchmark author",
+ "limitations": [
+  "Candidate lists are written by hand to resemble search results; they are not captured provider output.",
+  "Written by the same author as the selection heuristic (src/research/source-priority.js); it is a regression test, not an accuracy estimate.",
+  "Some cases deliberately name authorities outside the heuristic's curated domain list, so misses there are expected."
+ ],
+ "metrics": {
+  "all": {
+   "cases": 60,
+   "search_order": {
+    "primary_at_1": 0.35,
+    "primary_in_top_2": 0.65,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0.11666666666666667,
+    "copy_in_top_2": 0.26666666666666666
+   },
+   "mcp": {
+    "primary_at_1": 0.8666666666666667,
+    "primary_in_top_2": 0.9666666666666667,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0.06666666666666667
+   }
+  },
+  "en": {
+   "cases": 30,
+   "search_order": {
+    "primary_at_1": 0.23333333333333334,
+    "primary_in_top_2": 0.5333333333333333,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0.2,
+    "copy_in_top_2": 0.26666666666666666
+   },
+   "mcp": {
+    "primary_at_1": 0.8666666666666667,
+    "primary_in_top_2": 0.9666666666666667,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0.06666666666666667
+   }
+  },
+  "ar": {
+   "cases": 15,
+   "search_order": {
+    "primary_at_1": 0.5333333333333333,
+    "primary_in_top_2": 0.8,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0.2
+   },
+   "mcp": {
+    "primary_at_1": 0.9333333333333333,
+    "primary_in_top_2": 1,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0
+   }
+  },
+  "fr": {
+   "cases": 15,
+   "search_order": {
+    "primary_at_1": 0.4,
+    "primary_in_top_2": 0.7333333333333333,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0.06666666666666667,
+    "copy_in_top_2": 0.3333333333333333
+   },
+   "mcp": {
+    "primary_at_1": 0.8,
+    "primary_in_top_2": 0.9333333333333333,
+    "primary_in_top_3": 1,
+    "copy_at_1": 0,
+    "copy_in_top_2": 0.13333333333333333
+   }
+  }
+ },
+ "mcp_vs_search_order": {
+  "all": {
+   "primary_at_1": {
+    "mean": 0.5166666666666667,
+    "ci95": [
+     0.4,
+     0.65
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0.31666666666666665,
+    "ci95": [
+     0.2,
+     0.43333333333333335
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_at_1": {
+    "mean": -0.11666666666666667,
+    "ci95": [
+     -0.2,
+     -0.03333333333333333
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": -0.2,
+    "ci95": [
+     -0.3,
+     -0.1
+    ]
+   }
+  },
+  "en": {
+   "primary_at_1": {
+    "mean": 0.6333333333333333,
+    "ci95": [
+     0.4666666666666667,
+     0.8
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0.43333333333333335,
+    "ci95": [
+     0.26666666666666666,
+     0.6
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_at_1": {
+    "mean": -0.2,
+    "ci95": [
+     -0.3333333333333333,
+     -0.06666666666666667
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": -0.2,
+    "ci95": [
+     -0.3333333333333333,
+     -0.06666666666666667
+    ]
+   }
+  },
+  "ar": {
+   "primary_at_1": {
+    "mean": 0.4,
+    "ci95": [
+     0.13333333333333333,
+     0.6666666666666666
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0.2,
+    "ci95": [
+     0,
+     0.4
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_at_1": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": -0.2,
+    "ci95": [
+     -0.4,
+     0
+    ]
+   }
+  },
+  "fr": {
+   "primary_at_1": {
+    "mean": 0.4,
+    "ci95": [
+     0.13333333333333333,
+     0.6666666666666666
+    ]
+   },
+   "primary_in_top_2": {
+    "mean": 0.2,
+    "ci95": [
+     0,
+     0.4
+    ]
+   },
+   "primary_in_top_3": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "copy_at_1": {
+    "mean": -0.06666666666666667,
+    "ci95": [
+     -0.2,
+     0
+    ]
+   },
+   "copy_in_top_2": {
+    "mean": -0.2,
+    "ci95": [
+     -0.4,
+     0
+    ]
+   }
+  }
+ },
+ "misses": [
+  {
+   "id": "en-node22-lts",
+   "first_pick": {
+    "url": "https://endoflife.date/nodejs",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://nodejs.org/en/about/previous-releases",
+    "https://github.com/nodejs/release"
+   ]
+  },
+  {
+   "id": "en-k8s-deprecation",
+   "first_pick": {
+    "url": "https://www.cloudvendor-docs.example-cloud.com/kubernetes-131",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://kubernetes.io/docs/reference/using-api/deprecation-guide/"
+   ]
+  },
+  {
+   "id": "en-boe-rate",
+   "first_pick": {
+    "url": "https://www.bbc.co.uk/news/business-interest-rates",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.bankofengland.co.uk/monetary-policy/the-interest-rate-bank-rate"
+   ]
+  },
+  {
+   "id": "en-tesla-deliveries",
+   "first_pick": {
+    "url": "https://electrek.co/2025/10/02/tesla-q3-2025-deliveries/",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://ir.tesla.com/press-release/tesla-third-quarter-2025-production-deliveries"
+   ]
+  },
+  {
+   "id": "ar-uae-cb-rate",
+   "first_pick": {
+    "url": "https://www.alkhaleej.ae/economy/central-bank-rate",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.centralbank.ae/ar/our-operations/monetary-policy/"
+   ]
+  },
+  {
+   "id": "fr-livret-a",
+   "first_pick": {
+    "url": "https://www.boursorama.com/patrimoine/livret-a/taux",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.banque-france.fr/fr/statistiques/taux-et-cours/taux-reglementes",
+    "https://www.service-public.fr/particuliers/vosdroits/F2365"
+   ]
+  },
+  {
+   "id": "fr-banquemondiale-maroc",
+   "first_pick": {
+    "url": "https://fr.tradingeconomics.com/morocco/gdp",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://donnees.banquemondiale.org/indicateur/NY.GDP.MKTP.CD?locations=MA"
+   ]
+  },
+  {
+   "id": "fr-spf-grippe",
+   "first_pick": {
+    "url": "https://www.lemonde.fr/sante/article/2025/01/15/grippe-epidemie.html",
+    "label": "secondary"
+   },
+   "primary_urls": [
+    "https://www.santepubliquefrance.fr/maladies-et-traumatismes/maladies-et-infections-respiratoires/grippe/donnees"
+   ]
+  }
+ ],
+ "per_query": {
+  "all": {
+   "primary_at_1": {
+    "en-iana-reserved": 1,
+    "en-rfc9110-status": 1,
+    "en-wcag22": 1,
+    "en-apple-10k": 1,
+    "en-msft-10k": 1,
+    "en-log4shell": 1,
+    "en-who-malaria": 1,
+    "en-worldbank-gdp": 1,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 1,
+    "en-python313": 1,
+    "en-npm-lodash": 1,
+    "en-node22-lts": 0,
+    "en-k8s-deprecation": 0,
+    "en-cf-workers-cpu": 1,
+    "en-boe-rate": 0,
+    "en-ecb-rate": 1,
+    "en-nist-fips203": 1,
+    "en-gdpr-art17": 1,
+    "en-companies-house": 1,
+    "en-arxiv-attention": 1,
+    "en-pubmed-metformin": 1,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 1,
+    "en-unicode-emoji": 1,
+    "en-ecmascript-grouping": 1,
+    "en-iso8601": 1,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 1,
+    "en-cdc-measles": 1,
+    "ar-saudi-inflation": 1,
+    "ar-saudi-labor-77": 1,
+    "ar-vision2030-health": 1,
+    "ar-who-malaria": 1,
+    "ar-cbe-rate": 1,
+    "ar-uae-cb-rate": 0,
+    "ar-cma-offering": 1,
+    "ar-moh-flu": 1,
+    "ar-un-sdg13": 1,
+    "ar-imf-weo": 1,
+    "ar-jordan-constitution": 1,
+    "ar-nca-ecc": 1,
+    "ar-worldbank-egypt": 1,
+    "ar-uae-maternity": 1,
+    "ar-wto-trade": 1,
+    "fr-insee-chomage": 1,
+    "fr-code-travail-rcc": 1,
+    "fr-livret-a": 0,
+    "fr-anssi-passwords": 1,
+    "fr-oms-paludisme": 1,
+    "fr-ai-act": 1,
+    "fr-statcan-ipc": 1,
+    "fr-conseil-constit": 1,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 1,
+    "fr-banquemondiale-maroc": 0,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 1,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 1
+   },
+   "primary_in_top_2": {
+    "en-iana-reserved": 1,
+    "en-rfc9110-status": 1,
+    "en-wcag22": 1,
+    "en-apple-10k": 1,
+    "en-msft-10k": 1,
+    "en-log4shell": 1,
+    "en-who-malaria": 1,
+    "en-worldbank-gdp": 1,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 1,
+    "en-python313": 1,
+    "en-npm-lodash": 1,
+    "en-node22-lts": 1,
+    "en-k8s-deprecation": 1,
+    "en-cf-workers-cpu": 1,
+    "en-boe-rate": 1,
+    "en-ecb-rate": 1,
+    "en-nist-fips203": 1,
+    "en-gdpr-art17": 1,
+    "en-companies-house": 1,
+    "en-arxiv-attention": 1,
+    "en-pubmed-metformin": 1,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 1,
+    "en-unicode-emoji": 1,
+    "en-ecmascript-grouping": 1,
+    "en-iso8601": 1,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 1,
+    "en-cdc-measles": 1,
+    "ar-saudi-inflation": 1,
+    "ar-saudi-labor-77": 1,
+    "ar-vision2030-health": 1,
+    "ar-who-malaria": 1,
+    "ar-cbe-rate": 1,
+    "ar-uae-cb-rate": 1,
+    "ar-cma-offering": 1,
+    "ar-moh-flu": 1,
+    "ar-un-sdg13": 1,
+    "ar-imf-weo": 1,
+    "ar-jordan-constitution": 1,
+    "ar-nca-ecc": 1,
+    "ar-worldbank-egypt": 1,
+    "ar-uae-maternity": 1,
+    "ar-wto-trade": 1,
+    "fr-insee-chomage": 1,
+    "fr-code-travail-rcc": 1,
+    "fr-livret-a": 1,
+    "fr-anssi-passwords": 1,
+    "fr-oms-paludisme": 1,
+    "fr-ai-act": 1,
+    "fr-statcan-ipc": 1,
+    "fr-conseil-constit": 1,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 1,
+    "fr-banquemondiale-maroc": 1,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 1,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 1
+   },
+   "primary_in_top_3": {
+    "en-iana-reserved": 1,
+    "en-rfc9110-status": 1,
+    "en-wcag22": 1,
+    "en-apple-10k": 1,
+    "en-msft-10k": 1,
+    "en-log4shell": 1,
+    "en-who-malaria": 1,
+    "en-worldbank-gdp": 1,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 1,
+    "en-python313": 1,
+    "en-npm-lodash": 1,
+    "en-node22-lts": 1,
+    "en-k8s-deprecation": 1,
+    "en-cf-workers-cpu": 1,
+    "en-boe-rate": 1,
+    "en-ecb-rate": 1,
+    "en-nist-fips203": 1,
+    "en-gdpr-art17": 1,
+    "en-companies-house": 1,
+    "en-arxiv-attention": 1,
+    "en-pubmed-metformin": 1,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 1,
+    "en-unicode-emoji": 1,
+    "en-ecmascript-grouping": 1,
+    "en-iso8601": 1,
+    "en-tesla-deliveries": 1,
+    "en-mdn-abort": 1,
+    "en-cdc-measles": 1,
+    "ar-saudi-inflation": 1,
+    "ar-saudi-labor-77": 1,
+    "ar-vision2030-health": 1,
+    "ar-who-malaria": 1,
+    "ar-cbe-rate": 1,
+    "ar-uae-cb-rate": 1,
+    "ar-cma-offering": 1,
+    "ar-moh-flu": 1,
+    "ar-un-sdg13": 1,
+    "ar-imf-weo": 1,
+    "ar-jordan-constitution": 1,
+    "ar-nca-ecc": 1,
+    "ar-worldbank-egypt": 1,
+    "ar-uae-maternity": 1,
+    "ar-wto-trade": 1,
+    "fr-insee-chomage": 1,
+    "fr-code-travail-rcc": 1,
+    "fr-livret-a": 1,
+    "fr-anssi-passwords": 1,
+    "fr-oms-paludisme": 1,
+    "fr-ai-act": 1,
+    "fr-statcan-ipc": 1,
+    "fr-conseil-constit": 1,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 1,
+    "fr-banquemondiale-maroc": 1,
+    "fr-spf-grippe": 1,
+    "fr-ocde-perspectives": 1,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 1
+   },
+   "copy_at_1": {
+    "en-iana-reserved": 0,
+    "en-rfc9110-status": 0,
+    "en-wcag22": 0,
+    "en-apple-10k": 0,
+    "en-msft-10k": 0,
+    "en-log4shell": 0,
+    "en-who-malaria": 0,
+    "en-worldbank-gdp": 0,
+    "en-oecd-unemployment": 0,
+    "en-fedreg-ai": 0,
+    "en-python313": 0,
+    "en-npm-lodash": 0,
+    "en-node22-lts": 0,
+    "en-k8s-deprecation": 0,
+    "en-cf-workers-cpu": 0,
+    "en-boe-rate": 0,
+    "en-ecb-rate": 0,
+    "en-nist-fips203": 0,
+    "en-gdpr-art17": 0,
+    "en-companies-house": 0,
+    "en-arxiv-attention": 0,
+    "en-pubmed-metformin": 0,
+    "en-doi-deeplearning": 0,
+    "en-sec-efts": 0,
+    "en-unicode-emoji": 0,
+    "en-ecmascript-grouping": 0,
+    "en-iso8601": 0,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 0,
+    "en-cdc-measles": 0,
+    "ar-saudi-inflation": 0,
+    "ar-saudi-labor-77": 0,
+    "ar-vision2030-health": 0,
+    "ar-who-malaria": 0,
+    "ar-cbe-rate": 0,
+    "ar-uae-cb-rate": 0,
+    "ar-cma-offering": 0,
+    "ar-moh-flu": 0,
+    "ar-un-sdg13": 0,
+    "ar-imf-weo": 0,
+    "ar-jordan-constitution": 0,
+    "ar-nca-ecc": 0,
+    "ar-worldbank-egypt": 0,
+    "ar-uae-maternity": 0,
+    "ar-wto-trade": 0,
+    "fr-insee-chomage": 0,
+    "fr-code-travail-rcc": 0,
+    "fr-livret-a": 0,
+    "fr-anssi-passwords": 0,
+    "fr-oms-paludisme": 0,
+    "fr-ai-act": 0,
+    "fr-statcan-ipc": 0,
+    "fr-conseil-constit": 0,
+    "fr-impots-date": 0,
+    "fr-francophonie-rapport": 0,
+    "fr-banquemondiale-maroc": 0,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 0,
+    "fr-rgpd-art17": 0,
+    "fr-code-civil-1240": 0
+   },
+   "copy_in_top_2": {
+    "en-iana-reserved": 0,
+    "en-rfc9110-status": 0,
+    "en-wcag22": 0,
+    "en-apple-10k": 0,
+    "en-msft-10k": 0,
+    "en-log4shell": 0,
+    "en-who-malaria": 0,
+    "en-worldbank-gdp": 0,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 0,
+    "en-python313": 0,
+    "en-npm-lodash": 0,
+    "en-node22-lts": 0,
+    "en-k8s-deprecation": 0,
+    "en-cf-workers-cpu": 0,
+    "en-boe-rate": 0,
+    "en-ecb-rate": 0,
+    "en-nist-fips203": 0,
+    "en-gdpr-art17": 0,
+    "en-companies-house": 0,
+    "en-arxiv-attention": 0,
+    "en-pubmed-metformin": 0,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 0,
+    "en-unicode-emoji": 0,
+    "en-ecmascript-grouping": 0,
+    "en-iso8601": 0,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 0,
+    "en-cdc-measles": 0,
+    "ar-saudi-inflation": 0,
+    "ar-saudi-labor-77": 0,
+    "ar-vision2030-health": 0,
+    "ar-who-malaria": 0,
+    "ar-cbe-rate": 0,
+    "ar-uae-cb-rate": 0,
+    "ar-cma-offering": 0,
+    "ar-moh-flu": 0,
+    "ar-un-sdg13": 0,
+    "ar-imf-weo": 0,
+    "ar-jordan-constitution": 0,
+    "ar-nca-ecc": 0,
+    "ar-worldbank-egypt": 0,
+    "ar-uae-maternity": 0,
+    "ar-wto-trade": 0,
+    "fr-insee-chomage": 0,
+    "fr-code-travail-rcc": 0,
+    "fr-livret-a": 0,
+    "fr-anssi-passwords": 0,
+    "fr-oms-paludisme": 0,
+    "fr-ai-act": 0,
+    "fr-statcan-ipc": 0,
+    "fr-conseil-constit": 0,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 0,
+    "fr-banquemondiale-maroc": 0,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 0,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 0
+   }
+  },
+  "en": {
+   "primary_at_1": {
+    "en-iana-reserved": 1,
+    "en-rfc9110-status": 1,
+    "en-wcag22": 1,
+    "en-apple-10k": 1,
+    "en-msft-10k": 1,
+    "en-log4shell": 1,
+    "en-who-malaria": 1,
+    "en-worldbank-gdp": 1,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 1,
+    "en-python313": 1,
+    "en-npm-lodash": 1,
+    "en-node22-lts": 0,
+    "en-k8s-deprecation": 0,
+    "en-cf-workers-cpu": 1,
+    "en-boe-rate": 0,
+    "en-ecb-rate": 1,
+    "en-nist-fips203": 1,
+    "en-gdpr-art17": 1,
+    "en-companies-house": 1,
+    "en-arxiv-attention": 1,
+    "en-pubmed-metformin": 1,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 1,
+    "en-unicode-emoji": 1,
+    "en-ecmascript-grouping": 1,
+    "en-iso8601": 1,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 1,
+    "en-cdc-measles": 1
+   },
+   "primary_in_top_2": {
+    "en-iana-reserved": 1,
+    "en-rfc9110-status": 1,
+    "en-wcag22": 1,
+    "en-apple-10k": 1,
+    "en-msft-10k": 1,
+    "en-log4shell": 1,
+    "en-who-malaria": 1,
+    "en-worldbank-gdp": 1,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 1,
+    "en-python313": 1,
+    "en-npm-lodash": 1,
+    "en-node22-lts": 1,
+    "en-k8s-deprecation": 1,
+    "en-cf-workers-cpu": 1,
+    "en-boe-rate": 1,
+    "en-ecb-rate": 1,
+    "en-nist-fips203": 1,
+    "en-gdpr-art17": 1,
+    "en-companies-house": 1,
+    "en-arxiv-attention": 1,
+    "en-pubmed-metformin": 1,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 1,
+    "en-unicode-emoji": 1,
+    "en-ecmascript-grouping": 1,
+    "en-iso8601": 1,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 1,
+    "en-cdc-measles": 1
+   },
+   "primary_in_top_3": {
+    "en-iana-reserved": 1,
+    "en-rfc9110-status": 1,
+    "en-wcag22": 1,
+    "en-apple-10k": 1,
+    "en-msft-10k": 1,
+    "en-log4shell": 1,
+    "en-who-malaria": 1,
+    "en-worldbank-gdp": 1,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 1,
+    "en-python313": 1,
+    "en-npm-lodash": 1,
+    "en-node22-lts": 1,
+    "en-k8s-deprecation": 1,
+    "en-cf-workers-cpu": 1,
+    "en-boe-rate": 1,
+    "en-ecb-rate": 1,
+    "en-nist-fips203": 1,
+    "en-gdpr-art17": 1,
+    "en-companies-house": 1,
+    "en-arxiv-attention": 1,
+    "en-pubmed-metformin": 1,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 1,
+    "en-unicode-emoji": 1,
+    "en-ecmascript-grouping": 1,
+    "en-iso8601": 1,
+    "en-tesla-deliveries": 1,
+    "en-mdn-abort": 1,
+    "en-cdc-measles": 1
+   },
+   "copy_at_1": {
+    "en-iana-reserved": 0,
+    "en-rfc9110-status": 0,
+    "en-wcag22": 0,
+    "en-apple-10k": 0,
+    "en-msft-10k": 0,
+    "en-log4shell": 0,
+    "en-who-malaria": 0,
+    "en-worldbank-gdp": 0,
+    "en-oecd-unemployment": 0,
+    "en-fedreg-ai": 0,
+    "en-python313": 0,
+    "en-npm-lodash": 0,
+    "en-node22-lts": 0,
+    "en-k8s-deprecation": 0,
+    "en-cf-workers-cpu": 0,
+    "en-boe-rate": 0,
+    "en-ecb-rate": 0,
+    "en-nist-fips203": 0,
+    "en-gdpr-art17": 0,
+    "en-companies-house": 0,
+    "en-arxiv-attention": 0,
+    "en-pubmed-metformin": 0,
+    "en-doi-deeplearning": 0,
+    "en-sec-efts": 0,
+    "en-unicode-emoji": 0,
+    "en-ecmascript-grouping": 0,
+    "en-iso8601": 0,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 0,
+    "en-cdc-measles": 0
+   },
+   "copy_in_top_2": {
+    "en-iana-reserved": 0,
+    "en-rfc9110-status": 0,
+    "en-wcag22": 0,
+    "en-apple-10k": 0,
+    "en-msft-10k": 0,
+    "en-log4shell": 0,
+    "en-who-malaria": 0,
+    "en-worldbank-gdp": 0,
+    "en-oecd-unemployment": 1,
+    "en-fedreg-ai": 0,
+    "en-python313": 0,
+    "en-npm-lodash": 0,
+    "en-node22-lts": 0,
+    "en-k8s-deprecation": 0,
+    "en-cf-workers-cpu": 0,
+    "en-boe-rate": 0,
+    "en-ecb-rate": 0,
+    "en-nist-fips203": 0,
+    "en-gdpr-art17": 0,
+    "en-companies-house": 0,
+    "en-arxiv-attention": 0,
+    "en-pubmed-metformin": 0,
+    "en-doi-deeplearning": 1,
+    "en-sec-efts": 0,
+    "en-unicode-emoji": 0,
+    "en-ecmascript-grouping": 0,
+    "en-iso8601": 0,
+    "en-tesla-deliveries": 0,
+    "en-mdn-abort": 0,
+    "en-cdc-measles": 0
+   }
+  },
+  "ar": {
+   "primary_at_1": {
+    "ar-saudi-inflation": 1,
+    "ar-saudi-labor-77": 1,
+    "ar-vision2030-health": 1,
+    "ar-who-malaria": 1,
+    "ar-cbe-rate": 1,
+    "ar-uae-cb-rate": 0,
+    "ar-cma-offering": 1,
+    "ar-moh-flu": 1,
+    "ar-un-sdg13": 1,
+    "ar-imf-weo": 1,
+    "ar-jordan-constitution": 1,
+    "ar-nca-ecc": 1,
+    "ar-worldbank-egypt": 1,
+    "ar-uae-maternity": 1,
+    "ar-wto-trade": 1
+   },
+   "primary_in_top_2": {
+    "ar-saudi-inflation": 1,
+    "ar-saudi-labor-77": 1,
+    "ar-vision2030-health": 1,
+    "ar-who-malaria": 1,
+    "ar-cbe-rate": 1,
+    "ar-uae-cb-rate": 1,
+    "ar-cma-offering": 1,
+    "ar-moh-flu": 1,
+    "ar-un-sdg13": 1,
+    "ar-imf-weo": 1,
+    "ar-jordan-constitution": 1,
+    "ar-nca-ecc": 1,
+    "ar-worldbank-egypt": 1,
+    "ar-uae-maternity": 1,
+    "ar-wto-trade": 1
+   },
+   "primary_in_top_3": {
+    "ar-saudi-inflation": 1,
+    "ar-saudi-labor-77": 1,
+    "ar-vision2030-health": 1,
+    "ar-who-malaria": 1,
+    "ar-cbe-rate": 1,
+    "ar-uae-cb-rate": 1,
+    "ar-cma-offering": 1,
+    "ar-moh-flu": 1,
+    "ar-un-sdg13": 1,
+    "ar-imf-weo": 1,
+    "ar-jordan-constitution": 1,
+    "ar-nca-ecc": 1,
+    "ar-worldbank-egypt": 1,
+    "ar-uae-maternity": 1,
+    "ar-wto-trade": 1
+   },
+   "copy_at_1": {
+    "ar-saudi-inflation": 0,
+    "ar-saudi-labor-77": 0,
+    "ar-vision2030-health": 0,
+    "ar-who-malaria": 0,
+    "ar-cbe-rate": 0,
+    "ar-uae-cb-rate": 0,
+    "ar-cma-offering": 0,
+    "ar-moh-flu": 0,
+    "ar-un-sdg13": 0,
+    "ar-imf-weo": 0,
+    "ar-jordan-constitution": 0,
+    "ar-nca-ecc": 0,
+    "ar-worldbank-egypt": 0,
+    "ar-uae-maternity": 0,
+    "ar-wto-trade": 0
+   },
+   "copy_in_top_2": {
+    "ar-saudi-inflation": 0,
+    "ar-saudi-labor-77": 0,
+    "ar-vision2030-health": 0,
+    "ar-who-malaria": 0,
+    "ar-cbe-rate": 0,
+    "ar-uae-cb-rate": 0,
+    "ar-cma-offering": 0,
+    "ar-moh-flu": 0,
+    "ar-un-sdg13": 0,
+    "ar-imf-weo": 0,
+    "ar-jordan-constitution": 0,
+    "ar-nca-ecc": 0,
+    "ar-worldbank-egypt": 0,
+    "ar-uae-maternity": 0,
+    "ar-wto-trade": 0
+   }
+  },
+  "fr": {
+   "primary_at_1": {
+    "fr-insee-chomage": 1,
+    "fr-code-travail-rcc": 1,
+    "fr-livret-a": 0,
+    "fr-anssi-passwords": 1,
+    "fr-oms-paludisme": 1,
+    "fr-ai-act": 1,
+    "fr-statcan-ipc": 1,
+    "fr-conseil-constit": 1,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 1,
+    "fr-banquemondiale-maroc": 0,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 1,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 1
+   },
+   "primary_in_top_2": {
+    "fr-insee-chomage": 1,
+    "fr-code-travail-rcc": 1,
+    "fr-livret-a": 1,
+    "fr-anssi-passwords": 1,
+    "fr-oms-paludisme": 1,
+    "fr-ai-act": 1,
+    "fr-statcan-ipc": 1,
+    "fr-conseil-constit": 1,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 1,
+    "fr-banquemondiale-maroc": 1,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 1,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 1
+   },
+   "primary_in_top_3": {
+    "fr-insee-chomage": 1,
+    "fr-code-travail-rcc": 1,
+    "fr-livret-a": 1,
+    "fr-anssi-passwords": 1,
+    "fr-oms-paludisme": 1,
+    "fr-ai-act": 1,
+    "fr-statcan-ipc": 1,
+    "fr-conseil-constit": 1,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 1,
+    "fr-banquemondiale-maroc": 1,
+    "fr-spf-grippe": 1,
+    "fr-ocde-perspectives": 1,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 1
+   },
+   "copy_at_1": {
+    "fr-insee-chomage": 0,
+    "fr-code-travail-rcc": 0,
+    "fr-livret-a": 0,
+    "fr-anssi-passwords": 0,
+    "fr-oms-paludisme": 0,
+    "fr-ai-act": 0,
+    "fr-statcan-ipc": 0,
+    "fr-conseil-constit": 0,
+    "fr-impots-date": 0,
+    "fr-francophonie-rapport": 0,
+    "fr-banquemondiale-maroc": 0,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 0,
+    "fr-rgpd-art17": 0,
+    "fr-code-civil-1240": 0
+   },
+   "copy_in_top_2": {
+    "fr-insee-chomage": 0,
+    "fr-code-travail-rcc": 0,
+    "fr-livret-a": 0,
+    "fr-anssi-passwords": 0,
+    "fr-oms-paludisme": 0,
+    "fr-ai-act": 0,
+    "fr-statcan-ipc": 0,
+    "fr-conseil-constit": 0,
+    "fr-impots-date": 1,
+    "fr-francophonie-rapport": 0,
+    "fr-banquemondiale-maroc": 0,
+    "fr-spf-grippe": 0,
+    "fr-ocde-perspectives": 0,
+    "fr-rgpd-art17": 1,
+    "fr-code-civil-1240": 0
+   }
+  }
+ }
+}

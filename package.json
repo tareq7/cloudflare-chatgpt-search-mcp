@@ -15,6 +15,7 @@
     "test:runtime": "node --test tests/runtime/*.test.mjs",
     "test:acceptance": "node --test tests/release-acceptance.test.mjs",
     "benchmark": "node scripts/relevance-benchmark.mjs --check",
+    "benchmark:sources": "node scripts/benchmarks/source-choice.mjs --check",
     "schema:sync": "node scripts/sync-tool-schema.mjs",
     "schema:check": "node scripts/sync-tool-schema.mjs --check"
   },
