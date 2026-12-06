@@ -153,3 +153,36 @@ test('an evaluation that tries to reach the network fails and fetch is restored'
  const ok=await offlineEvaluate(items.slice(0,2),[{id:'input',rank:it=>it.input}]);
  assert.deepEqual(Object.keys(ok.input),items.slice(0,2).map(it=>it.id));
 });
+
+// The confirmation gate decided whether the tested change was kept. These cases
+// pin which losses block a change and which only trigger review.
+test('confirmGate: which holdout and fresh results block a change',async()=>{
+ const {confirmGate}=await import('../scripts/benchmarks/ranking-ablation.mjs');
+ const {isRegression}=await import('../scripts/lib/paired-stats.mjs');
+ const cell=(mean,ci95)=>({mean,ci95,regression:isRegression({mean,ci95})});
+ const flat=()=>cell(0,[0,0]);
+ const groups=g=>Object.fromEntries(g.map(x=>[x,{ndcg_at_k:flat(),mrr_at_k:flat(),precision_at_k:flat()}]));
+ const make=()=>({beir:{current:{vs:{base:groups(['scifact','nfcorpus','fiqa','all'])}}},miracl:{current:{vs:{base:groups(['ar','en','fr','all'])}}},fresh:{current:{vs:{base:groups(['ar','en','fr','all'])}}}});
+ // No regression anywhere: confirmed.
+ assert.deepEqual(confirmGate(make(),true),{verdict:'confirmed',failures:[],review_triggers:[]});
+ // A holdout drop above 0.01 with an interval crossing zero blocks (practical clause): the actual result.
+ let s=make();s.miracl.current.vs.base.fr.ndcg_at_k=cell(-0.016,[-0.0644,0.0279]);
+ assert.deepEqual(confirmGate(s,true),{verdict:'not confirmed',failures:['MIRACL holdout fr'],review_triggers:[]});
+ // A smaller drop with an interval wholly below zero blocks (statistical clause).
+ s=make();s.beir.current.vs.base.nfcorpus.ndcg_at_k=cell(-0.005,[-0.009,-0.001]);
+ assert.deepEqual(confirmGate(s,true).failures,['BEIR holdout nfcorpus']);
+ // A small drop whose interval crosses zero does not block.
+ s=make();s.beir.current.vs.base.fiqa.ndcg_at_k=cell(-0.005,[-0.02,0.01]);
+ assert.equal(confirmGate(s,true).verdict,'confirmed');
+ // Fresh split: only the combined interval wholly below zero blocks.
+ s=make();s.fresh.current.vs.base.all.ndcg_at_k=cell(-0.004,[-0.008,-0.0005]);
+ assert.deepEqual(confirmGate(s,true).failures,['MIRACL fresh all']);
+ s=make();s.fresh.current.vs.base.ar.ndcg_at_k=cell(-0.025,[-0.084,0.028]);
+ assert.deepEqual(confirmGate(s,true),{verdict:'confirmed',failures:[],review_triggers:['fresh ar ndcg_at_k']});
+ // MRR or precision regressions are review triggers only.
+ s=make();s.miracl.current.vs.base.fr.mrr_at_k=cell(-0.03,[-0.08,0.02]);
+ assert.deepEqual(confirmGate(s,true),{verdict:'confirmed',failures:[],review_triggers:['miracl fr mrr_at_k']});
+ // Unchanged ranking code: nothing to confirm, whatever the numbers.
+ s=make();s.miracl.current.vs.base.fr.ndcg_at_k=cell(-0.016,[-0.0644,0.0279]);
+ assert.equal(confirmGate(s,false).verdict,'no change under test');
+});

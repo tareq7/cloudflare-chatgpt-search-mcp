@@ -444,6 +444,18 @@ export async function runAblate({beir,miracl,jinaRankings,jinaReport,baseBeir,ba
  });
 }
 
+// The pre-registered confirmation gate. summaries[bench].current.vs.base[group][metric]
+// holds {regression, ci95} for bench in beir, miracl (holdouts) and fresh.
+// A change fails on any nDCG@10 regression (docs/benchmarks.md rule) in a holdout
+// group, or when the fresh split's combined nDCG@10 interval lies wholly below zero.
+// Other regressions (MRR, precision, fresh per-language nDCG) are review triggers only.
+export function confirmGate(summaries,changed){
+ const failures=[...Object.entries(summaries.beir.current.vs.base).filter(([,c])=>c.ndcg_at_k.regression).map(([g])=>'BEIR holdout '+g),
+  ...Object.entries(summaries.miracl.current.vs.base).filter(([,c])=>c.ndcg_at_k.regression).map(([g])=>'MIRACL holdout '+g),
+  ...(summaries.fresh.current.vs.base.all.ndcg_at_k.ci95[1]<0?['MIRACL fresh all']:[])];
+ const review_triggers=Object.entries(summaries).flatMap(([bench,s])=>Object.entries(s.current.vs.base).flatMap(([g,ms])=>Object.entries(ms).filter(([m,c])=>c.regression&&!(m==='ndcg_at_k'&&bench!=='fresh')).map(([m])=>bench+' '+g+' '+m)));
+ return {verdict:!changed?'no change under test':failures.length?'not confirmed':'confirmed',failures,review_triggers};
+}
 export async function runConfirm({beir,miracl,fresh,reserved,baseBeir,baseMiracl}){
  assertConfirmSamples({beir,miracl,fresh,reserved});
  validateBeirSample(beir.data);validateMiraclSample(miracl.data);validateMiraclSample(fresh.data);
@@ -461,15 +473,12 @@ export async function runConfirm({beir,miracl,fresh,reserved,baseBeir,baseMiracl
   }
   assertBeirBase(items.beir,pq.beir.base,baseBeir,beir.sha256);
   assertMiraclBase(items.miracl,pq.miracl.base,pq.miracl.input,baseMiracl,miracl.sha256);
-  const failures=[...Object.entries(summaries.beir.current.vs.base).filter(([,c])=>c.ndcg_at_k.regression).map(([g])=>'BEIR holdout '+g),
-   ...Object.entries(summaries.miracl.current.vs.base).filter(([,c])=>c.ndcg_at_k.regression).map(([g])=>'MIRACL holdout '+g),
-   ...(summaries.fresh.current.vs.base.all.ndcg_at_k.ci95[1]<0?['MIRACL fresh all']:[])];
-  const triggers=Object.entries(summaries).flatMap(([bench,s])=>Object.entries(s.current.vs.base).flatMap(([g,ms])=>Object.entries(ms).filter(([m,c])=>c.regression&&!(m==='ndcg_at_k'&&bench!=='fresh')).map(([m])=>bench+' '+g+' '+m)));
   const changed=JSON.stringify(params(CURRENT_CONFIG))!==JSON.stringify(params(BASE_CONFIG));
+  const {verdict,failures,review_triggers:triggers}=confirmGate(summaries,changed);
   return {schema:1,command:'confirm',node:process.version,
    samples:{beir:{split:'holdout',sha256:beir.sha256,queries:items.beir.length},miracl:{split:'holdout',sha256:miracl.sha256,queries:items.miracl.length,note:'Already seen by the v1.12.3 calibration'},fresh:{split:'fresh',sha256:fresh.sha256,queries:items.fresh.length,languages:fresh.data.languages,per_language:fresh.data.per_language,low_sample_warning:fresh.data.per_language<50?'Fewer than 50 queries per language; per-language differences are not statistically reliable.':undefined}},
    checks:{parity_cases:parity,base_fidelity:'BASE_CONFIG reproduces the pre-change holdout baselines exactly',current_config:params(CURRENT_CONFIG),base_config:params(BASE_CONFIG)},
-   gate:{rule:SELECTION.gate.rule,change_under_test:changed,verdict:!changed?'no change under test':failures.length?'not confirmed':'confirmed',failures,review_triggers:triggers},
+   gate:{rule:SELECTION.gate.rule,change_under_test:changed,verdict,failures,review_triggers:triggers},
    results:summaries,per_query:{metrics:METRICS,...pq}};
  });
 }
