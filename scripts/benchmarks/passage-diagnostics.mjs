@@ -2,20 +2,15 @@
 // (docs/passage-selection.md): pairs with no passage at all (NP1-NP5) and pairs
 // whose top passage lacks a whole evidence sentence (M1-M6), first rule wins,
 // plus overlapping flags. Output lists pair IDs and counts only, never text.
+// The categories describe the legacy grid selection (LEGACY_SELECTION).
 //   node passage-diagnostics.mjs sample.json out.json
 import {readFileSync,writeFileSync} from 'node:fs';
-import {selectPassages,queryTerms,evidenceTokens} from '../../src/research/passages.js';
+import {selectPassages,queryTerms,evidenceTokens,LEGACY_SELECTION,PASSAGE_FUNCTION_WORDS as FUNCTION_WORDS,foldPlural} from '../../src/research/passages.js';
 import {buildPage,selectionScores,evaluatePassages} from './passages.mjs';
 
 const WINDOW=900,STEP=600,TOP=3;
-// Candidate K1 word list and K2 fold (docs/passage-selection.md), local until
-// the selection code exports them.
-export const FUNCTION_WORDS=new Set('about above after again against all also am among an any as at be because been before being below between both but by can could did do does doing during each either had has have having he her here hers him his if in is it its itself may might more most much must my neither no nor not of off on once only onto or other our ours out over own per same shall she should so some such than their theirs them then there these they those through to too toward towards under until up upon us very via we whether while who whom whose will within without would yet you your yours'.split(' '));
-export const foldPlural=t=>{
- if(!/^[a-z]{5,}$/.test(t))return t;
- if(t.endsWith('ies'))return t.slice(0,-3)+'y';
- return t.endsWith('s')&&!/(ss|us|is)$/.test(t)?t.slice(0,-1):t;
-};
+// Candidate K1 word list and K2 fold (docs/passage-selection.md).
+export {FUNCTION_WORDS,foldPlural};
 export const NO_PASSAGE_CATEGORIES=Object.freeze({NP1:'split_across_windows',NP2:'morphological_variant',NP3:'function_words_inflate_threshold',NP4:'threshold_one_short',NP5:'too_few_shared_terms'});
 export const MISS_CATEGORIES=Object.freeze({M1:'evidence_cut_at_boundary',M2:'no_window_holds_evidence',M3:'evidence_window_below_minimum',M4:'outscored_by_distractor',M5:'outscored_within_abstract',M6:'tie_lost_by_position'});
 export const FLAGS=Object.freeze(['evidence_paraphrase','folding_adds_terms','function_words_decide','evidence_terms_rarer']);
@@ -27,7 +22,7 @@ const holds=(w,s)=>w.start<=s.start&&w.end>=s.end;
 
 export function categorise(pair,variant){
  const page=buildPage(pair,variant),content=page.content;
- const {passages,query_term_count,minimum_matching_terms}=selectPassages(content,pair.claim,{max_passages:TOP});
+ const {passages,query_term_count,minimum_matching_terms}=selectPassages(content,pair.claim,{max_passages:TOP,selection:LEGACY_SELECTION});
  const scores=selectionScores(page.rationale,passages);
  const q=queryTerms(pair.claim),min=minimumFor(q.length);
  if(query_term_count!==q.length||minimum_matching_terms!==min)throw new Error('Threshold differs from selectPassages for '+pair.id);
@@ -95,7 +90,7 @@ export async function diagnose(sample){
   variants[variant]={pairs:rows.length,no_passage:ids(r=>r.no_passage).length,hit_at_1:ids(r=>r.hit_at_1).length,top1_misses:misses.length,top1_misses_recovered_in_top_3:misses.filter(r=>r.hit_at_3).length,categories,flags,no_passage_by_query_length:Object.fromEntries(Object.entries(distribution).sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true}))),rows:rows.map(({flags:f,...r})=>({...r,flags:FLAGS.filter(k=>f[k])}))};
  }
  // The categorisation must describe exactly what the benchmark scored.
- const report=await evaluatePassages(sample);
+ const report=await evaluatePassages(sample,{selection:LEGACY_SELECTION});
  for(const variant of ['single','long'])for(const metric of ['no_passage','hit_at_1']){
   const expected=Object.entries(report.per_query[variant][metric]).filter(([,v])=>v).map(([id])=>id).sort();
   const actual=variants[variant].rows.filter(r=>r[metric]).map(r=>r.id).sort();
