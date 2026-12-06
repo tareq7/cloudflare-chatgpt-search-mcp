@@ -10,7 +10,7 @@
 //   node passages.mjs sample.json report.json [--baseline baseline.json | --write-baseline baseline.json]
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
+import {pairedBootstrap,pairedDifference,compareWithBaseline,formatComparison,round,withoutNetwork} from '../lib/paired-stats.mjs';
 import {quoteNorm} from '../../src/core/quote-normalization.js';
 
 const WINDOW=900,STEP=600,TOP=3;
@@ -19,20 +19,23 @@ export const PASSAGE_METRICS=Object.freeze([{name:'hit_at_1'},{name:'hit_at_3'},
 export const claimOf=id=>String(id).split(':')[0];
 export const QUOTE_PROBES=Object.freeze({exact:true,case_and_spacing:true,typographic:true,other_document:false,altered_number:false});
 
-// The page text and the character span of every sentence of the claim's abstract.
+// The page text, the character span of every sentence of the claim's abstract,
+// and the span of the whole gold abstract (title through its last sentence).
 export function buildPage(pair,variant){
  const docs=variant==='single'?[pair.gold]:[...pair.distractors.slice(0,pair.gold_position),pair.gold,...pair.distractors.slice(pair.gold_position)];
- let content='',spans=[];
+ let content='',spans=[],gold=null;
  docs.forEach((doc,i)=>{
   if(i)content+='\n\n';
+  const start=content.length;
   content+=doc.title+'\n';
   doc.sentences.forEach((sentence,j)=>{
    if(j)content+=' ';
    if(doc===pair.gold)spans.push({start:content.length,end:content.length+sentence.length,rationale:pair.gold.rationale.includes(j)});
    content+=sentence;
   });
+  if(doc===pair.gold)gold={start,end:content.length};
  });
- return {content,title:docs[0].title,rationale:spans.filter(s=>s.rationale),docIds:docs.map(d=>d.doc_id)};
+ return {content,title:docs[0].title,rationale:spans.filter(s=>s.rationale),docIds:docs.map(d=>d.doc_id),gold};
 }
 // A sentence counts as found only when the chosen passages contain all of it.
 const covered=(sentence,windows)=>{
@@ -62,13 +65,14 @@ export function quoteProbes(pair,page,others){
  return probes;
 }
 
-export async function evaluatePassages(sample,{sampleSha256}={}){
+// selection (optional): an internal selectPassages setting, for experiments.
+export async function evaluatePassages(sample,{sampleSha256,selection}={}){
  const {verifyPassages}=await import('../../src/research/passages.js');
  if(sample?.benchmark!=='scifact-passages'||!['dev','holdout'].includes(sample.split)||!Array.isArray(sample.pairs)||!sample.pairs.length)throw new Error('Not a SciFact passage sample');
- return withoutNetwork(()=>score(sample,sampleSha256,verifyPassages));
+ return withoutNetwork(()=>score(sample,sampleSha256,verifyPassages,selection));
 }
-async function score(sample,sampleSha256,verifyPassages){
- const offline={reader:async()=>{throw Object.assign(new Error('No reader in offline benchmarks.'),{code:'READER_UNAVAILABLE'});}};
+async function score(sample,sampleSha256,verifyPassages,setting){
+ const offline={reader:async()=>{throw Object.assign(new Error('No reader in offline benchmarks.'),{code:'READER_UNAVAILABLE'});},...(setting?{selection:setting}:{})};
  const verify=(pair,variant,page,extra={})=>verifyPassages({}, {url:'https://benchmark.example.org/scifact/'+variant+'/'+encodeURIComponent(pair.id),query:pair.claim,max_passages:TOP,...extra},{...offline,direct:async url=>({url,title:page.title,content:page.content})});
  const perQuery={single:{},long:{},quotes:{}},rows=[];
  const ids=new Set();
@@ -79,7 +83,8 @@ async function score(sample,sampleSha256,verifyPassages){
   for(const variant of ['single','long']){
    const page=buildPage(pair,variant);
    const result=await verify(pair,variant,page);
-   row[variant]={mcp:selectionScores(page.rationale,result.passages),lead:selectionScores(page.rationale,leadWindows(page.content)),passages:result.passages.length};
+   const fallback=result.passages.filter(p=>p.fallback_match);
+   row[variant]={mcp:selectionScores(page.rationale,result.passages),lead:selectionScores(page.rationale,leadWindows(page.content)),passages:result.passages.length,strict_passages:result.passages.length-fallback.length,fallback_passages:fallback.length,fallback_passages_with_evidence:fallback.filter(p=>selectionScores(page.rationale,[p]).hit_at_1).length};
   }
   const page=buildPage(pair,'long');
   const others=[...sample.pairs.slice(index+1),...sample.pairs.slice(0,index)];
@@ -91,7 +96,7 @@ async function score(sample,sampleSha256,verifyPassages){
   rows.push(row);
  }
  const mean=xs=>xs.length?xs.reduce((s,x)=>s+x,0)/xs.length:null;
- const selection={},mcpVsLead={};
+ const selection={},mcpVsLead={},diagnostics={};
  for(const variant of ['single','long']){
   selection[variant]={mcp:{},lead:{}};mcpVsLead[variant]={};
   for(const {name} of PASSAGE_METRICS){
@@ -100,6 +105,12 @@ async function score(sample,sampleSha256,verifyPassages){
    mcpVsLead[variant][name]={mean:c.mean,ci95:c.ci95};
    perQuery[variant][name]=Object.fromEntries(rows.map(r=>[r.id,r[variant].mcp[name]]));
   }
+  // Relaxed fallback passages (fallback_match), reported apart from the scored metrics.
+  const fallback=rows.filter(r=>r[variant].fallback_passages),passages=fallback.reduce((n,r)=>n+r[variant].fallback_passages,0);
+  diagnostics[variant]={fallback_pairs:fallback.length,fallback_hit_at_1:mean(fallback.map(r=>r[variant].mcp.hit_at_1)),fallback_hit_at_3:mean(fallback.map(r=>r[variant].mcp.hit_at_3)),
+   fallback_precision_ci95:fallback.length?pairedBootstrap(fallback.map(r=>r[variant].mcp.hit_at_3),{label:'passages:'+variant+':fallback_precision',clusters:fallback.map(r=>claimOf(r.id))}).ci95:null,
+   fallback_passage_precision:passages?fallback.reduce((n,r)=>n+r[variant].fallback_passages_with_evidence,0)/passages:null,fallback_lead_hit_at_1:mean(fallback.map(r=>r[variant].lead.hit_at_1)),
+   strict_no_passage:mean(rows.map(r=>Number(!r[variant].strict_passages)))};
  }
  const quotes={};
  for(const [probe,shouldMatch] of Object.entries(QUOTE_PROBES)){
@@ -108,7 +119,7 @@ async function score(sample,sampleSha256,verifyPassages){
   quotes[metric]={rate:mean(applicable.map(r=>r.quotes[probe])),n:applicable.length};
   perQuery.quotes[metric]=Object.fromEntries(applicable.map(r=>[r.id,r.quotes[probe]]));
  }
- return {schema:1,benchmark:'scifact-passages',split:sample.split,sample_sha256:sampleSha256,pair_count:rows.length,claim_count:new Set(rows.map(r=>claimOf(r.id))).size,window:{characters:WINDOW,step:STEP,top:TOP},dataset:sample.dataset,license:sample.license,source_sha256:sample.source_sha256,method:sample.sample_method,limitations:sample.limitations,selection,mcp_vs_lead:mcpVsLead,quotes,per_query:perQuery};
+ return {schema:1,benchmark:'scifact-passages',split:sample.split,sample_sha256:sampleSha256,pair_count:rows.length,claim_count:new Set(rows.map(r=>claimOf(r.id))).size,window:{characters:WINDOW,step:STEP,top:TOP},dataset:sample.dataset,license:sample.license,source_sha256:sample.source_sha256,method:sample.sample_method,limitations:sample.limitations,selection,mcp_vs_lead:mcpVsLead,quotes,diagnostics,per_query:perQuery};
 }
 export const QUOTE_METRICS=Object.freeze(Object.entries(QUOTE_PROBES).map(([probe,shouldMatch])=>({name:(shouldMatch?'found_':'false_match_')+probe,higherIsBetter:shouldMatch})));
 // Every group's metrics, as compareWithBaseline expects them: selection metrics
