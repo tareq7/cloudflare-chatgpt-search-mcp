@@ -350,15 +350,25 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
   const data=await getSecJson(url,{'User-Agent':secUserAgent(contact),Accept:'application/json'},deps.sleep||pause);
   const hits=data?.hits?.hits;
   if(!Array.isArray(hits))throw failure('INVALID_RESPONSE','SEC EDGAR search-index missing hits.');
-  for(const hit of hits.slice(0,n)){
+  const groups=new Map();
+  // EFTS ranks documents, not filing accessions. Group the bounded returned page
+  // before applying the caller limit; only explicit file_type can establish role.
+  for(const [index,hit] of hits.slice(0,100).entries()){
    const s=hit?._source||{};
    let safe;try{safe=publicUrl(secFilingUrl(hit));}catch{continue;}
    const names=Array.isArray(s.display_names)?s.display_names.map(x=>clip(x,140)).filter(Boolean):[];
-   results.push({
+   const fileType=typeof s.file_type==='string'?clip(s.file_type,80).trim().toUpperCase():null;
+   const form=String(s.root_form||s.form||'').trim().toUpperCase();
+   const role=fileType&&/^EX(?:[-.]|$)/.test(fileType)?'exhibit':fileType&&form&&fileType===form?'primary':'unknown';
+   const groupKey=s.adsh?String(s.adsh):'missing-accession-'+index;
+   if(!groups.has(groupKey))groups.set(groupKey,[]);
+   groups.get(groupKey).push({
     source:'sec_edgar',
     url:safe,
     title:clip([s.form,names[0]||s.entity_name,s.file_date].filter(Boolean).join(' — ')||'SEC EDGAR Filing',300),
     form:s.form?String(s.form):null,
+    file_type:fileType,
+    document_role:role,
     filed_date:utcDay(s.file_date),
     period_ending:utcDay(s.period_ending),
     entity_name:names[0]||clip(s.entity_name,140)||null,
@@ -367,6 +377,8 @@ export async function secEdgarSearch(env,{query,mode='filings',forms,start_date,
     content:clip(s.file_description||s.root_form||'',600),
    });
   }
+  const roleOrder={primary:0,exhibit:1,unknown:2};
+  results.push(...[...groups.values()].flatMap(group=>group.sort((a,b)=>roleOrder[a.document_role]-roleOrder[b.document_role])).slice(0,n));
  };
 
  const fetchEntities=async()=>{
