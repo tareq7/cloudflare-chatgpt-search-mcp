@@ -19,13 +19,15 @@ const fail=message=>{throw new Error('Rejected D21 replay: '+message);};
 // Only IDs that look like IDs are echoed; anything else is withheld.
 const safeId=v=>typeof v==='string'&&/^[\w.-]{1,100}$/.test(v)?v:'(withheld)';
 
+function validUrl(u){
+ if(typeof u!=='string'||u.length>MAX_URL)return false;
+ try{const p=new URL(u);return ['http:','https:'].includes(p.protocol)&&!p.username&&!p.password&&p.href===u;}catch{return false;}
+}
 function validateRanking(ranking,where){
- if(!Array.isArray(ranking)||!ranking.length||ranking.length>MAX_RANKING)fail(where+' ranking must list 1..'+MAX_RANKING+' URLs');
+ if(!Array.isArray(ranking)||ranking.length>MAX_RANKING)fail(where+' ranking must list 0..'+MAX_RANKING+' URLs');
  const seen=new Set();
  for(const [i,u] of ranking.entries()){
-  let ok=typeof u==='string'&&u.length<=MAX_URL;
-  if(ok)try{ok=['http:','https:'].includes(new URL(u).protocol);}catch{ok=false;}
-  if(!ok)fail(where+' ranking entry '+i+' is not an http(s) URL');
+  if(!validUrl(u))fail(where+' ranking entry '+i+' is not a canonical http(s) URL');
   if(seen.has(u))fail(where+' ranking has a duplicate URL at '+i);
   seen.add(u);
  }
@@ -34,7 +36,7 @@ function validateRanking(ranking,where){
 
 function validateBraveAggregate(record,where){
  const braveFail=m=>fail(where+' (Brave, aggregate counts only): '+m);
- for(const k of Object.keys(record))if(!RECORD_KEYS.includes(k)&&k!=='aggregate')braveFail('non-aggregate key "'+k+'" is not accepted; Brave records may not carry URLs, titles, snippets, descriptions or other result text');
+ for(const k of Object.keys(record))if(!RECORD_KEYS.includes(k)&&k!=='aggregate')braveFail('unknown non-aggregate key; Brave records may not carry URLs, titles, snippets, descriptions or other result text');
  if(!Object.hasOwn(record,'aggregate'))braveFail('aggregate counts are required');
  strictKeys(record.aggregate,BRAVE_AGGREGATE_FIELDS,where+' Brave aggregate',fail);
  for(const k of BRAVE_AGGREGATE_FIELDS){
@@ -54,6 +56,9 @@ export function ingestReplay(manifestInput,replay,{splits=['dev']}={}){
  strictKeys(replay.manifest,['benchmark','version','content_sha256'],'replay manifest',fail);
  if(replay.manifest.benchmark!==manifest.benchmark||replay.manifest.version!==manifest.version||replay.manifest.content_sha256!==manifest.content_sha256)fail('manifest identity does not match the D21 manifest (benchmark, version and content_sha256)');
  if(!REPLAY_ORIGINS.includes(replay.origin))fail('origin must be one of '+REPLAY_ORIGINS.join(', '));
+ // Self-declared provenance is not an independent attestation.
+ if(replay.judgment_origin==='independent_human')fail('human judgment provenance is unverified; import trusted independent labels through a separate reviewed pool');
+ if(replay.origin==='synthetic_fixture'&&replay.judgment_origin!=='synthetic_fixture')fail('synthetic fixture judgment provenance is inconsistent');
  if(typeof replay.license!=='string'||!replay.license.trim()||replay.license.length>200)fail('license must be a non-empty string');
  if(typeof replay.recorded_at!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(replay.recorded_at)||!Number.isFinite(Date.parse(replay.recorded_at)))fail('recorded_at must be an ISO timestamp');
  const ranked=manifest.providers.filter(p=>PROVIDER_POLICY[p].data==='ranked_urls');
@@ -95,7 +100,7 @@ export function ingestReplay(manifestInput,replay,{splits=['dev']}={}){
  if(!Array.isArray(replay.assessors))fail('assessors must be an array');
  for(const [i,a] of replay.assessors.entries())strictKeys(a,['id','kind','independent'],'assessor '+i,fail);
  if(!Array.isArray(replay.judgments))fail('judgments must be an array');
- for(const [i,j] of replay.judgments.entries()){strictKeys(j,['query_id','document','assessor','grade'],'judgment '+i,fail);inScope(j.query_id,'judgment '+i);}
+ for(const [i,j] of replay.judgments.entries()){strictKeys(j,['query_id','document','assessor','grade'],'judgment '+i,fail);inScope(j.query_id,'judgment '+i);if(!validUrl(j.document))fail('judgment '+i+' document must be a canonical http(s) URL');}
 
  const pool={schema:1,name:manifest.benchmark+'-v'+manifest.version+'-replay',license:replay.license,judgment_origin:replay.judgment_origin,
   description:'Judged pool built from a '+replay.origin+' D21 replay recorded '+replay.recorded_at+' for splits '+splits.join(', ')+'.',
@@ -113,7 +118,9 @@ export function ingestReplay(manifestInput,replay,{splits=['dev']}={}){
   usage:{totals,budgets:{...manifest.budgets}}};
  const {byQuery}=qrels(validatePool(pool));
  for(const q of pool.queries){
-  if(Object.values(byQuery.get(q.id)||{}).some(g=>g>0)&&!Array.isArray(pool.rankings[q.id]))fail('Missing ranking for query '+q.id+' from '+pool.ranking_provider);
+  if(Object.values(byQuery.get(q.id)||{}).some(g=>g>0)){
+   for(const provider of new Set([pool.ranking_provider,...Object.keys(rankingsByProvider)]))if(!Array.isArray(rankingsByProvider[provider]?.[q.id]))fail('Missing ranking for query '+q.id+' from '+provider);
+  }
  }
  return pool;
 }

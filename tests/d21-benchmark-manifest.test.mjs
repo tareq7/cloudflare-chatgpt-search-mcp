@@ -356,3 +356,49 @@ test('D21: ingest rejects a missing ranking for a positively judged query',()=>{
  const r=mutateReplay(r=>{r.records=r.records.filter(x=>!(x.provider===r.ranking_provider&&x.query_id==='d21-en-dev-01'));});
  assert.throws(()=>ingestReplay(manifest,r),/Missing ranking/);
 });
+
+test('D21: unknown keys cannot leak retained Brave content into validation errors',()=>{
+ const secret='https://secret.example.net/result-content';
+ for(const edit of [
+  r=>{r.records.find(x=>x.provider==='brave')[secret]=true;},
+  r=>{r.records.find(x=>x.provider==='brave').aggregate[secret]=true;},
+ ]){
+  assert.throws(()=>ingestReplay(manifest,mutateReplay(edit)),e=>!e.message.includes(secret)&&/unknown|aggregate/i.test(e.message));
+ }
+});
+test('D21: unverified human provenance is refused regardless of declared replay origin',()=>{
+ for(const origin of ['synthetic_fixture','recorded']){
+  const r=mutateReplay(r=>{r.origin=origin;r.judgment_origin='independent_human';r.assessors.forEach(a=>{a.kind='human';a.independent=true;});});
+  assert.throws(()=>ingestReplay(manifest,r),/provenance|human/i);
+ }
+});
+test('D21: ranked providers must all cover positively judged queries',()=>{
+ const r=mutateReplay(r=>{r.records=r.records.filter(x=>!(x.provider==='jina'&&x.query_id==='d21-en-dev-01'));});
+ assert.throws(()=>ingestReplay(manifest,r),/Missing ranking/);
+});
+test('D21: empty rankings represent valid zero-result responses',async()=>{
+ const r=mutateReplay(r=>{r.records.find(x=>x.provider==='tavily'&&x.query_id==='d21-en-dev-01').ranking=[];});
+ const p=ingestReplay(manifest,r);const report=await evaluatePool(p,q=>p.rankings[q.id]);
+ assert.equal(report.queries.find(q=>q.id==='d21-en-dev-01').ndcg_at_k,0);
+});
+test('D21: query versions bind to the approved query set even after rehashing',()=>{
+ assert.throws(()=>validateManifest(mutateManifest(m=>{m.queries[0].query+=' genuinely different content';})),/version|approved query/i);
+});
+test('D21: judgments require valid canonical HTTP URLs, not object keys or prose',()=>{
+ for(const value of ['__proto__','the relevant page','https://USER:PASS@example.org/x','https://example.org']){
+  const r=mutateReplay(r=>{r.judgments[0].document=value;});
+  assert.throws(()=>ingestReplay(manifest,r),/URL/);
+ }
+});
+test('D21: CLI cannot overwrite either input through a direct or aliased output path',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'d21-input-'));
+ try{
+  const rp=join(dir,'replay.json'),mp=join(dir,'manifest.json');
+  const raw=JSON.stringify(replayFixture),mraw=JSON.stringify(manifest);
+  writeFileSync(rp,raw);writeFileSync(mp,mraw);
+  for(const op of [rp,mp,join(dir,'.','replay.json')]){
+   const res=run(['--replay',rp,'--manifest',mp,'--output',op]);
+   assert.notEqual(res.status,0);assert.equal(readFileSync(rp,'utf8'),raw);assert.equal(readFileSync(mp,'utf8'),mraw);
+  }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

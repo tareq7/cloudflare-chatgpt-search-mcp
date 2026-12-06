@@ -10,6 +10,8 @@ import {normalizeQuery,splitContamination} from './judgments.mjs';
 import {stableJson,sha256} from './replay.mjs';
 
 export const D21_BENCHMARK='d21-portable';
+// An approved version binds the ordered query set independently of budget edits.
+const APPROVED_QUERY_SETS=Object.freeze({1:'5dd4de9f2581cf5774257e49ae3cc5799967a457f342a74d7000185190448650'});
 export const D21_LANGUAGES=Object.freeze(['en','ar','fr']);
 export const D21_SPLITS=Object.freeze(['dev','holdout']);
 export const D21_PER_CELL=5;
@@ -37,7 +39,7 @@ const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 // Rejects keys outside the allowed list. Names only the key, never its value.
 export function strictKeys(value,allowed,where,fail){
  if(!isObject(value))fail(where+' must be an object');
- for(const k of Object.keys(value))if(!allowed.includes(k))fail(where+' has unknown key "'+k+'"');
+ for(const k of Object.keys(value))if(!allowed.includes(k))fail(where+' has an unknown key');
 }
 const text=(v,name,fail,max=4000)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail(name+' must be a non-empty string');return v;};
 
@@ -94,6 +96,7 @@ export function validateManifest(m){
   if(!id||id[1]!==q.language||id[2]!==q.split)fail('query id '+q.id+' must be d21-<language>-<split>-<nn> and match its language and split');
  }
  if(typeof m.content_sha256!=='string'||m.content_sha256!==manifestHash(m))fail('content_sha256 does not match the manifest content');
+ if(!Object.hasOwn(APPROVED_QUERY_SETS,m.version)||sha256(stableJson(m.queries))!==APPROVED_QUERY_SETS[m.version])fail('version does not identify an approved query set');
  return {manifest:m,queries};
 }
 

@@ -8,7 +8,8 @@
 // the holdout split; without it holdout records are refused. The output scores
 // with judged-pool.mjs --pool. Format and rules: docs/benchmarks.md (D21).
 import {parseArgs} from 'node:util';
-import {readFileSync} from 'node:fs';
+import {readFileSync,realpathSync,statSync,existsSync} from 'node:fs';
+import {resolve,dirname,basename,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {writeFileAtomic} from '../lib/atomic-write.mjs';
 import {validateManifest,D21_LANGUAGES,D21_SPLITS} from '../lib/benchmark-manifest.mjs';
@@ -35,7 +36,16 @@ try{
   const pool=ingestReplay(manifest,replay.data,{splits:values.holdout?['dev','holdout']:['dev']});
   pool.replay_sha256=sha256(replay.bytes);
   const output=JSON.stringify(pool,null,1)+'\n';
-  if(values.output)writeFileAtomic(values.output,output);
+  if(values.output){
+   const target=resolve(values.output);
+   const canonical=existsSync(target)?realpathSync(target):join(realpathSync(dirname(target)),basename(target));
+   for(const input of [manifestPath,values.replay]){
+    const source=realpathSync(input);
+    const sameFile=existsSync(target)&&statSync(target).dev===statSync(source).dev&&statSync(target).ino===statSync(source).ino;
+    if(canonical===source||sameFile)throw new Error('Output must not overwrite either input file');
+   }
+   writeFileAtomic(values.output,output);
+  }
   process.stdout.write(output);
  }
 }catch(e){process.stderr.write(e.message+'\n');process.exitCode=1;}
