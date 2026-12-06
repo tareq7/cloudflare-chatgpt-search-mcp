@@ -56,7 +56,7 @@ export function lexicalScoreVariant(r,query,lex=DEFAULT_LEXICAL){
 // 1/(k+i+1), L = max lexical score over the lists. BASE_CONFIG is the code at
 // 48926db and never changes; CURRENT_CONFIG is what src implements.
 export const BASE_CONFIG=Object.freeze({k:60,a:0.45,b:0.70,tau:1,lexical:DEFAULT_LEXICAL});
-export const CURRENT_CONFIG=Object.freeze({...BASE_CONFIG,tau:0.3});
+export const CURRENT_CONFIG=BASE_CONFIG;
 const byProviderQuery=(a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query);
 // url -> {url, ranks (one position per provider list), L}; same row filtering as mergeEvidence.
 export function mergeEntries(groups,lex=DEFAULT_LEXICAL,{maxChars=1500}={}){
