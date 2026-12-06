@@ -35,6 +35,8 @@ jobs:
         run: node scripts/relevance-benchmark.mjs --check
       - name: Deterministic telemetry replay
         run: node scripts/benchmarks/telemetry-replay.mjs --check
+      - name: Source-choice benchmark (which sources search_and_verify reads first)
+        run: node scripts/benchmarks/source-choice.mjs --check
       - name: Regression tests
         run: npm test
       - name: Runtime tests

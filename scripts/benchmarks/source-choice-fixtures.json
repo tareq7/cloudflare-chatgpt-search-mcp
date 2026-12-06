@@ -1,0 +1,311 @@
+{
+ "benchmark": "source-choice",
+ "version": 1,
+ "judgment_origin": "hand-labeled synthetic candidate lists written by the benchmark author",
+ "labels": {
+  "primary": "the organisation that owns the fact, standard, rule or data, or its official publication",
+  "secondary": "a reputable third party reporting or explaining it (encyclopedia, news, reference site)",
+  "copy": "a scraper, SEO page or lookalike domain repeating others' content"
+ },
+ "limitations": [
+  "Candidate lists are written by hand to resemble search results; they are not captured provider output.",
+  "Written by the same author as the selection heuristic (src/research/source-priority.js); it is a regression test, not an accuracy estimate.",
+  "Some cases deliberately name authorities outside the heuristic's curated domain list, so misses there are expected."
+ ],
+ "ordering": "Candidates are in a plausible search order. In the cases where the first byte of SHA-256(\"source-choice-order:\"+id) is divisible by 3, the first primary source is listed first, as search engines often rank official pages first; elsewhere a secondary or copy page is first.",
+ "cases": [
+  {"id":"en-iana-reserved","language":"en","category":"standards","query":"IANA reserved domains example.com documentation","candidates":[
+   {"url":"https://dev.universitario.pe/iana-example-com-reserved-domain-documentation-wek5.html","title":"IANA example.com reserved domain documentation","content":"example.com is reserved by IANA for use in documentation. Reserved domains explained.","label":"copy"},
+   {"url":"https://en.wikipedia.org/wiki/Example.com","title":"example.com - Wikipedia","content":"example.com is a domain name reserved for documentation by IANA, as described in RFC 2606.","label":"secondary"},
+   {"url":"https://www.iana.org/help/example-domains","title":"Example Domains","content":"As described in RFC 2606 and RFC 6761, a number of domains such as example.com are reserved for documentation purposes.","label":"primary"},
+   {"url":"https://www.rfc-editor.org/rfc/rfc2606","title":"RFC 2606: Reserved Top Level DNS Names","content":"Second level domain names example.com, example.net and example.org are reserved by IANA for documentation.","label":"primary"}
+  ]},
+  {"id":"en-rfc9110-status","language":"en","category":"standards","query":"RFC 9110 HTTP semantics status codes","candidates":[
+   {"url":"https://developer.mozilla.org/en-US/docs/Web/HTTP/Status","title":"HTTP response status codes - HTTP | MDN","content":"HTTP response status codes indicate whether a request completed. Defined in RFC 9110 HTTP Semantics.","label":"secondary"},
+   {"url":"https://www.http-status-codes-guide.com/rfc-9110-http-semantics-status-codes","title":"RFC 9110 HTTP semantics status codes guide","content":"A full guide to RFC 9110 HTTP semantics and every status code.","label":"copy"},
+   {"url":"https://httpwg.org/specs/rfc9110.html","title":"RFC 9110 - HTTP Semantics","content":"This document describes the overall architecture of HTTP, its semantics and status codes.","label":"primary"},
+   {"url":"https://www.rfc-editor.org/rfc/rfc9110.html","title":"RFC 9110: HTTP Semantics","content":"The status code of a response is a three-digit integer code that describes the result of the request. HTTP semantics.","label":"primary"}
+  ]},
+  {"id":"en-wcag22","language":"en","category":"standards","query":"W3C WCAG 2.2 success criteria","candidates":[
+   {"url":"https://www.w3.org/TR/WCAG22/","title":"Web Content Accessibility Guidelines (WCAG) 2.2","content":"WCAG 2.2 covers recommendations for making web content more accessible. Success criteria are testable statements.","label":"primary"},
+   {"url":"https://www.wcag-checklist-blog.com/wcag-2-2","title":"WCAG 2.2 checklist","content":"Our checklist of the new WCAG 2.2 success criteria for designers.","label":"secondary"},
+   {"url":"https://w3c-wcag-guide.com/success-criteria","title":"W3C WCAG 2.2 success criteria","content":"All W3C WCAG 2.2 success criteria listed.","label":"copy"},
+   {"url":"https://en.wikipedia.org/wiki/Web_Content_Accessibility_Guidelines","title":"Web Content Accessibility Guidelines - Wikipedia","content":"WCAG 2.2 was published by the W3C in October 2023 with nine new success criteria.","label":"secondary"}
+  ]},
+  {"id":"en-apple-10k","language":"en","category":"company","query":"Apple 10-K 2025 annual report net sales","candidates":[
+   {"url":"https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm","title":"aapl-20250927 10-K","content":"Apple Inc. Form 10-K annual report for the fiscal year ended September 27, 2025. Total net sales.","label":"primary"},
+   {"url":"https://www.macrotrends.net/stocks/charts/AAPL/apple/revenue","title":"Apple Revenue 2011-2025 | AAPL","content":"Apple annual revenue and net sales for 2025 from the 10-K.","label":"secondary"},
+   {"url":"https://stockanalysis.com/stocks/aapl/financials/","title":"Apple (AAPL) Financial Statements","content":"Apple annual report figures: net sales 2025, income statement.","label":"secondary"},
+   {"url":"https://investor.apple.com/sec-filings/default.aspx","title":"SEC Filings - Apple Investor Relations","content":"Apple annual report on Form 10-K for 2025 and other filings.","label":"primary"}
+  ]},
+  {"id":"en-msft-10k","language":"en","category":"company","query":"Microsoft 10-K fiscal 2025 revenue","candidates":[
+   {"url":"https://www.cnbc.com/2025/07/30/microsoft-msft-q4-earnings-report-2025.html","title":"Microsoft earnings: fiscal 2025 revenue beats","content":"Microsoft reported fiscal 2025 revenue of $281.7 billion.","label":"secondary"},
+   {"url":"https://www.microsoft.com/en-us/investor/sec-filings","title":"SEC filings - Microsoft Investor Relations","content":"Microsoft annual report Form 10-K for fiscal year 2025 with revenue by segment.","label":"primary"},
+   {"url":"https://www.sec.gov/Archives/edgar/data/789019/000095017025100235/msft-20250630.htm","title":"msft-20250630 10-K","content":"Microsoft Corporation Form 10-K fiscal year ended June 30, 2025. Revenue increased.","label":"primary"}
+  ]},
+  {"id":"en-log4shell","language":"en","category":"security","query":"CVE-2021-44228 log4j vulnerability details","candidates":[
+   {"url":"https://www.log4j-cve-2021-44228.com/cve-2021-44228-log4j-vulnerability-details","title":"CVE-2021-44228 log4j vulnerability details","content":"Everything about CVE-2021-44228 the log4j vulnerability details and fixes.","label":"copy"},
+   {"url":"https://www.securityblog.example-news.com/log4shell-explained","title":"Log4Shell explained","content":"The log4j vulnerability CVE-2021-44228 allows remote code execution.","label":"secondary"},
+   {"url":"https://nvd.nist.gov/vuln/detail/CVE-2021-44228","title":"NVD - CVE-2021-44228","content":"Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints. CVE-2021-44228 vulnerability details.","label":"primary"},
+   {"url":"https://logging.apache.org/log4j/2.x/security.html","title":"Log4j Security Vulnerabilities","content":"Fixed in Log4j 2.15.0: CVE-2021-44228 remote code execution vulnerability details.","label":"primary"}
+  ]},
+  {"id":"en-who-malaria","language":"en","category":"health","query":"WHO world malaria report 2024","candidates":[
+   {"url":"https://www.who.int/teams/global-malaria-programme/reports/world-malaria-report-2024","title":"World malaria report 2024","content":"The world malaria report 2024 provides a comprehensive update on malaria control and elimination.","label":"primary"},
+   {"url":"https://www.reuters.com/world/malaria-cases-2024","title":"Malaria cases rose in 2024, WHO says","content":"The WHO world malaria report 2024 estimated 263 million cases.","label":"secondary"},
+   {"url":"https://en.wikipedia.org/wiki/Malaria","title":"Malaria - Wikipedia","content":"According to the WHO world malaria report, there were 263 million cases in 2023.","label":"secondary"}
+  ]},
+  {"id":"en-worldbank-gdp","language":"en","category":"statistics","query":"World Bank GDP Saudi Arabia indicator","candidates":[
+   {"url":"https://tradingeconomics.com/saudi-arabia/gdp","title":"Saudi Arabia GDP","content":"The GDP value of Saudi Arabia was 1,067 billion US dollars according to World Bank data.","label":"secondary"},
+   {"url":"https://www.statista.com/statistics/268059/gross-domestic-product-gdp-in-saudi-arabia/","title":"Saudi Arabia: GDP 2030","content":"Gross domestic product of Saudi Arabia in current prices.","label":"secondary"},
+   {"url":"https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=SA","title":"GDP (current US$) - Saudi Arabia | Data","content":"GDP (current US$) - Saudi Arabia from World Bank national accounts data. Indicator NY.GDP.MKTP.CD.","label":"primary"}
+  ]},
+  {"id":"en-oecd-unemployment","language":"en","category":"statistics","query":"OECD unemployment rate statistics 2025","candidates":[
+   {"url":"https://oecd-statistics.net/unemployment-rate-2025","title":"OECD unemployment rate statistics 2025","content":"OECD unemployment rate statistics 2025 by country.","label":"copy"},
+   {"url":"https://tradingeconomics.com/oecd/unemployment-rate","title":"OECD Unemployment Rate","content":"Unemployment rate in the OECD area was 4.9 percent in 2025.","label":"secondary"},
+   {"url":"https://www.oecd.org/en/data/indicators/unemployment-rate.html","title":"Unemployment rate | OECD","content":"The unemployment rate is the number of unemployed people as a share of the labour force. OECD statistics 2025.","label":"primary"}
+  ]},
+  {"id":"en-fedreg-ai","language":"en","category":"legal","query":"Federal Register proposed rule AI disclosure","candidates":[
+   {"url":"https://www.federalregister.gov/documents/2025/03/04/2025-03412/artificial-intelligence-disclosure","title":"Artificial Intelligence Disclosure","content":"Proposed rule. This document proposes AI disclosure requirements. Federal Register.","label":"primary"},
+   {"url":"https://www.lawfirm-insights.com/ai-disclosure-proposed-rule","title":"New proposed rule on AI disclosure","content":"Agencies published a proposed rule on AI disclosure in the Federal Register.","label":"secondary"},
+   {"url":"https://www.regulations.gov/document/FTC-2025-0012-0001","title":"Regulations.gov: AI disclosure proposed rule","content":"Proposed rule on AI disclosure open for comment, published in the Federal Register.","label":"primary"}
+  ]},
+  {"id":"en-python313","language":"en","category":"technical","query":"Python 3.13 release notes what's new","candidates":[
+   {"url":"https://realpython.com/python313-new-features/","title":"Python 3.13: Cool New Features","content":"Python 3.13 release brings a new REPL and experimental free threading.","label":"secondary"},
+   {"url":"https://docs.python.org/3/whatsnew/3.13.html","title":"What's New In Python 3.13","content":"This article explains the new features in Python 3.13 compared to 3.12. Release notes.","label":"primary"},
+   {"url":"https://www.python313-release-notes.com/","title":"Python 3.13 release notes","content":"Python 3.13 release notes what's new summary.","label":"copy"}
+  ]},
+  {"id":"en-npm-lodash","language":"en","category":"technical","query":"npm lodash package versions","candidates":[
+   {"url":"https://snyk.io/advisor/npm-package/lodash","title":"lodash - npm package health","content":"lodash npm package versions, popularity and security.","label":"secondary"},
+   {"url":"https://www.npmjs.com/package/lodash?activeTab=versions","title":"lodash - npm","content":"Lodash modular utilities. Versions of the lodash package published to npm.","label":"primary"},
+   {"url":"https://github.com/lodash/lodash","title":"lodash/lodash: A modern JavaScript utility library","content":"Lodash package source code and release versions.","label":"primary"}
+  ]},
+  {"id":"en-node22-lts","language":"en","category":"technical","query":"Node.js 22 release schedule LTS","candidates":[
+   {"url":"https://endoflife.date/nodejs","title":"Node.js | endoflife.date","content":"Node.js 22 LTS release schedule and end of life dates.","label":"secondary"},
+   {"url":"https://nodejs.org/en/about/previous-releases","title":"Node.js Releases","content":"Node.js 22 entered LTS. Release schedule for major Node.js versions.","label":"primary"},
+   {"url":"https://github.com/nodejs/release","title":"nodejs/release: Node.js Release Working Group","content":"Release schedule for Node.js 22 LTS and other release lines.","label":"primary"}
+  ]},
+  {"id":"en-k8s-deprecation","language":"en","category":"technical","query":"Kubernetes 1.31 deprecation API removal","candidates":[
+   {"url":"https://www.cloudvendor-docs.example-cloud.com/kubernetes-131","title":"Upgrading to Kubernetes 1.31","content":"What the Kubernetes 1.31 deprecation and API removal mean for your clusters.","label":"secondary"},
+   {"url":"https://kubernetes.io/docs/reference/using-api/deprecation-guide/","title":"Deprecated API Migration Guide","content":"Kubernetes API removal and deprecation guide by release, including 1.31.","label":"primary"},
+   {"url":"https://www.devops-weekly.com/k8s-1-31","title":"Kubernetes 1.31 is out","content":"Kubernetes 1.31 deprecation notes and API removal list.","label":"secondary"}
+  ]},
+  {"id":"en-cf-workers-cpu","language":"en","category":"technical","query":"Cloudflare Workers free plan CPU time limit","candidates":[
+   {"url":"https://developers.cloudflare.com/workers/platform/limits/","title":"Limits - Cloudflare Workers docs","content":"Workers Free plan: CPU time 10 ms per request. CPU time limit by plan.","label":"primary"},
+   {"url":"https://stackoverflow.com/questions/7123456/cloudflare-workers-cpu-limit","title":"Cloudflare Workers CPU time limit exceeded","content":"On the free plan Cloudflare Workers have a CPU time limit of 10 ms.","label":"secondary"},
+   {"url":"https://community.cloudflare.com/t/workers-cpu-time-limit/123456","title":"Workers CPU time limit on free plan","content":"Is the CPU time limit on the free plan 10 ms for Cloudflare Workers?","label":"secondary"}
+  ]},
+  {"id":"en-boe-rate","language":"en","category":"finance","query":"Bank of England base rate decision","candidates":[
+   {"url":"https://www.bbc.co.uk/news/business-interest-rates","title":"Bank of England holds interest rates","content":"The Bank of England kept the base rate at 4% in its latest decision.","label":"secondary"},
+   {"url":"https://www.reuters.com/markets/europe/bank-england-rate-decision","title":"Bank of England rate decision","content":"Bank of England base rate decision: policymakers voted 5-4.","label":"secondary"},
+   {"url":"https://www.bankofengland.co.uk/monetary-policy/the-interest-rate-bank-rate","title":"Interest rates and Bank Rate","content":"Bank Rate is the Bank of England base rate. Our latest decision on Bank Rate.","label":"primary"}
+  ]},
+  {"id":"en-ecb-rate","language":"en","category":"finance","query":"ECB monetary policy decision deposit facility rate","candidates":[
+   {"url":"https://www.ft.com/content/ecb-rate-decision","title":"ECB cuts rates","content":"The ECB monetary policy decision lowered the deposit facility rate.","label":"secondary"},
+   {"url":"https://www.reuters.com/markets/europe/ecb-decision","title":"ECB holds deposit rate","content":"ECB monetary policy decision keeps the deposit facility rate at 2%.","label":"secondary"},
+   {"url":"https://www.ecb.europa.eu/press/pr/date/2025/html/ecb.mp250605.en.html","title":"Monetary policy decisions","content":"The Governing Council decided to lower the deposit facility rate. ECB monetary policy decision.","label":"primary"}
+  ]},
+  {"id":"en-nist-fips203","language":"en","category":"security","query":"NIST post-quantum cryptography standard FIPS 203","candidates":[
+   {"url":"https://fips-203-ml-kem-standard-explained.com/nist-post-quantum-cryptography-standard-fips-203","title":"NIST post-quantum cryptography standard FIPS 203","content":"NIST post-quantum cryptography standard FIPS 203 explained.","label":"copy"},
+   {"url":"https://en.wikipedia.org/wiki/Kyber","title":"Kyber - Wikipedia","content":"Kyber was standardized by NIST as FIPS 203 (ML-KEM), a post-quantum cryptography standard.","label":"secondary"},
+   {"url":"https://csrc.nist.gov/pubs/fips/203/final","title":"FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard","content":"FIPS 203 specifies ML-KEM, a post-quantum cryptography key-encapsulation standard. NIST.","label":"primary"}
+  ]},
+  {"id":"en-gdpr-art17","language":"en","category":"legal","query":"GDPR article 17 right to erasure text","candidates":[
+   {"url":"https://gdpr.eu/right-to-be-forgotten/","title":"Everything you need to know about the right to be forgotten","content":"GDPR article 17 right to erasure, also called the right to be forgotten.","label":"secondary"},
+   {"url":"https://gdpr-info.eu/art-17-gdpr/","title":"Art. 17 GDPR - Right to erasure","content":"Article 17 GDPR text: the data subject shall have the right to erasure.","label":"secondary"},
+   {"url":"https://eur-lex.europa.eu/eli/reg/2016/679/oj","title":"Regulation (EU) 2016/679 (General Data Protection Regulation)","content":"Article 17 Right to erasure ('right to be forgotten'). Official text of the GDPR.","label":"primary"}
+  ]},
+  {"id":"en-companies-house","language":"en","category":"government","query":"UK Companies House annual accounts filing deadline","candidates":[
+   {"url":"https://www.gov.uk/annual-accounts/deadlines-for-filing-accounts","title":"Prepare annual accounts for a private limited company: Deadlines","content":"Deadline for filing your annual accounts with Companies House is usually 9 months after year end.","label":"primary"},
+   {"url":"https://www.accountancy-hub.example-uk.com/companies-house-deadlines","title":"Companies House deadlines","content":"When is your Companies House annual accounts filing deadline?","label":"secondary"}
+  ]},
+  {"id":"en-arxiv-attention","language":"en","category":"academic","query":"arXiv attention is all you need paper","candidates":[
+   {"url":"https://medium.com/@writer/attention-is-all-you-need-explained","title":"Attention Is All You Need explained","content":"A walkthrough of the attention is all you need paper.","label":"secondary"},
+   {"url":"https://paperswithcode.com/paper/attention-is-all-you-need","title":"Attention Is All You Need | Papers With Code","content":"Attention is all you need paper with code and results.","label":"secondary"},
+   {"url":"https://arxiv.org/abs/1706.03762","title":"[1706.03762] Attention Is All You Need","content":"We propose a new simple network architecture, the Transformer, based solely on attention mechanisms. arXiv paper.","label":"primary"}
+  ]},
+  {"id":"en-pubmed-metformin","language":"en","category":"academic","query":"PubMed metformin cardiovascular outcomes trial","candidates":[
+   {"url":"https://www.healthline.com/health/metformin-heart","title":"Metformin and heart health","content":"Metformin cardiovascular outcomes from trial data explained.","label":"secondary"},
+   {"url":"https://pubmed.ncbi.nlm.nih.gov/9742976/","title":"Effect of intensive blood-glucose control with metformin (UKPDS 34) - PubMed","content":"Metformin trial: cardiovascular outcomes in overweight patients with type 2 diabetes.","label":"primary"},
+   {"url":"https://www.medicalnews.example-press.com/metformin-trial","title":"Metformin trial results","content":"New metformin cardiovascular outcomes trial results published.","label":"secondary"}
+  ]},
+  {"id":"en-doi-deeplearning","language":"en","category":"academic","query":"DOI 10.1038/nature14539 deep learning LeCun","candidates":[
+   {"url":"https://www.researchgate.net/publication/277411157_Deep_Learning","title":"(PDF) Deep learning","content":"Deep learning by LeCun, Bengio and Hinton. DOI 10.1038/nature14539.","label":"copy"},
+   {"url":"https://www.nature.com/articles/nature14539","title":"Deep learning | Nature","content":"Deep learning allows computational models composed of multiple processing layers. LeCun, Bengio, Hinton.","label":"primary"},
+   {"url":"https://doi.org/10.1038/nature14539","title":"Deep learning","content":"DOI 10.1038/nature14539 resolves to Deep learning by LeCun et al.","label":"primary"}
+  ]},
+  {"id":"en-sec-efts","language":"en","category":"government","query":"SEC EDGAR full text search FAQ","candidates":[
+   {"url":"https://www.edgar-tools-blog.com/full-text-search","title":"Using EDGAR full text search","content":"How to use SEC EDGAR full text search: a FAQ.","label":"secondary"},
+   {"url":"https://www.sec.gov/edgar/search/efts-faq.html","title":"EDGAR Full Text Search FAQ","content":"Full text search lets you search the full text of EDGAR filings since 2001. FAQ.","label":"primary"}
+  ]},
+  {"id":"en-unicode-emoji","language":"en","category":"standards","query":"Unicode 16.0 emoji list","candidates":[
+   {"url":"https://emojipedia.org/unicode-16.0","title":"Unicode 16.0 emoji list","content":"Emoji list for Unicode 16.0 with images.","label":"secondary"},
+   {"url":"https://unicode-emoji-list.net/16-0","title":"Unicode 16.0 emoji list","content":"Unicode 16.0 emoji list copy and paste.","label":"copy"},
+   {"url":"https://unicode.org/emoji/charts/emoji-list.html","title":"Emoji List, v16.0","content":"Full emoji list for Unicode emoji version 16.0.","label":"primary"}
+  ]},
+  {"id":"en-ecmascript-grouping","language":"en","category":"standards","query":"ECMAScript 2025 specification Object.groupBy","candidates":[
+   {"url":"https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/groupBy","title":"Object.groupBy() - JavaScript | MDN","content":"Object.groupBy groups elements; ECMAScript 2025 specification.","label":"secondary"},
+   {"url":"https://www.js-tips-daily.com/object-groupby","title":"Object.groupBy is here","content":"ECMAScript 2025 brings Object.groupBy to the specification.","label":"secondary"},
+   {"url":"https://tc39.es/ecma262/2025/","title":"ECMAScript 2025 Language Specification","content":"ECMA-262 ECMAScript 2025 specification. Object.groupBy ( items, callbackfn ).","label":"primary"}
+  ]},
+  {"id":"en-iso8601","language":"en","category":"standards","query":"ISO 8601 date and time format standard","candidates":[
+   {"url":"https://iso8601-date-format.com/iso-8601-date-time-format-standard","title":"ISO 8601 date and time format standard","content":"ISO 8601 date and time format standard explained.","label":"copy"},
+   {"url":"https://en.wikipedia.org/wiki/ISO_8601","title":"ISO 8601 - Wikipedia","content":"ISO 8601 is an international standard for date and time format.","label":"secondary"},
+   {"url":"https://www.iso.org/iso-8601-date-and-time-format.html","title":"ISO 8601 — Date and time format","content":"ISO 8601 standard for date and time format, an international standard by ISO.","label":"primary"}
+  ]},
+  {"id":"en-tesla-deliveries","language":"en","category":"company","query":"Tesla Q3 2025 vehicle deliveries press release","candidates":[
+   {"url":"https://electrek.co/2025/10/02/tesla-q3-2025-deliveries/","title":"Tesla Q3 2025 deliveries beat estimates","content":"Tesla Q3 2025 vehicle deliveries reached 497,099.","label":"secondary"},
+   {"url":"https://www.reuters.com/business/autos-transportation/tesla-q3-deliveries","title":"Tesla deliveries jump","content":"Tesla Q3 2025 vehicle deliveries rose 7%.","label":"secondary"},
+   {"url":"https://ir.tesla.com/press-release/tesla-third-quarter-2025-production-deliveries","title":"Tesla Third Quarter 2025 Production, Deliveries & Deployments","content":"Tesla press release: in Q3 2025 we delivered 497,099 vehicles.","label":"primary"}
+  ]},
+  {"id":"en-mdn-abort","language":"en","category":"technical","query":"MDN fetch AbortController signal","candidates":[
+   {"url":"https://developer.mozilla.org/en-US/docs/Web/API/AbortController","title":"AbortController - Web APIs | MDN","content":"The AbortController interface lets you abort fetch requests with its signal.","label":"primary"},
+   {"url":"https://stackoverflow.com/questions/31061838/how-do-i-cancel-an-http-fetch-request","title":"How do I cancel an HTTP fetch() request?","content":"Use an AbortController and pass its signal to fetch.","label":"secondary"},
+   {"url":"https://www.w3schools.com/jsref/api_fetch.asp","title":"JavaScript fetch API","content":"fetch with an AbortController signal example.","label":"secondary"}
+  ]},
+  {"id":"en-cdc-measles","language":"en","category":"health","query":"CDC measles cases 2025 United States","candidates":[
+   {"url":"https://www.nbcnews.com/health/measles-cases-2025","title":"Measles cases in 2025 hit record","content":"The CDC reported measles cases in 2025 in the United States.","label":"secondary"},
+   {"url":"https://www.cdc.gov/measles/data-research/index.html","title":"Measles Cases and Outbreaks | CDC","content":"Measles cases in the United States in 2025, updated weekly by CDC.","label":"primary"},
+   {"url":"https://en.wikipedia.org/wiki/2025_United_States_measles_outbreak","title":"2025 United States measles outbreak","content":"Measles cases in the United States in 2025 according to the CDC.","label":"secondary"}
+  ]},
+  {"id":"ar-saudi-inflation","language":"ar","category":"statistics","query":"معدل التضخم في السعودية الهيئة العامة للإحصاء 2025","candidates":[
+   {"url":"https://www.stats.gov.sa/ar/statistics-tabs/inflation","title":"الرقم القياسي لأسعار المستهلك - الهيئة العامة للإحصاء","content":"تنشر الهيئة العامة للإحصاء معدل التضخم في السعودية شهريا لعام 2025.","label":"primary"},
+   {"url":"https://www.argaam.com/ar/article/articledetail/id/1800000","title":"التضخم في السعودية يسجل 2.3%","content":"أعلنت الهيئة العامة للإحصاء معدل التضخم في السعودية لعام 2025.","label":"secondary"},
+   {"url":"https://inflation-saudi-stats.com/saudi-inflation-2025","title":"معدل التضخم في السعودية 2025","content":"معدل التضخم في السعودية 2025 الهيئة العامة للإحصاء.","label":"copy"}
+  ]},
+  {"id":"ar-saudi-labor-77","language":"ar","category":"legal","query":"نظام العمل السعودي المادة 77","candidates":[
+   {"url":"https://laws.boe.gov.sa/BoeLaws/Laws/LawDetails/08381293-6388-48e2-8ad2-a9a700f2aa94/1","title":"نظام العمل - هيئة الخبراء بمجلس الوزراء","content":"نظام العمل السعودي: المادة السابعة والسبعون (77) إذا أنهي العقد لسبب غير مشروع.","label":"primary"},
+   {"url":"https://www.mohamah.net/law/المادة-77-نظام-العمل","title":"شرح المادة 77 من نظام العمل","content":"شرح المادة 77 من نظام العمل السعودي وتعويض إنهاء العقد.","label":"secondary"},
+   {"url":"https://saudi-labor-law-77.com/المادة-77","title":"نظام العمل السعودي المادة 77","content":"نظام العمل السعودي المادة 77 نص كامل.","label":"copy"},
+   {"url":"https://www.hrsd.gov.sa/ar/labor-law","title":"نظام العمل - وزارة الموارد البشرية","content":"نظام العمل السعودي ولائحته التنفيذية، ومنها المادة 77.","label":"primary"}
+  ]},
+  {"id":"ar-vision2030-health","language":"ar","category":"government","query":"رؤية السعودية 2030 برنامج تحول القطاع الصحي","candidates":[
+   {"url":"https://www.vision2030.gov.sa/ar/explore/programs/health-sector-transformation-program","title":"برنامج تحول القطاع الصحي - رؤية 2030","content":"برنامج تحول القطاع الصحي أحد برامج تحقيق رؤية السعودية 2030.","label":"primary"},
+   {"url":"https://sabq.org/saudia/health-transformation","title":"برنامج تحول القطاع الصحي يحقق مستهدفاته","content":"ضمن رؤية السعودية 2030 يواصل برنامج تحول القطاع الصحي أعماله.","label":"secondary"}
+  ]},
+  {"id":"ar-who-malaria","language":"ar","category":"health","query":"منظمة الصحة العالمية التقرير العالمي عن الملاريا","candidates":[
+   {"url":"https://www.aljazeera.net/health/malaria-report","title":"الصحة العالمية: الملاريا ما تزال تهدد الملايين","content":"قالت منظمة الصحة العالمية في التقرير العالمي عن الملاريا إن الحالات ارتفعت.","label":"secondary"},
+   {"url":"https://who-malaria-ar.com/التقرير-العالمي-عن-الملاريا","title":"التقرير العالمي عن الملاريا","content":"التقرير العالمي عن الملاريا منظمة الصحة العالمية ملخص.","label":"copy"},
+   {"url":"https://www.who.int/ar/news-room/fact-sheets/detail/malaria","title":"الملاريا - منظمة الصحة العالمية","content":"وفقا للتقرير العالمي عن الملاريا الصادر عن منظمة الصحة العالمية، بلغ عدد الحالات 263 مليون حالة.","label":"primary"}
+  ]},
+  {"id":"ar-cbe-rate","language":"ar","category":"finance","query":"البنك المركزي المصري سعر الفائدة","candidates":[
+   {"url":"https://www.cbe.org.eg/ar/monetary-policy","title":"السياسة النقدية - البنك المركزي المصري","content":"قرارات لجنة السياسة النقدية في البنك المركزي المصري بشأن سعر الفائدة.","label":"primary"},
+   {"url":"https://www.youm7.com/story/2025/10/2/البنك-المركزي-سعر-الفائدة","title":"البنك المركزي المصري يثبت سعر الفائدة","content":"قرر البنك المركزي المصري تثبيت سعر الفائدة في اجتماعه الأخير.","label":"secondary"},
+   {"url":"https://www.masrawy.com/news/economy/cbe-rates","title":"سعر الفائدة في البنك المركزي المصري اليوم","content":"تعرف على سعر الفائدة الحالي لدى البنك المركزي المصري.","label":"secondary"}
+  ]},
+  {"id":"ar-uae-cb-rate","language":"ar","category":"finance","query":"مصرف الإمارات المركزي سعر الأساس","candidates":[
+   {"url":"https://www.alkhaleej.ae/economy/central-bank-rate","title":"المركزي الإماراتي يخفض سعر الأساس","content":"خفض مصرف الإمارات المركزي سعر الأساس 25 نقطة.","label":"secondary"},
+   {"url":"https://www.centralbank.ae/ar/our-operations/monetary-policy/","title":"السياسة النقدية - مصرف الإمارات العربية المتحدة المركزي","content":"يعلن مصرف الإمارات المركزي سعر الأساس المطبق على تسهيل الإيداع لليلة واحدة.","label":"primary"}
+  ]},
+  {"id":"ar-cma-offering","language":"ar","category":"legal","query":"هيئة السوق المالية قواعد طرح الأوراق المالية","candidates":[
+   {"url":"https://cma.org.sa/ar/RulesRegulations/Regulations/Pages/default.aspx","title":"اللوائح والقواعد - هيئة السوق المالية","content":"قواعد طرح الأوراق المالية والالتزامات المستمرة الصادرة عن هيئة السوق المالية.","label":"primary"},
+   {"url":"https://cma-saudi-rules.com/قواعد-طرح-الأوراق-المالية","title":"قواعد طرح الأوراق المالية","content":"قواعد طرح الأوراق المالية هيئة السوق المالية ملخص.","label":"copy"},
+   {"url":"https://www.argaam.com/ar/article/cma-offering-rules","title":"هيئة السوق المالية تعدل قواعد الطرح","content":"عدلت هيئة السوق المالية قواعد طرح الأوراق المالية والالتزامات المستمرة.","label":"secondary"}
+  ]},
+  {"id":"ar-moh-flu","language":"ar","category":"health","query":"وزارة الصحة السعودية لقاح الإنفلونزا الموسمية","candidates":[
+   {"url":"https://www.okaz.com.sa/news/local/flu-vaccine","title":"انطلاق حملة لقاح الإنفلونزا","content":"أطلقت وزارة الصحة السعودية حملة لقاح الإنفلونزا الموسمية.","label":"secondary"},
+   {"url":"https://www.moh.gov.sa/awarenessplateform/VariousTopics/Pages/Influenza.aspx","title":"الإنفلونزا الموسمية - وزارة الصحة","content":"توفر وزارة الصحة لقاح الإنفلونزا الموسمية مجانا في المراكز الصحية.","label":"primary"},
+   {"url":"https://sabq.org/saudia/flu-shot","title":"كل ما تريد معرفته عن لقاح الإنفلونزا","content":"لقاح الإنفلونزا الموسمية متاح عبر تطبيق صحتي من وزارة الصحة.","label":"secondary"}
+  ]},
+  {"id":"ar-un-sdg13","language":"ar","category":"intergovernmental","query":"الأمم المتحدة أهداف التنمية المستدامة الهدف 13 العمل المناخي","candidates":[
+   {"url":"https://www.un.org/sustainabledevelopment/ar/climate-change-2/","title":"الهدف 13: العمل المناخي - الأمم المتحدة","content":"أهداف التنمية المستدامة: الهدف 13 اتخاذ إجراءات عاجلة للتصدي لتغير المناخ. العمل المناخي.","label":"primary"},
+   {"url":"https://ar.wikipedia.org/wiki/أهداف_التنمية_المستدامة","title":"أهداف التنمية المستدامة - ويكيبيديا","content":"الهدف 13 من أهداف التنمية المستدامة هو العمل المناخي.","label":"secondary"}
+  ]},
+  {"id":"ar-imf-weo","language":"ar","category":"intergovernmental","query":"صندوق النقد الدولي آفاق الاقتصاد العالمي","candidates":[
+   {"url":"https://aawsat.com/economy/imf-outlook","title":"صندوق النقد يخفض توقعات النمو","content":"خفض صندوق النقد الدولي توقعاته في تقرير آفاق الاقتصاد العالمي.","label":"secondary"},
+   {"url":"https://www.cnbcarabia.com/news/view/imf-weo","title":"آفاق الاقتصاد العالمي: النمو 3%","content":"قال صندوق النقد الدولي في آفاق الاقتصاد العالمي إن النمو سيبلغ 3%.","label":"secondary"},
+   {"url":"https://www.imf.org/ar/Publications/WEO","title":"آفاق الاقتصاد العالمي - صندوق النقد الدولي","content":"تقرير آفاق الاقتصاد العالمي الصادر عن صندوق النقد الدولي.","label":"primary"}
+  ]},
+  {"id":"ar-jordan-constitution","language":"ar","category":"legal","query":"دستور المملكة الأردنية الهاشمية المادة 6","candidates":[
+   {"url":"https://mawdoo3.com/دستور_الأردن","title":"معلومات عن دستور الأردن","content":"المادة 6 من دستور المملكة الأردنية الهاشمية تنص على المساواة.","label":"secondary"},
+   {"url":"https://www.parliament.jo/node/137","title":"الدستور الأردني - مجلس النواب","content":"دستور المملكة الأردنية الهاشمية، المادة 6: الأردنيون أمام القانون سواء.","label":"primary"},
+   {"url":"https://www.lob.gov.jo/?v=1&lang=ar","title":"ديوان التشريع والرأي","content":"نص دستور المملكة الأردنية الهاشمية وتعديلاته، ومنها المادة 6.","label":"primary"}
+  ]},
+  {"id":"ar-nca-ecc","language":"ar","category":"security","query":"الهيئة الوطنية للأمن السيبراني الضوابط الأساسية للأمن السيبراني","candidates":[
+   {"url":"https://www.cyber-blog-ar.com/nca-ecc","title":"شرح الضوابط الأساسية للأمن السيبراني","content":"شرح الضوابط الأساسية للأمن السيبراني الصادرة عن الهيئة الوطنية للأمن السيبراني.","label":"secondary"},
+   {"url":"https://nca.gov.sa/ar/regulatory-documents/controls-list/","title":"الضوابط الأساسية للأمن السيبراني - الهيئة الوطنية للأمن السيبراني","content":"أصدرت الهيئة الوطنية للأمن السيبراني الضوابط الأساسية للأمن السيبراني.","label":"primary"}
+  ]},
+  {"id":"ar-worldbank-egypt","language":"ar","category":"statistics","query":"البنك الدولي الناتج المحلي الإجمالي مصر","candidates":[
+   {"url":"https://data.albankaldawli.org/indicator/NY.GDP.MKTP.CD?locations=EG","title":"إجمالي الناتج المحلي (بالأسعار الجارية للدولار الأمريكي) - مصر | البيانات","content":"بيانات البنك الدولي: الناتج المحلي الإجمالي مصر بالأسعار الجارية.","label":"primary"},
+   {"url":"https://ar.tradingeconomics.com/egypt/gdp","title":"مصر - الناتج المحلي الإجمالي","content":"بلغ الناتج المحلي الإجمالي في مصر 395 مليار دولار حسب البنك الدولي.","label":"secondary"}
+  ]},
+  {"id":"ar-uae-maternity","language":"ar","category":"legal","query":"قانون العمل الإماراتي إجازة الأمومة","candidates":[
+   {"url":"https://www.emaratalyoum.com/local-section/maternity-leave","title":"كم مدة إجازة الأمومة في الإمارات؟","content":"يمنح قانون العمل الإماراتي إجازة الأمومة 60 يوما.","label":"secondary"},
+   {"url":"https://uae-labour-law-maternity.com/قانون-العمل-الإماراتي-إجازة-الأمومة","title":"قانون العمل الإماراتي إجازة الأمومة","content":"قانون العمل الإماراتي إجازة الأمومة كل التفاصيل.","label":"copy"},
+   {"url":"https://www.mohre.gov.ae/ar/laws-and-regulations/laws.aspx","title":"القوانين - وزارة الموارد البشرية والتوطين","content":"قانون العمل الإماراتي: تستحق العاملة إجازة الأمومة مدتها 60 يوما.","label":"primary"}
+  ]},
+  {"id":"ar-wto-trade","language":"ar","category":"intergovernmental","query":"منظمة التجارة العالمية تقرير التجارة العالمية","candidates":[
+   {"url":"https://www.wto.org/arabic/res_a/reser_a/wtr_a.htm","title":"تقرير التجارة العالمية - منظمة التجارة العالمية","content":"تقرير التجارة العالمية السنوي الصادر عن منظمة التجارة العالمية.","label":"primary"},
+   {"url":"https://www.skynewsarabia.com/business/wto-report","title":"منظمة التجارة العالمية تتوقع نمو التجارة","content":"توقعت منظمة التجارة العالمية في تقرير التجارة العالمية نمو التجارة.","label":"secondary"}
+  ]},
+  {"id":"fr-insee-chomage","language":"fr","category":"statistics","query":"taux de chômage INSEE 2025 trimestre","candidates":[
+   {"url":"https://www.lemonde.fr/economie/article/2025/08/14/chomage-insee.html","title":"Le taux de chômage remonte","content":"Selon l'INSEE, le taux de chômage atteint 7,5 % au deuxième trimestre 2025.","label":"secondary"},
+   {"url":"https://taux-chomage-insee.fr/taux-chomage-insee-2025-trimestre","title":"Taux de chômage INSEE 2025 trimestre","content":"Taux de chômage INSEE 2025 trimestre par trimestre.","label":"copy"},
+   {"url":"https://www.insee.fr/fr/statistiques/8400000","title":"Au deuxième trimestre 2025, le taux de chômage - Insee","content":"Au deuxième trimestre 2025, le taux de chômage au sens du BIT est de 7,5 %. Insee.","label":"primary"}
+  ]},
+  {"id":"fr-code-travail-rcc","language":"fr","category":"legal","query":"Code du travail article L1237-19 rupture conventionnelle collective","candidates":[
+   {"url":"https://www.juritravail.com/rupture-conventionnelle-collective","title":"La rupture conventionnelle collective","content":"L'article L1237-19 du Code du travail encadre la rupture conventionnelle collective.","label":"secondary"},
+   {"url":"https://code-du-travail-article-l1237-19.fr/rupture-conventionnelle-collective","title":"Code du travail article L1237-19 rupture conventionnelle collective","content":"Code du travail article L1237-19 rupture conventionnelle collective texte.","label":"copy"},
+   {"url":"https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000036262364","title":"Article L1237-19 - Code du travail - Légifrance","content":"Un accord collectif peut déterminer le contenu d'une rupture conventionnelle collective. Code du travail.","label":"primary"}
+  ]},
+  {"id":"fr-livret-a","language":"fr","category":"finance","query":"Banque de France taux du livret A","candidates":[
+   {"url":"https://www.boursorama.com/patrimoine/livret-a/taux","title":"Taux du livret A en 2025","content":"Le taux du livret A est fixé sur proposition de la Banque de France.","label":"secondary"},
+   {"url":"https://www.banque-france.fr/fr/statistiques/taux-et-cours/taux-reglementes","title":"Taux de l'épargne réglementée - Banque de France","content":"La Banque de France calcule le taux du livret A selon la formule réglementaire.","label":"primary"},
+   {"url":"https://www.service-public.fr/particuliers/vosdroits/F2365","title":"Livret A | Service-Public.fr","content":"Le taux du livret A est de 2,4 % depuis le 1er février 2025.","label":"primary"}
+  ]},
+  {"id":"fr-anssi-passwords","language":"fr","category":"security","query":"ANSSI recommandations mots de passe authentification","candidates":[
+   {"url":"https://cyber.gouv.fr/publications/recommandations-relatives-lauthentification-multifacteur-et-aux-mots-de-passe","title":"Recommandations relatives à l'authentification multifacteur et aux mots de passe | ANSSI","content":"Guide de l'ANSSI : recommandations sur l'authentification et les mots de passe.","label":"primary"},
+   {"url":"https://www.blog-securite.example-fr.com/anssi-mots-de-passe","title":"Les recommandations de l'ANSSI sur les mots de passe","content":"Résumé des recommandations ANSSI sur les mots de passe et l'authentification.","label":"secondary"}
+  ]},
+  {"id":"fr-oms-paludisme","language":"fr","category":"health","query":"OMS rapport sur le paludisme dans le monde 2024","candidates":[
+   {"url":"https://www.who.int/fr/teams/global-malaria-programme/reports/world-malaria-report-2024","title":"Rapport 2024 sur le paludisme dans le monde","content":"L'OMS publie le rapport sur le paludisme dans le monde 2024.","label":"primary"},
+   {"url":"https://www.lemonde.fr/afrique/article/2024/12/11/paludisme-oms.html","title":"Paludisme : l'OMS alerte","content":"Le rapport sur le paludisme dans le monde 2024 de l'OMS recense 263 millions de cas.","label":"secondary"},
+   {"url":"https://oms-paludisme-rapport.com/rapport-paludisme-monde-2024","title":"Rapport sur le paludisme dans le monde 2024","content":"Rapport sur le paludisme dans le monde 2024 OMS résumé.","label":"copy"}
+  ]},
+  {"id":"fr-ai-act","language":"fr","category":"legal","query":"règlement européen intelligence artificielle AI Act texte officiel","candidates":[
+   {"url":"https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32024R1689","title":"Règlement (UE) 2024/1689 établissant des règles harmonisées concernant l'intelligence artificielle","content":"Texte officiel du règlement européen sur l'intelligence artificielle (AI Act).","label":"primary"},
+   {"url":"https://www.blog-ia-droit.fr/ai-act","title":"AI Act : ce que change le règlement","content":"Le règlement européen sur l'intelligence artificielle (AI Act) expliqué.","label":"secondary"},
+   {"url":"https://ai-act-texte-officiel.eu/reglement-intelligence-artificielle","title":"AI Act texte officiel règlement intelligence artificielle","content":"AI Act texte officiel du règlement européen intelligence artificielle.","label":"copy"}
+  ]},
+  {"id":"fr-statcan-ipc","language":"fr","category":"statistics","query":"Statistique Canada indice des prix à la consommation inflation","candidates":[
+   {"url":"https://www150.statcan.gc.ca/n1/dai-quo/ssi/homepage/rel-com/indicator-fra.htm","title":"Indice des prix à la consommation - Statistique Canada","content":"L'indice des prix à la consommation (IPC) publié par Statistique Canada mesure l'inflation.","label":"primary"},
+   {"url":"https://ici.radio-canada.ca/nouvelle/inflation-ipc","title":"L'inflation ralentit au Canada","content":"Selon Statistique Canada, l'indice des prix à la consommation a augmenté de 2 %.","label":"secondary"}
+  ]},
+  {"id":"fr-conseil-constit","language":"fr","category":"legal","query":"Conseil constitutionnel décision réforme des retraites 2023","candidates":[
+   {"url":"https://www.conseil-constitutionnel.fr/decision/2023/2023849DC.htm","title":"Décision n° 2023-849 DC du 14 avril 2023","content":"Décision du Conseil constitutionnel sur la loi de financement rectificative (réforme des retraites 2023).","label":"primary"},
+   {"url":"https://www.lemonde.fr/politique/article/2023/04/14/retraites-conseil-constitutionnel.html","title":"Retraites : le Conseil constitutionnel valide l'essentiel","content":"La décision du Conseil constitutionnel sur la réforme des retraites 2023.","label":"secondary"},
+   {"url":"https://www.vie-publique.fr/loi/287838-reforme-des-retraites-2023","title":"Loi du 14 avril 2023 de financement rectificative (réforme des retraites)","content":"Réforme des retraites 2023 : décision du Conseil constitutionnel du 14 avril.","label":"secondary"}
+  ]},
+  {"id":"fr-impots-date","language":"fr","category":"government","query":"impots.gouv déclaration de revenus date limite 2025","candidates":[
+   {"url":"https://www.impots.gouv.fr/actualite/declaration-des-revenus-2025","title":"Déclaration des revenus 2025 : calendrier | impots.gouv.fr","content":"Date limite de la déclaration de revenus 2025 en ligne selon votre département.","label":"primary"},
+   {"url":"https://date-limite-declaration-impots-2025.fr/declaration-revenus-date-limite-2025","title":"Déclaration de revenus date limite 2025","content":"Déclaration de revenus date limite 2025 par département.","label":"copy"},
+   {"url":"https://www.capital.fr/votre-argent/impots-dates-limites-2025","title":"Impôts 2025 : les dates limites de déclaration","content":"Dates limites de la déclaration de revenus 2025 selon votre département.","label":"secondary"}
+  ]},
+  {"id":"fr-francophonie-rapport","language":"fr","category":"intergovernmental","query":"Organisation internationale de la Francophonie rapport langue française dans le monde","candidates":[
+   {"url":"https://www.lefigaro.fr/langue-francaise/rapport-oif","title":"321 millions de francophones","content":"Le rapport de l'Organisation internationale de la Francophonie sur la langue française dans le monde.","label":"secondary"},
+   {"url":"https://www.francophonie.org/la-langue-francaise-dans-le-monde-305","title":"La langue française dans le monde | Organisation internationale de la Francophonie","content":"Rapport de l'Organisation internationale de la Francophonie sur la langue française dans le monde.","label":"primary"}
+  ]},
+  {"id":"fr-banquemondiale-maroc","language":"fr","category":"statistics","query":"Banque mondiale PIB Maroc données","candidates":[
+   {"url":"https://fr.tradingeconomics.com/morocco/gdp","title":"Maroc - PIB","content":"Le PIB du Maroc selon les données de la Banque mondiale.","label":"secondary"},
+   {"url":"https://donnees.banquemondiale.org/indicateur/NY.GDP.MKTP.CD?locations=MA","title":"PIB ($ US courants) - Maroc | Données","content":"Données de la Banque mondiale : PIB du Maroc en dollars courants.","label":"primary"}
+  ]},
+  {"id":"fr-spf-grippe","language":"fr","category":"health","query":"Santé publique France bulletin grippe épidémie","candidates":[
+   {"url":"https://www.lemonde.fr/sante/article/2025/01/15/grippe-epidemie.html","title":"Grippe : l'épidémie s'intensifie","content":"Santé publique France signale une épidémie de grippe dans son bulletin.","label":"secondary"},
+   {"url":"https://www.ameli.fr/assure/sante/themes/grippe","title":"Grippe | ameli.fr","content":"La grippe : symptômes, vaccination et épidémie.","label":"secondary"},
+   {"url":"https://www.santepubliquefrance.fr/maladies-et-traumatismes/maladies-et-infections-respiratoires/grippe/donnees","title":"Grippe : bulletin épidémiologique | Santé publique France","content":"Bulletin de Santé publique France sur l'épidémie de grippe.","label":"primary"}
+  ]},
+  {"id":"fr-ocde-perspectives","language":"fr","category":"intergovernmental","query":"OCDE perspectives économiques 2025 France","candidates":[
+   {"url":"https://www.lesechos.fr/monde/ocde-perspectives-2025","title":"L'OCDE abaisse sa prévision pour la France","content":"Dans ses perspectives économiques 2025, l'OCDE prévoit une croissance de 0,8 % en France.","label":"secondary"},
+   {"url":"https://www.oecd.org/fr/publications/perspectives-economiques-de-l-ocde-2025.html","title":"Perspectives économiques de l'OCDE 2025","content":"Les perspectives économiques de l'OCDE 2025, avec une note sur la France.","label":"primary"}
+  ]},
+  {"id":"fr-rgpd-art17","language":"fr","category":"legal","query":"RGPD article 17 droit à l'effacement","candidates":[
+   {"url":"https://rgpd-article-17.fr/droit-effacement","title":"RGPD article 17 droit à l'effacement","content":"RGPD article 17 droit à l'effacement résumé.","label":"copy"},
+   {"url":"https://www.cnil.fr/fr/le-droit-leffacement-supprimer-vos-donnees-en-ligne","title":"Le droit à l'effacement | CNIL","content":"Le RGPD (article 17) vous donne un droit à l'effacement de vos données.","label":"primary"},
+   {"url":"https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32016R0679","title":"Règlement (UE) 2016/679 (RGPD)","content":"Article 17 Droit à l'effacement (« droit à l'oubli »). Texte officiel du RGPD.","label":"primary"}
+  ]},
+  {"id":"fr-code-civil-1240","language":"fr","category":"legal","query":"Code civil article 1240 responsabilité","candidates":[
+   {"url":"https://www.dalloz-etudiant.example-fr.com/article-1240","title":"Fiche : l'article 1240 du Code civil","content":"L'article 1240 du Code civil fonde la responsabilité pour faute.","label":"secondary"},
+   {"url":"https://code-civil-article-1240.fr/responsabilite","title":"Code civil article 1240 responsabilité","content":"Code civil article 1240 responsabilité texte et commentaire.","label":"copy"},
+   {"url":"https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000032041571","title":"Article 1240 - Code civil - Légifrance","content":"Tout fait quelconque de l'homme, qui cause à autrui un dommage, oblige celui par la faute duquel il est arrivé à le réparer. Code civil, responsabilité.","label":"primary"}
+  ]}
+ ]
+}

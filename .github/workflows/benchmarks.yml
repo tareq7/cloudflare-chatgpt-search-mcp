@@ -1,0 +1,42 @@
+name: Offline retrieval benchmarks (BEIR ranking, SciFact passages)
+# Public datasets are downloaded at pinned revisions and checked by SHA-256;
+# no provider is called and no secret is used. Each run is compared with the
+# committed baseline; a regression (scripts/lib/paired-stats.mjs) fails the job.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+  pull_request:
+    paths:
+      - "src/providers/aggregate.js"
+      - "src/research/**"
+      - "src/core/**"
+      - "scripts/benchmarks/**"
+      - "scripts/lib/**"
+      - ".github/workflows/benchmarks.yml"
+permissions:
+  contents: read
+jobs:
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: BEIR sample (SciFact, NFCorpus, FiQA; BM25 candidates)
+        run: |
+          python3 scripts/benchmarks/beir.py --cache /tmp/beir-data --output /tmp/beir-dev.json
+          python3 scripts/benchmarks/beir.py --cache /tmp/beir-data --output /tmp/beir-holdout.json --holdout
+      - name: BEIR ranking against baselines
+        run: |
+          node scripts/benchmarks/beir-ranking.mjs /tmp/beir-dev.json /tmp/beir-dev-report.json --baseline scripts/benchmarks/beir-baseline.json
+          node scripts/benchmarks/beir-ranking.mjs /tmp/beir-holdout.json /tmp/beir-holdout-report.json --baseline scripts/benchmarks/beir-holdout-baseline.json
+      - name: SciFact passage sample
+        run: python3 scripts/benchmarks/scifact_passages.py --cache /tmp/scifact-data --output /tmp/passages.json
+      - name: Passage selection and quote checks against baseline
+        run: node scripts/benchmarks/passages.mjs /tmp/passages.json /tmp/passages-report.json --baseline scripts/benchmarks/passages-baseline.json
