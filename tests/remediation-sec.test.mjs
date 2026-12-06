@@ -87,3 +87,9 @@ test('D09 follow-up: sec_edgar_search has its own cache version and every other 
  const source=await (await import('node:fs/promises')).readFile(new URL('../src/coordinator.js',import.meta.url),'utf8');
  assert.match(source,/cacheToolTag\(tool\)/,'the coordinator keys results with the per-tool tag');
 });
+
+test('D09: root_forms independently identifies a primary when form cannot imply its type',async()=>{
+ const {r}=await counted([hitOf(a,'root.htm','10-K',null,{root_forms:['10-K']}),hitOf(a,'ex.htm','EX-99','8-K')],2);
+ assert.equal(r.results[0].document_role,'primary');
+ assert.match(r.results[0].url,/root\.htm$/);
+});
