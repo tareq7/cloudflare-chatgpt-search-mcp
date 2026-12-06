@@ -34,7 +34,7 @@ const success={
  provider_health:{schema:3,version:'fixture',tools:TOOL_NAMES,observed_at:1000,providers:{jina:{configured:true}},limits:{daily_tool_limit:null},kill_switch:false,upstream_probes_performed:false},
  evidence_ledger:{records:[{url}]},
  brave_search:{...official,results:[row]},
- world_bank_indicator:{...official,results:[{url,year:'2024',value:null}]},
+ world_bank_indicator:{...official,returned_records:1,dropped_records:0,partial:false,more_results_available:false,next_page:null,results:[{url,year:'2024',value:null}]},
  un_comtrade_preview:{...official,preview:true,results:[{url,year:2024,primary_value_usd:42}]},
  federal_register_search:{...official,page:1,results:[{url,title,abstract:content,agencies:['Example']}]},
  eurostat_data:{...official,dataset:'fixture',dimension_labels:[],total_cells:2,returned_cells:1,partial:false,results:[{url,dimensions:{geo:'EU'},value:42,status:null}]},

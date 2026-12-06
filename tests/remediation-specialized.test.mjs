@@ -85,8 +85,10 @@ test('D19: a tool-level failure on a fresh session still caches the session',asy
   assert.equal(state.initialize,1);
  });
 });
+// MCP servers answer an unknown session with 404 (spec), 410, or 400 naming the session (TypeScript SDK).
+const sessionBadRequest=()=>new Response(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32000,message:'Bad Request: No valid session ID provided'}}),{status:400,headers:{'content-type':'application/json'}});
 test('D19: genuine session rejection on a cached session re-handshakes exactly once',async()=>{
- for(const rejection of [http(400),http(404),http(410),rpcError({code:-32000,message:'Bad Request: No valid session ID provided'})]){
+ for(const rejection of [sessionBadRequest,http(404),http(410),rpcError({code:-32000,message:'Bad Request: No valid session ID provided'})]){
   const {state,fetcher}=server([toolOk,rejection,toolOk]);
   await mocked(fetcher,async()=>{
    await remoteTool(BASE,'search',{});
@@ -100,6 +102,53 @@ test('D19: genuine session rejection on a cached session re-handshakes exactly o
    await assert.rejects(remoteTool(BASE,'search',{}));
    assert.equal(persistent.state.initialize,2,'at most one re-handshake per call');
   });
+ }
+});
+
+test('D19: a generic HTTP 400 on a cached session is not a session rejection and the call is not repeated',async()=>{
+ const {state,fetcher}=server([toolOk,http(400),toolOk]);
+ await mocked(fetcher,async()=>{
+  await remoteTool(BASE,'search',{});
+  await assert.rejects(remoteTool(BASE,'search',{}),e=>{assert.equal(e.code,'UPSTREAM_HTTP');assert.equal(e.status,400);generic(e);return true;});
+  assert.equal(state.initialize,1,'no re-handshake');assert.equal(state.calls,2,'the rejected tool call is sent once');
+  await remoteTool(BASE,'search',{});
+  assert.equal(state.initialize,1,'the cached session survives');assert.deepEqual(state.sessions,['s1','s1','s1']);
+ });
+});
+test('D19: an unmatched JSON-RPC response is a protocol error, not a stale session, and the call is not repeated',async()=>{
+ for(const unmatched of [()=>rpc(99,{result:{structuredContent:{ok:true}}}),()=>new Response('data: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n',{headers:{'content-type':'text/event-stream'}})]){
+  const {state,fetcher}=server([toolOk,unmatched,toolOk]);
+  await mocked(fetcher,async()=>{
+   await remoteTool(BASE,'search',{});
+   await assert.rejects(remoteTool(BASE,'search',{}),e=>{assert.equal(e.code,'RPC_FAILED');assert.equal(e.reason,'protocol');return true;});
+   assert.equal(state.initialize,1,'no re-handshake');assert.equal(state.calls,2,'the tool call is sent once');
+   await remoteTool(BASE,'search',{});
+   assert.equal(state.initialize,1);assert.deepEqual(state.sessions,['s1','s1','s1']);
+  });
+  // On a fresh session the protocol error is returned once and the new session is kept.
+  const fresh=server([unmatched,toolOk]);
+  await mocked(fresh.fetcher,async()=>{
+   await assert.rejects(remoteTool(BASE,'search',{}),{code:'RPC_FAILED'});
+   assert.equal(fresh.state.calls,1);
+   await remoteTool(BASE,'search',{});
+   assert.equal(fresh.state.initialize,1);
+  });
+ }
+});
+test('D08: exhausted quota is detected before generic rate-limit wording',async()=>{
+ for(const reply of [
+  rpcError({code:-32000,message:'Rate limit exceeded: monthly quota exhausted '+SECRET}),
+  rpcError({code:429,message:'Too many requests: you exceeded your current quota, check your plan and billing details'}),
+  rpcError({code:-32000,message:'Throttled: insufficient credits',data:{status:429}}),
+  toolError('Rate limit exceeded. Your free quota is used up; upgrade to continue. '+SECRET),
+ ]){
+  const {fetcher}=server([reply]);
+  await mocked(fetcher,()=>assert.rejects(remoteTool(BASE,'search',{}),e=>{assert.notEqual(e.code,'RATE_LIMITED');assert.equal(e.reason,'quota');assert.equal(e.retryable,false);assert.match(e.hint,/Do not retry/);generic(e);return true;}));
+ }
+ // Rate-limit wording without quota exhaustion stays a retryable rate limit.
+ for(const reply of [rpcError({code:-32000,message:'Rate limit exceeded, slow down'}),toolError('Too many requests')]){
+  const {fetcher}=server([reply]);
+  await mocked(fetcher,()=>assert.rejects(remoteTool(BASE,'search',{}),e=>{assert.equal(e.code,'RATE_LIMITED');assert.equal(e.retryable,undefined);return true;}));
  }
 });
 
