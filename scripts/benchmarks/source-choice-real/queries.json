@@ -1,0 +1,2722 @@
+{
+ "schema": 1,
+ "generated_from": [
+  "entities.json",
+  "templates.json"
+ ],
+ "count": 339,
+ "queries": [
+  {
+   "id": "Q3359554-en",
+   "qid": "Q3359554",
+   "class": "central_bank",
+   "round": 1,
+   "language": "en",
+   "query": "Bank of South Sudan inflation rate"
+  },
+  {
+   "id": "Q58234-ar",
+   "qid": "Q58234",
+   "class": "central_bank",
+   "round": 1,
+   "language": "ar",
+   "query": "مصرف ليبيا المركزي معدل التضخم"
+  },
+  {
+   "id": "Q3433330-fr",
+   "qid": "Q3433330",
+   "class": "central_bank",
+   "round": 1,
+   "language": "fr",
+   "query": "banque centrale de Madagascar taux d'inflation"
+  },
+  {
+   "id": "Q190360-en",
+   "qid": "Q190360",
+   "class": "statistics_office",
+   "round": 1,
+   "language": "en",
+   "query": "Ethiopian Statistical Service population census results"
+  },
+  {
+   "id": "Q20423308-ar",
+   "qid": "Q20423308",
+   "class": "statistics_office",
+   "round": 1,
+   "language": "ar",
+   "query": "الهيئة العامة للإحصاء نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q3152412-fr",
+   "qid": "Q3152412",
+   "class": "statistics_office",
+   "round": 1,
+   "language": "fr",
+   "query": "Institut national de la statistique et de l'analyse économique résultats du recensement de la population"
+  },
+  {
+   "id": "Q2968915-en",
+   "qid": "Q2968915",
+   "class": "health_authority",
+   "round": 1,
+   "language": "en",
+   "query": "Centre for Health Protection vaccination schedule"
+  },
+  {
+   "id": "Q88639597-ar",
+   "qid": "Q88639597",
+   "class": "health_authority",
+   "round": 1,
+   "language": "ar",
+   "query": "المركز الوطني لمكافحة الأمراض جدول التطعيمات"
+  },
+  {
+   "id": "Q3315346-fr",
+   "qid": "Q3315346",
+   "class": "health_authority",
+   "round": 1,
+   "language": "fr",
+   "query": "ministère de la Santé et de la Prévention calendrier vaccinal"
+  },
+  {
+   "id": "Q1416161-en",
+   "qid": "Q1416161",
+   "class": "standards_body",
+   "round": 1,
+   "language": "en",
+   "query": "Financial Accounting Standards Board list of standards"
+  },
+  {
+   "id": "Q731100-fr",
+   "qid": "Q731100",
+   "class": "standards_body",
+   "round": 1,
+   "language": "fr",
+   "query": "GS1 liste des normes"
+  },
+  {
+   "id": "Q577526-en",
+   "qid": "Q577526",
+   "class": "intergovernmental_organisation",
+   "round": 1,
+   "language": "en",
+   "query": "D-8 Organization for Economic Cooperation annual report"
+  },
+  {
+   "id": "Q392739-ar",
+   "qid": "Q392739",
+   "class": "intergovernmental_organisation",
+   "round": 1,
+   "language": "ar",
+   "query": "الوكالة الدولية للطاقة المتجددة التقرير السنوي"
+  },
+  {
+   "id": "Q778126-fr",
+   "qid": "Q778126",
+   "class": "intergovernmental_organisation",
+   "round": 1,
+   "language": "fr",
+   "query": "Intelsat rapport annuel"
+  },
+  {
+   "id": "Q482952-en",
+   "qid": "Q482952",
+   "class": "university",
+   "round": 1,
+   "language": "en",
+   "query": "Sunchon National University admission requirements"
+  },
+  {
+   "id": "Q4118306-ar",
+   "qid": "Q4118306",
+   "class": "university",
+   "round": 1,
+   "language": "ar",
+   "query": "جامعة الخليج العربي شروط القبول"
+  },
+  {
+   "id": "Q3551694-fr",
+   "qid": "Q3551694",
+   "class": "university",
+   "round": 1,
+   "language": "fr",
+   "query": "Université Assane-Seck de Ziguinchor conditions d'admission"
+  },
+  {
+   "id": "Q188104-en",
+   "qid": "Q188104",
+   "class": "open_source_project",
+   "round": 1,
+   "language": "en",
+   "query": "phpMyAdmin release notes"
+  },
+  {
+   "id": "Q19831807-fr",
+   "qid": "Q19831807",
+   "class": "open_source_project",
+   "round": 1,
+   "language": "fr",
+   "query": "Lichess notes de version"
+  },
+  {
+   "id": "Q908324-en",
+   "qid": "Q908324",
+   "class": "listed_company",
+   "round": 1,
+   "language": "en",
+   "query": "Brookfield Corporation investor relations"
+  },
+  {
+   "id": "Q12188930-ar",
+   "qid": "Q12188930",
+   "class": "listed_company",
+   "round": 1,
+   "language": "ar",
+   "query": "الشركة الوطنية السعودية للنقل البحري علاقات المستثمرين"
+  },
+  {
+   "id": "Q908324-fr",
+   "qid": "Q908324",
+   "class": "listed_company",
+   "round": 1,
+   "language": "fr",
+   "query": "Brookfield Asset Management relations investisseurs"
+  },
+  {
+   "id": "Q642444-en",
+   "qid": "Q642444",
+   "class": "central_bank",
+   "round": 2,
+   "language": "en",
+   "query": "Central Bank of Argentina inflation rate"
+  },
+  {
+   "id": "Q797484-ar",
+   "qid": "Q797484",
+   "class": "central_bank",
+   "round": 2,
+   "language": "ar",
+   "query": "بنك أرض الصومال المركزي معدل التضخم"
+  },
+  {
+   "id": "Q806693-fr",
+   "qid": "Q806693",
+   "class": "central_bank",
+   "round": 2,
+   "language": "fr",
+   "query": "Banque de Montréal taux d'inflation"
+  },
+  {
+   "id": "Q1275124-en",
+   "qid": "Q1275124",
+   "class": "statistics_office",
+   "round": 2,
+   "language": "en",
+   "query": "Hellenic Statistical Authority population census results"
+  },
+  {
+   "id": "Q55683445-ar",
+   "qid": "Q55683445",
+   "class": "statistics_office",
+   "round": 2,
+   "language": "ar",
+   "query": "المركز الإحصائي لدول مجلس التعاون لدول الخليج العربية نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q3152040-fr",
+   "qid": "Q3152040",
+   "class": "statistics_office",
+   "round": 2,
+   "language": "fr",
+   "query": "Institut de la statistique du Québec résultats du recensement de la population"
+  },
+  {
+   "id": "Q745634-en",
+   "qid": "Q745634",
+   "class": "health_authority",
+   "round": 2,
+   "language": "en",
+   "query": "Ministry of Health of Italy vaccination schedule"
+  },
+  {
+   "id": "Q724644-ar",
+   "qid": "Q724644",
+   "class": "health_authority",
+   "round": 2,
+   "language": "ar",
+   "query": "وزارة الصحة الفلسطينية جدول التطعيمات"
+  },
+  {
+   "id": "Q200863-en",
+   "qid": "Q200863",
+   "class": "standards_body",
+   "round": 2,
+   "language": "en",
+   "query": "Recording Industry Association of America list of standards"
+  },
+  {
+   "id": "Q743706-fr",
+   "qid": "Q743706",
+   "class": "standards_body",
+   "round": 2,
+   "language": "fr",
+   "query": "Association française de normalisation liste des normes"
+  },
+  {
+   "id": "Q778126-en",
+   "qid": "Q778126",
+   "class": "intergovernmental_organisation",
+   "round": 2,
+   "language": "en",
+   "query": "Intelsat annual report"
+  },
+  {
+   "id": "Q7809-ar",
+   "qid": "Q7809",
+   "class": "intergovernmental_organisation",
+   "round": 2,
+   "language": "ar",
+   "query": "منظمة الامم المتحدة للتربية والعلوم والثقافة التقرير السنوي"
+  },
+  {
+   "id": "Q7809-fr",
+   "qid": "Q7809",
+   "class": "intergovernmental_organisation",
+   "round": 2,
+   "language": "fr",
+   "query": "Organisation des Nations unies pour l'éducation, la science et la culture rapport annuel"
+  },
+  {
+   "id": "Q469446-en",
+   "qid": "Q469446",
+   "class": "university",
+   "round": 2,
+   "language": "en",
+   "query": "American University of Rome admission requirements"
+  },
+  {
+   "id": "Q105094222-ar",
+   "qid": "Q105094222",
+   "class": "university",
+   "round": 2,
+   "language": "ar",
+   "query": "المدرسة العليا الخاصة للهندسة والتكنولوجيا التطبيقية شروط القبول"
+  },
+  {
+   "id": "Q644787-fr",
+   "qid": "Q644787",
+   "class": "university",
+   "round": 2,
+   "language": "fr",
+   "query": "Katholieke Universiteit Brussel conditions d'admission"
+  },
+  {
+   "id": "Q214142-en",
+   "qid": "Q214142",
+   "class": "open_source_project",
+   "round": 2,
+   "language": "en",
+   "query": "The Battle for Wesnoth release notes"
+  },
+  {
+   "id": "Q2092397-fr",
+   "qid": "Q2092397",
+   "class": "open_source_project",
+   "round": 2,
+   "language": "fr",
+   "query": "Psiphon notes de version"
+  },
+  {
+   "id": "Q7501150-en",
+   "qid": "Q7501150",
+   "class": "listed_company",
+   "round": 2,
+   "language": "en",
+   "query": "Shopify investor relations"
+  },
+  {
+   "id": "Q3817709-ar",
+   "qid": "Q3817709",
+   "class": "listed_company",
+   "round": 2,
+   "language": "ar",
+   "query": "شركة ينبع الوطنية للبتروكيماويات علاقات المستثمرين"
+  },
+  {
+   "id": "Q7501150-fr",
+   "qid": "Q7501150",
+   "class": "listed_company",
+   "round": 2,
+   "language": "fr",
+   "query": "Shopify relations investisseurs"
+  },
+  {
+   "id": "Q1595286-en",
+   "qid": "Q1595286",
+   "class": "central_bank",
+   "round": 3,
+   "language": "en",
+   "query": "Hong Kong Monetary Authority inflation rate"
+  },
+  {
+   "id": "Q1797039-ar",
+   "qid": "Q1797039",
+   "class": "central_bank",
+   "round": 3,
+   "language": "ar",
+   "query": "البنك المركزي اليمني معدل التضخم"
+  },
+  {
+   "id": "Q189972-fr",
+   "qid": "Q189972",
+   "class": "central_bank",
+   "round": 3,
+   "language": "fr",
+   "query": "Banque des États de l'Afrique centrale taux d'inflation"
+  },
+  {
+   "id": "Q1375058-en",
+   "qid": "Q1375058",
+   "class": "statistics_office",
+   "round": 3,
+   "language": "en",
+   "query": "Turkish Statistical Institute population census results"
+  },
+  {
+   "id": "Q2895680-ar",
+   "qid": "Q2895680",
+   "class": "statistics_office",
+   "round": 3,
+   "language": "ar",
+   "query": "الجهاز المركزي للإحصاء الفلسطيني نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q3348506-fr",
+   "qid": "Q3348506",
+   "class": "statistics_office",
+   "round": 3,
+   "language": "fr",
+   "query": "Observatoire économique et statistique d'Afrique subsaharienne résultats du recensement de la population"
+  },
+  {
+   "id": "Q5100405-en",
+   "qid": "Q5100405",
+   "class": "health_authority",
+   "round": 3,
+   "language": "en",
+   "query": "Chinese Center for Disease Control and Prevention vaccination schedule"
+  },
+  {
+   "id": "Q30256943-ar",
+   "qid": "Q30256943",
+   "class": "health_authority",
+   "round": 3,
+   "language": "ar",
+   "query": "وزارة الصحة الجزائرية جدول التطعيمات"
+  },
+  {
+   "id": "Q1138941-en",
+   "qid": "Q1138941",
+   "class": "standards_body",
+   "round": 3,
+   "language": "en",
+   "query": "Khronos Group list of standards"
+  },
+  {
+   "id": "Q902765-fr",
+   "qid": "Q902765",
+   "class": "standards_body",
+   "round": 3,
+   "language": "fr",
+   "query": "Union internationale de biochimie et de biologie moléculaire liste des normes"
+  },
+  {
+   "id": "Q392739-en",
+   "qid": "Q392739",
+   "class": "intergovernmental_organisation",
+   "round": 3,
+   "language": "en",
+   "query": "International Renewable Energy Agency annual report"
+  },
+  {
+   "id": "Q8475-ar",
+   "qid": "Q8475",
+   "class": "intergovernmental_organisation",
+   "round": 3,
+   "language": "ar",
+   "query": "منظمة الشرطة الجنائية الدولية التقرير السنوي"
+  },
+  {
+   "id": "Q498517-fr",
+   "qid": "Q498517",
+   "class": "intergovernmental_organisation",
+   "round": 3,
+   "language": "fr",
+   "query": "centre Sud rapport annuel"
+  },
+  {
+   "id": "Q10829131-en",
+   "qid": "Q10829131",
+   "class": "university",
+   "round": 3,
+   "language": "en",
+   "query": "Ho Chi Minh City University of Technology and Engineering admission requirements"
+  },
+  {
+   "id": "Q37765-ar",
+   "qid": "Q37765",
+   "class": "university",
+   "round": 3,
+   "language": "ar",
+   "query": "جامعة النهرين شروط القبول"
+  },
+  {
+   "id": "Q3551667-fr",
+   "qid": "Q3551667",
+   "class": "university",
+   "round": 3,
+   "language": "fr",
+   "query": "Université de Saint-Boniface conditions d'admission"
+  },
+  {
+   "id": "Q352742-en",
+   "qid": "Q352742",
+   "class": "open_source_project",
+   "round": 3,
+   "language": "en",
+   "query": "Adblock Plus release notes"
+  },
+  {
+   "id": "Q826776-fr",
+   "qid": "Q826776",
+   "class": "open_source_project",
+   "round": 3,
+   "language": "fr",
+   "query": "World Community Grid notes de version"
+  },
+  {
+   "id": "Q2883389-en",
+   "qid": "Q2883389",
+   "class": "listed_company",
+   "round": 3,
+   "language": "en",
+   "query": "Bank of Greenland investor relations"
+  },
+  {
+   "id": "Q4166498-ar",
+   "qid": "Q4166498",
+   "class": "listed_company",
+   "round": 3,
+   "language": "ar",
+   "query": "بنك البلاد علاقات المستثمرين"
+  },
+  {
+   "id": "Q931207-fr",
+   "qid": "Q931207",
+   "class": "listed_company",
+   "round": 3,
+   "language": "fr",
+   "query": "Kering relations investisseurs"
+  },
+  {
+   "id": "Q74693-en",
+   "qid": "Q74693",
+   "class": "central_bank",
+   "round": 4,
+   "language": "en",
+   "query": "Central Bank of Cyprus inflation rate"
+  },
+  {
+   "id": "Q189972-ar",
+   "qid": "Q189972",
+   "class": "central_bank",
+   "round": 4,
+   "language": "ar",
+   "query": "البنك المركزي لدول وسط إفريقيا معدل التضخم"
+  },
+  {
+   "id": "Q4504280-fr",
+   "qid": "Q4504280",
+   "class": "central_bank",
+   "round": 4,
+   "language": "fr",
+   "query": "Banque centrale des Seychelles taux d'inflation"
+  },
+  {
+   "id": "Q795074-en",
+   "qid": "Q795074",
+   "class": "statistics_office",
+   "round": 4,
+   "language": "en",
+   "query": "Instituto Nacional de Estadística y Geografía population census results"
+  },
+  {
+   "id": "Q6759025-ar",
+   "qid": "Q6759025",
+   "class": "statistics_office",
+   "round": 4,
+   "language": "ar",
+   "query": "جهاز الإحصاء نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q156616-fr",
+   "qid": "Q156616",
+   "class": "statistics_office",
+   "round": 4,
+   "language": "fr",
+   "query": "Institut national de la statistique et des études économiques résultats du recensement de la population"
+  },
+  {
+   "id": "Q2605975-en",
+   "qid": "Q2605975",
+   "class": "health_authority",
+   "round": 4,
+   "language": "en",
+   "query": "Ministry of Health (Greece) vaccination schedule"
+  },
+  {
+   "id": "Q16878881-ar",
+   "qid": "Q16878881",
+   "class": "health_authority",
+   "round": 4,
+   "language": "ar",
+   "query": "معهد باستور جدول التطعيمات"
+  },
+  {
+   "id": "Q217082-en",
+   "qid": "Q217082",
+   "class": "standards_body",
+   "round": 4,
+   "language": "en",
+   "query": "Internet Engineering Task Force list of standards"
+  },
+  {
+   "id": "Q899383-fr",
+   "qid": "Q899383",
+   "class": "standards_body",
+   "round": 4,
+   "language": "fr",
+   "query": "European Telecommunications Standards Institute liste des normes"
+  },
+  {
+   "id": "Q496967-en",
+   "qid": "Q496967",
+   "class": "intergovernmental_organisation",
+   "round": 4,
+   "language": "en",
+   "query": "Alliance of Small Island States annual report"
+  },
+  {
+   "id": "Q1031255-ar",
+   "qid": "Q1031255",
+   "class": "intergovernmental_organisation",
+   "round": 4,
+   "language": "ar",
+   "query": "منتدى الدول المصدرة للغاز التقرير السنوي"
+  },
+  {
+   "id": "Q1667416-fr",
+   "qid": "Q1667416",
+   "class": "intergovernmental_organisation",
+   "round": 4,
+   "language": "fr",
+   "query": "Organisation internationale de métrologie légale rapport annuel"
+  },
+  {
+   "id": "Q622683-en",
+   "qid": "Q622683",
+   "class": "university",
+   "round": 4,
+   "language": "en",
+   "query": "University of Graz admission requirements"
+  },
+  {
+   "id": "Q3578163-ar",
+   "qid": "Q3578163",
+   "class": "university",
+   "round": 4,
+   "language": "ar",
+   "query": "المدرسة الوطنية الغابوية للمهندسين شروط القبول"
+  },
+  {
+   "id": "Q2557355-fr",
+   "qid": "Q2557355",
+   "class": "university",
+   "round": 4,
+   "language": "fr",
+   "query": "Université de Moncton conditions d'admission"
+  },
+  {
+   "id": "Q5474308-en",
+   "qid": "Q5474308",
+   "class": "open_source_project",
+   "round": 4,
+   "language": "en",
+   "query": "Foundation release notes"
+  },
+  {
+   "id": "Q1464506-fr",
+   "qid": "Q1464506",
+   "class": "open_source_project",
+   "round": 4,
+   "language": "fr",
+   "query": "Friendica notes de version"
+  },
+  {
+   "id": "Q931207-en",
+   "qid": "Q931207",
+   "class": "listed_company",
+   "round": 4,
+   "language": "en",
+   "query": "Kering investor relations"
+  },
+  {
+   "id": "Q4783384-ar",
+   "qid": "Q4783384",
+   "class": "listed_company",
+   "round": 4,
+   "language": "ar",
+   "query": "شركة الدرع العربي للتأمين التعاوني علاقات المستثمرين"
+  },
+  {
+   "id": "Q528468-fr",
+   "qid": "Q528468",
+   "class": "listed_company",
+   "round": 4,
+   "language": "fr",
+   "query": "Sandoz relations investisseurs"
+  },
+  {
+   "id": "Q806180-en",
+   "qid": "Q806180",
+   "class": "central_bank",
+   "round": 5,
+   "language": "en",
+   "query": "Central Bank of Bolivia inflation rate"
+  },
+  {
+   "id": "Q806163-ar",
+   "qid": "Q806163",
+   "class": "central_bank",
+   "round": 5,
+   "language": "ar",
+   "query": "بنك إرتريا معدل التضخم"
+  },
+  {
+   "id": "Q2528877-fr",
+   "qid": "Q2528877",
+   "class": "central_bank",
+   "round": 5,
+   "language": "fr",
+   "query": "banque centrale de Mauritanie taux d'inflation"
+  },
+  {
+   "id": "Q2624680-en",
+   "qid": "Q2624680",
+   "class": "statistics_office",
+   "round": 5,
+   "language": "en",
+   "query": "Federal State Statistics Service population census results"
+  },
+  {
+   "id": "Q127038297-ar",
+   "qid": "Q127038297",
+   "class": "statistics_office",
+   "round": 5,
+   "language": "ar",
+   "query": "الوكالة الوطنية للإحصاء والتحليل الديموغرافي والاقتصادي نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q1155740-fr",
+   "qid": "Q1155740",
+   "class": "statistics_office",
+   "round": 5,
+   "language": "fr",
+   "query": "Statistique Canada résultats du recensement de la population"
+  },
+  {
+   "id": "Q30282287-en",
+   "qid": "Q30282287",
+   "class": "health_authority",
+   "round": 5,
+   "language": "en",
+   "query": "Ministry of Health of Nicaragua vaccination schedule"
+  },
+  {
+   "id": "Q30281767-ar",
+   "qid": "Q30281767",
+   "class": "health_authority",
+   "round": 5,
+   "language": "ar",
+   "query": "معهد باستير بالمغرب جدول التطعيمات"
+  },
+  {
+   "id": "Q731100-en",
+   "qid": "Q731100",
+   "class": "standards_body",
+   "round": 5,
+   "language": "en",
+   "query": "GS1 list of standards"
+  },
+  {
+   "id": "Q374677-fr",
+   "qid": "Q374677",
+   "class": "standards_body",
+   "round": 5,
+   "language": "fr",
+   "query": "Commission internationale de l'éclairage liste des normes"
+  },
+  {
+   "id": "Q20726268-en",
+   "qid": "Q20726268",
+   "class": "intergovernmental_organisation",
+   "round": 5,
+   "language": "en",
+   "query": "Sahara and Sahel Observatory annual report"
+  },
+  {
+   "id": "Q499039-ar",
+   "qid": "Q499039",
+   "class": "intergovernmental_organisation",
+   "round": 5,
+   "language": "ar",
+   "query": "إيقاد التقرير السنوي"
+  },
+  {
+   "id": "Q8475-fr",
+   "qid": "Q8475",
+   "class": "intergovernmental_organisation",
+   "round": 5,
+   "language": "fr",
+   "query": "Interpol rapport annuel"
+  },
+  {
+   "id": "Q165980-en",
+   "qid": "Q165980",
+   "class": "university",
+   "round": 5,
+   "language": "en",
+   "query": "University of Vienna admission requirements"
+  },
+  {
+   "id": "Q3551613-ar",
+   "qid": "Q3551613",
+   "class": "university",
+   "round": 5,
+   "language": "ar",
+   "query": "جامعة كيسمايو شروط القبول"
+  },
+  {
+   "id": "Q3058135-fr",
+   "qid": "Q3058135",
+   "class": "university",
+   "round": 5,
+   "language": "fr",
+   "query": "Université Sainte-Anne conditions d'admission"
+  },
+  {
+   "id": "Q78514485-en",
+   "qid": "Q78514485",
+   "class": "open_source_project",
+   "round": 5,
+   "language": "en",
+   "query": "SourceHut release notes"
+  },
+  {
+   "id": "Q5642504-en",
+   "qid": "Q5642504",
+   "class": "listed_company",
+   "round": 5,
+   "language": "en",
+   "query": "Halkbank investor relations"
+  },
+  {
+   "id": "Q3535226-ar",
+   "qid": "Q3535226",
+   "class": "listed_company",
+   "round": 5,
+   "language": "ar",
+   "query": "المراعي علاقات المستثمرين"
+  },
+  {
+   "id": "Q671267-fr",
+   "qid": "Q671267",
+   "class": "listed_company",
+   "round": 5,
+   "language": "fr",
+   "query": "Kühne + Nagel relations investisseurs"
+  },
+  {
+   "id": "Q58234-en",
+   "qid": "Q58234",
+   "class": "central_bank",
+   "round": 6,
+   "language": "en",
+   "query": "Central Bank of Libya inflation rate"
+  },
+  {
+   "id": "Q2528877-ar",
+   "qid": "Q2528877",
+   "class": "central_bank",
+   "round": 6,
+   "language": "ar",
+   "query": "البنك المركزي الموريتاني معدل التضخم"
+  },
+  {
+   "id": "Q806937-fr",
+   "qid": "Q806937",
+   "class": "central_bank",
+   "round": 6,
+   "language": "fr",
+   "query": "banque de la République du Burundi taux d'inflation"
+  },
+  {
+   "id": "Q3504917-en",
+   "qid": "Q3504917",
+   "class": "statistics_office",
+   "round": 6,
+   "language": "en",
+   "query": "Czech Statistical Office population census results"
+  },
+  {
+   "id": "Q1753291-ar",
+   "qid": "Q1753291",
+   "class": "statistics_office",
+   "round": 6,
+   "language": "ar",
+   "query": "الديوان الوطني للإحصائيات نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q33103873-fr",
+   "qid": "Q33103873",
+   "class": "statistics_office",
+   "round": 6,
+   "language": "fr",
+   "query": "Institut interfédéral de statistique résultats du recensement de la population"
+  },
+  {
+   "id": "Q88639597-en",
+   "qid": "Q88639597",
+   "class": "health_authority",
+   "round": 6,
+   "language": "en",
+   "query": "National Centre for Disease Control vaccination schedule"
+  },
+  {
+   "id": "Q253955-en",
+   "qid": "Q253955",
+   "class": "standards_body",
+   "round": 6,
+   "language": "en",
+   "query": "International Society of Automation list of standards"
+  },
+  {
+   "id": "Q550619-fr",
+   "qid": "Q550619",
+   "class": "standards_body",
+   "round": 6,
+   "language": "fr",
+   "query": "Music Canada liste des normes"
+  },
+  {
+   "id": "Q695267-en",
+   "qid": "Q695267",
+   "class": "intergovernmental_organisation",
+   "round": 6,
+   "language": "en",
+   "query": "European Molecular Biology Laboratory annual report"
+  },
+  {
+   "id": "Q7795-ar",
+   "qid": "Q7795",
+   "class": "intergovernmental_organisation",
+   "round": 6,
+   "language": "ar",
+   "query": "أوبك التقرير السنوي"
+  },
+  {
+   "id": "Q7184-fr",
+   "qid": "Q7184",
+   "class": "intergovernmental_organisation",
+   "round": 6,
+   "language": "fr",
+   "query": "Organisation du Traité de l'Atlantique Nord rapport annuel"
+  },
+  {
+   "id": "Q1452568-en",
+   "qid": "Q1452568",
+   "class": "university",
+   "round": 6,
+   "language": "en",
+   "query": "Nueva Vizcaya State University admission requirements"
+  },
+  {
+   "id": "Q1163280-ar",
+   "qid": "Q1163280",
+   "class": "university",
+   "round": 6,
+   "language": "ar",
+   "query": "جامعة المنوفية شروط القبول"
+  },
+  {
+   "id": "Q574606-fr",
+   "qid": "Q574606",
+   "class": "university",
+   "round": 6,
+   "language": "fr",
+   "query": "Université libre de Bruxelles conditions d'admission"
+  },
+  {
+   "id": "Q1342374-en",
+   "qid": "Q1342374",
+   "class": "open_source_project",
+   "round": 6,
+   "language": "en",
+   "query": "PSPad release notes"
+  },
+  {
+   "id": "Q498746-en",
+   "qid": "Q498746",
+   "class": "listed_company",
+   "round": 6,
+   "language": "en",
+   "query": "W. R. Grace and Company investor relations"
+  },
+  {
+   "id": "Q4783214-ar",
+   "qid": "Q4783214",
+   "class": "listed_company",
+   "round": 6,
+   "language": "ar",
+   "query": "البنك العربي الوطني علاقات المستثمرين"
+  },
+  {
+   "id": "Q753684-fr",
+   "qid": "Q753684",
+   "class": "listed_company",
+   "round": 6,
+   "language": "fr",
+   "query": "Atari SA relations investisseurs"
+  },
+  {
+   "id": "Q1188022-en",
+   "qid": "Q1188022",
+   "class": "central_bank",
+   "round": 7,
+   "language": "en",
+   "query": "Maldives Monetary Authority inflation rate"
+  },
+  {
+   "id": "Q571182-ar",
+   "qid": "Q571182",
+   "class": "central_bank",
+   "round": 7,
+   "language": "ar",
+   "query": "مصرف البحرين المركزي معدل التضخم"
+  },
+  {
+   "id": "Q2883379-fr",
+   "qid": "Q2883379",
+   "class": "central_bank",
+   "round": 7,
+   "language": "fr",
+   "query": "Banque de la république d'Haïti taux d'inflation"
+  },
+  {
+   "id": "Q20988519-en",
+   "qid": "Q20988519",
+   "class": "statistics_office",
+   "round": 7,
+   "language": "en",
+   "query": "Statistical, Economic and Social Research and Training Centre for Islamic Countries population census results"
+  },
+  {
+   "id": "Q3349651-ar",
+   "qid": "Q3349651",
+   "class": "statistics_office",
+   "round": 7,
+   "language": "ar",
+   "query": "الديوان الوطني للإحصاء نتائج التعداد السكاني"
+  },
+  {
+   "id": "Q127038297-fr",
+   "qid": "Q127038297",
+   "class": "statistics_office",
+   "round": 7,
+   "language": "fr",
+   "query": "Agence Nationale de la Statistique, de l'Analyse Démographique et Economique résultats du recensement de la population"
+  },
+  {
+   "id": "Q2624248-en",
+   "qid": "Q2624248",
+   "class": "health_authority",
+   "round": 7,
+   "language": "en",
+   "query": "Ministry of Healthcare of the Russian Federation vaccination schedule"
+  },
+  {
+   "id": "Q12623832-en",
+   "qid": "Q12623832",
+   "class": "standards_body",
+   "round": 7,
+   "language": "en",
+   "query": "Korean Standards Association list of standards"
+  },
+  {
+   "id": "Q15028-fr",
+   "qid": "Q15028",
+   "class": "standards_body",
+   "round": 7,
+   "language": "fr",
+   "query": "Organisation internationale de normalisation liste des normes"
+  },
+  {
+   "id": "Q7809-en",
+   "qid": "Q7809",
+   "class": "intergovernmental_organisation",
+   "round": 7,
+   "language": "en",
+   "query": "UNESCO annual report"
+  },
+  {
+   "id": "Q47543-ar",
+   "qid": "Q47543",
+   "class": "intergovernmental_organisation",
+   "round": 7,
+   "language": "ar",
+   "query": "منظمة التعاون الإسلامي التقرير السنوي"
+  },
+  {
+   "id": "Q472311-fr",
+   "qid": "Q472311",
+   "class": "intergovernmental_organisation",
+   "round": 7,
+   "language": "fr",
+   "query": "Organisation internationale pour les migrations rapport annuel"
+  },
+  {
+   "id": "Q56828-en",
+   "qid": "Q56828",
+   "class": "university",
+   "round": 7,
+   "language": "en",
+   "query": "Petro Mohyla Black Sea National University admission requirements"
+  },
+  {
+   "id": "Q322668-ar",
+   "qid": "Q322668",
+   "class": "university",
+   "round": 7,
+   "language": "ar",
+   "query": "الجامعة الألمانية الأردنية شروط القبول"
+  },
+  {
+   "id": "Q3551680-fr",
+   "qid": "Q3551680",
+   "class": "university",
+   "round": 7,
+   "language": "fr",
+   "query": "Université Iba-Der-Thiam conditions d'admission"
+  },
+  {
+   "id": "Q51002502-en",
+   "qid": "Q51002502",
+   "class": "open_source_project",
+   "round": 7,
+   "language": "en",
+   "query": "Sidekiq release notes"
+  },
+  {
+   "id": "Q642271-en",
+   "qid": "Q642271",
+   "class": "listed_company",
+   "round": 7,
+   "language": "en",
+   "query": "The Cigna Group investor relations"
+  },
+  {
+   "id": "Q1153463-ar",
+   "qid": "Q1153463",
+   "class": "listed_company",
+   "round": 7,
+   "language": "ar",
+   "query": "اعمار علاقات المستثمرين"
+  },
+  {
+   "id": "Q1537378-fr",
+   "qid": "Q1537378",
+   "class": "listed_company",
+   "round": 7,
+   "language": "fr",
+   "query": "Publicis Groupe relations investisseurs"
+  },
+  {
+   "id": "Q932146-en",
+   "qid": "Q932146",
+   "class": "central_bank",
+   "round": 8,
+   "language": "en",
+   "query": "Central Reserve Bank of Peru inflation rate"
+  },
+  {
+   "id": "Q1774622-ar",
+   "qid": "Q1774622",
+   "class": "central_bank",
+   "round": 8,
+   "language": "ar",
+   "query": "بنك الجزائر معدل التضخم"
+  },
+  {
+   "id": "Q2604274-fr",
+   "qid": "Q2604274",
+   "class": "central_bank",
+   "round": 8,
+   "language": "fr",
+   "query": "banque centrale des Comores taux d'inflation"
+  },
+  {
+   "id": "Q20423308-en",
+   "qid": "Q20423308",
+   "class": "statistics_office",
+   "round": 8,
+   "language": "en",
+   "query": "General Authority for Statistics population census results"
+  },
+  {
+   "id": "Q1753291-fr",
+   "qid": "Q1753291",
+   "class": "statistics_office",
+   "round": 8,
+   "language": "fr",
+   "query": "Office national des statistiques résultats du recensement de la population"
+  },
+  {
+   "id": "Q1091528-en",
+   "qid": "Q1091528",
+   "class": "health_authority",
+   "round": 8,
+   "language": "en",
+   "query": "Ministry of Health and Medical Education vaccination schedule"
+  },
+  {
+   "id": "Q743706-en",
+   "qid": "Q743706",
+   "class": "standards_body",
+   "round": 8,
+   "language": "en",
+   "query": "AFNOR list of standards"
+  },
+  {
+   "id": "Q1505172-en",
+   "qid": "Q1505172",
+   "class": "intergovernmental_organisation",
+   "round": 8,
+   "language": "en",
+   "query": "Mano River Union annual report"
+  },
+  {
+   "id": "Q674182-fr",
+   "qid": "Q674182",
+   "class": "intergovernmental_organisation",
+   "round": 8,
+   "language": "fr",
+   "query": "Conseil de l'Arctique rapport annuel"
+  },
+  {
+   "id": "Q1752540-en",
+   "qid": "Q1752540",
+   "class": "university",
+   "round": 8,
+   "language": "en",
+   "query": "University of Calabria admission requirements"
+  },
+  {
+   "id": "Q7178947-ar",
+   "qid": "Q7178947",
+   "class": "university",
+   "round": 8,
+   "language": "ar",
+   "query": "المعهد البترولي شروط القبول"
+  },
+  {
+   "id": "Q56326652-fr",
+   "qid": "Q56326652",
+   "class": "university",
+   "round": 8,
+   "language": "fr",
+   "query": "Université Emi-Koussi conditions d'admission"
+  },
+  {
+   "id": "Q131522-en",
+   "qid": "Q131522",
+   "class": "open_source_project",
+   "round": 8,
+   "language": "en",
+   "query": "Fluxbox release notes"
+  },
+  {
+   "id": "Q279978-en",
+   "qid": "Q279978",
+   "class": "listed_company",
+   "round": 8,
+   "language": "en",
+   "query": "A2A investor relations"
+  },
+  {
+   "id": "Q12218607-ar",
+   "qid": "Q12218607",
+   "class": "listed_company",
+   "round": 8,
+   "language": "ar",
+   "query": "شركة الزامل للاستثمار الصناعي علاقات المستثمرين"
+  },
+  {
+   "id": "Q735261-fr",
+   "qid": "Q735261",
+   "class": "listed_company",
+   "round": 8,
+   "language": "fr",
+   "query": "Banque royale du Canada relations investisseurs"
+  },
+  {
+   "id": "Q687709-en",
+   "qid": "Q687709",
+   "class": "central_bank",
+   "round": 9,
+   "language": "en",
+   "query": "Bank of Latvia inflation rate"
+  },
+  {
+   "id": "Q2299534-ar",
+   "qid": "Q2299534",
+   "class": "central_bank",
+   "round": 9,
+   "language": "ar",
+   "query": "البنك المركزي الصومالي معدل التضخم"
+  },
+  {
+   "id": "Q2882989-fr",
+   "qid": "Q2882989",
+   "class": "central_bank",
+   "round": 9,
+   "language": "fr",
+   "query": "Banque centrale du Congo taux d'inflation"
+  },
+  {
+   "id": "Q3152412-en",
+   "qid": "Q3152412",
+   "class": "statistics_office",
+   "round": 9,
+   "language": "en",
+   "query": "Institut National de la Statistique et de l'Analyse Économique population census results"
+  },
+  {
+   "id": "Q3349651-fr",
+   "qid": "Q3349651",
+   "class": "statistics_office",
+   "round": 9,
+   "language": "fr",
+   "query": "Office National de la Statistique résultats du recensement de la population"
+  },
+  {
+   "id": "Q724644-en",
+   "qid": "Q724644",
+   "class": "health_authority",
+   "round": 9,
+   "language": "en",
+   "query": "Ministry of Health of Palestine vaccination schedule"
+  },
+  {
+   "id": "Q1571780-en",
+   "qid": "Q1571780",
+   "class": "standards_body",
+   "round": 9,
+   "language": "en",
+   "query": "International Press Telecommunications Council list of standards"
+  },
+  {
+   "id": "Q7779-en",
+   "qid": "Q7779",
+   "class": "intergovernmental_organisation",
+   "round": 9,
+   "language": "en",
+   "query": "Commonwealth of Independent States annual report"
+  },
+  {
+   "id": "Q337456-fr",
+   "qid": "Q337456",
+   "class": "intergovernmental_organisation",
+   "round": 9,
+   "language": "fr",
+   "query": "communauté d'Afrique de l'Est rapport annuel"
+  },
+  {
+   "id": "Q6156819-en",
+   "qid": "Q6156819",
+   "class": "university",
+   "round": 9,
+   "language": "en",
+   "query": "University of Santander admission requirements"
+  },
+  {
+   "id": "Q4887885-ar",
+   "qid": "Q4887885",
+   "class": "university",
+   "round": 9,
+   "language": "ar",
+   "query": "جامعة بني سويف شروط القبول"
+  },
+  {
+   "id": "Q113714273-fr",
+   "qid": "Q113714273",
+   "class": "university",
+   "round": 9,
+   "language": "fr",
+   "query": "Université de San-Pédro conditions d'admission"
+  },
+  {
+   "id": "Q19718090-en",
+   "qid": "Q19718090",
+   "class": "open_source_project",
+   "round": 9,
+   "language": "en",
+   "query": "Signal release notes"
+  },
+  {
+   "id": "Q1368919-en",
+   "qid": "Q1368919",
+   "class": "listed_company",
+   "round": 9,
+   "language": "en",
+   "query": "Mobile TeleSystems investor relations"
+  },
+  {
+   "id": "Q7983116-ar",
+   "qid": "Q7983116",
+   "class": "listed_company",
+   "round": 9,
+   "language": "ar",
+   "query": "وقاية للتأمين علاقات المستثمرين"
+  },
+  {
+   "id": "Q691382-fr",
+   "qid": "Q691382",
+   "class": "listed_company",
+   "round": 9,
+   "language": "fr",
+   "query": "Sika relations investisseurs"
+  },
+  {
+   "id": "Q2920146-en",
+   "qid": "Q2920146",
+   "class": "central_bank",
+   "round": 10,
+   "language": "en",
+   "query": "Central Bank of Honduras inflation rate"
+  },
+  {
+   "id": "Q1156372-ar",
+   "qid": "Q1156372",
+   "class": "central_bank",
+   "round": 10,
+   "language": "ar",
+   "query": "المصرف المركزي الأفغاني معدل التضخم"
+  },
+  {
+   "id": "Q190234-fr",
+   "qid": "Q190234",
+   "class": "central_bank",
+   "round": 10,
+   "language": "fr",
+   "query": "banque centrale du Luxembourg taux d'inflation"
+  },
+  {
+   "id": "Q1334971-en",
+   "qid": "Q1334971",
+   "class": "statistics_office",
+   "round": 10,
+   "language": "en",
+   "query": "Office for National Statistics population census results"
+  },
+  {
+   "id": "Q3315346-en",
+   "qid": "Q3315346",
+   "class": "health_authority",
+   "round": 10,
+   "language": "en",
+   "query": "Ministry of Labour, Health and Solidarity vaccination schedule"
+  },
+  {
+   "id": "Q3778585-en",
+   "qid": "Q3778585",
+   "class": "standards_body",
+   "round": 10,
+   "language": "en",
+   "query": "BSI Group list of standards"
+  },
+  {
+   "id": "Q498517-en",
+   "qid": "Q498517",
+   "class": "intergovernmental_organisation",
+   "round": 10,
+   "language": "en",
+   "query": "South Centre annual report"
+  },
+  {
+   "id": "Q945574-fr",
+   "qid": "Q945574",
+   "class": "intergovernmental_organisation",
+   "round": 10,
+   "language": "fr",
+   "query": "Conseil de l'Entente rapport annuel"
+  },
+  {
+   "id": "Q1321380-en",
+   "qid": "Q1321380",
+   "class": "university",
+   "round": 10,
+   "language": "en",
+   "query": "University of North Carolina at Greensboro admission requirements"
+  },
+  {
+   "id": "Q124691781-ar",
+   "qid": "Q124691781",
+   "class": "university",
+   "round": 10,
+   "language": "ar",
+   "query": "المركز الجامعي مغنية، الجزائر شروط القبول"
+  },
+  {
+   "id": "Q2038889-fr",
+   "qid": "Q2038889",
+   "class": "university",
+   "round": 10,
+   "language": "fr",
+   "query": "Université Saint-Francis-Xavier conditions d'admission"
+  },
+  {
+   "id": "Q1531574-en",
+   "qid": "Q1531574",
+   "class": "open_source_project",
+   "round": 10,
+   "language": "en",
+   "query": "Open PC Server Integration release notes"
+  },
+  {
+   "id": "Q17143144-en",
+   "qid": "Q17143144",
+   "class": "listed_company",
+   "round": 10,
+   "language": "en",
+   "query": "PacWest Bancorp investor relations"
+  },
+  {
+   "id": "Q6718487-ar",
+   "qid": "Q6718487",
+   "class": "listed_company",
+   "round": 10,
+   "language": "ar",
+   "query": "إم تي إن سوريا علاقات المستثمرين"
+  },
+  {
+   "id": "Q2904022-fr",
+   "qid": "Q2904022",
+   "class": "listed_company",
+   "round": 10,
+   "language": "fr",
+   "query": "BioRad relations investisseurs"
+  },
+  {
+   "id": "Q806706-en",
+   "qid": "Q806706",
+   "class": "central_bank",
+   "round": 11,
+   "language": "en",
+   "query": "Bank of Thailand inflation rate"
+  },
+  {
+   "id": "Q3488501-ar",
+   "qid": "Q3488501",
+   "class": "central_bank",
+   "round": 11,
+   "language": "ar",
+   "query": "البنك المركزي العماني معدل التضخم"
+  },
+  {
+   "id": "Q806703-fr",
+   "qid": "Q806703",
+   "class": "central_bank",
+   "round": 11,
+   "language": "fr",
+   "query": "Banque du Canada taux d'inflation"
+  },
+  {
+   "id": "Q1164337-en",
+   "qid": "Q1164337",
+   "class": "statistics_office",
+   "round": 11,
+   "language": "en",
+   "query": "Statistics Denmark population census results"
+  },
+  {
+   "id": "Q6973660-en",
+   "qid": "Q6973660",
+   "class": "health_authority",
+   "round": 11,
+   "language": "en",
+   "query": "National Institute of Health vaccination schedule"
+  },
+  {
+   "id": "Q902765-en",
+   "qid": "Q902765",
+   "class": "standards_body",
+   "round": 11,
+   "language": "en",
+   "query": "International Union of Biochemistry and Molecular Biology list of standards"
+  },
+  {
+   "id": "Q259517-en",
+   "qid": "Q259517",
+   "class": "intergovernmental_organisation",
+   "round": 11,
+   "language": "en",
+   "query": "Joint Institute for Nuclear Research annual report"
+  },
+  {
+   "id": "Q369760-fr",
+   "qid": "Q369760",
+   "class": "intergovernmental_organisation",
+   "round": 11,
+   "language": "fr",
+   "query": "Agence pour l'énergie nucléaire rapport annuel"
+  },
+  {
+   "id": "Q12132954-en",
+   "qid": "Q12132954",
+   "class": "university",
+   "round": 11,
+   "language": "en",
+   "query": "National University of Pharmacy admission requirements"
+  },
+  {
+   "id": "Q12204536-ar",
+   "qid": "Q12204536",
+   "class": "university",
+   "round": 11,
+   "language": "ar",
+   "query": "جامعة مدينة السادات شروط القبول"
+  },
+  {
+   "id": "Q6569551-fr",
+   "qid": "Q6569551",
+   "class": "university",
+   "round": 11,
+   "language": "fr",
+   "query": "Université Trinity Western conditions d'admission"
+  },
+  {
+   "id": "Q102230654-en",
+   "qid": "Q102230654",
+   "class": "open_source_project",
+   "round": 11,
+   "language": "en",
+   "query": "Dai release notes"
+  },
+  {
+   "id": "Q503182-en",
+   "qid": "Q503182",
+   "class": "listed_company",
+   "round": 11,
+   "language": "en",
+   "query": "PetroChina Company Limited investor relations"
+  },
+  {
+   "id": "Q85784760-ar",
+   "qid": "Q85784760",
+   "class": "listed_company",
+   "round": 11,
+   "language": "ar",
+   "query": "ميزة علاقات المستثمرين"
+  },
+  {
+   "id": "Q203552-fr",
+   "qid": "Q203552",
+   "class": "listed_company",
+   "round": 11,
+   "language": "fr",
+   "query": "Zimmer Holdings relations investisseurs"
+  },
+  {
+   "id": "Q2631674-en",
+   "qid": "Q2631674",
+   "class": "central_bank",
+   "round": 12,
+   "language": "en",
+   "query": "Central Bank of Chile inflation rate"
+  },
+  {
+   "id": "Q2605574-ar",
+   "qid": "Q2605574",
+   "class": "central_bank",
+   "round": 12,
+   "language": "ar",
+   "query": "البنك المركزي السعودي معدل التضخم"
+  },
+  {
+   "id": "Q4314980-fr",
+   "qid": "Q4314980",
+   "class": "central_bank",
+   "round": 12,
+   "language": "fr",
+   "query": "Banque nationale du Rwanda taux d'inflation"
+  },
+  {
+   "id": "Q3738605-en",
+   "qid": "Q3738605",
+   "class": "statistics_office",
+   "round": 12,
+   "language": "en",
+   "query": "Statistics Estonia population census results"
+  },
+  {
+   "id": "Q30280206-en",
+   "qid": "Q30280206",
+   "class": "health_authority",
+   "round": 12,
+   "language": "en",
+   "query": "Ministry of Health of Ethiopia vaccination schedule"
+  },
+  {
+   "id": "Q176691-en",
+   "qid": "Q176691",
+   "class": "standards_body",
+   "round": 12,
+   "language": "en",
+   "query": "National Institute of Standards and Technology list of standards"
+  },
+  {
+   "id": "Q1667416-en",
+   "qid": "Q1667416",
+   "class": "intergovernmental_organisation",
+   "round": 12,
+   "language": "en",
+   "query": "International Organization of Legal Metrology annual report"
+  },
+  {
+   "id": "Q193272-fr",
+   "qid": "Q193272",
+   "class": "intergovernmental_organisation",
+   "round": 12,
+   "language": "fr",
+   "query": "communauté économique des États de l'Afrique de l'Ouest rapport annuel"
+  },
+  {
+   "id": "Q4456097-en",
+   "qid": "Q4456097",
+   "class": "university",
+   "round": 12,
+   "language": "en",
+   "query": "West Ukrainian National University admission requirements"
+  },
+  {
+   "id": "Q3036584-ar",
+   "qid": "Q3036584",
+   "class": "university",
+   "round": 12,
+   "language": "ar",
+   "query": "جامعة الحاج لخضر–باتنة شروط القبول"
+  },
+  {
+   "id": "Q3551748-fr",
+   "qid": "Q3551748",
+   "class": "university",
+   "round": 12,
+   "language": "fr",
+   "query": "Université du Cap-Breton conditions d'admission"
+  },
+  {
+   "id": "Q959513-en",
+   "qid": "Q959513",
+   "class": "open_source_project",
+   "round": 12,
+   "language": "en",
+   "query": "SPIN model checker release notes"
+  },
+  {
+   "id": "Q528468-en",
+   "qid": "Q528468",
+   "class": "listed_company",
+   "round": 12,
+   "language": "en",
+   "query": "Sandoz investor relations"
+  },
+  {
+   "id": "Q7427161-ar",
+   "qid": "Q7427161",
+   "class": "listed_company",
+   "round": 12,
+   "language": "ar",
+   "query": "المجموعة السعودية للأبحاث والإعلام علاقات المستثمرين"
+  },
+  {
+   "id": "Q757689-fr",
+   "qid": "Q757689",
+   "class": "listed_company",
+   "round": 12,
+   "language": "fr",
+   "query": "Atos SE relations investisseurs"
+  },
+  {
+   "id": "Q3430466-en",
+   "qid": "Q3430466",
+   "class": "central_bank",
+   "round": 13,
+   "language": "en",
+   "query": "Central Bank of Eswatini inflation rate"
+  },
+  {
+   "id": "Q328198-ar",
+   "qid": "Q328198",
+   "class": "central_bank",
+   "round": 13,
+   "language": "ar",
+   "query": "بنك المغرب معدل التضخم"
+  },
+  {
+   "id": "Q620942-fr",
+   "qid": "Q620942",
+   "class": "central_bank",
+   "round": 13,
+   "language": "fr",
+   "query": "Banque centrale des États de l'Afrique de l'Ouest taux d'inflation"
+  },
+  {
+   "id": "Q3449895-en",
+   "qid": "Q3449895",
+   "class": "statistics_office",
+   "round": 13,
+   "language": "en",
+   "query": "Statistics Indonesia population census results"
+  },
+  {
+   "id": "Q4294365-en",
+   "qid": "Q4294365",
+   "class": "health_authority",
+   "round": 13,
+   "language": "en",
+   "query": "Ministry of Health of Turkey vaccination schedule"
+  },
+  {
+   "id": "Q463415-en",
+   "qid": "Q463415",
+   "class": "standards_body",
+   "round": 13,
+   "language": "en",
+   "query": "American Association of State Highway and Transportation Officials list of standards"
+  },
+  {
+   "id": "Q8475-en",
+   "qid": "Q8475",
+   "class": "intergovernmental_organisation",
+   "round": 13,
+   "language": "en",
+   "query": "Interpol annual report"
+  },
+  {
+   "id": "Q47488-fr",
+   "qid": "Q47488",
+   "class": "intergovernmental_organisation",
+   "round": 13,
+   "language": "fr",
+   "query": "Cour pénale internationale rapport annuel"
+  },
+  {
+   "id": "Q1240270-en",
+   "qid": "Q1240270",
+   "class": "university",
+   "round": 13,
+   "language": "en",
+   "query": "Mzumbe University admission requirements"
+  },
+  {
+   "id": "Q105094220-ar",
+   "qid": "Q105094220",
+   "class": "university",
+   "round": 13,
+   "language": "ar",
+   "query": "المدرسة الدولية العليا الخاصة للتقنيات شروط القبول"
+  },
+  {
+   "id": "Q1430113-fr",
+   "qid": "Q1430113",
+   "class": "university",
+   "round": 13,
+   "language": "fr",
+   "query": "Institut national des langues et civilisations orientales conditions d'admission"
+  },
+  {
+   "id": "Q17082132-en",
+   "qid": "Q17082132",
+   "class": "open_source_project",
+   "round": 13,
+   "language": "en",
+   "query": "SoftEther VPN release notes"
+  },
+  {
+   "id": "Q4835506-en",
+   "qid": "Q4835506",
+   "class": "listed_company",
+   "round": 13,
+   "language": "en",
+   "query": "BE Aerospace investor relations"
+  },
+  {
+   "id": "Q12188937-ar",
+   "qid": "Q12188937",
+   "class": "listed_company",
+   "round": 13,
+   "language": "ar",
+   "query": "الشركة الوطنية للتنمية الزراعية علاقات المستثمرين"
+  },
+  {
+   "id": "Q151107-fr",
+   "qid": "Q151107",
+   "class": "listed_company",
+   "round": 13,
+   "language": "fr",
+   "query": "Michelin relations investisseurs"
+  },
+  {
+   "id": "Q1774447-en",
+   "qid": "Q1774447",
+   "class": "central_bank",
+   "round": 14,
+   "language": "en",
+   "query": "Cayman Islands Monetary Authority inflation rate"
+  },
+  {
+   "id": "Q920699-ar",
+   "qid": "Q920699",
+   "class": "central_bank",
+   "round": 14,
+   "language": "ar",
+   "query": "البنك المركزي المصري معدل التضخم"
+  },
+  {
+   "id": "Q2882980-fr",
+   "qid": "Q2882980",
+   "class": "central_bank",
+   "round": 14,
+   "language": "fr",
+   "query": "banque centrale de la République de Guinée taux d'inflation"
+  },
+  {
+   "id": "Q11233101-en",
+   "qid": "Q11233101",
+   "class": "statistics_office",
+   "round": 14,
+   "language": "en",
+   "query": "Ministry of Data and Statistics population census results"
+  },
+  {
+   "id": "Q17518896-en",
+   "qid": "Q17518896",
+   "class": "health_authority",
+   "round": 14,
+   "language": "en",
+   "query": "Public Health Agency of Sweden vaccination schedule"
+  },
+  {
+   "id": "Q126379-en",
+   "qid": "Q126379",
+   "class": "standards_body",
+   "round": 14,
+   "language": "en",
+   "query": "Consultative Committee for Space Data Systems list of standards"
+  },
+  {
+   "id": "Q170481-en",
+   "qid": "Q170481",
+   "class": "intergovernmental_organisation",
+   "round": 14,
+   "language": "en",
+   "query": "Asia-Pacific Economic Cooperation annual report"
+  },
+  {
+   "id": "Q826700-fr",
+   "qid": "Q826700",
+   "class": "intergovernmental_organisation",
+   "round": 14,
+   "language": "fr",
+   "query": "Agence internationale de l'énergie rapport annuel"
+  },
+  {
+   "id": "Q4118306-en",
+   "qid": "Q4118306",
+   "class": "university",
+   "round": 14,
+   "language": "en",
+   "query": "Arabian Gulf University admission requirements"
+  },
+  {
+   "id": "Q12204512-ar",
+   "qid": "Q12204512",
+   "class": "university",
+   "round": 14,
+   "language": "ar",
+   "query": "جامعة غرداية شروط القبول"
+  },
+  {
+   "id": "Q4475796-fr",
+   "qid": "Q4475796",
+   "class": "university",
+   "round": 14,
+   "language": "fr",
+   "query": "Université Crandall conditions d'admission"
+  },
+  {
+   "id": "Q850234-en",
+   "qid": "Q850234",
+   "class": "open_source_project",
+   "round": 14,
+   "language": "en",
+   "query": "VuFind release notes"
+  },
+  {
+   "id": "Q5099798-en",
+   "qid": "Q5099798",
+   "class": "listed_company",
+   "round": 14,
+   "language": "en",
+   "query": "China National Building Material Company investor relations"
+  },
+  {
+   "id": "Q637440-ar",
+   "qid": "Q637440",
+   "class": "listed_company",
+   "round": 14,
+   "language": "ar",
+   "query": "لازار علاقات المستثمرين"
+  },
+  {
+   "id": "Q1516108-fr",
+   "qid": "Q1516108",
+   "class": "listed_company",
+   "round": 14,
+   "language": "fr",
+   "query": "TC Énergie relations investisseurs"
+  },
+  {
+   "id": "Q806651-en",
+   "qid": "Q806651",
+   "class": "central_bank",
+   "round": 15,
+   "language": "en",
+   "query": "Central Bank of Russia inflation rate"
+  },
+  {
+   "id": "Q806932-ar",
+   "qid": "Q806932",
+   "class": "central_bank",
+   "round": 15,
+   "language": "ar",
+   "query": "مصرف سورية المركزي معدل التضخم"
+  },
+  {
+   "id": "Q685918-fr",
+   "qid": "Q685918",
+   "class": "central_bank",
+   "round": 15,
+   "language": "fr",
+   "query": "Banque nationale de Belgique taux d'inflation"
+  },
+  {
+   "id": "Q2882475-en",
+   "qid": "Q2882475",
+   "class": "statistics_office",
+   "round": 15,
+   "language": "en",
+   "query": "Bangladesh Bureau of Statistics population census results"
+  },
+  {
+   "id": "Q6867116-en",
+   "qid": "Q6867116",
+   "class": "health_authority",
+   "round": 15,
+   "language": "en",
+   "query": "Ministry of Health and Social Protection vaccination schedule"
+  },
+  {
+   "id": "Q180003-en",
+   "qid": "Q180003",
+   "class": "standards_body",
+   "round": 15,
+   "language": "en",
+   "query": "American National Standards Institute list of standards"
+  },
+  {
+   "id": "Q757276-en",
+   "qid": "Q757276",
+   "class": "intergovernmental_organisation",
+   "round": 15,
+   "language": "en",
+   "query": "Pacific Islands Forum annual report"
+  },
+  {
+   "id": "Q233611-fr",
+   "qid": "Q233611",
+   "class": "intergovernmental_organisation",
+   "round": 15,
+   "language": "fr",
+   "query": "Organisation hydrographique internationale rapport annuel"
+  },
+  {
+   "id": "Q335924-en",
+   "qid": "Q335924",
+   "class": "university",
+   "round": 15,
+   "language": "en",
+   "query": "Kagoshima University admission requirements"
+  },
+  {
+   "id": "Q378014-ar",
+   "qid": "Q378014",
+   "class": "university",
+   "round": 15,
+   "language": "ar",
+   "query": "جامعة القرويين شروط القبول"
+  },
+  {
+   "id": "Q109043188-fr",
+   "qid": "Q109043188",
+   "class": "university",
+   "round": 15,
+   "language": "fr",
+   "query": "Les Cours Sonou conditions d'admission"
+  },
+  {
+   "id": "Q117340550-en",
+   "qid": "Q117340550",
+   "class": "open_source_project",
+   "round": 15,
+   "language": "en",
+   "query": "LangChain release notes"
+  },
+  {
+   "id": "Q951850-en",
+   "qid": "Q951850",
+   "class": "listed_company",
+   "round": 15,
+   "language": "en",
+   "query": "Eurobank investor relations"
+  },
+  {
+   "id": "Q1742118-ar",
+   "qid": "Q1742118",
+   "class": "listed_company",
+   "round": 15,
+   "language": "ar",
+   "query": "شركة المملكة القابضة علاقات المستثمرين"
+  },
+  {
+   "id": "Q2982355-fr",
+   "qid": "Q2982355",
+   "class": "listed_company",
+   "round": 15,
+   "language": "fr",
+   "query": "Colas relations investisseurs"
+  },
+  {
+   "id": "Q1323248-en",
+   "qid": "Q1323248",
+   "class": "central_bank",
+   "round": 16,
+   "language": "en",
+   "query": "State Bank of Pakistan inflation rate"
+  },
+  {
+   "id": "Q2604274-ar",
+   "qid": "Q2604274",
+   "class": "central_bank",
+   "round": 16,
+   "language": "ar",
+   "query": "البنك المركزي لجزر القمر معدل التضخم"
+  },
+  {
+   "id": "Q806950-fr",
+   "qid": "Q806950",
+   "class": "central_bank",
+   "round": 16,
+   "language": "fr",
+   "query": "Banque de France taux d'inflation"
+  },
+  {
+   "id": "Q3152040-en",
+   "qid": "Q3152040",
+   "class": "statistics_office",
+   "round": 16,
+   "language": "en",
+   "query": "Institut de la statistique du Québec population census results"
+  },
+  {
+   "id": "Q12618419-en",
+   "qid": "Q12618419",
+   "class": "health_authority",
+   "round": 16,
+   "language": "en",
+   "query": "Korea Centers for Disease Control and Prevention vaccination schedule"
+  },
+  {
+   "id": "Q1666437-en",
+   "qid": "Q1666437",
+   "class": "standards_body",
+   "round": 16,
+   "language": "en",
+   "query": "International Commission on Radiation Units and Measurements list of standards"
+  },
+  {
+   "id": "Q83201-en",
+   "qid": "Q83201",
+   "class": "intergovernmental_organisation",
+   "round": 16,
+   "language": "en",
+   "query": "Non-Aligned Movement annual report"
+  },
+  {
+   "id": "Q499039-fr",
+   "qid": "Q499039",
+   "class": "intergovernmental_organisation",
+   "round": 16,
+   "language": "fr",
+   "query": "Autorité intergouvernementale pour le développement rapport annuel"
+  },
+  {
+   "id": "Q105094222-en",
+   "qid": "Q105094222",
+   "class": "university",
+   "round": 16,
+   "language": "en",
+   "query": "École Supérieure Privée d'Ingénierie et de Technologie Appliquée admission requirements"
+  },
+  {
+   "id": "Q3551442-ar",
+   "qid": "Q3551442",
+   "class": "university",
+   "round": 16,
+   "language": "ar",
+   "query": "جامعة قسنطينة 1 شروط القبول"
+  },
+  {
+   "id": "Q3551727-fr",
+   "qid": "Q3551727",
+   "class": "university",
+   "round": 16,
+   "language": "fr",
+   "query": "Université des Comores conditions d'admission"
+  },
+  {
+   "id": "Q2110792-en",
+   "qid": "Q2110792",
+   "class": "open_source_project",
+   "round": 16,
+   "language": "en",
+   "query": "py2exe release notes"
+  },
+  {
+   "id": "Q818846-en",
+   "qid": "Q818846",
+   "class": "listed_company",
+   "round": 16,
+   "language": "en",
+   "query": "Novo investor relations"
+  },
+  {
+   "id": "Q4652322-ar",
+   "qid": "Q4652322",
+   "class": "listed_company",
+   "round": 16,
+   "language": "ar",
+   "query": "شركة الدريس للخدمات البترولية والنقليات علاقات المستثمرين"
+  },
+  {
+   "id": "Q1034621-fr",
+   "qid": "Q1034621",
+   "class": "listed_company",
+   "round": 16,
+   "language": "fr",
+   "query": "Capgemini relations investisseurs"
+  },
+  {
+   "id": "Q1853468-en",
+   "qid": "Q1853468",
+   "class": "central_bank",
+   "round": 17,
+   "language": "en",
+   "query": "Bangko Sentral ng Pilipinas inflation rate"
+  },
+  {
+   "id": "Q1778674-ar",
+   "qid": "Q1778674",
+   "class": "central_bank",
+   "round": 17,
+   "language": "ar",
+   "query": "البنك المركزي العراقي معدل التضخم"
+  },
+  {
+   "id": "Q597394-fr",
+   "qid": "Q597394",
+   "class": "central_bank",
+   "round": 17,
+   "language": "fr",
+   "query": "Banque nationale suisse taux d'inflation"
+  },
+  {
+   "id": "Q3348506-en",
+   "qid": "Q3348506",
+   "class": "statistics_office",
+   "round": 17,
+   "language": "en",
+   "query": "AFRISTAT population census results"
+  },
+  {
+   "id": "Q4294352-en",
+   "qid": "Q4294352",
+   "class": "health_authority",
+   "round": 17,
+   "language": "en",
+   "query": "Ministry of Health of Malaysia vaccination schedule"
+  },
+  {
+   "id": "Q1061619-en",
+   "qid": "Q1061619",
+   "class": "standards_body",
+   "round": 17,
+   "language": "en",
+   "query": "The Open Group list of standards"
+  },
+  {
+   "id": "Q6052145-en",
+   "qid": "Q6052145",
+   "class": "intergovernmental_organisation",
+   "round": 17,
+   "language": "en",
+   "query": "International Bamboo and Rattan Organization annual report"
+  },
+  {
+   "id": "Q41550-fr",
+   "qid": "Q41550",
+   "class": "intergovernmental_organisation",
+   "round": 17,
+   "language": "fr",
+   "query": "Organisation de coopération et de développement économiques rapport annuel"
+  },
+  {
+   "id": "Q3551694-en",
+   "qid": "Q3551694",
+   "class": "university",
+   "round": 17,
+   "language": "en",
+   "query": "Assane Seck University admission requirements"
+  },
+  {
+   "id": "Q5644372-ar",
+   "qid": "Q5644372",
+   "class": "university",
+   "round": 17,
+   "language": "ar",
+   "query": "جامعة حمدان بن محمد الإلكترونية شروط القبول"
+  },
+  {
+   "id": "Q3551669-fr",
+   "qid": "Q3551669",
+   "class": "university",
+   "round": 17,
+   "language": "fr",
+   "query": "Université de Sarh conditions d'admission"
+  },
+  {
+   "id": "Q16783523-en",
+   "qid": "Q16783523",
+   "class": "open_source_project",
+   "round": 17,
+   "language": "en",
+   "query": "Ethereum release notes"
+  },
+  {
+   "id": "Q163810-en",
+   "qid": "Q163810",
+   "class": "listed_company",
+   "round": 17,
+   "language": "en",
+   "query": "AB Volvo investor relations"
+  },
+  {
+   "id": "Q5152506-ar",
+   "qid": "Q5152506",
+   "class": "listed_company",
+   "round": 17,
+   "language": "ar",
+   "query": "البنك التجاري الدولي علاقات المستثمرين"
+  },
+  {
+   "id": "Q165684-fr",
+   "qid": "Q165684",
+   "class": "listed_company",
+   "round": 17,
+   "language": "fr",
+   "query": "Rogers Communications relations investisseurs"
+  },
+  {
+   "id": "Q1481791-en",
+   "qid": "Q1481791",
+   "class": "central_bank",
+   "round": 18,
+   "language": "en",
+   "query": "National Bank of Slovakia inflation rate"
+  },
+  {
+   "id": "Q2607421-ar",
+   "qid": "Q2607421",
+   "class": "central_bank",
+   "round": 18,
+   "language": "ar",
+   "query": "البنك المركزي الأردني معدل التضخم"
+  },
+  {
+   "id": "Q2743652-fr",
+   "qid": "Q2743652",
+   "class": "central_bank",
+   "round": 18,
+   "language": "fr",
+   "query": "banque de Maurice taux d'inflation"
+  },
+  {
+   "id": "Q55683445-en",
+   "qid": "Q55683445",
+   "class": "statistics_office",
+   "round": 18,
+   "language": "en",
+   "query": "GCC-STAT population census results"
+  },
+  {
+   "id": "Q30256943-en",
+   "qid": "Q30256943",
+   "class": "health_authority",
+   "round": 18,
+   "language": "en",
+   "query": "Ministère de la Santé vaccination schedule"
+  },
+  {
+   "id": "Q899383-en",
+   "qid": "Q899383",
+   "class": "standards_body",
+   "round": 18,
+   "language": "en",
+   "query": "European Telecommunications Standards Institute list of standards"
+  },
+  {
+   "id": "Q1062121-en",
+   "qid": "Q1062121",
+   "class": "intergovernmental_organisation",
+   "round": 18,
+   "language": "en",
+   "query": "University of the South Pacific annual report"
+  },
+  {
+   "id": "Q162656-fr",
+   "qid": "Q162656",
+   "class": "intergovernmental_organisation",
+   "round": 18,
+   "language": "fr",
+   "query": "Organisation Internationale de Protection Civile rapport annuel"
+  },
+  {
+   "id": "Q16250182-en",
+   "qid": "Q16250182",
+   "class": "university",
+   "round": 18,
+   "language": "en",
+   "query": "Africa International University admission requirements"
+  },
+  {
+   "id": "Q4811978-ar",
+   "qid": "Q4811978",
+   "class": "university",
+   "round": 18,
+   "language": "ar",
+   "query": "جامعة أسوان شروط القبول"
+  },
+  {
+   "id": "Q949406-fr",
+   "qid": "Q949406",
+   "class": "university",
+   "round": 18,
+   "language": "fr",
+   "query": "Institut de hautes études de Glion conditions d'admission"
+  },
+  {
+   "id": "Q27148141-en",
+   "qid": "Q27148141",
+   "class": "open_source_project",
+   "round": 18,
+   "language": "en",
+   "query": "Zcash release notes"
+  },
+  {
+   "id": "Q5380346-en",
+   "qid": "Q5380346",
+   "class": "listed_company",
+   "round": 18,
+   "language": "en",
+   "query": "Enterprise Products investor relations"
+  },
+  {
+   "id": "Q7181252-ar",
+   "qid": "Q7181252",
+   "class": "listed_company",
+   "round": 18,
+   "language": "ar",
+   "query": "البنك السعودي الفرنسي علاقات المستثمرين"
+  },
+  {
+   "id": "Q1944412-fr",
+   "qid": "Q1944412",
+   "class": "listed_company",
+   "round": 18,
+   "language": "fr",
+   "query": "MoneyGram relations investisseurs"
+  },
+  {
+   "id": "Q1070388-en",
+   "qid": "Q1070388",
+   "class": "central_bank",
+   "round": 19,
+   "language": "en",
+   "query": "National Bank of Ukraine inflation rate"
+  },
+  {
+   "id": "Q1776564-ar",
+   "qid": "Q1776564",
+   "class": "central_bank",
+   "round": 19,
+   "language": "ar",
+   "query": "مصرف لبنان معدل التضخم"
+  },
+  {
+   "id": "Q4504271-fr",
+   "qid": "Q4504271",
+   "class": "central_bank",
+   "round": 19,
+   "language": "fr",
+   "query": "Banque centrale de Djibouti taux d'inflation"
+  },
+  {
+   "id": "Q2895680-en",
+   "qid": "Q2895680",
+   "class": "statistics_office",
+   "round": 19,
+   "language": "en",
+   "query": "Palestinian Central Bureau of Statistics population census results"
+  },
+  {
+   "id": "Q16878881-en",
+   "qid": "Q16878881",
+   "class": "health_authority",
+   "round": 19,
+   "language": "en",
+   "query": "Pasteur Institute of Algeria vaccination schedule"
+  },
+  {
+   "id": "Q776903-en",
+   "qid": "Q776903",
+   "class": "standards_body",
+   "round": 19,
+   "language": "en",
+   "query": "Open Geospatial Consortium list of standards"
+  },
+  {
+   "id": "Q1667632-en",
+   "qid": "Q1667632",
+   "class": "intergovernmental_organisation",
+   "round": 19,
+   "language": "en",
+   "query": "International Residual Mechanism for Criminal Tribunals annual report"
+  },
+  {
+   "id": "Q681487-fr",
+   "qid": "Q681487",
+   "class": "intergovernmental_organisation",
+   "round": 19,
+   "language": "fr",
+   "query": "Groupe d'action financière rapport annuel"
+  },
+  {
+   "id": "Q6063486-en",
+   "qid": "Q6063486",
+   "class": "university",
+   "round": 19,
+   "language": "en",
+   "query": "Iona University admission requirements"
+  },
+  {
+   "id": "Q45819-ar",
+   "qid": "Q45819",
+   "class": "university",
+   "round": 19,
+   "language": "ar",
+   "query": "جامعة مصراتة شروط القبول"
+  },
+  {
+   "id": "Q1583390-fr",
+   "qid": "Q1583390",
+   "class": "university",
+   "round": 19,
+   "language": "fr",
+   "query": "Université Félix-Houphouët-Boigny conditions d'admission"
+  },
+  {
+   "id": "Q683003-en",
+   "qid": "Q683003",
+   "class": "open_source_project",
+   "round": 19,
+   "language": "en",
+   "query": "QCAD release notes"
+  },
+  {
+   "id": "Q29921278-en",
+   "qid": "Q29921278",
+   "class": "listed_company",
+   "round": 19,
+   "language": "en",
+   "query": "Nio Inc. investor relations"
+  },
+  {
+   "id": "Q1535171-ar",
+   "qid": "Q1535171",
+   "class": "listed_company",
+   "round": 19,
+   "language": "ar",
+   "query": "إس تي سي السعودية علاقات المستثمرين"
+  },
+  {
+   "id": "Q859575-fr",
+   "qid": "Q859575",
+   "class": "listed_company",
+   "round": 19,
+   "language": "fr",
+   "query": "Bigben Interactive relations investisseurs"
+  },
+  {
+   "id": "Q806694-en",
+   "qid": "Q806694",
+   "class": "central_bank",
+   "round": 20,
+   "language": "en",
+   "query": "Bank of Zambia inflation rate"
+  },
+  {
+   "id": "Q7127309-ar",
+   "qid": "Q7127309",
+   "class": "central_bank",
+   "round": 20,
+   "language": "ar",
+   "query": "سلطة النقد الفلسطينية معدل التضخم"
+  },
+  {
+   "id": "Q268072-en",
+   "qid": "Q268072",
+   "class": "statistics_office",
+   "round": 20,
+   "language": "en",
+   "query": "Instituto Brasileiro de Geografia e Estatística population census results"
+  },
+  {
+   "id": "Q1191238-en",
+   "qid": "Q1191238",
+   "class": "health_authority",
+   "round": 20,
+   "language": "en",
+   "query": "Ministry of Health, Labour and Welfare vaccination schedule"
+  },
+  {
+   "id": "Q374677-en",
+   "qid": "Q374677",
+   "class": "standards_body",
+   "round": 20,
+   "language": "en",
+   "query": "International Commission on Illumination list of standards"
+  },
+  {
+   "id": "Q789769-en",
+   "qid": "Q789769",
+   "class": "intergovernmental_organisation",
+   "round": 20,
+   "language": "en",
+   "query": "Council of the Baltic Sea States annual report"
+  },
+  {
+   "id": "Q1414657-fr",
+   "qid": "Q1414657",
+   "class": "intergovernmental_organisation",
+   "round": 20,
+   "language": "fr",
+   "query": "Fonds mondial de lutte contre le sida, la tuberculose et le paludisme rapport annuel"
+  },
+  {
+   "id": "Q2177054-en",
+   "qid": "Q2177054",
+   "class": "university",
+   "round": 20,
+   "language": "en",
+   "query": "Russian Institute of Theatre Arts admission requirements"
+  },
+  {
+   "id": "Q4783194-ar",
+   "qid": "Q4783194",
+   "class": "university",
+   "round": 20,
+   "language": "ar",
+   "query": "الجامعة العربية الدولية الخاصة شروط القبول"
+  },
+  {
+   "id": "Q11074282-fr",
+   "qid": "Q11074282",
+   "class": "university",
+   "round": 20,
+   "language": "fr",
+   "query": "École Hôtelière de Genève conditions d'admission"
+  },
+  {
+   "id": "Q7547434-en",
+   "qid": "Q7547434",
+   "class": "open_source_project",
+   "round": 20,
+   "language": "en",
+   "query": "sndio release notes"
+  },
+  {
+   "id": "Q671267-en",
+   "qid": "Q671267",
+   "class": "listed_company",
+   "round": 20,
+   "language": "en",
+   "query": "Kuehne + Nagel investor relations"
+  },
+  {
+   "id": "Q17005768-ar",
+   "qid": "Q17005768",
+   "class": "listed_company",
+   "round": 20,
+   "language": "ar",
+   "query": "بوبا العربية علاقات المستثمرين"
+  },
+  {
+   "id": "Q7711653-fr",
+   "qid": "Q7711653",
+   "class": "listed_company",
+   "round": 20,
+   "language": "fr",
+   "query": "TheScore relations investisseurs"
+  }
+ ]
+}

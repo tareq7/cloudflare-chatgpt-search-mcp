@@ -7,10 +7,12 @@ function normalizeKeepCase(text) {
     .replace(/[آأإ]/g, 'ا')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - (c.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)))
     .replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/٪/g, '%').replace(/\u2212/g, '-')
-    .replace(/\s+/gu, ' ').trim();
+    // Each whitespace run becomes one space; a lone space is already one and is skipped.
+    .replace(/[^\S ]\s*| \s+/gu, ' ').trim();
 }
 export function normalizeContent(text) { return normalizeKeepCase(text).toLowerCase(); }
-const words = text => normalizeContent(text).match(/[\p{L}\p{N}]+/gu) || [];
+// normalizeContent returns its own ASCII results unchanged.
+const asciiOnly = s => /^[\x00-\x7f]*$/.test(s);
 const unique = values => [...new Set(values.filter(Boolean))];
 const contentOf = r => String(r?.content || r?.snippet || r?.description || '');
 function sourceUrl(raw) {
@@ -29,22 +31,33 @@ function shingleSet(tokens) {
   for (let i = 0; i + 4 < tokens.length; i++) out.add(tokens.slice(i, i + 5).join(' '));
   return out;
 }
-function sensitiveTokens(text) {
+const NUMBER = String.raw`[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?`, NEGATION = String.raw`\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b`,
+  CONTRACTION = String.raw`(?<![\p{L}\p{N}])\p{L}*n['\u2019]t(?![\p{L}\p{N}])`, ARABIC_NEGATION = String.raw`(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)`;
+const SENSITIVE = new RegExp([NUMBER, NEGATION, CONTRACTION, ARABIC_NEGATION].join('|'), 'gu');
+// The contraction alternative cannot match a text without n't or n’t, and an
+// alternative that matches nowhere changes no other match, so it is left out there.
+const SENSITIVE_WITHOUT_CONTRACTION = new RegExp([NUMBER, NEGATION, ARABIC_NEGATION].join('|'), 'gu');
+// Takes normalizeContent(text) of the body text.
+function sensitiveTokens(normalized) {
   // Even one changed quantity or negation can reverse the claim.
-  return (normalizeContent(text).match(/[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?|\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b|(?<![\p{L}\p{N}])\p{L}*n['\u2019]t(?![\p{L}\p{N}])|(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)/gu) || []).map(x => x.trim()).join('|');
+  const pattern = normalized.includes("n't") || normalized.includes('n\u2019t') ? SENSITIVE : SENSITIVE_WITHOUT_CONTRACTION;
+  return (normalized.match(pattern) || []).map(x => x.trim()).join('|');
 }
 function describeContent(r) {
   if (r.content_truncated || r.truncated) return null;
-  const text = normalizeContent(contentOf(r)), tokens = words(text);
+  // Tokens and sensitive values come from the body text normalized once more.
+  const text = normalizeContent(contentOf(r)), again = asciiOnly(text) ? text : normalizeContent(text), tokens = again.match(/[\p{L}\p{N}]+/gu) || [];
   if (text.length < 160 || tokens.length < 25) return null;
-  return {text, tokens, sensitive:sensitiveTokens(text), shingles:null};
+  return {text, tokens, again, sensitive:null, shingles:null};
 }
+// Computed on first use: most pairs differ in length before their values are compared.
+const sensitiveOf = body => body.sensitive ??= sensitiveTokens(body.again);
 function mirrors(a, b) {
   if (!a || !b) return null;
   if (a.text === b.text) return 'exact_normalized_body';
   if (a.tokens.length < 80 || b.tokens.length < 80 || a.text.length > 50000 || b.text.length > 50000 ||
       Math.min(a.tokens.length,b.tokens.length) / Math.max(a.tokens.length,b.tokens.length) < 0.92 ||
-      a.sensitive !== b.sensitive) return null;
+      sensitiveOf(a) !== sensitiveOf(b)) return null;
   a.shingles ||= shingleSet(a.tokens); b.shingles ||= shingleSet(b.tokens);
   let overlap = 0;
   for (const s of a.shingles) if (b.shingles.has(s)) overlap++;
@@ -59,11 +72,19 @@ function unionFind(size) {
   const union = (a,b) => { a=find(a); b=find(b); if(a!==b)parents[Math.max(a,b)]=Math.min(a,b); };
   return {find,union};
 }
-export function dedupeContent(results = []) {
+// described: optional Map from record to its URLs and body description, shared by calls
+// over the same records (never mutated in between), so each record is normalized once.
+export function dedupeContent(results = [], described = null) {
   // Compare original records, not a mutable representative: later excerpts and
   // overlapping URL aliases can connect more than one existing content family.
   const records = results.slice(0,100).filter(r=>r && sourceUrl(r.url));
-  const nodes = records.map(r=>({raw:r,urls:sourcesOf(r),body:describeContent(r)}));
+  const describe = r => ({raw:r,urls:sourcesOf(r),body:describeContent(r)});
+  const nodes = records.map(r=>{
+    if (!described) return describe(r);
+    let node = described.get(r);
+    if (!node) described.set(r, node = describe(r));
+    return node;
+  });
   const {find,union} = unionFind(nodes.length), edges = [];
   for (let i=0;i<nodes.length;i++) for(let j=0;j<i;j++) {
     const method=nodes[i].urls.some(u=>nodes[j].urls.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);

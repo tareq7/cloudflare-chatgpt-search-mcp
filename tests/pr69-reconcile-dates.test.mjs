@@ -42,3 +42,28 @@ test('[fails-on-base] verify_passages reports a modified-only page and does not 
   assert.equal(r.modified_date,'2025-02-02');assert.equal('published_date' in r,false);assert.equal(r.date_evidence.modified.date,'2025-02-02');
  });
 });
+
+test('D06: fetchPage and verifyPassages never promote a revised date to publication',async()=>{
+ const page='<html><head><title>Example domains</title></head><main><h1>Example domains</h1><p>'+'Reserved domains are for documentation examples without registration. '.repeat(12)+'</p><p>Last revised <time datetime="2026-09-27">27 September 2026</time>.</p></main></html>';
+ await mockFetch(async()=>html(page,200,{'last-modified':'Sun, 06 Dec 2026 00:00:00 GMT'}),async()=>{
+  const p=await fetchPage({}, {url:'https://example.com/revised'});
+  assert.equal(p.published_date,undefined);
+  assert.equal(p.metadata?.published_date,undefined);
+  assert.equal(p.modified_date,'2026-09-27');
+  assert.equal(p.date_evidence.published,null);
+  assert.equal(p.date_evidence.modified.basis,'html_time_element');
+  const r=await verifyPassages({}, {url:'https://example.com/revised',query:'reserved domains documentation examples'});
+  assert.equal(r.published_date,undefined);
+  assert.equal(r.modified_date,'2026-09-27');
+  assert.equal(r.date_evidence.published,null);
+ });
+});
+test('D06: fetchPage excludes event and generic timestamps from publication metadata',async()=>{
+ const page='<html><head><title>Conference</title></head><main><p>Conference begins: <time datetime="2024-05-06">6 May</time></p><p>Useful conference details for attendees and speakers.</p></main></html>';
+ await mockFetch(async()=>html(page),async()=>{
+  const p=await fetchPage({}, {url:'https://example.com/conference'});
+  assert.equal(p.published_date,undefined);
+  assert.equal(p.metadata?.published_date,undefined);
+  assert.equal(p.modified_date,undefined);
+ });
+});

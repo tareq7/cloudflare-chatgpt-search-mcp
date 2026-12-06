@@ -71,8 +71,12 @@ export function formatComparison(rows){
 }
 
 // Offline benchmarks must never reach a provider: any fetch during evaluation fails.
+// Nesting- and concurrency-safe: the first active call saves the real fetch and
+// the last one to finish restores it, so overlapping calls never restore the stub.
+let offlineDepth=0,savedFetch;
+const blockedFetch=async input=>{throw new Error('Offline benchmark tried to reach the network: '+String(input?.url||input).slice(0,120));};
 export async function withoutNetwork(task){
- const original=globalThis.fetch;
- globalThis.fetch=async input=>{throw new Error('Offline benchmark tried to reach the network: '+String(input?.url||input).slice(0,120));};
- try{return await task();}finally{globalThis.fetch=original;}
+ if(offlineDepth++===0){savedFetch=globalThis.fetch;globalThis.fetch=blockedFetch;}
+ try{return await task();}
+ finally{if(--offlineDepth===0){globalThis.fetch=savedFetch;savedFetch=undefined;}}
 }
