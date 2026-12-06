@@ -67,7 +67,7 @@ test('Atom href decodes XML entities exactly once, resolves relative paths and k
 });
 test('page publication dates ignore unrelated navigation timestamps',async()=>{
  const {fetchPage}=await import('../src/search.js');
- await mockFetch(async()=>new Response('<html><header><time datetime="2024-01-01">Header</time></header><main><article><time datetime="2025-01-02">Article</time><p>Article content.</p></article></main></html>',{headers:{'content-type':'text/html'}}),async()=>{
+ await mockFetch(async()=>new Response('<html><header><time datetime="2024-01-01">Header</time></header><main><article>Published: <time datetime="2025-01-02">2 January 2025</time><p>Article content.</p></article></main></html>',{headers:{'content-type':'text/html'}}),async()=>{
   const r=await fetchPage({},{url:'https://example.com/article'});assert.equal(r.published_date,'2025-01-02');assert.equal(r.metadata?.published_date,'2025-01-02');
  });
  await mockFetch(async()=>new Response('<html><header><time datetime="2024-01-01">Header</time></header><main><p>Undated article.</p></main></html>',{headers:{'content-type':'text/html'}}),async()=>{
