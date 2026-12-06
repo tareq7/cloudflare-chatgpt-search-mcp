@@ -20,7 +20,7 @@ export function arxivQueryParams(query,{year_from,year_to}={}){
   if(raw.startsWith('"')){
    if(!/^"[^"\\]+"$/.test(raw))throw invalid();
    value=raw.slice(1,-1);
-  }else if(/["\\()]|\b(?:AND|OR|ANDNOT)\b|\b(?:ti|au|abs|co|jr|cat|rn|id|all):/i.test(raw))throw invalid();
+  }else if(/["\\]|\b(?:ti|au|abs|co|jr|cat|rn|id|all):/i.test(raw))throw invalid();
   if(!value)throw invalid();
   if(name==='cat'){
    if(!/^[A-Za-z][A-Za-z0-9.-]{0,40}$/.test(value))throw invalid();
@@ -30,10 +30,19 @@ export function arxivQueryParams(query,{year_from,year_to}={}){
   // An exact quoted phrase is an explicit request, unlike ordinary text.
   if(q.startsWith('"')&&q.endsWith('"')&&/^"[^"\\]+"$/.test(q))expression='all:'+q;
   else{
-   const words=[...new Set(q.match(/[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)*/gu)||[])].slice(0,20);
-   if(!words.length)throw invalid();
-   if(words.length===1&&q===words[0])expression='all:'+words[0];
-   else expression='ti:'+quote(q)+' OR ('+words.map(w=>'all:'+w).join(' AND ')+')';
+   // Preserve technical symbols: C++, C#, F#, and A/B are not equivalent
+   // to their punctuation-stripped tokens. Fall back to a quoted phrase
+   // rather than broaden a query by silently dropping meaningful characters.
+   const tokens=q.split(' ').map(w=>w.replace(/^[,.;:!?()[\]{}]+|[,.;:!?()[\]{}]+$/g,'')).filter(Boolean);
+   const safeToken=/^[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)*$/u;
+   if(!tokens.length||!tokens.some(w=>/[\p{L}\p{N}]/u.test(w)))throw invalid();
+   if(tokens.some(w=>!safeToken.test(w)))expression='ti:'+quote(q)+' OR all:'+quote(q);
+   else{
+    const words=[...new Set(tokens)];
+    const clause=w=>'all:'+(/^(?:AND|OR|ANDNOT)$/i.test(w)?quote(w):w);
+    if(words.length===1&&q===words[0])expression=clause(words[0]);
+    else expression='ti:'+quote(q)+' OR ('+words.map(clause).join(' AND ')+')';
+   }
   }
  }
  if(year_from||year_to){

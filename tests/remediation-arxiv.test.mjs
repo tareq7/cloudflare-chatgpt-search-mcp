@@ -47,3 +47,26 @@ test('D04: unsupported advanced field syntax is rejected before fetching',async(
   await assert.rejects(scholarlySearch({},{query:'ti:"one" OR au:"two"',source:'arxiv'}),{code:'INVALID_ARGUMENT'});
  });
 });
+
+test('D04: single-field values permit ordinary conjunctions and parentheses as literal text',async()=>{
+ for(const query of ['ti:Black holes and entropy','ti:Quantum circuits (theory or practice)']){
+  await mocked(async url=>{assert.equal(new URL(url).searchParams.get('search_query'),'ti:"'+query.slice(3)+'"');return atom(paper);},async()=>assert.equal((await scholarlySearch({},{query,source:'arxiv'})).results.length,1));
+ }
+});
+test('D04: all distinct plain-text terms survive and Boolean words are quoted',async()=>{
+ const terms=Array.from({length:25},(_,i)=>'word'+i);
+ const query=[...terms,'OR','AND','ANDNOT'].join(' ');
+ await mocked(async url=>{
+  const q=new URL(url).searchParams.get('search_query');
+  for(const w of terms)assert.ok(q.includes('all:'+w),w);
+  for(const w of ['OR','AND','ANDNOT'])assert.ok(q.includes('all:"'+w+'"'),w);
+  return atom(paper);
+ },async()=>assert.equal((await scholarlySearch({},{query,source:'arxiv'})).results.length,1));
+});
+test('D04: significant technical punctuation is not silently discarded',async()=>{
+ for(const query of ['C++ memory','C#','A/B test']){
+  await mocked(async url=>{
+   const q=new URL(url).searchParams.get('search_query');assert.equal(q,'ti:"'+query+'" OR all:"'+query+'"');return atom(paper);
+  },async()=>assert.equal((await scholarlySearch({},{query,source:'arxiv'})).results.length,1));
+ }
+});
