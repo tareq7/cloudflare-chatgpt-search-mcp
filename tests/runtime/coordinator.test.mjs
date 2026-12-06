@@ -172,3 +172,22 @@ test('GitHub primary limit 403 pauses coordinator dispatch until reset',{timeout
   const snapshot=await call('snapshot');assert.ok(snapshot.providers.github.circuit.blocked_until>=Date.now()+115000&&snapshot.providers.github.circuit.blocked_until<=Date.now()+125000);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('RFC metadata cooldown does not block normal RFC page reads or Datatracker',{timeout:60000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'search-rfc-circuit-'));let mf,metadataCalls=0,pageCalls=0,trackerCalls=0;
+ try{
+  await build({entryPoints:['tests/fixtures/coordinator-worker.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:*','node:*'],outfile:join(root,'worker.mjs'),logLevel:'silent'});
+  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:await readFile(join(root,'worker.mjs'),'utf8'),compatibilityDate:'2026-10-07',compatibilityFlags:['nodejs_compat'],durableObjects:{SEARCH_COORDINATOR:{className:'SearchCoordinator',useSQLite:true}},bindings:{OWNER_ID:'rfc-circuit-test'},outboundService:async req=>{
+   const u=new URL(req.url);
+   if(u.hostname==='datatracker.ietf.org'){trackerCalls++;return Response.json({objects:[{name:'rfc9110',title:'HTTP Semantics',time:'2026-05-20T09:10:00Z'}]});}
+   assert.equal(u.hostname,'www.rfc-editor.org');
+   if(u.pathname.endsWith('.json')){metadataCalls++;return new Response('temporarily unavailable',{status:503});}
+   pageCalls++;return new Response('<html><title>HTTP Semantics</title><main><p>RFC 9110 describes HTTP semantics.</p></main></html>',{headers:{'content-type':'text/html'}});
+  }}));
+  const call=async(tool,args={})=>{const r=await mf.dispatchFetch('https://fixture.example/',{method:'POST',body:JSON.stringify({method:'execute',args:[tool,args],owner:'rfc-circuit'})});assert.equal(r.status,200);return r.json();};
+  const first=await call('tech_registry_search',{query:'RFC 9110',registry:'rfc'});assert.equal(first.ok,true);assert.equal(first.value.partial,true);assert.equal(metadataCalls,1);
+  const health=(await call('provider_health')).value;assert.equal(health.providers.rfc_editor.circuit.active,true);assert.notEqual(health.providers.ietf.circuit?.active,true);
+  const page=await call('fetch_page',{url:'https://www.rfc-editor.org/rfc/rfc9110.html'});assert.equal(page.ok,true);assert.equal(pageCalls,1);
+  const next=await call('tech_registry_search',{query:'RFC 9110',registry:'rfc'});assert.equal(next.ok,true);assert.equal(next.value.partial,true);assert.equal(trackerCalls,2);assert.equal(metadataCalls,1);
+ }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}
+});
