@@ -1,0 +1,178 @@
+// D03/D07 benchmark-only ranking strategies and their offline comparison
+// (scripts/benchmarks/ranking-strategies.mjs, strategy-comparison.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {mergeEvidence,canonicalSource} from '../src/providers/aggregate.js';
+import {seededRandom} from '../scripts/lib/paired-stats.mjs';
+import {fuse,rrfScore,rrfOrder,preserveOrder,pureRrf,lexicalTieBreak,tieBlocks,queryIntents,authorityPrior,authorityIntent,rerankPool,baselineOrder,strategiesFrom,RRF_K} from '../scripts/benchmarks/ranking-strategies.mjs';
+import {loadDevJson,loadRegistration,evaluatePool,simulatedSecondList,equivalenceItems,inputEquivalent,committedInputVsCurrent,runComparison,REGISTRATION_PATH} from '../scripts/benchmarks/strategy-comparison.mjs';
+
+const row=(host,i,title='',content='')=>({url:'https://'+host+'.example.org/doc/'+i,title,content});
+const list=(provider,query,rows)=>({provider,query,results:rows});
+const u=(host,i)=>canonicalSource('https://'+host+'.example.org/doc/'+i);
+
+test('RRF sums 1/(k+rank+1) over provider lists and orders by it',()=>{
+ const q='alpha beta';
+ const groups=[list('one',q,[row('a',0),row('b',0),row('c',0)]),list('two',q,[row('c',0),row('a',0)])];
+ const byUrl=new Map(fuse(groups).entries.map(e=>[e.url,e]));
+ assert.equal(rrfScore(byUrl.get(u('a',0))),1/61+1/62);
+ assert.equal(rrfScore(byUrl.get(u('c',0))),1/63+1/61);
+ assert.equal(rrfScore(byUrl.get(u('b',0))),1/62);
+ assert.deepEqual(pureRrf({query:q,groups}),[u('a',0),u('c',0),u('b',0)]);
+ assert.equal(RRF_K,60);
+});
+
+test('RRF ties fall back to the best single-list rank, then the round-robin order',()=>{
+ const q='x';
+ // d is second in both lists (2/62); a and b are first in one list each and tie at 1/61.
+ const groups=[list('one',q,[row('a',0),row('d',0)]),list('two',q,[row('b',0),row('d',0)])];
+ assert.deepEqual(pureRrf({query:q,groups}),[u('d',0),u('a',0),u('b',0)]);
+});
+
+test('preserve and RRF keep a single provider list exactly as returned',()=>{
+ const q='health statistics report';
+ const rows=Array.from({length:16},(_,i)=>row('h'+i,i,i===15?'health statistics report':'',i===15?'health statistics report':'other'));
+ const item={query:q,groups:[list('only',q,rows)]},input=rows.map(r=>canonicalSource(r.url));
+ assert.deepEqual(preserveOrder(item),input);
+ assert.deepEqual(pureRrf(item),input);
+ assert.deepEqual(lexicalTieBreak(item,{eps:0}),input);
+ assert.deepEqual(lexicalTieBreak(item,{eps:0.005}),input);
+ // The production order does reorder this list: lexical overlap lifts the last row.
+ assert.notDeepEqual(baselineOrder(item),input);
+});
+
+test('preserve interleaves provider lists round-robin and keeps the first occurrence',()=>{
+ const q='x';
+ const groups=[list('one',q,[row('a',0),row('b',0)]),list('two',q,[row('c',0),row('a',0),row('d',0)])];
+ assert.deepEqual(preserveOrder({query:q,groups}),[u('a',0),u('c',0),u('b',0),u('d',0)]);
+});
+
+test('the lexical tie-break only reorders candidates whose fused scores tie',()=>{
+ const q='durable objects storage';
+ // a and b tie exactly (rank 0 in one list each); b matches the query, a does not.
+ const tied=[list('one',q,[row('a',0,'cloud pricing','unrelated'),row('z',0)]),list('two',q,[row('b',0,'durable objects storage','durable objects storage'),row('y',0)])];
+ assert.deepEqual(pureRrf({query:q,groups:tied}).slice(0,2),[u('a',0),u('b',0)]);
+ assert.deepEqual(lexicalTieBreak({query:q,groups:tied},{eps:0}).slice(0,2),[u('b',0),u('a',0)]);
+ // Not tied: a strong lexical match one position lower never moves up.
+ const strict=[list('one',q,[row('a',0,'cloud pricing','unrelated'),row('b',0,'durable objects storage','durable objects storage')])];
+ assert.deepEqual(lexicalTieBreak({query:q,groups:strict},{eps:0.005}),[u('a',0),u('b',0)]);
+});
+
+test('tie-break output differs from RRF only inside tie blocks (seeded random multi-provider lists)',()=>{
+ const random=seededRandom('tiebreak-property');
+ const words=['alpha','beta','gamma','delta','epsilon','zeta'];
+ for(let n=0;n<200;n++){
+  const q=words.slice(0,2+Math.floor(random()*4)).join(' ');
+  const groups=['p1','p2','p3'].map(p=>list(p,q,Array.from({length:3+Math.floor(random()*10)},()=>{const i=Math.floor(random()*14);return row('h'+i,i,words.filter(()=>random()<0.4).join(' '),words.filter(()=>random()<0.4).join(' '));})));
+  const item={query:q,groups};
+  for(const eps of [0,0.005]){
+   const ordered=rrfOrder(fuse(groups).entries),blocks=tieBlocks(ordered,e=>rrfScore(e),eps),out=lexicalTieBreak(item,{eps});
+   let at=0;
+   for(const b of blocks){
+    const expected=new Set(b.members.map(e=>e.url)),got=out.slice(at,at+b.members.length);
+    assert.deepEqual(new Set(got),expected,'a candidate left its tie block');
+    for(const e of b.members)assert.ok(b.head-rrfScore(e)<=(eps>0?eps*b.head:1e-12)+1e-15);
+    at+=b.members.length;
+   }
+   assert.equal(at,out.length);
+  }
+ }
+});
+
+test('query intent rules cover English, French and Arabic and use no entity names',()=>{
+ assert.deepEqual(queryIntents('Bank of Canada inflation rate'),['statistics']);
+ assert.deepEqual(queryIntents('calendrier de vaccination santé publique'),['health']);
+ assert.deepEqual(queryIntents('وزارة الصحة اللقاحات'),['health']);
+ assert.deepEqual(queryIntents('معدل التضخم السنوي'),['statistics']);
+ assert.deepEqual(queryIntents('Cloudflare Workers API docs'),['software_docs']);
+ assert.deepEqual(queryIntents('IANA reserved domains'),[]);
+ assert.equal(authorityPrior(['statistics'],'https://www.statcan.gc.ca/en/start'),1);
+ assert.equal(authorityPrior(['statistics'],'https://example.com/inflation'),0);
+ assert.equal(authorityPrior(['health'],'https://www.harvard.edu/x'),0.5);
+ assert.equal(authorityPrior(['software_docs'],'https://docs.python.org/3/'),1);
+ // Benchmark URLs never earn a prior, whatever the query.
+ assert.equal(authorityPrior(['statistics','health','legal','standards','scholarly','software_docs'],'https://benchmark.example.org/beir/scifact/1'),0);
+});
+
+test('authority priors move a candidate up by at most ceil(M*prior)-1 places',()=>{
+ const q='national inflation statistics';
+ const rows=[...Array.from({length:6},(_,i)=>row('n'+i,i)),{url:'https://www.stats.gov/cpi',title:'',content:''}];
+ const item={query:q,groups:[list('only',q,rows)]};
+ const gov=canonicalSource('https://www.stats.gov/cpi');
+ assert.equal(authorityIntent(item,{maxShift:1}).indexOf(gov),6,'M=1: a full prior ties with the candidate above and keeps its place');
+ assert.equal(authorityIntent(item,{maxShift:3}).indexOf(gov),4);
+ const noIntent={query:'gecf annual report',groups:item.groups};
+ assert.deepEqual(authorityIntent(noIntent,{maxShift:3}),pureRrf(noIntent));
+});
+
+test('rerank pool reorders only pool members and keeps the rest in RRF order',()=>{
+ const q='durable objects storage';
+ const rows=[row('a',0,'x','unrelated'),row('b',0,'y','unrelated'),row('c',0,'durable objects storage','durable objects storage'),row('d',0,'durable objects storage','durable objects storage'),row('e',0)];
+ const item={query:q,groups:[list('only',q,rows)]};
+ assert.deepEqual(rerankPool(item,{policy:'global',size:3}),[u('c',0),u('a',0),u('b',0),u('d',0),u('e',0)]);
+ const two={query:q,groups:[list('one',q,rows.slice(0,3)),list('two',q,[rows[4],rows[3]])]};
+ const pooled=rerankPool(two,{policy:'per_provider',size:1});
+ assert.deepEqual(new Set(pooled.slice(0,2)),new Set([u('a',0),u('e',0)]));
+ assert.throws(()=>rerankPool(item,{policy:'other'}),/Unknown pool policy/);
+});
+
+test('the baseline is the read-only production order and leaves its input unchanged',()=>{
+ const q='durable objects storage';
+ const groups=[list('one',q,[row('a',0,'x','unrelated'),row('c',0,'durable objects storage','durable objects storage')]),list('two',q,[row('b',0)])];
+ const before=JSON.stringify(groups);
+ assert.deepEqual(baselineOrder({query:q,groups}),mergeEvidence(groups,3,3,1500).map(r=>r.url));
+ assert.equal(JSON.stringify(groups),before);
+});
+
+test('every registered strategy builds, and unknown families are refused',()=>{
+ const reg=loadRegistration().data,strategies=strategiesFrom(reg.strategies);
+ assert.deepEqual(strategies.map(s=>s.id),reg.strategies.map(s=>s.id));
+ assert.equal(strategies[0].id,'baseline');
+ assert.throws(()=>strategiesFrom([{id:'cap',family:'cap',params:{}}]),/Unknown strategy family/);
+});
+
+test('evaluation runs without network: a strategy that calls fetch fails the run',async()=>{
+ const realFetch=globalThis.fetch;
+ const item={id:'q',query:'x',groups:[list('one','x',[row('a',0),row('b',0)])],grades:{[u('a',0)]:1}};
+ const calls={id:'net',rank:async()=>{await fetch('https://api.example.com/search');return [u('a',0),u('b',0)];}};
+ await assert.rejects(evaluatePool([item],[{id:'baseline',rank:baselineOrder},calls]),/Offline benchmark tried to reach the network/);
+ assert.equal(globalThis.fetch,realFetch,'fetch is restored');
+ await assert.rejects(evaluatePool([item],[{id:'baseline',rank:baselineOrder},{id:'drop',rank:()=>[u('a',0)]}]),/different candidate set/);
+});
+
+test('holdout and reserved data are refused; the registration lists dev data only',()=>{
+ for(const p of ['scripts/benchmarks/source-choice-real-holdout.json','scripts/benchmarks/beir-holdout-baseline.json','scripts/benchmarks/miracl-holdout-baseline.json'])assert.throws(()=>loadDevJson(p),/Refusing/);
+ const reg=loadRegistration().data;
+ for(const p of reg.pools)assert.doesNotMatch(p.path,/holdout|fresh/i,p.id);
+ for(const r of committedInputVsCurrent())assert.ok(['BEIR dev','MIRACL dev'].includes(r.benchmark));
+});
+
+test('the simulated second provider list is seeded and deterministic',()=>{
+ const rows=Array.from({length:8},(_,i)=>row('s'+i,i));
+ const a=simulatedSecondList(rows,{seed:1,id:'c',sd:2,drop:0.25}),b=simulatedSecondList(rows,{seed:1,id:'c',sd:2,drop:0.25}),c=simulatedSecondList(rows,{seed:2,id:'c',sd:2,drop:0.25});
+ assert.deepEqual(a,b);
+ assert.notDeepEqual(a.map(r=>r.url),c.map(r=>r.url));
+ assert.ok(a.every(r=>rows.includes(r)));
+});
+
+test('only strategies that keep single lists unchanged inherit the committed BEIR/MIRACL input-order results',async()=>{
+ const reg=loadRegistration().data,strategies=strategiesFrom(reg.strategies),realDev=loadDevJson(reg.pools[0].path).data;
+ const items=equivalenceItems(realDev.cases.map(c=>({query:c.query,groups:[list('search',c.query,c.candidates)]})));
+ const verdict=Object.fromEntries(await Promise.all(strategies.map(async s=>[s.id,await inputEquivalent(s,items)])));
+ for(const id of ['preserve','rrf:k=60','tiebreak:eps=0','tiebreak:eps=0.005','authority:M=1','authority:M=3'])assert.equal(verdict[id],true,id);
+ for(const id of ['baseline','pool:global-N=3','pool:global-N=5','pool:per-provider-n=2','pool:per-provider-n=3'])assert.equal(verdict[id],false,id);
+});
+
+test('the comparison is deterministic, matches its registration and cannot promote on proxy labels',async()=>{
+ const a=await runComparison(),b=await runComparison();
+ assert.deepEqual(a,b);
+ assert.equal(a.registration_sha256,createHash('sha256').update(readFileSync(new URL('../'+REGISTRATION_PATH,import.meta.url))).digest('hex'));
+ assert.equal(a.decision.promotion,false);
+ for(const g of Object.values(a.gates))assert.equal(g.G7.pass,false);
+ assert.ok(a.parity_cases>0);
+ // Results committed with the report were produced from this registration.
+ const committed=JSON.parse(readFileSync(new URL('../scripts/benchmarks/d03-d07-results.json',import.meta.url),'utf8'));
+ assert.equal(committed.registration_sha256,a.registration_sha256);
+});
