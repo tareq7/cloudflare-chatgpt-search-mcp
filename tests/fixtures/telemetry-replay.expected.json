@@ -57,7 +57,9 @@
         "p95_le_ms": 60000,
         "p99_le_ms": 60000,
         "overflow": 0,
-        "quantile_exceeds_max_bound": false
+        "quantile_exceeds_max_bound": false,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 28450
     },
@@ -98,7 +100,9 @@
         "p95_le_ms": 1000,
         "p99_le_ms": 1000,
         "overflow": 0,
-        "quantile_exceeds_max_bound": false
+        "quantile_exceeds_max_bound": false,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 235
     },
@@ -139,7 +143,9 @@
         "p95_le_ms": 1000,
         "p99_le_ms": 1000,
         "overflow": 0,
-        "quantile_exceeds_max_bound": false
+        "quantile_exceeds_max_bound": false,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 700
     },
@@ -180,7 +186,9 @@
         "p95_le_ms": 5000,
         "p99_le_ms": 5000,
         "overflow": 0,
-        "quantile_exceeds_max_bound": false
+        "quantile_exceeds_max_bound": false,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 660
     },
@@ -221,7 +229,9 @@
         "p95_le_ms": 500,
         "p99_le_ms": 500,
         "overflow": 0,
-        "quantile_exceeds_max_bound": false
+        "quantile_exceeds_max_bound": false,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 310
     },
@@ -262,7 +272,9 @@
         "p95_le_ms": 20000,
         "p99_le_ms": 20000,
         "overflow": 0,
-        "quantile_exceeds_max_bound": false
+        "quantile_exceeds_max_bound": false,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 3767
     },
@@ -303,7 +315,9 @@
         "p95_le_ms": null,
         "p99_le_ms": null,
         "overflow": 1,
-        "quantile_exceeds_max_bound": true
+        "quantile_exceeds_max_bound": true,
+        "quantile_basis": "histogram_bucket_upper_bound",
+        "small_sample": true
       },
       "mean_latency_ms": 77400
     }
@@ -611,5 +625,5 @@
     "Synthetic replay: deterministic regression of telemetry computation only. Not production traffic, not live provider behaviour and not a relevance judgment."
   ],
   "fixture_sha256": "ecb1713d2c4ec7da2cb79f18bccb9738b9224debfd9baf2c90fab25a29e74667",
-  "report_sha256": "ae48d35cca2cc3b6542a8ce1ccc9fc6bff7215194dfd5c6f52dafa5b690f3658"
+  "report_sha256": "808cbe1c67631c6f6b79d0bf4225511ea4cd216f33a273e74864b121b568d40c"
 }

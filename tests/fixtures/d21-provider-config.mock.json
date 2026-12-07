@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "kind": "d21-provider-config",
+ "description": "Provider config for mocked D21 collection runs only (synthetic transport, no network). The entitlements below are test declarations, not statements about any real account; a real run needs a separately authorized config with entitlements the operator has verified.",
+ "providers": [
+  {
+   "provider": "brave",
+   "backend": "direct",
+   "max_results": 10,
+   "cost_per_request": {
+    "upstream_searches": 1,
+    "tavily_credits": 0,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "entitlement": {
+    "plan": "free",
+    "paygo": false
+   }
+  },
+  {
+   "provider": "tavily",
+   "backend": "direct",
+   "max_results": 10,
+   "cost_per_request": {
+    "upstream_searches": 1,
+    "tavily_credits": 1,
+    "jina_reranks": 0,
+    "cost_usd": 0
+   },
+   "entitlement": {
+    "plan": "free",
+    "paygo": false
+   }
+  },
+  {
+   "provider": "jina",
+   "backend": "direct",
+   "max_results": 10,
+   "candidates_from": "tavily",
+   "cost_per_request": {
+    "upstream_searches": 0,
+    "tavily_credits": 0,
+    "jina_reranks": 1,
+    "cost_usd": 0
+   },
+   "entitlement": {
+    "plan": "free",
+    "paygo": false
+   }
+  }
+ ]
+}

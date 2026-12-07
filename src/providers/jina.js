@@ -1,3 +1,4 @@
+import {safeCitedUrl} from '../core/source-url.js';
 import {httpText,publicUrl,failure} from '../core/http.js';
 import {currentRun,abortError,isCancellation} from '../core/deadline.js';
 
@@ -30,7 +31,8 @@ async function jinaRequest(origin,path,key,fetcher,options={}) {
 function item(data,maxChars){
  if(!data||typeof data.content!=='string')throw failure('JINA_INVALID_RESPONSE','Jina returned no text.');
  const date=data.publishedTime||data.published_date||data.publishedDate;
- return {url:publicUrl(data.url),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:data.content.length>maxChars,...(typeof date==='string'?{published_date:date.slice(0,80)}:{})};
+ const url=publicUrl(data.url),cited=safeCitedUrl(data.url);
+ return {url,...(cited!==url?{original_urls:[cited]}:{}),title:String(data.title||'').slice(0,500),content:data.content.slice(0,maxChars),truncated:data.content.length>maxChars,...(typeof date==='string'?{published_date:date.slice(0,80)}:{})};
 }
 export async function jinaRead(env,{url,max_chars=10000,token_budget,engine,respond_with,target_selector},fetcher=globalThis.fetch){
  const target=publicUrl(url);
