@@ -73,4 +73,4 @@ The suite found three defects. Each started as a `todo` test asserting the corre
 | FI-02 | §28 Oversized response (D19) | Jina's `requestFailure` relabelled the local `RESPONSE_TOO_LARGE` refusal (and `INVALID_RESPONSE`) as `JINA_UNAVAILABLE`. | Both codes pass through unchanged (`src/providers/jina.js`). |
 | FI-03 | §28 Malformed XML (D04) | arXiv extracted `<entry>` blocks without checking for an Atom feed, so an HTML error page or a truncated feed was an empty success. | A successful arXiv body must be a complete Atom feed (root `<feed>`, closing `</feed>`, balanced entries), otherwise `INVALID_RESPONSE` (`src/providers/verticals.js`). |
 
-Not changed: telemetry still classifies an all-failed `web_search` as `partial`; the explicit field above is what callers read.
+Telemetry classifies an all-failed search (`no_results_reason: 'sources_failed'`) as `upstream_error`, not `partial`.

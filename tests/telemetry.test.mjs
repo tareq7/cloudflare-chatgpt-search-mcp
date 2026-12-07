@@ -203,3 +203,9 @@ test('telemetry write budget: per-class daily caps, drops counted, bounded state
  const broken=new TelemetryWriteBudget({caps:{production:2,synthetic:1,test:1},load:()=>{throw new Error('sql');},save:()=>{throw new Error('sql');}});
  assert.equal(broken.take('production',1,2),true,'storage failures never block or throw');assert.equal(broken.take('production',1),false);
 });
+
+test('D12: a search where every provider failed is an upstream error, not a partial success',()=>{
+ assert.equal(classifyOutcome({results:[],errors:[{provider:'tavily',code:'UPSTREAM_HTTP'}],partial:true,no_results_reason:'sources_failed'}),'upstream_error');
+ assert.equal(classifyOutcome({results:[{url:'https://a.example/'}],errors:[{provider:'jina',code:'UPSTREAM_HTTP'}],partial:true}),'partial');
+ assert.equal(classifyOutcome({results:[],partial:true,no_results_reason:'no_matches'}),'partial');
+});
