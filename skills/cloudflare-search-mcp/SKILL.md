@@ -1,6 +1,6 @@
 ---
 name: cloudflare-search-mcp
-version: 1.14.0
+version: 1.15.0
 description: Owner-authenticated multi-provider web search and public page extraction.
 license: MIT
 compatibility: MCP-compatible clients; Node.js 22+ for local stdio.

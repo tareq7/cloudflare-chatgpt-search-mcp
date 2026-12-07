@@ -1,4 +1,4 @@
-export const VERSION='1.14.0';
+export const VERSION='1.15.0';
 // Tools listed by default (TOOL_PROFILE unset or "core"). One clear tool per job.
 // The schema hash, /health tool list and release readiness all describe this list.
 export const TOOL_NAMES=Object.freeze([

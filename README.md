@@ -2,7 +2,7 @@
 
 Owner-authenticated Cloudflare Workers MCP for public web search, evidence extraction, and specialist public data.
 
-## Current tools (v1.14.0 — 25 tools)
+## Current tools (v1.15.0 — 25 tools)
 
 These are listed by default. Connected clients also receive short server instructions that say which tool fits which task.
 
