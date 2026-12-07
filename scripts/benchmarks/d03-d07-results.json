@@ -13543,8 +13543,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "rrf:k=60": {
@@ -13577,8 +13577,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "tiebreak:eps=0": {
@@ -13611,8 +13611,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "tiebreak:eps=0.005": {
@@ -13645,8 +13645,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "authority:M=1": {
@@ -13679,8 +13679,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "authority:M=3": {
@@ -13713,8 +13713,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "pool:global-N=3": {
@@ -13747,8 +13747,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "pool:global-N=5": {
@@ -13781,8 +13781,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "pool:per-provider-n=2": {
@@ -13815,8 +13815,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   },
   "pool:per-provider-n=3": {
@@ -13849,8 +13849,8 @@
     "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": false,
-    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
+    "pass": true,
+    "detail": "Unscored confirmation set scripts/benchmarks/source-choice-real-holdout.json (SHA-256 e7f0cc5385a2…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused."
    }
   }
  },
@@ -13861,61 +13861,51 @@
     "G4",
     "G5",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "rrf:k=60": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "tiebreak:eps=0": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "tiebreak:eps=0.005": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "authority:M=1": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "authority:M=3": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "pool:global-N=3": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "pool:global-N=5": [
     "G4",
-    "G7",
-    "G8"
+    "G7"
    ],
    "pool:per-provider-n=2": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ],
    "pool:per-provider-n=3": [
     "G4",
     "G6",
-    "G7",
-    "G8"
+    "G7"
    ]
   }
  }

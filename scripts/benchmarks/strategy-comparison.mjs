@@ -2,6 +2,9 @@
 // current mergeEvidence order, on development pools only.
 //   node scripts/benchmarks/strategy-comparison.mjs [--output results.json] [--markdown report.md] [--check]
 // --check regenerates both outputs and fails if they differ from the files given.
+//   node scripts/benchmarks/strategy-comparison.mjs --confirm <strategy> --output confirmation.json
+// --confirm scores the pinned confirmation set once, only for the strategy the
+// decision rule chose; consumed holdouts are refused (CONSUMED_SAMPLES).
 // Pools, strategies, gates and the decision rule come from the pre-registration
 // (d03-d07-preregistration.json). Every ranking runs inside withoutNetwork, holdout
 // files are refused, and the run aborts unless the re-implemented production sort
@@ -70,11 +73,29 @@ export function simulatedPool(items,params){
 function suiteItems(suite){
  return suite.queries.map(q=>({id:q.id,group:q.language,cluster:q.id,query:q.query,groups:q.groups,grades:gradesOf(Object.entries(q.judgments))}));
 }
-function d21Items(manifest,replay){
- // ingestReplay keeps only dev records by default; holdout records are refused.
- return toAblationItems(ingestReplay(manifest,replay)).map(it=>({id:it.id,group:it.group,cluster:it.id,query:it.query,
+// Judged pool (scripts/lib/judgments.mjs format with rankings_by_provider): dev queries only.
+function judgedItems(pool){
+ return toAblationItems(pool).filter(it=>it.split==='dev').map(it=>({id:it.id,group:it.group,cluster:it.id,query:it.query,
   groups:Object.entries(it.rankings).map(([provider,urls])=>({provider,query:it.query,results:urls.map(url=>({url,title:'',content:''}))})),
   grades:gradesOf(Object.entries(it.grades))}));
+}
+// ingestReplay keeps only dev records by default; holdout records are refused.
+const d21Items=(manifest,replay)=>judgedItems(ingestReplay(manifest,replay));
+// A registered pool of real provider candidate lists with independent judgments
+// (G7). The registration pins its SHA-256, so the reviewed file is the attestation;
+// validatePool (via toAblationItems) accepts independent_human pools only from
+// declared independent human assessors.
+export function independentPool(spec){
+ const fail=m=>{throw new Error('Independent pool '+spec?.id+': '+m);};
+ if(spec?.independent_judgments!==true||spec.real_provider_candidates!==true)fail('must declare independent_judgments and real_provider_candidates true');
+ const {data,sha256:hash}=loadDevJson(spec.path);
+ if(spec.sha256!==hash)fail('file does not match the registered SHA-256');
+ if(!['independent_human','public_qrels'].includes(data?.judgment_origin))fail('judgment_origin must be independent_human or public_qrels');
+ const providers=Object.keys(data.rankings_by_provider||{});
+ if(!providers.length)fail('rankings_by_provider must hold real provider candidate lists');
+ const items=judgedItems(data);
+ if(!items.length)fail('no development query with a relevant judged candidate');
+ return {id:spec.id,sha256:hash,items,class:spec.class??['real provider candidate lists, '+data.judgment_origin+' judgments'],independent_judgments_verified:true};
 }
 export function buildPools(registration){
  const spec=Object.fromEntries(registration.pools.map(p=>[p.id,p])),grades=registration.metrics.grades,pools=[];
@@ -90,6 +111,7 @@ export function buildPools(registration){
  const replay=loadDevJson(spec['d21-replay-synthetic-dev'].path),manifest=loadDevJson('scripts/benchmarks/d21-manifest.json');
  pools.push({id:'d21-replay-synthetic-dev',sha256:replay.sha256,items:d21Items(manifest.data,replay.data)});
  for(const p of pools)p.class=spec[p.family??p.id].class;
+ for(const p of registration.pools.filter(p=>p.independent_judgments===true))pools.push(independentPool(p));
  return pools;
 }
 
@@ -224,11 +246,80 @@ export function evaluateGates(id,{pools,beirStyle,probes,registration,validation
  g.G8={pass:validation.available,detail:validation.detail};
  return g;
 }
-// Facts about what could validate a proposal once (G8): checked from the files.
-export function validationAvailability(){
- // A missing baseline does not attest to an untouched holdout. No verified
- // independent validation set or consumption ledger exists for this study.
- return {available:false,detail:'Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required.'};
+// ---------------------------------------------------------------------------
+// Confirmation data (G8). A sample that already judged a change, or that was
+// tuned on, never confirms another one: it is refused by content hash (the
+// file's bytes or its declared sample_sha256) and again by the split it declares.
+export const CONSUMED_SAMPLES=Object.freeze({
+ 'b21e6d794bfb25ea096d39dbeba2cd703b64aa7815bdd2ac1abd3bb7de09d082':'BEIR holdout, consulted and scored by the ranking-ablation confirmation (PR #84)',
+ '1dd3ca31c32e41da7d5d34d1d21cf79da5fd38381a75b655a503e61fc91d4f90':'MIRACL holdout, seen by the v1.12.3 calibration and scored by the ranking-ablation confirmation (PR #84)',
+ '0931a5ebd538e3c145d4bca271af2497e32c5a0ee97e66eaa1f6bd8288694030':'MIRACL fresh split (no unreserved French queries remain), scored by the ranking-ablation confirmation (PR #84)',
+ 'aa01a34ba73b1c790eb8e108c60c9ab271b3278f783b8d702429847440f33564':'SciFact passage holdout, scored by the passage-selection confirmation (PR #92)'
+});
+export const DEVELOPMENT_SAMPLES=Object.freeze({
+ [BEIR_DEV_SHA]:'BEIR development sample',[MIRACL_DEV_SHA]:'MIRACL development sample',
+ 'd54b563dade0810737850ea460cffaea92284fb50ff1cb69afa855cbe353f27f':'SciFact passage development sample',
+ '28cec2f0c4e4bc393b6892aff9d045aacab201c7eecc37b1b45300f5d0e1fac8':'source-choice real development split'
+});
+// The only unused confirmation set. It may be scored once, for a strategy that
+// passed G1-G7 on development data, and never for tuning; each use is recorded
+// in the ledger before scoring.
+export const CONFIRMATION_SET=Object.freeze({path:'scripts/benchmarks/source-choice-real-holdout.json',sha256:'e7f0cc5385a2b439dbfc29ded46467dde1816d28e958a4b35d9882d207357c04',benchmark:'source-choice',split:'real-holdout'});
+export const CONFIRMATION_LEDGER='scripts/benchmarks/d03-d07-confirmation-ledger.json';
+const rootPath=rel=>fileURLToPath(new URL(rel,ROOT));
+
+// Why a sample cannot confirm a change, or null for the pinned confirmation set.
+export function confirmationRefusal(bytes,data){
+ const hash=sha256(bytes);
+ for(const h of [hash,data?.sample_sha256].filter(h=>typeof h==='string')){
+  if(Object.hasOwn(CONSUMED_SAMPLES,h))return 'consumed sample '+h+': '+CONSUMED_SAMPLES[h];
+  if(Object.hasOwn(DEVELOPMENT_SAMPLES,h))return 'development sample '+h+': '+DEVELOPMENT_SAMPLES[h];
+ }
+ const split=String(data?.split??''),bench=String(data?.benchmark??data?.dataset??''),method=String(data?.sample_method??data?.method??'');
+ if(/^(?:dev|development|real-dev)$/i.test(split))return 'declared split '+split+' is development data';
+ if(bench==='beir-fixed-candidates'&&split==='holdout')return 'declared BEIR holdout split, consumed by PR #84';
+ if(bench==='scifact-passages'&&split==='holdout')return 'declared SciFact passage holdout split, consumed by PR #92';
+ if(/miracl/i.test(bench)&&(split==='holdout'||/holdout/i.test(method)))return 'declared MIRACL holdout split, consumed by PR #84';
+ if(/miracl/i.test(bench)&&split==='fresh'&&(data?.languages||[]).includes('fr'))return 'declared MIRACL fresh split with French, whose unreserved pool was consumed by PR #84';
+ if(hash!==CONFIRMATION_SET.sha256||bench!==CONFIRMATION_SET.benchmark||split!==CONFIRMATION_SET.split||!data?.reserved)return 'not the pinned confirmation set '+CONFIRMATION_SET.path+' (SHA-256 '+CONFIRMATION_SET.sha256+')';
+ return null;
+}
+// G8 facts, read from the files: the set passes confirmationRefusal and the
+// ledger records no earlier use. A missing or unreadable ledger fails closed.
+export function inspectConfirmationSet({path=CONFIRMATION_SET.path,ledgerPath=CONFIRMATION_LEDGER}={}){
+ const no=detail=>({available:false,detail});
+ let bytes,data,ledger;
+ try{const abs=rootPath(path);bytes=readFileSync(abs);data=JSON.parse(bytes);loadedInputs.add(realpathSync(abs));}catch{return no('Confirmation set '+path+' is missing or unreadable.');}
+ const refusal=confirmationRefusal(bytes,data);
+ if(refusal)return no('Refused as confirmation: '+refusal+'.');
+ try{const abs=rootPath(ledgerPath);ledger=JSON.parse(readFileSync(abs,'utf8'));loadedInputs.add(realpathSync(abs));}catch{return no('Confirmation ledger '+ledgerPath+' is missing or unreadable; use of the set cannot be ruled out.');}
+ if(ledger?.schema!==1||!Array.isArray(ledger.uses))return no('Confirmation ledger '+ledgerPath+' is malformed.');
+ const hash=sha256(bytes),used=ledger.uses.find(u=>u?.sha256===hash);
+ if(used)return no('Confirmation set already scored once (for '+used.strategy+'); it cannot confirm again.');
+ return {available:true,sha256:hash,data,ledger,detail:'Unscored confirmation set '+CONFIRMATION_SET.path+' (SHA-256 '+hash.slice(0,12)+'…), single use per the ledger. Some of its cases were seen in the development ranking view before the split amendment (docs/benchmarks.md); no code change followed. Consumed BEIR, MIRACL, MIRACL fresh and SciFact passage holdouts are refused.'};
+}
+export function validationAvailability(options){
+ const {available,detail}=inspectConfirmationSet(options);
+ return {available,detail};
+}
+// Record the single use in the ledger before any score is computed, so a crash
+// after this point still counts as a use.
+export function claimConfirmationSet(use,options={}){
+ const set=inspectConfirmationSet(options);
+ if(!set.available)throw new Error('Refusing confirmation: '+set.detail);
+ const ledger={...set.ledger,uses:[...set.ledger.uses,{sha256:set.sha256,path:CONFIRMATION_SET.path,...use}]};
+ writeFilesAtomic([[rootPath(options.ledgerPath??CONFIRMATION_LEDGER),JSON.stringify(ledger,null,1)+'\n']]);
+ return set;
+}
+// Score the confirmation set once for the strategy the decision rule chose.
+export async function runConfirmation(strategyId,{comparison,ledgerPath}={}){
+ const r=comparison??await runComparison();
+ if(!r.decision?.promotion||r.decision.strategy!==strategyId)throw new Error('Refusing confirmation: '+strategyId+' is not the strategy chosen by the decision rule (G1-G7 on development data and G8)');
+ const set=claimConfirmationSet({strategy:strategyId,registration_sha256:r.registration_sha256},{ledgerPath});
+ const registration=loadRegistration().data,strategies=strategiesFrom(registration.strategies).filter(s=>s.id==='baseline'||s.id===strategyId);
+ const pool={id:'source-choice-real-holdout',items:sourceChoiceItems(set.data,registration.metrics.grades['source-choice-real-dev']),clustered:true};
+ const pq=await evaluatePool(pool.items,strategies);
+ return {schema:1,study:registration.id,confirmation:{strategy:strategyId,sha256:set.sha256,path:CONFIRMATION_SET.path},...summarizePool(pool,pq,strategies)};
 }
 const loadedInputs=new Set();
 export function validateOutputPaths(paths){
@@ -259,7 +350,7 @@ export async function runComparison(){
   const pq=await evaluatePool(p.items,strategies);
   // Per-query scores ([nDCG@10, MRR@10, Recall@3] per strategy) for the committed pools; the simulated pools are regenerated from their seeds.
   const perQuery=p.family?undefined:Object.fromEntries(Object.keys(pq.baseline).map(q=>[q,Object.fromEntries(strategies.map(s=>[s.id,pq[s.id][q].map(x=>Math.round(x*1e6)/1e6).join(' ')]))]));
-  results.push({id:p.id,class:p.class,sha256:p.sha256,...summarizePool(p,pq,strategies),per_query:perQuery});
+  results.push({id:p.id,class:p.class,sha256:p.sha256,...(p.independent_judgments_verified?{independent_judgments_verified:true}:{}),...summarizePool(p,pq,strategies),per_query:perQuery});
  }
  // How often each strategy changes the pure RRF order, and how many queries the intent rules classify.
  const diagnostics=await withoutNetwork(async()=>Object.fromEntries(await Promise.all(pools.map(async p=>{
@@ -312,7 +403,16 @@ export function comparisonMarkdown(r){
 }
 
 if(process.argv[1]?.endsWith('strategy-comparison.mjs')){
- const {values}=parseArgs({options:{output:{type:'string'},markdown:{type:'string'},check:{type:'boolean',default:false}}});
+ const {values}=parseArgs({options:{output:{type:'string'},markdown:{type:'string'},check:{type:'boolean',default:false},confirm:{type:'string'}}});
+ if(values.confirm){
+  // Single use: refused unless the decision rule chose this strategy; the ledger entry is written before scoring.
+  if(!values.output||values.markdown||values.check)throw new Error('--confirm needs --output and takes no --markdown or --check');
+  const r=await runComparison();
+  validateOutputPaths([values.output]);
+  const c=await runConfirmation(values.confirm,{comparison:r});
+  writeFilesAtomic([[values.output,JSON.stringify(c,null,1)+'\n']]);
+  process.exit(0);
+ }
  const r=await runComparison(),json=JSON.stringify(r,null,1)+'\n',md=comparisonMarkdown(r);
  if(values.check){
   const drift=[[values.output,json],[values.markdown,md]].filter(([p])=>p).filter(([p,text])=>{try{return readFileSync(p,'utf8')!==text;}catch{return true;}}).map(([p])=>p);

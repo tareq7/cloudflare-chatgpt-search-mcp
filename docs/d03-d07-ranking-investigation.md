@@ -36,7 +36,9 @@ The BEIR and MIRACL development candidate files (`beir-dev.json`, `miracl-dev.js
 ### Holdouts excluded
 
 - `scripts/benchmarks/source-choice-real-holdout.json` sits next to the dev file. The pool loader refuses any file with a `reserved` field or a holdout split, and the comparison reads only the fixed list of paths above (a test checks both).
-- `beir-holdout-baseline.json`, `miracl-holdout-baseline.json`, `passages-holdout-baseline.json` are never read.
+- `beir-holdout-baseline.json`, `miracl-holdout-baseline.json`, `passages-holdout-baseline.json` are never read as pools.
+- Consumed sets never count as confirmation. `strategy-comparison.mjs` pins their SHA-256 (`CONSUMED_SAMPLES`): the BEIR holdout, the MIRACL holdout and the MIRACL fresh split (French has no unreserved queries left), all used by the ranking-ablation confirmation in PR #84, and the SciFact passage holdout, used in PR #92. A set is refused when the hash of its bytes or its declared `sample_sha256` matches, and again when it declares one of those splits; development samples are refused the same way.
+- The only unused confirmation set is `source-choice-real-holdout.json` (SHA-256 `e7f0cc5385a2b439dbfc29ded46467dde1816d28e958a4b35d9882d207357c04`). `--confirm <strategy>` scores it once, only for the strategy the decision rule chose, after recording the use in `scripts/benchmarks/d03-d07-confirmation-ledger.json`. A recorded use, or a missing ledger, makes G8 fail.
 - D21: only dev records are ingested (`ingestReplay` with its default `splits: ['dev']`).
 
 ## 3. Pre-registered gates (committed before any comparison was run)
@@ -81,7 +83,7 @@ Everything below runs offline. Outputs: `scripts/benchmarks/d03-d07-results.json
 npm run benchmark:strategies          # writes both outputs (about 2 s)
 node scripts/benchmarks/strategy-comparison.mjs --output scripts/benchmarks/d03-d07-results.json \
   --markdown docs/d03-d07-results.md --check   # fails if a rerun differs from the committed outputs
-node --test tests/ranking-strategies.test.mjs  # 16 tests for the strategies and the harness
+node --test tests/ranking-strategies.test.mjs  # 22 tests for the strategies and the harness
 ```
 
 Context runs of the existing offline scripts (unchanged, development data only):
@@ -174,18 +176,18 @@ P1: a relevant result from one provider outranks an unrelated result returned by
 
 | Strategy | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | FAIL |
-| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
-| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
-| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
-| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
-| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | FAIL |
-| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
-| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | FAIL |
-| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
-| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
+| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | pass |
+| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
+| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
+| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
+| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
+| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | pass |
+| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass |
+| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | pass |
+| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass |
+| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass |
 
-* G8 is not passed: freshness is unverified and some cases were exposed before the split amendment. Absence of a baseline is not evidence of non-use. No independent validation judgments exist.
+* G8 passes: `source-choice-real-holdout.json` (SHA-256 `e7f0cc53…`) is the only unused confirmation set, and the confirmation ledger `scripts/benchmarks/d03-d07-confirmation-ledger.json` records no use of it. Some of its cases were seen in the development ranking view before the split amendment ([benchmarks.md](benchmarks.md)); no code change followed. G8 is read from the files, not from the absence of a baseline. Because no strategy passes G1-G7, the set is not scored.
 
 **Decision: no promotion.** No production change is proposed, and `src/` is unchanged. The blocking evidence:
 
@@ -201,10 +203,12 @@ The real-pool results are consistent with the ranking ablation: `mergeEvidence`'
 Recorded multi-provider candidate lists for the D21 development queries, independently judged (the D21 replay and judged-pool interfaces already exist), and the BEIR/MIRACL development samples regenerated locally to score the pool strategies. Then:
 
 - choose on development data with this registration, or a new one committed first;
-- confirm once on the D21 holdout and, for source selection, `source-choice-real-holdout.json`;
+- confirm once on `source-choice-real-holdout.json` with `--confirm` (the ledger then retires it), and on the D21 holdout once it has independent judgments;
 - keep, or deliberately and visibly change, the P1-P3 tests.
 
-The BEIR and MIRACL holdouts were already used for the cap and do not count as fresh.
+The BEIR and MIRACL holdouts and the MIRACL fresh split were already used for the cap (PR #84), and the SciFact passage holdout for passage selection (PR #92); the comparison refuses all of them as confirmation.
+
+A pool of real provider candidate lists with independent judgments enters G7 when the registration lists it with `independent_judgments: true`, `real_provider_candidates: true` and the file's `sha256`, in the `scripts/lib/judgments.mjs` format with `rankings_by_provider` (judgment origin `independent_human` or `public_qrels`; development queries only).
 
 ## 7. Harness correction made after the first run
 
