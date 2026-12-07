@@ -3,12 +3,14 @@ p=pathlib.Path(__file__).parent
 archive=p/'trec-covid.zip'
 assert hashlib.md5(archive.read_bytes()).hexdigest()=='ce62140cb23feb9becf6270d0d1fe6d1'
 with zipfile.ZipFile(archive) as z:
- qrels=collections.defaultdict(dict)
+ qrels=collections.defaultdict(dict); undefined=0
  with z.open('trec-covid/qrels/test.tsv') as f:
   import io
   for r in csv.DictReader(io.TextIOWrapper(f,encoding='utf-8'),delimiter='\t'):
    q,d,g=r['query-id'],r['corpus-id'],int(r['score'])
-   assert 0<=g<=3 and d not in qrels[q]
+   if g == -1:
+    undefined+=1;continue
+   assert 0<=g<=2 and d not in qrels[q]
    qrels[q][d]=g
  queries={str(r['_id']):r['text'] for r in map(json.loads,z.open('trec-covid/queries.jsonl'))}
  assert len(queries)==50 and set(queries)==set(qrels)
@@ -39,7 +41,7 @@ with zipfile.ZipFile(archive) as z:
   docs=[dict(id=i,title=corpus[i][0],text=corpus[i][1],grade=qrels[q][i]) for i in ids]
   if not any(d['grade']>0 for d in docs):all_negative.append(q)
   rows.append(dict(id=q,query=query,documents=docs))
- data=dict(schema=1,benchmark='trec-covid-single-use',archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),queries=rows,metadata=dict(topics=len(rows),judged_documents=len(wanted),available_judged_documents=n,missing_judgment_pairs=missing,all_negative_topics=all_negative,global_avg_document_length=avg))
+ data=dict(schema=1,benchmark='trec-covid-single-use',archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),queries=rows,metadata=dict(topics=len(rows),judged_documents=len(wanted),available_judged_documents=n,missing_judgment_pairs=missing,undefined_grade_pairs=undefined,all_negative_topics=all_negative,global_avg_document_length=avg))
  sample=p/'sample.json'
  with sample.open('x') as f:json.dump(data,f,ensure_ascii=False,separators=(',',':'))
  masked=p/'masked';masked.mkdir(exist_ok=False)
