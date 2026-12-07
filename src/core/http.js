@@ -142,7 +142,7 @@ export async function httpText(raw, options = {}) {
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
     const finalStatus=observedStatus??response?.status,finalHeaders=observedHeaders??response?.headers;
-    const retryPending=!parent?.aborted&&!finalHeaders?.get('retry-after')&&(typeof retryOnStatus==='function'?retryOnStatus(finalStatus)===true:Array.isArray(retryOnStatus)&&retryOnStatus.includes(finalStatus));
+    const retryPending=completed&&!controller.signal.aborted&&!parent?.aborted&&!finalHeaders?.get('retry-after')&&(typeof retryOnStatus==='function'?retryOnStatus(finalStatus)===true:Array.isArray(retryOnStatus)&&retryOnStatus.includes(finalStatus));
     try{release?.(finalStatus,finalHeaders,{dispatched,completed,self_limited:selfLimited&&!completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted,...(retryPending?{retry_pending:true}:{})});}finally{
     pauseNetworkTimer(); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});
