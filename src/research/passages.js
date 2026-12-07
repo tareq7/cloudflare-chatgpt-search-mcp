@@ -120,15 +120,17 @@ const isAsciiWord=c=>(c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122);
 // of two or more letters or digits (ASCII is NFKC- and case-stable), and sentence-end characters
 // never do, so a segment without TOKENS gives none. Any other character may give one.
 const PIECE=1,CUT=2,TOKENS=4;
-export function sentenceSegments(content){
- // Segments never overlap and are never empty, so there are at most length of them.
- const length=content.length,start=new Int32Array(length),end=new Int32Array(length),flags=new Uint8Array(length);
+// The scan of sentenceSegments from state, writing segments into start, end and flags. It returns
+// false at the first segment that does not fit, with state set to scan it again (need: the
+// segments then held), so the arrays are never replaced inside the loop, which keeps it fast.
+function scanSegments(content,state,start,end,flags){
+ const length=content.length,capacity=start.length;
  // lastToken: the last position that may give a token (non-ASCII, or the second or later
  // character of an ASCII letter and digit run). Runs never cross a segment boundary that is not a cut.
- let n=0,from=0,run=0,lastToken=-1;
- for(let i=0;i<=length;){
+ let {i,n,from,run,lastToken}=state;
+ for(;i<=length;){
   // The segment from..b, then the next starts at next.
-  let b,next;
+  const at=i,runAt=run;let b,next;
   if(i===length){b=length;next=++i;}
   else{
    const c=content.charCodeAt(i);
@@ -137,14 +139,29 @@ export function sentenceSegments(content){
    else if(isCjkStop(c)){run=0;b=next=++i;}
    else{if(c>=128){lastToken=i;run=0;}else if(!isAsciiWord(c))run=0;else if(++run>1)lastToken=i;i++;continue;}
   }
-  let a=from;from=next;
+  let a=from;
   while(a<b&&isSpace(content.charCodeAt(a)))a++;
-  if(b-a<=STEP){if(b>a){start[n]=a;end[n]=b;flags[n++]=lastToken>=a?TOKENS:0;}continue;}
   // Unpunctuated text is cut at absolute multiples of 600, so it keeps the grid starts.
+  const pieces=b-a<=STEP?(b>a?1:0):Math.ceil(b/STEP)-Math.floor(a/STEP);
+  if(n+pieces>capacity){Object.assign(state,{i:at,n,from,run:runAt,lastToken,need:n+pieces});return false;}
+  from=next;
+  if(b-a<=STEP){if(b>a){start[n]=a;end[n]=b;flags[n++]=lastToken>=a?TOKENS:0;}continue;}
   // CUT marks a piece that continues the previous one.
   for(let s=a;s<b;){const e=Math.min(b,(Math.floor(s/STEP)+1)*STEP);start[n]=s;end[n]=e;flags[n++]=PIECE|TOKENS|(s>a?CUT:0);s=e;}
  }
- return {n,start,end,flags};
+ state.n=n;return true;
+}
+// A copy of typed array a with room for size entries.
+const grown=(a,size)=>{const b=new a.constructor(size);b.set(a);return b;};
+export function sentenceSegments(content){
+ // Segments never overlap and are never empty, so there are at most length of them. The arrays
+ // start small and at least double when full (at most length), so their storage is proportional
+ // to the number of segments, not to the length of the page.
+ const length=content.length,state={i:0,n:0,from:0,run:0,lastToken:-1,need:0};
+ let capacity=Math.min(length,1024),start=new Int32Array(capacity),end=new Int32Array(capacity),flags=new Uint8Array(capacity);
+ while(!scanSegments(content,state,start,end,flags)){capacity=Math.min(length,Math.max(state.need,2*capacity));start=grown(start,capacity);end=grown(end,capacity);flags=grown(flags,capacity);}
+ const {n}=state;
+ return {n,start:start.subarray(0,n),end:end.subarray(0,n),flags:flags.subarray(0,n)};
 }
 // Window extents of the sentence segments, one window per segment holding the most whole segments
 // that fit in 900 characters: window i holds segments i..last[i], and slice[i] marks a window read
