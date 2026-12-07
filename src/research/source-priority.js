@@ -77,9 +77,12 @@ export function verificationPriority(row,terms){
   }else reasons.push('primary_signal_without_query_terms',...(snippet?[]:['snippet_empty']));
  }
  // A URL that repeats most of the query is often a generated copy of other
- // pages. Only a named or institutional domain that shows relevance is exempt.
+ // pages. A domain that shows relevance and is named by the query, is
+ // institutional, or whose registrable label is a query term (ir.tesla.com for
+ // "Tesla ...") is exempt: official sites use descriptive paths too (D02).
+ // Lookalikes are not exempt: their label (iana-support) is not a query term.
  const echoed=matches(formsOf(words(path)));
- if(!((isNamed||KIND_SCORE[kind])&&relevant)&&termForms.size>=3&&echoed>=3&&echoed/termForms.size>=0.6){score-=2;reasons.push('url_repeats_query');}
+ if(!((isNamed||labelMatch||KIND_SCORE[kind])&&relevant)&&termForms.size>=3&&echoed>=3&&echoed/termForms.size>=0.6){score-=2;reasons.push('url_repeats_query');}
  const first=host.split('.')[0];
  if(host!==registrable&&NON_PRODUCTION_HOST.test(first)){score-=1;reasons.push('non_production_host');}
  return {score,reasons};
