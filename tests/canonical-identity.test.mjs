@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canonicalSource,mergeEvidence} from '../src/providers/aggregate.js';
 import {dedupeContent,verifyClaims} from '../src/core/evidence-analysis.js';
+import {sourceKey,versionIdentity} from '../src/core/source-url.js';
 
 // D16: source URL identity. Only proven tracking parameters and routing details are
 // aliases; every other byte of a URL, and every explicit version or edition, is identity.
@@ -178,4 +179,66 @@ test('contradictory path and query selectors never form a shared version family'
 test('deduplication never emits a sensitive fragment on the primary citation',()=>{
  const [row]=dedupeContent([page('https://example.com/a#access_token=secret')]);
  assert.equal(row.url,'https://example.com/a');assert.equal(row.original_urls,undefined);
+});
+
+// Spec §5.5 and §22: Tavily returned iana.org/domains/reserved with diagnostic parameters.
+const IANA=['https://www.iana.org/domains/reserved?hermes_probe=1791820710-3','https://www.iana.org/domains/reserved?direct_tavily_verify=20260812e','https://www.iana.org/domains/reserved?hermes_recovery_probe=20261117'];
+test('diagnostic and probe parameters are not content: the IANA variants are one result',()=>{
+ for(const u of IANA)assert.equal(canonicalSource(u),'https://www.iana.org/domains/reserved');
+ const rows=mergeEvidence([{provider:'tavily',query:'IANA reserved example domains',results:IANA.map(url=>({url,title:'IANA-managed Reserved Domains',content:'Reserved domains.'}))}]);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].url,'https://www.iana.org/domains/reserved');
+ // Provenance: every URL the provider returned is kept.
+ assert.deepEqual(rows[0].original_urls,IANA);
+ const [family]=dedupeContent(rows);assert.deepEqual(family.original_urls,IANA);
+ assert.equal(canonicalSource('https://example.com/a?id=7&hermes_probe=1&page=2'),'https://example.com/a?id=7&page=2');
+});
+
+test('content-defining, token-bearing and signed parameters are never treated as diagnostic',()=>{
+ for(const u of [
+  'https://example.com/list?page=2','https://example.com/a?lang=fr','https://example.com/a?hl=ar','https://docs.example.com/a?version=3',
+  'https://example.com/item?id=7','https://example.com/s?q=probe','https://example.com/s?start=10','https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32024R1689',
+  // A single probe word, a long token value, and a probe-named value in a signed URL.
+  'https://example.com/a?verify=1','https://example.com/a?probe=1','https://example.com/confirm?email_verify=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b',
+  'https://cdn.example.com/f.pdf?hermes_probe=1&X-Amz-Signature=0a1b2c'
+ ])assert.equal(canonicalSource(u),u);
+ const signed='https://cdn.example.com/f.pdf?hermes_probe=1&X-Amz-Signature=0a1b2c';
+ assert.equal(mergeEvidence([{provider:'tavily',query:'q',results:[{url:signed,title:'F',content:'x'},{url:'https://cdn.example.com/f.pdf?X-Amz-Signature=0a1b2c',title:'F',content:'x'}]}]).length,2);
+});
+
+test('fetch, citation and comparison forms are separate',()=>{
+ // Comparison: RFC 3986 percent-encoding equivalents are one source; reserved escapes are not.
+ assert.equal(sourceKey('https://example.com/~a?x=%7e'),sourceKey('https://example.com/%7Ea?x=~'));
+ assert.equal(sourceKey('https://example.com/a?x=%c3%a9'),'https://example.com/a?x=%C3%A9');
+ assert.notEqual(sourceKey('https://example.com/a?x=a%2Fb'),sourceKey('https://example.com/a?x=a/b'));
+ const rows=mergeEvidence([{provider:'jina',query:'q',results:[{url:'https://example.com/%7Ea?x=%c3%a9#intro',title:'A',content:'x'}]},{provider:'tavily',query:'q',results:[{url:'https://example.com/~a?x=%C3%A9',title:'A',content:'x'}]}]);
+ assert.equal(rows.length,1);
+ // Fetch: each provider URL keeps its bytes; citation keeps the safe fragment.
+ assert.deepEqual([rows[0].url,...rows[0].alternate_urls].sort(),['https://example.com/%7Ea?x=%c3%a9','https://example.com/~a?x=%C3%A9']);
+ assert.deepEqual(rows[0].original_urls,['https://example.com/%7Ea?x=%c3%a9#intro']);
+});
+
+test('a claim citing a diagnostic or fragment variant resolves to its source record',()=>{
+ const text='The domains example.com, example.net and example.org are reserved for documentation, 3 domains in total.';
+ const rows=mergeEvidence([{provider:'tavily',query:'q',results:[...IANA.map(url=>({url,title:'IANA',content:text})),{url:'https://www.iana.org/domains/reserved#section-2',title:'IANA',content:text}]}],10,10,20000);
+ const claims=[...IANA,'https://www.iana.org/domains/reserved#section-2'].map(source_url=>({subject:'The domains',metric:'reserved',value:'3',source_url,quote:text}));
+ const result=verifyClaims(rows,claims);
+ assert.equal(result.rejected.length,0,JSON.stringify(result.rejected));
+ assert.equal(result.claims[0].values[0].distinct_content_families,1);
+});
+
+test('versioned documentation subdomains: no false merges, no false splits',()=>{
+ const k=v=>'https://v1-'+v+'.docs.kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/';
+ assert.deepEqual(versionIdentity(k(33)),{version:'1.33'});
+ assert.deepEqual(versionIdentity('https://v2.vuejs.org/guide/'),{version:'2'});
+ // A registrable name and ordinary subdomains are not versions.
+ for(const u of ['https://v8.dev/docs/x','https://vpn1.example.com/x','https://v2ex.example.com/x','https://www.example.com/x'])assert.deepEqual(versionIdentity(u),{},u);
+ // False merge: identical pages of Kubernetes 1.33 and 1.34 stay apart, linked as variants.
+ const split=dedupeContent([page(k(33)),page(k(34))]);
+ assert.equal(split.length,2);
+ assert.deepEqual(split[0].version_variant_urls,[k(34)]);
+ // False split: the same version (aliases, a path-stated copy) and unversioned mirrors merge.
+ for(const other of [k(33)+'?utm_source=x','https://mirror.example.net/v1.33/pod-lifecycle/','https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/'])
+  assert.equal(dedupeContent([page(k(33)),page(other)]).length,1,other);
+ assert.equal(dedupeContent([page('https://v8.dev/docs/x'),page('https://mirror.example.net/v8-docs/x')]).length,1);
 });

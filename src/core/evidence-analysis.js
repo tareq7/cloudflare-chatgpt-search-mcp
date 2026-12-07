@@ -1,6 +1,6 @@
 import {quoteNorm} from './quote-normalization.js';
 import {sourceIdentity,SOURCE_IDENTITY_LIMITATIONS} from './source-identity.js';
-import {withoutTracking,recordIdentity,mergeIdentity,safeCitedUrl} from './source-url.js';
+import {sourceKey,recordIdentity,mergeIdentity,safeCitedUrl} from './source-url.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 function normalizeKeepCase(text) {
   return String(text || '').normalize('NFKC')
@@ -87,8 +87,9 @@ export function dedupeContent(results = [], described = null) {
   // Compare original records, not a mutable representative: later excerpts and
   // overlapping URL aliases can connect more than one existing content family.
   const records = results.slice(0,100).filter(r=>r && sourceUrl(r.url));
-  // keys: one per source, so tracking aliases of a URL are the same source.
-  const describe = r => { const urls = sourcesOf(r); return {raw:r,urls,keys:unique(urls.map(withoutTracking)),identity:recordIdentity(urls),body:describeContent(r),short:null}; };
+  // keys: one comparison key per source, so tracking and diagnostic aliases of a URL
+  // are the same source.
+  const describe = r => { const urls = sourcesOf(r); return {raw:r,urls,keys:unique(urls.map(sourceKey)),identity:recordIdentity(urls),body:describeContent(r),short:null}; };
   const nodes = records.map(r=>{
     if (!described) return describe(r);
     let node = described.get(r);
@@ -497,7 +498,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     }
     // Attribute evidence to the actual input result. An alias does not provide
     // permission to relabel an excerpt as another publisher's independent claim.
-    const sameCitation=r=>sourceUrl(r.url)===url||(r.original_urls||[]).some(u=>sourceUrl(u)===url&&withoutTracking(sourceUrl(u))===withoutTracking(sourceUrl(r.url)));
+    const sameCitation=r=>sourceUrl(r.url)===url||(r.original_urls||[]).some(u=>sourceUrl(u)===url&&sourceKey(sourceUrl(u))===sourceKey(sourceUrl(r.url)));
     const original = results.find(r => sameCitation(r) && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
     if (!original || !mentions(quote,value)) {
       // A truncated excerpt cannot establish absence from the full source.
