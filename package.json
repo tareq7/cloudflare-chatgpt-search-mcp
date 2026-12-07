@@ -17,6 +17,7 @@
     "benchmark": "node scripts/relevance-benchmark.mjs --check",
     "benchmark:sources": "node scripts/benchmarks/source-choice.mjs --check",
     "benchmark:d21-manifest": "node scripts/benchmarks/d21-replay-ingest.mjs --check-manifest",
+    "benchmark:passage-cpu": "node scripts/benchmarks/passage-cpu-segments.mjs --reference-commit 2c07939674a6874acb1d5917bba6f777df97babe",
     "schema:sync": "node scripts/sync-tool-schema.mjs",
     "schema:check": "node scripts/sync-tool-schema.mjs --check"
   },
