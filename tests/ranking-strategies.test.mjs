@@ -217,23 +217,17 @@ test('consumed holdouts are refused as confirmation, by hash and by declared spl
  assert.match(fresh({benchmark:'source-choice',split:'real-holdout',reserved:'x'}),/not the pinned confirmation set/);
  // The pinned set is the only one accepted, and the comparison still never loads it as a pool.
  const bytes=readFileSync(repoFile(CONFIRMATION_SET.path));
- assert.equal(confirmationRefusal(bytes,JSON.parse(bytes)),null);
+ assert.match(confirmationRefusal(bytes,JSON.parse(bytes)),/partly exposed/);
  assert.throws(()=>loadDevJson(CONFIRMATION_SET.path),/Refusing/);
 });
-test('the confirmation set is scored at most once and only for the chosen strategy',async()=>withTemp(async dir=>{
+test('exposed confirmation data remains refused even with an empty ledger',async()=>withTemp(async dir=>{
  const ledgerPath=join(dir,'ledger.json');
- assert.equal(validationAvailability({ledgerPath}).available,false,'a missing ledger fails closed');
+ assert.equal(validationAvailability({ledgerPath}).available,false);
  writeFileSync(ledgerPath,readFileSync(repoFile(CONFIRMATION_LEDGER)));
- assert.equal(validationAvailability({ledgerPath}).available,true);
+ assert.equal(validationAvailability({ledgerPath}).available,false);
  await assert.rejects(runConfirmation('rrf:k=60',{comparison:{decision:{promotion:false}},ledgerPath}),/not the strategy chosen/);
- assert.deepEqual(JSON.parse(readFileSync(ledgerPath,'utf8')).uses,[],'a refused confirmation records no use');
- claimConfirmationSet({strategy:'rrf:k=60'},{ledgerPath});
- assert.equal(JSON.parse(readFileSync(ledgerPath,'utf8')).uses[0].sha256,CONFIRMATION_SET.sha256);
- const g8=validationAvailability({ledgerPath});
- assert.equal(g8.available,false);assert.match(g8.detail,/already scored once/);
- assert.throws(()=>claimConfirmationSet({strategy:'rrf:k=60'},{ledgerPath}),/already scored once/);
- // The committed ledger records no use.
- assert.deepEqual(JSON.parse(readFileSync(repoFile(CONFIRMATION_LEDGER),'utf8')).uses,[]);
+ assert.throws(()=>claimConfirmationSet({strategy:'rrf:k=60'},{ledgerPath}),/partly exposed/);
+ assert.deepEqual(JSON.parse(readFileSync(ledgerPath,'utf8')).uses,[]);
 }));
 const fakeSummary=gain=>{const c={mean:gain,ci95:[gain/2,gain*2],regression:false},row={ndcg_at_10:{vs_baseline:c},mrr_at_10:{vs_baseline:c},recall_at_3:{vs_baseline:c}};return {s:{all:row,en:row,ar:row,fr:row}};};
 test('a registered, verified independent pool can pass G7; proxy pools cannot',()=>withTemp(dir=>{

@@ -282,7 +282,7 @@ export function confirmationRefusal(bytes,data){
  if(/miracl/i.test(bench)&&(split==='holdout'||/holdout/i.test(method)))return 'declared MIRACL holdout split, consumed by PR #84';
  if(/miracl/i.test(bench)&&split==='fresh'&&(data?.languages||[]).includes('fr'))return 'declared MIRACL fresh split with French, whose unreserved pool was consumed by PR #84';
  if(hash!==CONFIRMATION_SET.sha256||bench!==CONFIRMATION_SET.benchmark||split!==CONFIRMATION_SET.split||!data?.reserved)return 'not the pinned confirmation set '+CONFIRMATION_SET.path+' (SHA-256 '+CONFIRMATION_SET.sha256+')';
- return null;
+ return 'Pinned source-choice holdout was partly exposed before the split amendment; no independently attested fresh confirmation set is available';
 }
 // G8 facts, read from the files: the set passes confirmationRefusal and the
 // ledger records no earlier use. A missing or unreadable ledger fails closed.
@@ -290,6 +290,7 @@ export function inspectConfirmationSet({path=CONFIRMATION_SET.path,ledgerPath=CO
  const no=detail=>({available:false,detail});
  let bytes,data,ledger;
  try{const abs=rootPath(path);bytes=readFileSync(abs);data=JSON.parse(bytes);loadedInputs.add(realpathSync(abs));}catch{return no('Confirmation set '+path+' is missing or unreadable.');}
+ try{loadedInputs.add(realpathSync(rootPath(ledgerPath)));}catch{}
  const refusal=confirmationRefusal(bytes,data);
  if(refusal)return no('Refused as confirmation: '+refusal+'.');
  try{const abs=rootPath(ledgerPath);ledger=JSON.parse(readFileSync(abs,'utf8'));loadedInputs.add(realpathSync(abs));}catch{return no('Confirmation ledger '+ledgerPath+' is missing or unreadable; use of the set cannot be ruled out.');}

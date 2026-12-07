@@ -38,7 +38,7 @@ The BEIR and MIRACL development candidate files (`beir-dev.json`, `miracl-dev.js
 - `scripts/benchmarks/source-choice-real-holdout.json` sits next to the dev file. The pool loader refuses any file with a `reserved` field or a holdout split, and the comparison reads only the fixed list of paths above (a test checks both).
 - `beir-holdout-baseline.json`, `miracl-holdout-baseline.json`, `passages-holdout-baseline.json` are never read as pools.
 - Consumed sets never count as confirmation. `strategy-comparison.mjs` pins their SHA-256 (`CONSUMED_SAMPLES`): the BEIR holdout, the MIRACL holdout and the MIRACL fresh split (French has no unreserved queries left), all used by the ranking-ablation confirmation in PR #84, and the SciFact passage holdout, used in PR #92. A set is refused when the hash of its bytes or its declared `sample_sha256` matches, and again when it declares one of those splits; development samples are refused the same way.
-- The only unused confirmation set is `source-choice-real-holdout.json` (SHA-256 `e7f0cc5385a2b439dbfc29ded46467dde1816d28e958a4b35d9882d207357c04`). `--confirm <strategy>` scores it once, only for the strategy the decision rule chose, after recording the use in `scripts/benchmarks/d03-d07-confirmation-ledger.json`. A recorded use, or a missing ledger, makes G8 fail.
+- The pinned source-choice holdout was partly exposed during development before the split amendment. It is refused as confirmation even if the ledger records no formal scoring. A separately attested fresh confirmation set is required.
 - D21: only dev records are ingested (`ingestReplay` with its default `splits: ['dev']`).
 
 ## 3. Pre-registered gates (committed before any comparison was run)
@@ -176,18 +176,18 @@ P1: a relevant result from one provider outranks an unrelated result returned by
 
 | Strategy | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | pass |
-| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
-| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
-| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
-| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass |
-| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | pass |
-| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass |
-| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | pass |
-| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass |
-| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass |
+| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | FAIL |
+| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | FAIL |
+| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
+| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | FAIL |
+| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
+| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
 
-* G8 passes: `source-choice-real-holdout.json` (SHA-256 `e7f0cc53…`) is the only unused confirmation set, and the confirmation ledger `scripts/benchmarks/d03-d07-confirmation-ledger.json` records no use of it. Some of its cases were seen in the development ranking view before the split amendment ([benchmarks.md](benchmarks.md)); no code change followed. G8 is read from the files, not from the absence of a baseline. Because no strategy passes G1-G7, the set is not scored.
+* G8 fails: earlier exposure prevents attesting that the pinned source-choice holdout is fresh. The prior BEIR, MIRACL and SciFact holdouts are also consumed. No confirmation score was computed.
 
 **Decision: no promotion.** No production change is proposed, and `src/` is unchanged. The blocking evidence:
 
@@ -203,7 +203,7 @@ The real-pool results are consistent with the ranking ablation: `mergeEvidence`'
 Recorded multi-provider candidate lists for the D21 development queries, independently judged (the D21 replay and judged-pool interfaces already exist), and the BEIR/MIRACL development samples regenerated locally to score the pool strategies. Then:
 
 - choose on development data with this registration, or a new one committed first;
-- confirm once on `source-choice-real-holdout.json` with `--confirm` (the ledger then retires it), and on the D21 holdout once it has independent judgments;
+- obtain a separately attested fresh confirmation set and independent judgments before a single-shot confirmation; do not reuse the exposed source-choice split;
 - keep, or deliberately and visibly change, the P1-P3 tests.
 
 The BEIR and MIRACL holdouts and the MIRACL fresh split were already used for the cap (PR #84), and the SciFact passage holdout for passage selection (PR #92); the comparison refuses all of them as confirmation.
