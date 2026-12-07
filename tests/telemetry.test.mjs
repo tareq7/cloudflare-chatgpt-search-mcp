@@ -215,6 +215,8 @@ test('D20: credit accounting keeps admissions, responses and reported usage sepa
  assert.equal(c.reported_usage.value,null);
  assert.ok(c.caveats.some(x=>/not proof/.test(x)));
  assert.equal(creditAccounting(undefined).providers.tavily.attempts,0);
+});
+
 test('D12: a search where every provider failed is an upstream error, not a partial success',()=>{
  assert.equal(classifyOutcome({results:[],errors:[{provider:'tavily',code:'UPSTREAM_HTTP'}],partial:true,no_results_reason:'sources_failed'}),'upstream_error');
  assert.equal(classifyOutcome({results:[{url:'https://a.example/'}],errors:[{provider:'jina',code:'UPSTREAM_HTTP'}],partial:true}),'partial');
