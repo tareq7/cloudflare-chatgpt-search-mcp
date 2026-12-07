@@ -8,10 +8,13 @@
 //   node scripts/benchmarks/d21-collect.mjs report --collection collection.json [--pool pool.json] [--format markdown|json] [--holdout] [--manifest m.json] [--output report.md]
 // Holdout is planned, collected, exported and reported only with --holdout.
 // collect exits non-zero when the run halts or aborts, after writing the
-// collection for audit. Format and rules: docs/benchmarks.md (D21 collection).
+// collection for audit. A run refused before dispatch (entitlement, or a plan
+// that does not fit the remaining budget) writes nothing and exits non-zero.
+// Format and rules: docs/benchmarks.md (D21 collection).
 import {parseArgs} from 'node:util';
-import {readFileSync,realpathSync,statSync,existsSync,linkSync,unlinkSync} from 'node:fs';
+import {readFileSync,realpathSync,statSync,existsSync,linkSync,unlinkSync,mkdtempSync,rmSync} from 'node:fs';
 import {resolve,dirname,basename,join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {writeFileAtomic} from '../lib/atomic-write.mjs';
 import {buildRequestPlan,verifyPlan,collect,exportReplay,createDirectBackend,createRemoteMcpBackend} from '../lib/d21-collection.mjs';
@@ -41,7 +44,9 @@ function emit(text,output,inputs){
   }
   // Publish without replacing an existing output, even during a concurrent run.
   const temp=target+'.'+process.pid+'.stage';
-  try{writeFileAtomic(temp,text);linkSync(temp,target);}finally{if(existsSync(temp))unlinkSync(temp);}
+  try{writeFileAtomic(temp,text);linkSync(temp,target);}
+  catch(e){if(e.code==='EEXIST')throw new Error('Output already exists (possibly written by a concurrent run); outputs are never replaced: '+output);throw e;}
+  finally{if(existsSync(temp))unlinkSync(temp);}
  }
  process.stdout.write(text);
 }
@@ -65,11 +70,19 @@ try{
   verifyPlan(manifest,plan);
   if(plan.splits.includes('holdout')&&!values.holdout)throw new Error('The plan includes the holdout split; collect it only with --holdout');
   const priorUsage=values['fresh-budget']?{upstream_searches:0,tavily_credits:0,jina_reranks:0,cost_usd:0}:readJson(values['prior-usage'],'Prior usage');
+  // Outputs are create-only: refuse an existing output before running, so a
+  // finished collection is never lost to a name clash after the fact.
+  if(values.output&&existsSync(resolve(values.output)))throw new Error('Output already exists; outputs are never replaced: '+values.output);
   const clock=createFakeClock(),transport=createSyntheticTransport({manifest,clock});
   const backends=Object.fromEntries(plan.providers.map(p=>[p.provider,p.backend==='direct'?createDirectBackend(p.provider,transport):createRemoteMcpBackend(p.provider,transport)]));
   // A mocked run declares the plan's entitlements; a real run must check them live.
   const declared=Object.fromEntries(plan.providers.map(p=>[p.provider,p.entitlement]));
-  const collection=await collect(manifest,plan,{backends,entitlement:p=>({...declared[p]}),priorUsage,clock,origin:'synthetic_fixture',recordedAt:SYNTHETIC_RECORDED_AT});
+  // The synthetic transport spends nothing, so a mocked run reserves against a
+  // private journal of its own; a real run must use the shared one.
+  const journalDir=mkdtempSync(join(tmpdir(),'d21-mock-journal-'));
+  let collection;
+  try{collection=await collect(manifest,plan,{backends,entitlement:p=>({...declared[p]}),priorUsage,clock,origin:'synthetic_fixture',recordedAt:SYNTHETIC_RECORDED_AT,journalPath:join(journalDir,'journal.json')});}
+  finally{rmSync(journalDir,{recursive:true,force:true});}
   emit(asJson(collection),values.output,[manifestPath,planPath,...(values['prior-usage']?[values['prior-usage']]:[])]);
   if(collection.status!=='complete'){process.stderr.write('D21 collection '+collection.status+' at request '+collection.halt.seq+': '+collection.halt.reason+'\n');process.exitCode=1;}
  }else if(command==='export'){

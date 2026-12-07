@@ -7,9 +7,16 @@
 // and there is no default; the only transports shipped are the synthetic one
 // (d21-synthetic-transport.mjs) and the fakes in the tests.
 //
-// Fail closed, before dispatch: each request re-checks its provider
-// entitlement and reserves its declared cost against the remaining budget. A
-// refused request never reaches the transport and stops the run. After
+// Fail closed, before dispatch: every run holds the exclusive lock of the
+// shared budget journal (d21-budget-journal.mjs) for its whole duration, so
+// concurrent runs cannot share a budget snapshot. Under that lock, before the
+// first request, every provider's entitlement is checked and the whole plan's
+// declared cost must fit the remaining budget; otherwise the run is refused
+// and nothing is dispatched. Each request then re-checks its entitlement and
+// reserves its declared cost, persisted before dispatch. A refused request
+// never reaches the transport and stops the run. Nothing is retried: a
+// request that may have been charged is charged at its reservation and never
+// sent again, and a plan already dispatched cannot be run again. After
 // dispatch the reservation is settled with the usage the transport metered;
 // unknown usage, or usage above the reservation, aborts the run.
 //
@@ -272,17 +279,28 @@ export async function collect(manifestInput,plan,{backends,entitlement,priorUsag
   if(!b||b.provider!==p.provider||b.kind!==p.backend||typeof b.dispatch!=='function')fail('provider '+p.provider+' needs an injected '+p.backend+' backend');
  }
  if(!Number.isInteger(requestTimeoutMs)||requestTimeoutMs<1||requestTimeoutMs>120000)fail('invalid request timeout');
- if(origin==='recorded'&&!journalPath)fail('recorded collection requires a shared durable budget journal');
+ // Every run, whatever its origin, reserves against the one shared journal of
+ // its budget scope: an origin label cannot tell a real transport from a fake.
+ if(typeof journalPath!=='string'||!journalPath.trim())fail('a shared durable budget journal (journalPath) is required for every run');
  const ledger=createBudgetLedger(plan.budgets,priorUsage);
- const journal=journalPath?openBudgetJournal(journalPath,plan,priorUsage):null;
- try{
  const declared=Object.fromEntries(plan.providers.map(p=>[p.provider,p.entitlement]));
+ // Under the journal lock and before any dispatch: every provider's
+ // entitlement is checked, and the whole plan must fit the remaining budget.
+ // A refusal throws, nothing is dispatched and the journal is unchanged.
+ const preflight=()=>{
+  for(const p of plan.providers){
+   const reason=entitled(entitlement,p.provider,declared[p.provider]);
+   if(reason)throw Object.assign(new Error('D21 collect refused before dispatch: '+(reason==='entitlement_check_error'?'the entitlement check for '+p.provider+' failed or is unavailable (not a confirmed refusal)':'the entitlement of '+p.provider+' is not the declared no-charge plan with pay-as-you-go off')+' ('+reason+')'),{code:reason});
+  }
+ };
+ const journal=openBudgetJournal(journalPath,plan,priorUsage,{preflight});
+ try{
  // Candidate text for a pending rerank, by query; deleted once used.
  const candidates=new Map();
  const requests=[];let status='complete',halt=null;
  for(const e of plan.requests){
   const record=(fields,data={})=>{requests.push({seq:e.seq,query_id:e.query_id,query_sha256:e.query_sha256,language:e.language,split:e.split,provider:e.provider,backend:e.backend,max_results:e.max_results,
-   latency_ms:null,reserved:null,actual:null,usage_basis:null,reason:null,...fields,...data});journal?.record(orderRecord(requests.at(-1)));};
+   latency_ms:null,reserved:null,actual:null,usage_basis:null,reason:null,...fields,...data});journal.record(orderRecord(requests.at(-1)));};
   const stop=(s,reason)=>{status=s;halt={seq:e.seq,reason};};
   const searches=PROVIDER_ROLE[e.provider]==='search'&&PROVIDER_POLICY[e.provider].data==='ranked_urls';
   const candidateKey=p=>e.query_id+'\0'+p;
@@ -297,7 +315,9 @@ export async function collect(manifestInput,plan,{backends,entitlement,priorUsag
   if(!hold){record({status:'refused',reason:'budget_refused'});stop('halted','budget_refused');break;}
   const query=queries.get(e.query_id).query,started=clock.now();
   let out,thrown=false,timedOut=false,timer;
-  const idempotency_key=journal?.reserve(e)??plan.plan_sha256+':'+e.seq;
+  // Persisted (fsync) before dispatch: a crash from here on leaves a pending
+  // reservation that blocks every later run until it is reconciled.
+  const idempotency_key=journal.reserve(e);
   const controller=new AbortController();
   try{
    const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;controller.abort();reject(new Error('request timeout'));},requestTimeoutMs);});
@@ -331,8 +351,8 @@ export async function collect(manifestInput,plan,{backends,entitlement,priorUsag
   planned:{requests:plan.requests.length,by_provider:byProvider,usage:{...plan.planned_totals}},
   status,halt,usage:{prior:usageVector(priorUsage,'prior usage',fail),spent:ledger.spent()},
   requests:requests.map(orderRecord)};
- journal?.finish(collection);return collection;
- }finally{journal?.close();}
+ journal.finish(collection);return collection;
+ }finally{journal.close();}
 }
 const orderRecord=r=>{const o=Object.fromEntries(RECORD_BASE.map(k=>[k,r[k]]));for(const k of ['aggregate','ranking','dropped_results'])if(Object.hasOwn(r,k))o[k]=r[k];return o;};
 
