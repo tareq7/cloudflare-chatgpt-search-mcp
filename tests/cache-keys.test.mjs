@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeQueryForKey,canonicalCacheArgs,cacheNamespace} from '../src/core/cache-keys.js';
+import {normalizeQueryForKey,canonicalCacheArgs,cacheNamespace,cacheToolTag} from '../src/core/cache-keys.js';
 
 test('cache keys fold whitespace only; case and Unicode forms keep distinct entries',()=>{
  assert.equal(normalizeQueryForKey('  a \t b\n\nc  '),'a b c');
@@ -21,3 +21,5 @@ test('canonical cache arguments are order-independent and normalize only query t
 });
 
 test('cache migration isolates changed response contracts without evicting unrelated searches',()=>{for(const tool of ['tech_registry_search','scholarly_search','fetch_page','fetch','batch_read','search_and_verify','deep_search'])assert.equal(cacheNamespace(tool),'search-cache-v15',tool);for(const tool of ['tavily_search','tavily_usage','jina_search','web_search','github_search','archive_search'])assert.equal(cacheNamespace(tool),'search-cache-v14',tool);});
+
+test('changed official provider result contracts have isolated cache versions',()=>{for(const tool of ['world_bank_indicator','federal_register_search'])assert.notEqual(cacheToolTag(tool),tool);assert.equal(cacheToolTag('eurostat_data'),'eurostat_data');});

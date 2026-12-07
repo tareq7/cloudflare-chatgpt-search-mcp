@@ -1,3 +1,4 @@
+import {isCancellation} from './cancellation.js';
 // Error metadata for codes that need a stable retry/health contract. Codes not
 // listed here keep their existing behavior (no retry hint, counted as a tool
 // failure). Every entry must name a code that exists in src (tests enforce it).
@@ -12,7 +13,8 @@ export const ERROR_CATALOG=Object.freeze({
  ADMISSION_RETRY:entry(true,'admission',false,false,'Admission changed during the request; retry the same request.'),
  PROVIDER_COOLDOWN:entry(true,'provider_cooldown',false,false,'The provider is cooling down after a rate limit; retry after the cooldown.'),
  PROVIDER_RECOVERING:entry(true,'provider_cooldown',false,false,'The provider is in a recovery probe window; retry shortly.'),
+ CANCELLED:entry(true,'cancellation',false,false,'The caller cancelled the request; partial work is discarded and never cached.'),
 });
 export const errorMetadata=code=>Object.hasOwn(ERROR_CATALOG,code)?ERROR_CATALOG[code]:undefined;
 // Unlisted codes preserve existing accounting: they count as tool failures.
-export const countsAsToolHealthFailure=error=>errorMetadata(error?.code)?.provider_health_failure!==false;
+export const countsAsToolHealthFailure=error=>!isCancellation(error)&&errorMetadata(error?.code)?.provider_health_failure!==false;

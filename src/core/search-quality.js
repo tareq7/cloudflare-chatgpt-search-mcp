@@ -1,5 +1,6 @@
 import {publicUrl} from './http.js';
 import {institutionalDomain} from './source-kind.js';
+import {isCancellation} from './cancellation.js';
 
 // Pure, local-only measurements. No raw queries, result bodies, titles or URLs leave
 // the function; only bounded numeric counters are persisted by the coordinator.
@@ -8,7 +9,8 @@ const DIRECT=Object.freeze({jina_search:'jina',tavily_search:'tavily',you_free_s
 const PROVIDERS=new Set(Object.values(DIRECT));
 // JINA_KEY_REQUIRED is the Jina-specific form of an unconfigured provider.
 // ADMISSION_* are capacity rejections: counted as skipped so they never lower success rate.
-const SKIP=new Set(['PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
+// CANCELLED is the caller's choice, so it never lowers a provider's success rate or routing health.
+const SKIP=new Set(['CANCELLED','PROVIDER_NOT_CONFIGURED','JINA_KEY_REQUIRED','PROVIDER_DISABLED','PROVIDER_COOLDOWN','SERVICE_DISABLED','BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','PROVIDER_RECOVERING','INVALID_ARGUMENT','INVALID_DATE_RANGE','INVALID_RESERVATION','BUDGET_EXHAUSTED']);
 const DAY=86400000;
 export const qualityDay=now=>Math.floor(now/DAY);
 export const blankQuality=()=>Object.fromEntries(QUALITY_FIELDS.map(k=>[k,0]));
@@ -83,7 +85,7 @@ function collect(results,now){
 }
 function outcome(provider,results,error,elapsed,now,partial=false){
  if(!PROVIDERS.has(provider))return null;
- const skipped=!!error&&SKIP.has(error.code);
+ const skipped=!!error&&(SKIP.has(error.code)||isCancellation(error));
  const {m,urls}=collect(error?[]:results,now);
  m.samples=1;m.skipped=Number(skipped);m.errors=Number(!!error&&!skipped);m.successes=Number(!error);m.partial=Number(!error&&partial);m.empty=Number(!error&&m.returned===0);
  if(!skipped&&Number.isFinite(elapsed)){m.latency_samples=1;m.latency_ms=Math.max(0,Math.min(180000,Math.round(elapsed)));}
@@ -111,7 +113,10 @@ export function aggregateQuality(tool,args,groups,errors,now=Date.now()){
   row.m.comparable_urls=row.urls.size;
   for(const url of row.urls)if(!peers.some(x=>x.urls.has(url)))row.m.exclusive_urls++;
  }
+ // An error for an attempt that also returned a group is part of that group (partial), not a second sample.
+ const attempted=new Set((groups||[]).map(g=>g.provider+'\u0000'+(g.query??'')));
  for(const e of errors||[]){
+  if(attempted.has(e?.provider+'\u0000'+(e?.query??'')))continue;
   const row=outcome(e.provider,[],e,e.elapsed_ms,now);
   if(row)entries.push(row);
  }

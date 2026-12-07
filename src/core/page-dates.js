@@ -25,14 +25,14 @@ const toDay=raw=>typeof raw==='string'&&raw.length<=80?notFuture(utcDay(slashDat
 // independently: finding one never stops the search for the other. dateCreated
 // is not a publication date and is not used.
 function jsonLdDates($){
- const found={published:null,modified:null};
+ const found={published:[],modified:[]};
  const blocks=$('script[type="application/ld+json"]').slice(0,MAX_JSONLD_BLOCKS).toArray();
  let visited=0;
  const walk=(node,depth)=>{
   if(!node||typeof node!=='object'||depth>4||++visited>MAX_NODES)return;
-  if(Array.isArray(node)){for(const x of node)walk(x,depth+1);return;}
-  if(!found.published){const d=toDay(node.datePublished);if(d)found.published=d;}
-  if(!found.modified){const d=toDay(node.dateModified);if(d)found.modified=d;}
+  if(Array.isArray(node)){for(const x of node){if(visited>=MAX_NODES)break;walk(x,depth+1);}return;}
+  {const d=toDay(node.datePublished);if(d)found.published.push(d);}
+  {const d=toDay(node.dateModified);if(d)found.modified.push(d);}
   if(node['@graph'])walk(node['@graph'],depth+1);
   if(node.mainEntity)walk(node.mainEntity,depth+1);
  };
@@ -40,17 +40,32 @@ function jsonLdDates($){
   const text=$(block).text();
   if(!text||text.length>MAX_JSONLD_CHARS)continue;
   try{walk(JSON.parse(text),0);}catch{/* Invalid JSON-LD is ignored. */}
-  if(found.published&&found.modified)break;
+
  }
  return found;
 }
-function metaDate($,pairs){
- for(const [attr,value] of pairs){
-  const el=$('meta').filter((_,m)=>String($(m).attr(attr)||'').toLowerCase()===value.toLowerCase()).first();
-  const day=toDay(el.attr('content')||el.attr('datetime'));
-  if(day)return {date:day,basis:'meta:'+value};
+// One pass over relevant meta tags, preserving repeated declarations in document order.
+function metaTags($){
+ const tags=new Map();
+ const allowed=new Set([...PUBLISHED_META,...MODIFIED_META].map(([a,v])=>a+'\0'+v.toLowerCase()));
+ for(const m of $('meta').toArray())for(const attr of ['property','name','itemprop']){
+  const key=attr+'\0'+String(m.attribs?.[attr]||'').toLowerCase();
+  if(!allowed.has(key))continue;
+  if(!tags.has(key))tags.set(key,[]);
+  tags.get(key).push(m);
  }
- return null;
+ return tags;
+}
+// Every valid declared day, in priority order; the first is the one reported.
+function metaDates(tags,pairs){
+ const out=[];
+ for(const [attr,value] of pairs){
+  for(const m of tags.get(attr+'\0'+value.toLowerCase())||[]){
+   const day=toDay(m.attribs.content||m.attribs.datetime);
+   if(day)out.push({date:day,basis:'meta:'+value});
+  }
+ }
+ return out;
 }
 
 // A generic <time> denotes a date/time, not necessarily publication. Use
@@ -111,17 +126,17 @@ function timeKind($,node){
  return null;
 }
 function htmlTimeDates($){
- const found={published:null,modified:null};
+ const found={published:[],modified:[]};
  // Exclude clearly marked comments, navigation and embedded widgets.
  const unrelated='nav,aside,footer,[role="navigation"],[role="comment"],[itemprop="comment"],[itemtype$="/Comment"],.comment,.comments,.comment-list,.comment-thread,.widget,.embedded-content,[id^="comment-"]';
  for(const node of $('article time[datetime],main time[datetime]').slice(0,128).toArray()){
   const el=$(node);
   if(el.closest(unrelated).length||el.parents('article').length>1)continue;
   const kind=timeKind($,node);
-  if(!kind||found[kind])continue;
+  if(!kind)continue;
   const day=toDay($(node).attr('datetime'));
-  if(day)found[kind]={date:day,basis:'html_time_element'};
-  if(found.published&&found.modified)break;
+  if(day)found[kind].push({date:day,basis:'html_time_element'});
+
  }
  return found;
 }
@@ -131,18 +146,31 @@ function htmlTimeDates($){
 // published_date and modified_date is a day string or null, with its own basis in
 // date_evidence.
 export function extractPageDates($,headers){
- const ld=$?jsonLdDates($):{published:null,modified:null};
- let published=ld.published?{date:ld.published,basis:'json_ld'}:$?metaDate($,PUBLISHED_META):null;
- let modified=ld.modified?{date:ld.modified,basis:'json_ld'}:$?metaDate($,MODIFIED_META):null;
- if($&&(!published||!modified)){
-  const times=htmlTimeDates($);
-  if(!published)published=times.published;
-  if(!modified)modified=times.modified;
- }
+ const ld=$?jsonLdDates($):{published:[],modified:[]};
+ const tags=$?metaTags($):null,times=$?htmlTimeDates($):{published:[],modified:[]};
+ // Candidates in priority order: JSON-LD, meta tags, then a labelled <time>. The first is
+ // reported; a different day from another page-declared source is kept as a conflict.
+ const candidates=(days,meta,times)=>[...days.map(date=>({date,basis:'json_ld'})),...(tags?metaDates(tags,meta):[]),...times];
+ const declared={published:candidates(ld.published,PUBLISHED_META,times.published),modified:candidates(ld.modified,MODIFIED_META,times.modified)};
+ let published=declared.published[0]||null,modified=declared.modified[0]||null;
  if(!modified){const day=toDay(headers?.get?.('last-modified'));if(day)modified={date:day,basis:'http_last_modified'};}
  if(!published&&!modified)return null;
  const evidence={published,modified,note:'Dates are what the page or server declares; they are not independently verified.'};
  // A modified date before the published date is reported as declared, and flagged.
  if(published&&modified&&modified.date<published.date)evidence.modified_before_published=true;
+ const conflicts=dateConflicts({published,modified},[...declared.published.map(c=>({field:'published',...c})),...declared.modified.map(c=>({field:'modified',...c}))]);
+ if(conflicts.length)evidence.conflicts=conflicts;
  return {published_date:published?.date||null,modified_date:modified?.date||null,date_evidence:evidence};
+}
+// Page-declared values that disagree with the reported day of their field, one per day and
+// basis. Server Last-Modified is not a page declaration and is never a conflict.
+export function dateConflicts(reported,candidates){
+ const out=[],seen=new Set();
+ for(const c of candidates){
+  const key=c.field+'\0'+c.date+'\0'+c.basis;
+  if(!c.date||c.basis==='http_last_modified'||c.date===reported[c.field]?.date||seen.has(key))continue;
+  seen.add(key);out.push({field:c.field,date:c.date,basis:c.basis});
+
+ }
+ return out;
 }
