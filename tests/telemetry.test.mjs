@@ -205,12 +205,14 @@ test('telemetry write budget: per-class daily caps, drops counted, bounded state
 });
 
 test('D20: credit accounting keeps admissions, responses and reported usage separate and never claims zero cost',()=>{
- const snap={since:1,providers:[{key:'tavily',count:5,outcomes:{ok:3,empty:1,partial:0,timeout:1}},{key:'not-a-credit-provider',count:9,outcomes:{ok:9}}]};
+ // 7 attempts: 5 sent (network_ms recorded), 2 refused locally by a cooldown.
+ const snap={since:1,providers:[{key:'tavily',count:7,outcomes:{ok:3,empty:1,partial:0,timeout:1,skipped:2},network_ms:{count:5}},{key:'not-a-credit-provider',count:9,outcomes:{ok:9}}]};
  const c=creditAccounting(snap);
- assert.deepEqual(c.providers.tavily,{requests_admitted:5,upstream_responses:4,failed_or_refused:1,estimated_credits:null});
- assert.equal(c.providers.jina_rerank.requests_admitted,0);
+ assert.deepEqual(c.providers.tavily,{attempts:7,requests_sent:5,refused_locally:2,upstream_responses:4,failed_after_sending:1,estimated_credits:null});
+ assert.equal(c.providers.jina_rerank.attempts,0);
+ assert.match(c.reported_usage.source,/60 seconds/);
  assert.ok(!('not-a-credit-provider' in c.providers));
  assert.equal(c.reported_usage.value,null);
  assert.ok(c.caveats.some(x=>/not proof/.test(x)));
- assert.equal(creditAccounting(undefined).providers.tavily.requests_admitted,0);
+ assert.equal(creditAccounting(undefined).providers.tavily.attempts,0);
 });
