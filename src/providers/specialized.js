@@ -30,19 +30,24 @@ const remoteRetryAfter=v=>{const s=String(v??'').trim();return /^\d{1,6}$/.test(
 function remoteRefusal(reason,message,status){
  return Object.assign(failure(status?'UPSTREAM_HTTP':'RPC_FAILED',message),{reason,retryable:false,hint:REMOTE_HINTS[reason],...(status?{status}:{})});
 }
-function remoteHttpFailure(e){
+// A 400 is a session rejection only when its bounded body names the session (the
+// TypeScript SDK answers an unknown session ID with 400 "No valid session ID provided").
+function remoteHttpFailure(e,body){
  if(e?.code!=='UPSTREAM_HTTP')return e;
  const retryAfter=remoteRetryAfter(e.retryAfter);
+ if(e.status===400&&/\bsession\b/i.test(String(body??'').slice(0,500)))return Object.assign(failure('UPSTREAM_HTTP','Remote provider rejected the session (HTTP 400).'),{status:400,reason:'session'});
  if(e.status===429)return Object.assign(failure('RATE_LIMITED','Remote provider rate limit reached.'),{status:429,...(retryAfter?{retryAfter}:{})});
  if(e.status===402)return remoteRefusal('quota','Remote provider requires payment or its quota is exhausted (HTTP 402).',402);
  if(e.status===401||e.status===403)return remoteRefusal('auth','Remote provider refused authorization (HTTP '+e.status+').',e.status);
  return Object.assign(failure('UPSTREAM_HTTP','Remote provider rejected the request (HTTP '+e.status+').'),{status:e.status,...(retryAfter?{retryAfter}:{})});
 }
 // JSON-RPC errors and tool error results share one classifier over a bounded text prefix.
+// Quota and payment exhaustion is checked first: such messages often also say "rate
+// limit exceeded" or carry 429, but waiting will not help, so they are not retryable.
 function remoteTextFailure(text,status,data,fallback){
  const t=String(text??'').slice(0,500);
- if(status===429||/rate.?limit|too many requests|throttl/i.test(t)){const retryAfter=remoteRetryAfter(data?.retry_after??data?.retryAfter);return Object.assign(failure('RATE_LIMITED','Remote provider rate limit reached.'),{status:429,...(retryAfter?{retryAfter}:{})});}
  if(status===402||/quota|payment|billing|credits?\b|usage limit|plan limit|insufficient (?:funds|balance)/i.test(t))return remoteRefusal('quota','Remote provider reported an exhausted quota or required payment.');
+ if(status===429||/rate.?limit|too many requests|throttl/i.test(t)){const retryAfter=remoteRetryAfter(data?.retry_after??data?.retryAfter);return Object.assign(failure('RATE_LIMITED','Remote provider rate limit reached.'),{status:429,...(retryAfter?{retryAfter}:{})});}
  if(status===401||status===403||/unauthori[sz]ed|forbidden|authenticat|api.?key|access denied|not authori[sz]ed/i.test(t))return remoteRefusal('auth','Remote provider reported an authorization failure.');
  return fallback(t);
 }
@@ -60,9 +65,11 @@ function rpcMessage(raw,id){
 const REMOTE_SESSION_TTL_MS=10*60*1000;
 const remoteSessions=new Map();
 export function clearRemoteSessionCache(){remoteSessions.clear();}
-// Only a rejected or unknown session warrants a new handshake. Tool, quota, auth and
-// rate-limit failures come from a live session; re-initializing would repeat the call.
-const sessionRejected=e=>e?.code==='UPSTREAM_HTTP'&&[400,404,410].includes(e?.status)||e?.code==='RPC_FAILED'&&(e.reason==='session'||e.reason==='protocol');
+// Only a rejected or unknown session warrants a new handshake: HTTP 404/410, a 400
+// naming the session, or a JSON-RPC error naming it. Generic 400s, protocol errors
+// (no matching response) and tool, quota, auth and rate-limit failures do not: the
+// server received the call, and re-initializing would send it again.
+const sessionRejected=e=>e?.code==='UPSTREAM_HTTP'&&([404,410].includes(e.status)||e.reason==='session')||e?.code==='RPC_FAILED'&&e.reason==='session';
 function decodeRemoteToolResult(result){
  if(!result)throw failure('REMOTE_TOOL_FAILED','Remote provider tool reported failure.');
  if(result.isError){
@@ -75,7 +82,12 @@ function decodeRemoteToolResult(result){
 }
 export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
  const origin=new URL(base).origin;
- const makeSend=hdrs=>async(body)=>{try{return await read(base,{method:'POST',headers:hdrs,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});}catch(e){throw remoteHttpFailure(e);}};
+ const makeSend=hdrs=>async(body)=>{
+  let res;
+  try{res=await httpText(base,{timeoutMs:body.method==='tools/call'?callTimeoutMs:12000,maxBytes:800000,method:'POST',headers:hdrs,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin});}catch(e){throw remoteHttpFailure(e);}
+  if(!res.ok)throw remoteHttpFailure(Object.assign(failure('UPSTREAM_HTTP','Provider rejected request.'),{status:res.status,retryAfter:res.headers.get('retry-after')||undefined}),res.text);
+  return res;
+ };
  const call=async send=>decodeRemoteToolResult(rpcMessage((await send({id:2,method:'tools/call',params:{name,arguments:args}})).text,2));
  const cached=remoteSessions.get(base);
  if(cached&&cached.expiresAt>Date.now()){

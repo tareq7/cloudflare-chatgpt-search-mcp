@@ -21,29 +21,37 @@ export async function braveSearch(env,{query,count=10,country,language,freshness
  return source('brave',url,{attribution:'Powered by Brave Search API',offset,more_results_available:data.query?.more_results_available??null,results:data.web.results.slice(0,limit(count)).flatMap(r=>{try{return [{url:publicUrl(r.url),title:clip(r.title,300),content:clip(r.description,1500),page_age:r.page_age??null,language:r.language??null}];}catch{return [];}}),note:'page_age is provider-reported page age, not independently verified publication date.'});
 }
 // One retry is justified here: the request is an idempotent, keyless GET, and the
-// World Bank gateway throttles (429) and returns transient 502/503/504 or stalls on
-// otherwise valid requests. The retry is bounded: a single attempt, a short delay,
-// a Retry-After above the cap ends the call instead of waiting, and it only runs
-// when the tool deadline leaves room for another full request.
-export const WORLD_BANK_RETRY=Object.freeze({attempts:2,delay_ms:500,max_retry_after_ms:2000,statuses:Object.freeze([429,502,503,504])});
+// World Bank gateway throttles (429) or returns transient 502/503/504 on otherwise
+// valid requests. The retry must pass provider admission like any request, so it is
+// limited to failures httpText can report as retry_pending: a listed status without
+// Retry-After. A timeout or a Retry-After response pauses the provider for at least
+// 30 seconds (core/retry-after.js), longer than a tool call can wait, so those return
+// the original error. The remaining tool time is checked when the failure arrives.
+export const WORLD_BANK_RETRY=Object.freeze({attempts:2,delay_ms:500,statuses:Object.freeze([429,502,503,504])});
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-function retryDelay(e){
- if(currentRun()?.signal.aborted)return;
- const transient=WORLD_BANK_RETRY.statuses.includes(e?.status)||e?.code==='DEADLINE_EXCEEDED'&&!Number.isInteger(e?.status);
- if(!transient)return;
- if(e?.retryAfter==null)return WORLD_BANK_RETRY.delay_ms;
- const raw=String(e.retryAfter).trim(),ms=/^\d+$/.test(raw)?+raw*1000:Date.parse(raw)-Date.now();
- if(!Number.isFinite(ms))return WORLD_BANK_RETRY.delay_ms;
- return ms<=WORLD_BANK_RETRY.max_retry_after_ms?Math.max(0,ms):undefined;
-}
+// Admission refusals: the retry was never sent, so the caller gets the original failure.
+const RETRY_REFUSED=Object.freeze({
+ PROVIDER_COOLDOWN:'World Bank failed and is now paused, so the retry was not sent. Try again after a short wait.',
+ PROVIDER_RECOVERING:'World Bank failed and is now paused, so the retry was not sent. Try again after a short wait.',
+ BUSY:'World Bank failed and the retry was not sent because the provider queue is full. Try again shortly.',
+ BUDGET_EXHAUSTED:'World Bank failed and the retry was not sent because this call\'s request budget is used up.',
+});
 async function getWorldBank(url,sleep){
+ let original;
  for(let attempt=1;;attempt++){
-  const canRetry=attempt<WORLD_BANK_RETRY.attempts&&remainingMs()>=GET_TIMEOUT_MS+WORLD_BANK_RETRY.max_retry_after_ms;
-  try{return await get(url,{},canRetry?{retryOnStatus:WORLD_BANK_RETRY.statuses}:{});}
+  // Asked by httpText when the failure is known; the same answer goes to provider
+  // admission (retry_pending) and decides the retry below.
+  let retry=false;
+  const retryOnStatus=status=>retry=attempt<WORLD_BANK_RETRY.attempts&&WORLD_BANK_RETRY.statuses.includes(status)&&remainingMs()>=WORLD_BANK_RETRY.delay_ms+GET_TIMEOUT_MS;
+  try{return await get(url,{},{retryOnStatus});}
   catch(e){
-   const delay=canRetry?retryDelay(e):undefined;
-   if(delay===undefined)throw attempt>1?Object.assign(e,{attempts:attempt}):e;
-   await sleep(delay);
+   if(original){
+    if(!Number.isInteger(e?.status)&&Object.hasOwn(RETRY_REFUSED,e?.code))throw Object.assign(original,{attempts:1,hint:RETRY_REFUSED[e.code]});
+    throw Object.assign(e,{attempts:attempt});
+   }
+   if(!retry)throw e;
+   original=e;
+   await sleep(WORLD_BANK_RETRY.delay_ms);
    currentRun()?.signal.throwIfAborted();
   }
  }
@@ -75,7 +83,9 @@ export async function worldBank(env,{country,indicator,start_year,end_year,page=
   return wantCountry==='ALL'||[r.countryiso3code,r.country?.id].some(c=>typeof c==='string'&&c.toUpperCase()===wantCountry);
  };
  const rows=data[1].filter(matches),dropped=data[1].length-rows.length;
- return source('world_bank',url,{page:data[0].page,pages:data[0].pages,total:data[0].total,last_updated:data[0].lastupdated,dropped_records:dropped,partial:dropped>0,results:rows.map(r=>({country:r.country?.value,country_code:r.countryiso3code,indicator:r.indicator?.id,indicator_name:r.indicator?.value,year:r.date,value:r.value,unit:r.unit,observation_status:r.obs_status,url:'https://data.worldbank.org/indicator/'+encodeURIComponent(indicator)+'?locations='+country.toUpperCase()})),note:'Null values are missing observations, not zero. Units may be embedded in the indicator name.'+(dropped?' '+dropped+' returned record(s) did not match the requested country, indicator or years and were dropped.':'')});
+ // page, pages and total are upstream counts that include dropped records; returned_records counts what is returned.
+ const at=Number(data[0].page),of=Number(data[0].pages),known=Number.isInteger(at)&&at>=1&&Number.isInteger(of)&&of>=0;
+ return source('world_bank',url,{page:data[0].page,pages:data[0].pages,total:data[0].total,last_updated:data[0].lastupdated,returned_records:rows.length,dropped_records:dropped,partial:dropped>0,more_results_available:known?at<of:null,next_page:known&&at<of?at+1:null,results:rows.map(r=>({country:r.country?.value,country_code:r.countryiso3code,indicator:r.indicator?.id,indicator_name:r.indicator?.value,year:r.date,value:r.value,unit:r.unit,observation_status:r.obs_status,url:'https://data.worldbank.org/indicator/'+encodeURIComponent(indicator)+'?locations='+country.toUpperCase()})),note:'Null values are missing observations, not zero. Units may be embedded in the indicator name.'+(dropped?' '+dropped+' returned record(s) did not match the requested country, indicator or years and were dropped.':'')});
 }
 export async function unComtrade(env,{year,reporter_code,hs_code,partner_code='0',flow='M',limit:count=10}){
  valid(String(reporter_code),/^\d{1,3}$/,'UN reporter code');valid(String(partner_code),/^\d{1,3}$/,'UN partner code');valid(hs_code,/^(?:TOTAL|\d{2}|\d{4}|\d{6})$/,'HS code');

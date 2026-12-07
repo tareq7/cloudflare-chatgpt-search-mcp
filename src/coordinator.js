@@ -23,7 +23,7 @@ import {countsAsToolHealthFailure,errorMetadata} from './core/error-catalog.js';
 import {cooldownUntil,clampBlockedUntil,MAX_COOLDOWN_MS} from './core/retry-after.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {registrableDomain} from './core/source-identity.js';
-import {canonicalCacheArgs} from './core/cache-keys.js';
+import {canonicalCacheArgs,cacheNamespace,cacheToolTag} from './core/cache-keys.js';
 import {TelemetryWriteBudget,TRAFFIC_CLASSES,LEGACY_TRAFFIC,TRAFFIC_HEADER,baseTraffic,requestTraffic,LATENCY_BOUNDS_MS,BUCKET_COLUMNS,latencyBucket,histogramSummary,bucketLabels,OUTCOME_CLASSES,classifyOutcome,extractionOutcomes,EXTRACTION_OUTCOMES} from './core/telemetry.js';
 
 // Traffic class of the outermost owner request. Nested research steps inherit it.
@@ -232,9 +232,10 @@ export class SearchCoordinator extends DurableObject {
     const {fresh,...cacheArgs}=args;
     if(tool.startsWith('tavily_')&&this.env.TAVILY_ENABLED==='0')throw failure('PROVIDER_DISABLED','Tavily is disabled.');
     // Search text is normalized for the key only (spacing); the request keeps the caller's text.
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['search-cache-v14',VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([cacheNamespace(tool),VERSION,this.env.RELEASE_COMMIT||'',this.env.JINA_RERANK_MODEL||'',this.env.OWNER_ID,this.env.TAVILY_ENABLED||'',this.env.TAVILY_API_KEY||'',this.env.JINA_API_KEY||'',
       // SEC filings depend on a valid SEC_CONTACT_EMAIL: results cached with one are not served without one.
-      tool==='sec_edgar_search'?(secConfigured(this.env)?'sec-contact':'sec-no-contact'):'',tool,canonicalCacheArgs(cacheArgs)])));
+      // cacheToolTag adds a per-tool shape version (core/cache-keys.js) without touching the shared namespace.
+      tool==='sec_edgar_search'?(secConfigured(this.env)?'sec-contact':'sec-no-contact'):'',cacheToolTag(tool),canonicalCacheArgs(cacheArgs)])));
     const key=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
     if(cacheable){const hit=!fresh&&this.readCache(key);if(hit&&!((tool==='fetch_page'||tool==='jina_read')?challengeReason(hit.value):tool==='batch_read'&&(hit.value?.results||[]).some(r=>challengeReason(r))))return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};if(this.inFlight.has(key)){const shared=await this.inFlight.get(key);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
@@ -258,7 +259,7 @@ export class SearchCoordinator extends DurableObject {
       let resource,gate,circuit,attemptStarted,recoveryTicket,recoveryAdmitted=false,releaseGlobal,releaseProvider;const release=()=>{releaseGlobal?.();releaseProvider?.();};
       try{
         signal.throwIfAborted();const parsed=new URL(url),host=parsed.hostname;
-        resource=host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(parsed.pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
+        resource=host==='www.rfc-editor.org'&&!/^\/rfc\/rfc[0-9]+\.json$/.test(parsed.pathname)?'page':host==='storage.googleapis.com'&&/^\/data\.gdeltproject\.org\/gdeltv3\/gal\/\d{12}00\.gal\.json\.gz$/.test(parsed.pathname)?'gdelt_data':SPECIALIZED_HOSTS[host]||(host==='api.github.com'?'github':host==='api.tavily.com'?'tavily':host==='r.jina.ai'?'jina_reader':host==='s.jina.ai'?'jina_search':host==='api.jina.ai'?'jina_rerank':'page');
         if(resource==='page'){
           gate=pageHostGate(host);
         }else{
