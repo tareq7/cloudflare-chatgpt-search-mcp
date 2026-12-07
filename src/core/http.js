@@ -66,6 +66,8 @@ export async function httpText(raw, options = {}) {
   // retryOnStatus: statuses the caller retries at once (without Retry-After). Such a
   // failure is reported to the admission hook as retry_pending, so the provider
   // circuit judges the retry's outcome instead of pausing the provider first.
+  // A function is asked when the failure is known (status => boolean), so the caller
+  // can decide with the time then remaining and retry exactly when it said it would.
   const { fetcher = globalThis.fetch, timeoutMs = 12000, maxBytes = 2_000_000, pinnedOrigin, signal: explicitSignal, maxRedirects = 5, allowPartial = false, binary = false, accept, classifyText, classifyResponse, retryOnStatus, ...init } = options;
   const run = currentRun(), parent = explicitSignal || run?.signal;
   let url = publicUrl(raw), headers = new Headers(init.headers), reader, response, release,dispatched=false,completed=false,selfLimited=false,observedStatus,observedHeaders;
@@ -140,7 +142,7 @@ export async function httpText(raw, options = {}) {
     return { status: response.status, ok: response.ok, headers: response.headers, url, text, clipped };
   } finally {
     const finalStatus=observedStatus??response?.status,finalHeaders=observedHeaders??response?.headers;
-    const retryPending=Array.isArray(retryOnStatus)&&retryOnStatus.includes(finalStatus)&&!finalHeaders?.get('retry-after')&&!parent?.aborted;
+    const retryPending=completed&&!controller.signal.aborted&&!parent?.aborted&&!finalHeaders?.get('retry-after')&&(typeof retryOnStatus==='function'?retryOnStatus(finalStatus)===true:Array.isArray(retryOnStatus)&&retryOnStatus.includes(finalStatus));
     try{release?.(finalStatus,finalHeaders,{dispatched,completed,self_limited:selfLimited&&!completed,cancelled:!!parent?.aborted,timed_out:controller.signal.aborted&&!parent?.aborted,...(retryPending?{retry_pending:true}:{})});}finally{
     pauseNetworkTimer(); parent?.removeEventListener('abort', abort);
     if (reader) reader.cancel().catch(() => {}); else response?.body?.cancel().catch(() => {});

@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { abortError } from './cancellation.js';
+export { abortError, isCancellation, throwIfAborted, endCode } from './cancellation.js';
 const storage = new AsyncLocalStorage();
 export const currentRun = () => storage.getStore();
 export function bindRun(task) { const run=currentRun(); return (...args)=>storage.run(run,()=>task(...args)); }
@@ -35,8 +37,12 @@ export function deadlineSnapshot(run) {
   snapshots.set(run, value);
   return value;
 }
+// options.signal is a caller's cancellation (client abort) for a new run: aborting it aborts
+// the run like a parent abort, with the reason normalized by abortError.
+const cancelled = signal => abortError(signal.reason);
 export async function withDeadline(milliseconds, task, maxAttempts = Infinity, options = {}) {
-  const parent = currentRun(), controller = new AbortController();
+  const parent = currentRun(), controller = new AbortController(), external = options.signal;
+  if (external?.aborted && (!parent || options.forceNew)) { const reason = cancelled(external); controller.abort(reason); throw reason; }
   // A parent that is already aborted (or whose deadline has already passed) never
   // starts new work: the task is not invoked and the child rejects with the
   // parent's abort reason. A parent whose timer has not fired yet is treated as
@@ -48,7 +54,7 @@ export async function withDeadline(milliseconds, task, maxAttempts = Infinity, o
     throw reason;
   }
   if (parent && !options.forceNew) return task();
-  let timer, unlink = () => {};
+  let timer, unlink = () => {}, unlinkExternal = () => {};
   // A forced nested run never outlives, or ignores cancellation of, its parent.
   // One clock reading: a tick between two readings would put the child 1 ms past the parent.
   const startedAt = Date.now();
@@ -62,6 +68,7 @@ export async function withDeadline(milliseconds, task, maxAttempts = Infinity, o
     // otherwise parent.signal abort drives expiry without racing ahead of outer callbacks.
     if (!parent || milliseconds < parentRemaining) timer = setTimeout(() => fire(), budget);
     if (parent) { const onAbort = () => { clearTimeout(timer); fire(parent.signal.reason); }; parent.signal.addEventListener('abort', onAbort, { once: true }); unlink = () => parent.signal.removeEventListener('abort', onAbort); }
+    if (external) { const onCancel = () => { clearTimeout(timer); fire(cancelled(external)); }; external.addEventListener('abort', onCancel, { once: true }); unlinkExternal = () => external.removeEventListener('abort', onCancel); }
   });
-  return storage.run(run,async()=>{try{return await Promise.race([Promise.resolve().then(task),expired]);}finally{clearTimeout(timer);unlink();}});
+  return storage.run(run,async()=>{try{return await Promise.race([Promise.resolve().then(task),expired]);}finally{clearTimeout(timer);unlink();unlinkExternal();}});
 }

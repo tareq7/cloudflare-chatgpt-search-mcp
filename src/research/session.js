@@ -1,4 +1,5 @@
 import {failure,publicUrl} from '../core/http.js';
+import {abortError,throwIfAborted} from '../core/cancellation.js';
 import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
@@ -6,6 +7,8 @@ import {sourcePriority} from '../core/source-kind.js';
 import {priorityForQueries,PRIORITY_POLICY} from './source-priority.js';
 import {independenceUnit} from '../core/source-identity.js';
 const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
+// A further step of a multi-step advance starts only with at least this much of the request deadline left.
+const MIN_STEP_MS=10000;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
 const clamp=(v,min,max,def)=>Number.isInteger(v)?Math.max(min,Math.min(max,v)):def;
@@ -424,7 +427,12 @@ export function initializeResearch(sql){
 export class ResearchSessions{
  constructor(storage,execute,clock=Date.now,options={}){this.storage=storage;this.sql=storage.sql;this.execute=execute;this.clock=clock;this.options=options||{};}
  read(id,now){const row=this.sql.exec('SELECT * FROM research_sessions WHERE id=? AND expires>?',id,now).toArray()[0];if(!row)throw failure('RESEARCH_NOT_FOUND','Research session missing or expired.');return row;}
- async run(args){
+ // request.signal is the caller's cancellation and request.deadlineAt the request deadline (both
+ // optional): nested tool calls receive them, no further step starts once either has ended, and a
+ // cancelled step is never committed.
+ async run(args,request={}){
+  const {signal,deadlineAt}=request||{};
+  throwIfAborted(signal);
   const now=this.clock(),action=args.action;
   this.sql.exec('DELETE FROM research_sessions WHERE id IN (SELECT id FROM research_sessions WHERE expires<=? ORDER BY expires LIMIT 8)',now);
   if(action==='start'){
@@ -466,17 +474,18 @@ export class ResearchSessions{
   const maxSteps=Math.max(1,Math.min(3,Number.isInteger(args.max_steps)?args.max_steps:1)),started=this.clock();
   let expected=args.expected_revision,response,steps=0,searches=0;
   for(;;){
-   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0});
+   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0,signal,deadlineAt});
    response=r.response;
    if(!r.step)break;
    steps++;if(r.step==='search')searches++;
    if(steps>=maxSteps||terminal.has(response.status)||response.stale_step_discarded||response.retryable||response.in_flight||response.revision_changed||this.clock()-started>30000)break;
+   if(signal?.aborted||Number.isFinite(deadlineAt)&&deadlineAt-Date.now()<MIN_STEP_MS)break;
    expected=response.revision;
   }
   return maxSteps>1?{...response,steps_run:steps}:response;
  }
  // One research step: claim it under a lease, run it, commit it.
- async advanceOnce(id,args,{allowSearch=true}={}){
+ async advanceOnce(id,args,{allowSearch=true,signal,deadlineAt}={}){
   const now=this.clock();
   const claimed=this.storage.transactionSync(()=>{
    const row=this.read(id,now),s=JSON.parse(row.state);
@@ -493,14 +502,21 @@ export class ResearchSessions{
   // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
-   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
+   const request={signal,deadlineAt};
+   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true},request);
    else if(step.type==='batch_read'){
     batchOutcomes=await Promise.all(step.targets.map(async target=>{
-     try{return {target,value:await this.execute('verify_passages',{url:target.url,query:target.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank})};}
+     try{return {target,value:await this.execute('verify_passages',{url:target.url,query:target.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank},request)};}
      catch(e){return {target,error:safeError(e)};}
     }));
-   }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
+   }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank},request);
   }catch(e){error=safeError(e);}
+  // A cancelled request never commits its step (a partial or failed result caused by the caller
+  // leaving): the lease is released and the same step runs on the next advance.
+  if(signal?.aborted&&abortError(signal.reason).code==='CANCELLED'){
+   this.storage.transactionSync(()=>{this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);});
+   throw abortError(signal.reason);
+  }
   // A late result must never overwrite a cancelled, expired or newer step.
   const response=this.storage.transactionSync(()=>{
    const end=this.clock(),row=this.read(id,end),current=JSON.parse(row.state);

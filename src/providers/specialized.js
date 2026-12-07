@@ -20,34 +20,83 @@ async function read(url,opts={}){
  return res;
 }
 function json(raw){try{return JSON.parse(raw);}catch{throw failure('INVALID_RESPONSE','Provider did not return valid JSON.');}}
+// Remote MCP failures are classified from status codes and bounded upstream text,
+// but messages stay generic: upstream bodies and headers are untrusted and never echoed.
+const REMOTE_HINTS=Object.freeze({
+ quota:'The remote provider requires payment or its free quota is used up. Do not retry now; use another search tool.',
+ auth:'The remote provider refused authorization. Do not retry; use another search tool.',
+});
+const remoteRetryAfter=v=>{const s=String(v??'').trim();return /^\d{1,6}$/.test(s)?s:s.length<=64&&Number.isFinite(Date.parse(s))?new Date(Date.parse(s)).toUTCString():undefined;};
+function remoteRefusal(reason,message,status){
+ return Object.assign(failure(status?'UPSTREAM_HTTP':'RPC_FAILED',message),{reason,retryable:false,hint:REMOTE_HINTS[reason],...(status?{status}:{})});
+}
+// A 400 is a session rejection only when its bounded body names the session (the
+// TypeScript SDK answers an unknown session ID with 400 "No valid session ID provided").
+function remoteHttpFailure(e,body){
+ if(e?.code!=='UPSTREAM_HTTP')return e;
+ const retryAfter=remoteRetryAfter(e.retryAfter);
+ if(e.status===400&&/\bsession\b/i.test(String(body??'').slice(0,500)))return Object.assign(failure('UPSTREAM_HTTP','Remote provider rejected the session (HTTP 400).'),{status:400,reason:'session'});
+ if(e.status===429)return Object.assign(failure('RATE_LIMITED','Remote provider rate limit reached.'),{status:429,...(retryAfter?{retryAfter}:{})});
+ if(e.status===402)return remoteRefusal('quota','Remote provider requires payment or its quota is exhausted (HTTP 402).',402);
+ if(e.status===401||e.status===403)return remoteRefusal('auth','Remote provider refused authorization (HTTP '+e.status+').',e.status);
+ return Object.assign(failure('UPSTREAM_HTTP','Remote provider rejected the request (HTTP '+e.status+').'),{status:e.status,...(retryAfter?{retryAfter}:{})});
+}
+// JSON-RPC errors and tool error results share one classifier over a bounded text prefix.
+// Quota and payment exhaustion is checked first: such messages often also say "rate
+// limit exceeded" or carry 429, but waiting will not help, so they are not retryable.
+function remoteTextFailure(text,status,data,fallback){
+ const t=String(text??'').slice(0,500);
+ if(status===402||/quota|payment|billing|credits?\b|usage limit|plan limit|insufficient (?:funds|balance)/i.test(t))return remoteRefusal('quota','Remote provider reported an exhausted quota or required payment.');
+ if(status===429||/rate.?limit|too many requests|throttl/i.test(t)){const retryAfter=remoteRetryAfter(data?.retry_after??data?.retryAfter);return Object.assign(failure('RATE_LIMITED','Remote provider rate limit reached.'),{status:429,...(retryAfter?{retryAfter}:{})});}
+ if(status===401||status===403||/unauthori[sz]ed|forbidden|authenticat|api.?key|access denied|not authori[sz]ed/i.test(t))return remoteRefusal('auth','Remote provider reported an authorization failure.');
+ return fallback(t);
+}
 function rpcMessage(raw,id){
  const candidates=raw.trim().startsWith('{')?[json(raw)]:raw.split(/\r?\n/).filter(l=>l.startsWith('data:')).flatMap(l=>{try{return [JSON.parse(l.slice(5))];}catch{return [];}});
  const result=candidates.find(x=>x.id===id);
- if(!result||result.error)throw failure('RPC_FAILED','Remote MCP returned an error or no matching response.');
+ if(!result)throw Object.assign(failure('RPC_FAILED','Remote MCP returned no matching response.'),{reason:'protocol'});
+ if(result.error){
+  const {message,code,data}=result.error&&typeof result.error==='object'?result.error:{};
+  const status=[401,402,403,429].includes(data?.status)?data.status:[401,402,403,429].includes(code)?code:undefined;
+  throw remoteTextFailure(message,status,data,t=>Object.assign(failure('RPC_FAILED','Remote MCP returned an error.'),/\bsession\b/i.test(t)?{reason:'session'}:{}));
+ }
  return result.result;
 }
 const REMOTE_SESSION_TTL_MS=10*60*1000;
 const remoteSessions=new Map();
 export function clearRemoteSessionCache(){remoteSessions.clear();}
+// Only a rejected or unknown session warrants a new handshake: HTTP 404/410, a 400
+// naming the session, or a JSON-RPC error naming it. Generic 400s, protocol errors
+// (no matching response) and tool, quota, auth and rate-limit failures do not: the
+// server received the call, and re-initializing would send it again.
+const sessionRejected=e=>e?.code==='UPSTREAM_HTTP'&&([404,410].includes(e.status)||e.reason==='session')||e?.code==='RPC_FAILED'&&e.reason==='session';
 function decodeRemoteToolResult(result){
- if(!result||result.isError)throw failure('REMOTE_TOOL_FAILED','Remote provider tool reported failure.');
+ if(!result)throw failure('REMOTE_TOOL_FAILED','Remote provider tool reported failure.');
+ if(result.isError){
+  const text=(Array.isArray(result.content)?result.content:[]).filter(x=>x?.type==='text').map(x=>String(x.text)).join('\n');
+  throw remoteTextFailure(text,undefined,undefined,()=>failure('REMOTE_TOOL_FAILED','Remote provider tool reported failure.'));
+ }
  if(result.structuredContent)return result.structuredContent;
  const text=(result.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n');
  try{return JSON.parse(text);}catch{return {text:text.slice(0,30000)};}
 }
 export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
  const origin=new URL(base).origin;
- const makeSend=hdrs=>(body)=>read(base,{method:'POST',headers:hdrs,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin,...(body.method==='tools/call'?{timeoutMs:callTimeoutMs}:{})});
+ const makeSend=hdrs=>async(body)=>{
+  let res;
+  try{res=await httpText(base,{timeoutMs:body.method==='tools/call'?callTimeoutMs:12000,maxBytes:800000,method:'POST',headers:hdrs,body:JSON.stringify({jsonrpc:'2.0',...body}),pinnedOrigin:origin});}catch(e){throw remoteHttpFailure(e);}
+  if(!res.ok)throw remoteHttpFailure(Object.assign(failure('UPSTREAM_HTTP','Provider rejected request.'),{status:res.status,retryAfter:res.headers.get('retry-after')||undefined}),res.text);
+  return res;
+ };
+ const call=async send=>decodeRemoteToolResult(rpcMessage((await send({id:2,method:'tools/call',params:{name,arguments:args}})).text,2));
  const cached=remoteSessions.get(base);
  if(cached&&cached.expiresAt>Date.now()){
   const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream','MCP-Protocol-Version':cached.protocolVersion,...(cached.sessionId?{'Mcp-Session-Id':cached.sessionId}:{})};
-  try{
-   const result=rpcMessage((await makeSend(headers)({id:2,method:'tools/call',params:{name,arguments:args}})).text,2);
-   return decodeRemoteToolResult(result);
-  }catch(e){
-   // Clear stale session and retry full handshake once on session/protocol rejection.
-   remoteSessions.delete(base);
-   if(!(e?.code==='RPC_FAILED'||e?.code==='REMOTE_TOOL_FAILED'||e?.code==='UPSTREAM_HTTP'&&[400,401,404,410].includes(e?.status)))throw e;
+  try{return await call(makeSend(headers));}
+  catch(e){
+   if(!sessionRejected(e))throw e;
+   // The server no longer accepts this session: hand-shake again, at most once per call.
+   if(remoteSessions.get(base)===cached)remoteSessions.delete(base);
   }
  }
  const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream'};
@@ -59,13 +108,14 @@ export async function remoteTool(base,name,args,{callTimeoutMs=12000}={}){
  const sessionId=init.headers.get('mcp-session-id')||null;
  if(sessionId)headers['Mcp-Session-Id']=sessionId;
  await send({method:'notifications/initialized'});
- const result=rpcMessage((await send({id:2,method:'tools/call',params:{name,arguments:args}})).text,2);
- const decoded=decodeRemoteToolResult(result);
+ // Cache once initialized, so a tool-level failure does not force the next call to re-handshake.
+ const session={protocolVersion:negotiated,sessionId,expiresAt:Date.now()+REMOTE_SESSION_TTL_MS};
  if(sessionId){
-  if(remoteSessions.size>=8)remoteSessions.delete(remoteSessions.keys().next().value);
-  remoteSessions.set(base,{protocolVersion:negotiated,sessionId,expiresAt:Date.now()+REMOTE_SESSION_TTL_MS});
+  if(!remoteSessions.has(base)&&remoteSessions.size>=8)remoteSessions.delete(remoteSessions.keys().next().value);
+  remoteSessions.set(base,session);
  }
- return decoded;
+ try{return await call(send);}
+ catch(e){if(sessionRejected(e)&&remoteSessions.get(base)===session)remoteSessions.delete(base);throw e;}
 }
 export async function youSearch(env,{query,limit=10}){
  const value=await remoteTool('https://api.you.com/mcp/free','you-search',{query,count:limitOf(limit),extraction:'none'});
@@ -124,12 +174,20 @@ function gdeltDoc(raw){
 }
 // time_range (day|week|month|year) is the shared name used by the search tools; timespan stays the exact form.
 const GDELT_RANGE=Object.freeze({day:'24h',week:'7d',month:'31d',year:'52w'});
-export async function gdeltNews(env,{query,language,time_range,timespan=GDELT_RANGE[time_range]||'7d',limit=15,search_in='auto',batches}){
+// One canonical English language name for DOC and every fallback. GAL compares the
+// requested value with record codes only after mapping the record code to a name,
+// so a raw "fr" would silently drop records tagged "fra" or "French".
+const gdeltLanguage=language=>language?(/^[A-Za-z]{2,3}$/.test(language)?languageNames.of(language.toLowerCase()):language).toLowerCase():undefined;
+// Each fallback states the caller's restrictions. RSS cannot filter by language, so
+// with a language it is skipped (FALLBACK_UNSUPPORTED_QUERY) and returns no rows.
+const gdeltFallback=(body,{language,timespan},languageApplied=true)=>({...body,partial:true,coverage:{...body.coverage,requested_timespan:timespan,language_filter:language||null,...(language?{language_filter_applied:languageApplied}:{})}});
+export async function gdeltNews(env,{query,language:requestedLanguage,time_range,timespan=GDELT_RANGE[time_range]||'7d',limit=15,search_in='auto',batches}){
  if(!/^[1-9]\d{0,2}[hdw]$/.test(timespan))throw failure('INVALID_ARGUMENT','Timespan must be positive hours, days or weeks.');
  if(batches&&['doc','metadata','fast'].includes(search_in))throw failure('INVALID_ARGUMENT','Explicit batches require auto or body_ngrams mode.');
+ const language=gdeltLanguage(requestedLanguage),restrictions={language,timespan};
  if(search_in==='body_ngrams'||batches)return gdeltNgrams(read,{query,language,timespan,limit,batches});
- if(search_in==='metadata'){const data=await gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});return {...data,errors:data.errors.filter(e=>!(e.endpoint==='doc'&&e.code==='DOC_NOT_REQUESTED'))};}
- const n=limitOf(limit,50),q=query+(language?' sourcelang:'+(/^[A-Za-z]{2,3}$/.test(language)?languageNames.of(language.toLowerCase()).toLowerCase():language):'');
+ if(search_in==='metadata'){const data=await gdeltGal(read,{query,language,timespan,limit},{code:'DOC_NOT_REQUESTED'});return gdeltFallback({...data,errors:data.errors.filter(e=>!(e.endpoint==='doc'&&e.code==='DOC_NOT_REQUESTED'))},restrictions);}
+ const n=limitOf(limit,50),q=query+(language?' sourcelang:'+language:'');
  // DOC searches a rolling three-month window; longer requests are clamped and reported as partial.
  const span=/^(\d+)([hdw])$/.exec(timespan),clamped=+span[1]*{h:1,d:24,w:168}[span[2]]>DOC_MAX_HOURS,docSpan=clamped?DOC_MAX_HOURS/24+'d':timespan;
  try{
@@ -140,10 +198,11 @@ export async function gdeltNews(env,{query,language,time_range,timespan=GDELT_RA
   for(const r of articles.slice(0,n)){try{collector.add({url:publicUrl(r.url),title:r.title,seen_at:r.seendate,language:r.language,source_country:r.sourcecountry,domain:r.domain});}catch{}}
   return {provider:'gdelt',attribution:'The GDELT Project',attribution_url:'https://www.gdeltproject.org/',results:collector.results(),...((clamped||capped)?{partial:true}:{}),coverage:{mode:'doc',ranking:clauses.length?'title_clause_overlap':'upstream_order',duplicates_suppressed:collector.duplicates,complete:!clamped&&!capped,limit_reached:capped,truncated:capped,requested_timespan:timespan,...(clamped?{effective_timespan:docSpan,timespan_clamped:true}:{})},retrieved_at:now(),note:'GDELT seen_at is an observation timestamp, not confirmed publication time.'+(clamped?' DOC covers only the most recent three months; the requested timespan was clamped.':'')};
  }catch(e){if((!bulkFallback(e)&&!(search_in==='fast'&&['RESPONSE_TOO_LARGE','REDIRECT_DENIED'].includes(e?.code)))||search_in==='doc')throw e;
-   if(search_in==='fast')return gdeltFastRss(read,{query,language,timespan,limit:n},e);
+   // Fast mode reads one bounded RSS sample and never waits on dataset files.
+   if(search_in==='fast')return gdeltFallback(await gdeltFastRss(read,{query,language,timespan,limit:n},e),restrictions,!language);
    let body;try{body=await gdeltNgrams(read,{query,language,timespan,limit:n,batches,max_batches:2,reserve_ms:15000});}catch(ng){body={results:[],errors:[{provider:'gdelt',endpoint:'ngrams',...providerError(ng)}]};}
-   if(body.results.length)return {...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]};
-   const metadata=await gdeltGal(read,{query,language,timespan,limit:n},e);return {...metadata,errors:[metadata.errors[0],...body.errors,...metadata.errors.slice(1)],body_search_coverage:body.coverage||null};}
+   if(body.results.length)return gdeltFallback({...body,errors:[{provider:'gdelt',endpoint:'doc',...providerError(e)},...body.errors]},restrictions);
+   const metadata=await gdeltGal(read,{query,language,timespan,limit:n},e);return gdeltFallback({...metadata,errors:[metadata.errors[0],...body.errors,...metadata.errors.slice(1)],body_search_coverage:body.coverage||null},restrictions);}
 }
 export async function crossrefVerify(env,{doi,query,limit=10}){
  if(!doi&&!query)throw failure('INVALID_ARGUMENT','Provide a DOI or a query.');
