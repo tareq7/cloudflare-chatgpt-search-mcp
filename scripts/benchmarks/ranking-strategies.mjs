@@ -16,18 +16,29 @@ const TIE_ABS=1e-12;
 // first occurrence) follow mergeEvidence. `first` is the position in the
 // round-robin over the lists in the order given, used as the neutral tie order.
 export function fuse(groups){
- const entries=new Map(),lists=groups.map(()=>[]);
- const longest=Math.max(0,...groups.map(g=>(g.results||[]).length));
+ const entries=new Map(),lists=groups.map(()=>[]),aliases=new Map();
+ // Resolve identity in production's deterministic group order, then use the
+ // original round-robin order for neutral ties and first appearances.
+ const ordered=groups.map((g,j)=>({g,j})).sort((a,b)=>a.g.provider.localeCompare(b.g.provider)||a.g.query.localeCompare(b.g.query));
+ for(const {g} of ordered)for(const r of g.results||[]){
+  if(!r||blockedEvidence(r))continue;
+  let url;try{url=canonicalSource(r.url);}catch{continue;}
+  const u=new URL(url),title=String(r.title||'').slice(0,MAX_TITLE).trim().replace(/\s+/g,' ').toLowerCase();
+  const key=u.pathname!=='/'&&!u.pathname.endsWith('//')&&title?JSON.stringify([u.origin,u.pathname.replace(/\/$/,''),u.search,title]):null;
+  const e=entries.get(url)||(key&&aliases.get(key))||{url,ranks:[],lists:[],L:0,first:Infinity};
+  entries.set(url,e);if(key&&!aliases.has(key))aliases.set(key,e);
+ }
+ const unique=[];const longest=Math.max(0,...groups.map(g=>(g.results||[]).length));
  for(let i=0;i<longest;i++)for(let j=0;j<groups.length;j++){
   const r=(groups[j].results||[])[i];if(!r||blockedEvidence(r))continue;
   let url;try{url=canonicalSource(r.url);}catch{continue;}
+  const e=entries.get(url);
+  if(e.first===Infinity){e.first=unique.length;unique.push(e);}
   const title=String(r.title||'').slice(0,MAX_TITLE),content=String(r.content||r.snippet||'').slice(0,MAX_CHARS);
-  let e=entries.get(url);
-  if(!e){e={url,ranks:[],lists:[],L:0,first:entries.size};entries.set(url,e);}
   e.L=Math.max(e.L,lexicalScoreVariant({title,content,url},groups[j].query,DEFAULT_LEXICAL));
   if(!e.lists.includes(j)){e.lists.push(j);e.ranks.push(i);lists[j].push(e);}
  }
- return {entries:[...entries.values()],lists};
+ return {entries:unique,lists};
 }
 
 export const rrfScore=(e,k=RRF_K)=>{let s=0;for(const i of e.ranks)s+=1/(k+i+1);return s;};

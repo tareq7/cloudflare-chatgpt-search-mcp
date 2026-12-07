@@ -13540,11 +13540,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "rrf:k=60": {
@@ -13574,11 +13574,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "tiebreak:eps=0": {
@@ -13608,11 +13608,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "tiebreak:eps=0.005": {
@@ -13642,11 +13642,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "authority:M=1": {
@@ -13676,11 +13676,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "authority:M=3": {
@@ -13710,11 +13710,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "pool:global-N=3": {
@@ -13744,11 +13744,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "pool:global-N=5": {
@@ -13778,11 +13778,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "pool:per-provider-n=2": {
@@ -13812,11 +13812,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   },
   "pool:per-provider-n=3": {
@@ -13846,11 +13846,11 @@
    },
    "G7": {
     "pass": false,
-    "detail": "no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only"
+    "detail": "No verified independent real-provider development pool result; proxy-only labels cannot promote."
    },
    "G8": {
-    "pass": true,
-    "detail": "scripts/benchmarks/source-choice-real-holdout.json is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist; the D21 holdout queries have no recordings or judgments yet."
+    "pass": false,
+    "detail": "Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required."
    }
   }
  },
@@ -13861,51 +13861,61 @@
     "G4",
     "G5",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "rrf:k=60": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "tiebreak:eps=0": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "tiebreak:eps=0.005": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "authority:M=1": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "authority:M=3": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "pool:global-N=3": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "pool:global-N=5": [
     "G4",
-    "G7"
+    "G7",
+    "G8"
    ],
    "pool:per-provider-n=2": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ],
    "pool:per-provider-n=3": [
     "G4",
     "G6",
-    "G7"
+    "G7",
+    "G8"
    ]
   }
  }

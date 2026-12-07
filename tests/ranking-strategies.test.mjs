@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {mergeEvidence,canonicalSource} from '../src/providers/aggregate.js';
 import {seededRandom} from '../scripts/lib/paired-stats.mjs';
 import {fuse,rrfScore,rrfOrder,preserveOrder,pureRrf,lexicalTieBreak,tieBlocks,queryIntents,authorityPrior,authorityIntent,rerankPool,baselineOrder,strategiesFrom,RRF_K} from '../scripts/benchmarks/ranking-strategies.mjs';
-import {loadDevJson,loadRegistration,evaluatePool,simulatedSecondList,equivalenceItems,inputEquivalent,committedInputVsCurrent,runComparison,REGISTRATION_PATH} from '../scripts/benchmarks/strategy-comparison.mjs';
+import {loadDevJson,loadRegistration,evaluatePool,simulatedSecondList,equivalenceItems,inputEquivalent,committedInputVsCurrent,runComparison,comparisonMarkdown,validationAvailability,validateOutputPaths,REGISTRATION_PATH} from '../scripts/benchmarks/strategy-comparison.mjs';
 
 const row=(host,i,title='',content='')=>({url:'https://'+host+'.example.org/doc/'+i,title,content});
 const list=(provider,query,rows)=>({provider,query,results:rows});
@@ -174,5 +174,22 @@ test('the comparison is deterministic, matches its registration and cannot promo
  assert.ok(a.parity_cases>0);
  // Results committed with the report were produced from this registration.
  const committed=JSON.parse(readFileSync(new URL('../scripts/benchmarks/d03-d07-results.json',import.meta.url),'utf8'));
- assert.equal(committed.registration_sha256,a.registration_sha256);
+ assert.deepEqual(committed,JSON.parse(JSON.stringify(a)));
+ assert.equal(readFileSync(new URL('../docs/d03-d07-results.md',import.meta.url),'utf8'),comparisonMarkdown(a));
+});
+
+test('comparison refuses duplicate candidates even with an equal union',async()=>{
+ const item={id:'q',grades:{a:1},groups:[]};
+ await assert.rejects(evaluatePool([item],[{id:'baseline',rank:()=>['a','b']},{id:'duplicate',rank:()=>['a','a']}]),/different candidate set/);
+});
+test('slash aliases share a candidate and the production citation identity',async()=>{
+ const groups=[list('z','alpha beta',[{url:'https://example.org/doc/',title:'Same title'}]),list('a','alpha beta',[{url:'https://example.org/doc',title:'Same title'}])];
+ const item={id:'alias',query:'alpha beta',groups,grades:{'https://example.org/doc':1}};
+ assert.deepEqual(preserveOrder(item),baselineOrder(item));
+ await evaluatePool([item],[{id:'baseline',rank:baselineOrder},{id:'rrf',rank:pureRrf}]);
+});
+test('missing holdout baseline cannot prove freshness',()=>assert.equal(validationAvailability().available,false));
+test('loaded benchmark inputs cannot be output destinations',()=>{
+ loadRegistration();
+ assert.throws(()=>validateOutputPaths([new URL('../'+REGISTRATION_PATH,import.meta.url).pathname]),/aliases/);
 });

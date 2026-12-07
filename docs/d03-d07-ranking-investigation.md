@@ -174,18 +174,18 @@ P1: a relevant result from one provider outranks an unrelated result returned by
 
 | Strategy | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | pass* |
-| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
-| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
-| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
-| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | pass* |
-| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | pass* |
-| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass* |
-| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | pass* |
-| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass* |
-| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | pass* |
+| preserve | pass | pass | pass | FAIL (MIRACL ar) | FAIL (synthetic suite, D21) | FAIL (P1-P3) | FAIL | FAIL |
+| rrf:k=60 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| tiebreak:eps=0 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| tiebreak:eps=0.005 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| authority:M=1 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P1, P2) | FAIL | FAIL |
+| authority:M=3 | pass | pass | pass | FAIL (MIRACL ar) | pass | FAIL (P2) | FAIL | FAIL |
+| pool:global-N=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
+| pool:global-N=5 | pass | pass | pass | FAIL (not evaluable) | pass | pass | FAIL | FAIL |
+| pool:per-provider-n=2 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
+| pool:per-provider-n=3 | pass | pass | pass | FAIL (not evaluable) | pass | FAIL (P2) | FAIL | FAIL |
 
-\* G8 is met only formally. `source-choice-real-holdout.json` (57 cases) is reserved and has never been scored, but it carries the same proxy labels, and some of its cases were seen in the development ranking view before the split amendment. No independent judgments exist. The D21 holdout queries have no recordings and no judgments.
+* G8 is not passed: freshness is unverified and some cases were exposed before the split amendment. Absence of a baseline is not evidence of non-use. No independent validation judgments exist.
 
 **Decision: no promotion.** No production change is proposed, and `src/` is unchanged. The blocking evidence:
 

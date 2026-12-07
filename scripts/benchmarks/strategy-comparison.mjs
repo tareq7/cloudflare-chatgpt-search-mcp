@@ -7,13 +7,15 @@
 // files are refused, and the run aborts unless the re-implemented production sort
 // key still reproduces mergeEvidence on every item. Method and results:
 // docs/d03-d07-ranking-investigation.md.
-import {readFileSync,existsSync} from 'node:fs';
+import {readFileSync,existsSync,realpathSync,statSync} from 'node:fs';
+import {resolve,dirname,basename,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {canonicalSource} from '../../src/providers/aggregate.js';
 import {scoreRanking} from '../lib/relevance-benchmark.mjs';
 import {pairedDifference,isRegression,withoutNetwork,seededRandom,DEFAULT_TOLERANCE} from '../lib/paired-stats.mjs';
-import {writeFileAtomic} from '../lib/atomic-write.mjs';
+import {writeFilesAtomic} from '../lib/atomic-write.mjs';
 import {ingestReplay,toAblationItems} from '../lib/replay-ingest.mjs';
 import {validateFixtures} from './source-choice.mjs';
 import {assertParity,parityCases,beirGroups,miraclGroups} from './ranking-ablation.mjs';
@@ -29,7 +31,9 @@ const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 // The only way pool data is read: holdout, fresh and reserved files are refused.
 export function loadDevJson(rel){
  if(/holdout|fresh/i.test(rel))throw new Error('Refusing holdout or fresh data: '+rel);
- const bytes=readFileSync(new URL(rel,ROOT)),data=JSON.parse(bytes);
+ const path=fileURLToPath(new URL(rel,ROOT));
+ loadedInputs.add(realpathSync(path));
+ const bytes=readFileSync(path),data=JSON.parse(bytes);
  if(data?.reserved||/holdout|fresh/i.test(String(data?.split||'')))throw new Error('Refusing reserved data: '+rel);
  return {data,sha256:sha256(bytes)};
 }
@@ -95,7 +99,7 @@ export function scoreOrder(order,grades,k=K){
  const s=scoreRanking(order,grades,k),relevant=Object.keys(grades).filter(u=>grades[u]>0),top=new Set(order.slice(0,3));
  return [s.ndcg_at_k,s.mrr_at_k,relevant.filter(u=>top.has(u)).length/relevant.length];
 }
-const sameSet=(a,b)=>a.length===b.length&&new Set([...a,...b]).size===a.length;
+const sameSet=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&new Set([...a,...b]).size===a.length;
 // {strategyId: {itemId: [ndcg, mrr, recall]}}. Every strategy must return a
 // permutation of the baseline's candidates, so only the order differs.
 export function evaluatePool(items,strategies){
@@ -214,19 +218,32 @@ export function evaluateGates(id,{pools,beirStyle,probes,registration,validation
  g.G5={pass:!bad.length&&!nonPositive.length,detail:[bad.length?'nDCG@10 regression on '+bad.join(', '):'',nonPositive.length?'no gain on '+nonPositive.join(', '):''].filter(Boolean).join('; ')||'consistent'};
  const pr=probes[id];
  g.G6={pass:pr.p1&&pr.p2&&pr.p3,detail:'P1 '+(pr.p1?'ok':'FAIL')+', P2 '+(pr.p2?'ok':'FAIL')+', P3 '+(pr.p3?'ok':'FAIL')};
- const independent=registration.pools.filter(p=>p.independent_judgments===true);
- g.G7={pass:false,detail:independent.length?'no independent pool result':'no development pool of real provider lists with independent judgments exists; every real-pool result is proxy-only'};
- if(independent.length)throw new Error('The registration lists an independent pool; G7 must then be scored on it');
+ const independent=registration.pools.filter(p=>p.independent_judgments===true&&p.real_provider_candidates===true);
+ const measured=independent.map(p=>pools.find(r=>r.id===p.id&&r.independent_judgments_verified===true)?.summary?.[id]?.all?.ndcg_at_10?.vs_baseline).filter(Boolean);
+ g.G7={pass:measured.some(c=>c.mean>=0.02-1e-12&&c.ci95[0]>0),detail:measured.length?'Verified independent development pool: '+measured.map(ciText).join('; '):'No verified independent real-provider development pool result; proxy-only labels cannot promote.'};
  g.G8={pass:validation.available,detail:validation.detail};
  return g;
 }
 // Facts about what could validate a proposal once (G8): checked from the files.
 export function validationAvailability(){
- // Existence checks only: the holdout itself is never opened here.
- const holdoutPath='scripts/benchmarks/source-choice-real-holdout.json';
- const present=existsSync(new URL(holdoutPath,ROOT)),baselineExists=existsSync(new URL('scripts/benchmarks/source-choice-real-holdout-baseline.json',ROOT));
- const untouched=present&&!baselineExists;
- return {available:untouched,detail:(untouched?holdoutPath+' is reserved and has never been scored (no baseline); it carries a reserved field (docs/benchmarks.md); its labels are the same mechanical proxy, and some of its cases were seen in the development ranking view before the split amendment.':'no untouched holdout')+' No independent judgments exist; the D21 holdout queries have no recordings or judgments yet.'};
+ // A missing baseline does not attest to an untouched holdout. No verified
+ // independent validation set or consumption ledger exists for this study.
+ return {available:false,detail:'Freshness unverified: the reserved source-choice split was partly exposed before amendment; D21 has no independent judgments. A separately attested fresh validation set is required.'};
+}
+const loadedInputs=new Set();
+export function validateOutputPaths(paths){
+ const inputs=[...loadedInputs];
+ const seen=[];
+ for(const path of paths.filter(Boolean)){
+  const abs=resolve(path),canonical=existsSync(abs)?realpathSync(abs):join(realpathSync(dirname(abs)),basename(abs));
+  const target=existsSync(abs)?statSync(abs):null;
+  if(target&&!target.isFile())throw new Error('Output must be a regular file');
+  for(const input of [...inputs,...seen]){
+   const source=existsSync(input)?statSync(input):null;
+   if(canonical===input||(target&&source&&target.dev===source.dev&&target.ino===source.ino))throw new Error('Output aliases an input or another output');
+  }
+  seen.push(canonical);
+ }
 }
 
 // ---------------------------------------------------------------------------
@@ -301,8 +318,8 @@ if(process.argv[1]?.endsWith('strategy-comparison.mjs')){
   const drift=[[values.output,json],[values.markdown,md]].filter(([p])=>p).filter(([p,text])=>{try{return readFileSync(p,'utf8')!==text;}catch{return true;}}).map(([p])=>p);
   if(drift.length){console.error('Strategy comparison differs from '+drift.join(', ')+'; rerun without --check to regenerate.');process.exitCode=1;}
  }else{
-  if(values.output)writeFileAtomic(values.output,json);
-  if(values.markdown)writeFileAtomic(values.markdown,md);
+  validateOutputPaths([values.output,values.markdown]);
+  writeFilesAtomic([[values.output,json],[values.markdown,md]].filter(([path])=>path));
  }
  const p=r.pools[0];
  for(const s of r.strategies)console.log(s.id.padEnd(22)+' real-dev nDCG@10 '+f4(p.summary[s.id].all.ndcg_at_10.mean)+(p.summary[s.id].all.ndcg_at_10.vs_baseline?' '+ciText(p.summary[s.id].all.ndcg_at_10.vs_baseline):''));
