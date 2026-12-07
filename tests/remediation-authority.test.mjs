@@ -48,4 +48,7 @@ test('D02: a relevant official page whose registrable label is a query term is n
  assert.ok(copy.reasons.includes('url_repeats_query'),copy.reasons.join(','));
  const look=rankForVerification([{url:'https://tesla-ir-news.example/tesla-q3-2025-vehicle-deliveries-press-release',title:'Tesla Q3 2025 deliveries press release',content:'Tesla Q3 2025 vehicle deliveries press release.'}],[q])[0];
  assert.ok(look.reasons.includes('url_repeats_query')&&!look.reasons.includes('domain_label_matches_query'),look.reasons.join(','));
+ // Priorities stored by resumed research sessions under the old policy are recomputed.
+ const {PRIORITY_POLICY}=await import('../src/research/source-priority.js');
+ assert.match(PRIORITY_POLICY,/^source-priority\/4#/);
 });
