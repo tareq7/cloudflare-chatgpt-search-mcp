@@ -317,7 +317,8 @@ async function runSearch(env,queries,args){
   groups.splice(g0,Infinity,...groups.slice(g0).sort((a,b)=>order(a)-order(b)));errors.splice(e0,Infinity,...errors.slice(e0).sort((a,b)=>order(a)-order(b)));
  }
  report();
- if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false};
+ // No provider returned a result list: say whether sources failed or there was nothing to ask (D12).
+ if(!groups.length) return {queries,retrieved_at,results:[],providers:[],errors,partial:true,reranked:false,no_results_reason:errors.length?'sources_failed':'no_matches'};
  const candidateLimit=Math.min(80,Math.max((args.limit||10)*4,32));
  let {results,duplicates:contentDuplicates,truncated:reconciliationTruncated,observed:observedCandidates,compared:comparedCandidates}=reconciledCandidates(groups,args,candidateLimit,merged);
  const removed=groups.reduce((n,g)=>n+g.results.filter(r=>r&&blockedEvidence(r)).length,0);if(!results.length&&removed)errors.push({code:"NO_USABLE_RESULTS",message:"Provider responses contained access-denied or security-challenge pages."});let reranked=false;

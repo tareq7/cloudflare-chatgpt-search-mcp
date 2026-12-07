@@ -2,7 +2,8 @@ import {httpText,publicUrl,failure} from '../core/http.js';
 import {currentRun,abortError,isCancellation} from '../core/deadline.js';
 
 // Admission, capacity and budget signals must reach the coordinator and telemetry unchanged.
-const PASS_THROUGH_CODES=['QUOTA_EXHAUSTED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','BUSY','DEADLINE_EXCEEDED','CANCELLED','BUDGET_EXHAUSTED','SERVICE_DISABLED'];
+// RESPONSE_TOO_LARGE and INVALID_RESPONSE mean the upstream answered; they are not unavailability.
+const PASS_THROUGH_CODES=['RESPONSE_TOO_LARGE','INVALID_RESPONSE','QUOTA_EXHAUSTED','PROVIDER_COOLDOWN','PROVIDER_RECOVERING','BUSY','DEADLINE_EXCEEDED','CANCELLED','BUDGET_EXHAUSTED','SERVICE_DISABLED'];
 // A transport failure keeps its admission/budget code; any abort (whatever reason the caller
 // used) is normalized to CANCELLED or DEADLINE_EXCEEDED instead of becoming JINA_UNAVAILABLE.
 function requestFailure(e,message){

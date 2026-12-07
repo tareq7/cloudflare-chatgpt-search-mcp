@@ -95,7 +95,7 @@ test('malformed XML guards: a well-formed Atom feed parses, an entity declaratio
 });
 // Open defect FI-03 (spec §28 "Malformed XML", D04): the arXiv adapter extracts <entry> blocks with a regex and
 // never checks for an Atom feed root, so an HTML error page or a truncated feed is reported as a successful empty result.
-test('malformed XML: a non-Atom body or truncated feed is a parsing failure, not an empty success',{todo:'FI-03 (D04): arXiv returns an empty success for a non-feed or truncated XML body'},async()=>{
+test('malformed XML: a non-Atom body or truncated feed is a parsing failure, not an empty success',async()=>{
  for(const body of ['<html><body>Service temporarily unavailable</body></html>',atom(entry).slice(0,-('</entry></feed>'.length+5))]){
   await offline(arxivWith(body),()=>assert.rejects(scholarlySearch({},{query:'widget throughput',source:'arxiv'}),{code:'INVALID_RESPONSE'},body.slice(0,40)));
  }
@@ -254,5 +254,5 @@ test('coordinator fault injection: HTTP classes, circuit, recovery, queue, cache
   child.on('close',status=>{clearTimeout(timer);resolve({status,stdout,stderr});});
  });
  assert.equal(r.status,0,r.stdout+'\n'+r.stderr);
- assert.match(r.stdout,/todo 2/,'the open-defect todos (FI-01, FI-02) are still reported');
+ assert.match(r.stdout,/todo 0/,'FI-01 and FI-02 are fixed: no todo remains');
 });

@@ -153,10 +153,11 @@ test('all providers fail: no results, partial, every attempted provider named wi
 // Open defect FI-01 (spec §18 D12, §28 "All providers fail"): web_search with no usable coverage from
 // any provider returns ok:true with an ordinary partial result; only the agent `search` tool says
 // no_results_reason:'sources_failed'. The tool outcome is telemetered as partial, not as a failure.
-test('all providers fail: web_search reports an explicit sources-failed status',{todo:'FI-01 (D12): all-providers-failed web_search is reported as an ordinary partial result'},async()=>{
+test('all providers fail: web_search reports an explicit sources-failed status',async()=>{
  const c=coordinator();route=allDown;
  const r=await c.execute('web_search',{query:'kappa widget throughput'});
- assert.ok(r.ok===false||r.value.no_results_reason==='sources_failed'||r.value.status==='sources_failed','no explicit sources-failed status: '+JSON.stringify(Object.keys(r.value||{})));
+ assert.equal(r.value.no_results_reason,'sources_failed',JSON.stringify(Object.keys(r.value||{})));
+ assert.equal(r.value.partial,true);
 });
 
 test('circuit recovery: one half-open probe at a time; a successful probe clears the circuit, a failed one reopens it',async()=>{
@@ -279,7 +280,7 @@ test('oversized provider response: bounded and classified RESPONSE_TOO_LARGE, ot
 
 // Open defect FI-02 (spec §28 "Oversized response", D19 error classification): Jina's adapter relabels the
 // local RESPONSE_TOO_LARGE refusal as JINA_UNAVAILABLE, so an upstream that answered is reported as unavailable.
-test('oversized Jina response keeps the RESPONSE_TOO_LARGE classification',{todo:'FI-02 (D19): Jina relabels RESPONSE_TOO_LARGE as JINA_UNAVAILABLE'},async()=>{
+test('oversized Jina response keeps the RESPONSE_TOO_LARGE classification',async()=>{
  const c=coordinator();
  route=u=>{
   if(u.hostname==='api.tavily.com')return j({results:[tavilyRow(1)]});

@@ -63,12 +63,14 @@ These tests check evidence coverage and retrieval behaviour, never answer qualit
 | State consistency | `research-session-reconcile.test.mjs` (rollback) | Admission failure: retryable, lease released, revision unchanged, same step retried |
 | Incomplete-result reporting | none | Provider errors and a failed search surface as `partial` with codes; failed search committed once; `budget_exhausted` confidence |
 
-## Open defects
+## Defects found and fixed
 
-Each is a node:test `todo` that asserts the correct behaviour and currently fails. `src/` was not changed.
+The suite found three defects. Each started as a `todo` test asserting the correct behaviour and is now fixed on this branch; the tests run normally.
 
-| ID | Scenario | Defect | Test |
+| ID | Scenario | Defect | Fix |
 |---|---|---|---|
-| FI-01 | §28 All providers fail (D12) | When every provider fails, `web_search` returns `ok: true` with an ordinary partial result (`results: []`, `partial: true`, per-provider errors). It has no explicit sources-failed status; only the agent `search` tool adds `no_results_reason: 'sources_failed'`. Telemetry records the call as `partial`, not a failure. | `helpers/fault-injection-scenario.mjs` "all providers fail: web_search reports an explicit sources-failed status" |
-| FI-02 | §28 Oversized response (D19) | The Jina adapter (`requestFailure` in `src/providers/jina.js`) relabels the local `RESPONSE_TOO_LARGE` refusal as `JINA_UNAVAILABLE`, so an upstream that answered is reported as unavailable. No circuit opens; the code alone is wrong. | `helpers/fault-injection-scenario.mjs` "oversized Jina response keeps the RESPONSE_TOO_LARGE classification" |
-| FI-03 | §28 Malformed XML (D04) | `arxivQuery` in `src/providers/verticals.js` extracts `<entry>` blocks with a regex and never checks for an Atom `<feed>` root, so an HTML error page or a truncated feed returns a successful empty result instead of `INVALID_RESPONSE`. | `fault-injection.test.mjs` "malformed XML: a non-Atom body or truncated feed is a parsing failure, not an empty success" |
+| FI-01 | §28 All providers fail (D12) | `web_search` and `deep_search` returned an ordinary partial result when every provider failed; only the agent `search` tool said `sources_failed`. | When no provider returns a result list, the result carries `no_results_reason: 'sources_failed'` (or `no_matches` when nothing failed). Additive output field; schema regenerated. |
+| FI-02 | §28 Oversized response (D19) | Jina's `requestFailure` relabelled the local `RESPONSE_TOO_LARGE` refusal (and `INVALID_RESPONSE`) as `JINA_UNAVAILABLE`. | Both codes pass through unchanged (`src/providers/jina.js`). |
+| FI-03 | §28 Malformed XML (D04) | arXiv extracted `<entry>` blocks without checking for an Atom feed, so an HTML error page or a truncated feed was an empty success. | A successful arXiv body must be a complete Atom feed (root `<feed>`, closing `</feed>`, balanced entries), otherwise `INVALID_RESPONSE` (`src/providers/verticals.js`). |
+
+Not changed: telemetry still classifies an all-failed `web_search` as `partial`; the explicit field above is what callers read.
