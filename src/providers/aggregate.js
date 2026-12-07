@@ -11,7 +11,7 @@ import {assertNotChallenge,challengeReason} from './challenge-pages.js';
 import {tavilySearch,truncateOutput} from '../tavily/client.js';
 import {fetchPage,githubSearch} from '../search.js';
 import {publicUrl,failure} from '../core/http.js';
-import {currentRun,withDeadline,onDeadline} from '../core/deadline.js';
+import {currentRun,withDeadline,onDeadline,endCode} from '../core/deadline.js';
 import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
 import {VERSION} from '../catalog.js';
@@ -245,7 +245,9 @@ async function runSearch(env,queries,args){
  const errors=[],groups=[];const pending=new Map();
  const specialistCoverage=[];
  const run=currentRun();let reported=false,settled=false;
- const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups.filter(g=>!g.cached),[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:'DEADLINE_EXCEEDED',elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
+ // A run ends early on its deadline or on the caller's cancellation; pending work is labelled with the cause.
+ const expiry=()=>endCode(run);
+ const report=()=>{if(reported)return;reported=true;try{run?.observeQuality?.(groups.filter(g=>!g.cached),[...errors.filter(e=>!e.upstream_provider),...[...pending.values()].map(p=>({...p,code:expiry(),elapsed_ms:Date.now()-p.started}))]);}catch{/* Monitoring cannot affect search. */}};
  for(const p of providers)if(!available[p])errors.push({provider:p,code:'PROVIDER_NOT_CONFIGURED'});
  const jobSpecs=queries.flatMap((query,queryIndex)=>providers.filter(p=>available[p]&&routing.query_providers[queryIndex].includes(p)).map(provider=>({query,provider})));
  const runJob=async({query,provider})=>{
@@ -273,7 +275,7 @@ async function runSearch(env,queries,args){
   }catch(e){if(!settled)errors.push({provider,query,...safeError(e),elapsed_ms:Date.now()-started});}finally{pending.delete(id);}
  };
  if(!jobSpecs.length&&args.providers){report();throw failure('PROVIDER_NOT_CONFIGURED','Configure at least one requested provider.');}
- if(run)run.onDeadline=()=>{settled=true;report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:'DEADLINE_EXCEEDED'})),{code:'DEADLINE_EXCEEDED'}],partial:true,reranked:false},40000);};
+ if(run)run.onDeadline=()=>{settled=true;report();return truncateOutput({queries,results:deadlineResults(groups,args),retrieved_at,specialist_coverage:specialistCoverage,providers:groups.map(({provider,query,usage})=>({provider,query,...(usage?{usage}:{})})),errors:[...errors,...[...pending.values()].map(({provider,query})=>({provider,query,code:expiry()})),{code:expiry()}],partial:true,reranked:false},40000);};
  let softBudgetExceeded=false,merged=null;
  const budgetError=(provider,query,started)=>({provider,query,code:'LATENCY_BUDGET_EXCEEDED',message:started===undefined?'Latency budget was exhausted before the request started.':'Provider exceeded caller latency_budget_ms.',...(started===undefined?{}:{elapsed_ms:Date.now()-started})});
  // Runs one stage in a child run sized to the remaining budget. Resolves to the stage's value, or
@@ -390,7 +392,7 @@ export async function autoReadPage(env,{url,max_chars}){
  }
 }
 export async function batchRead(env,{urls,provider='direct',max_chars=3000}){
- const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>truncateOutput({provider,results:[...completed],errors:[...errors,{code:"DEADLINE_EXCEEDED"}],partial:true},40000);
+ const unique=[...new Set(urls)],errors=[],completed=[];const run=currentRun();if(run)run.onDeadline=()=>truncateOutput({provider,results:[...completed],errors:[...errors,{code:endCode(run)}],partial:true},40000);
  const reads=await Promise.all(unique.map(async url=>{try{const result=await (provider==='jina'?jinaRead(env,{url,max_chars}).then(r=>assertNotChallenge(r)):provider==='auto'?autoReadPage(env,{url,max_chars}):fetchPage(env,{url,max_chars}));completed.push(result);return result;}catch(e){errors.push({url,...safeError(e)});return null;}}));
  return truncateOutput({provider,results:reads.filter(Boolean),errors,partial:errors.length>0},40000);
 }
