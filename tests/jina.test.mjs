@@ -44,3 +44,9 @@ test('PROVIDER_RECOVERING admission rejection is preserved for read, search and 
   assert.equal(fetched,0,name+' must not reach the fetcher');
  }
 });
+
+test('Jina search retains safe section citations and strips sensitive fragments',async()=>{
+ const result=await jinaSearch({JINA_API_KEY:'fixture'},{query:'example'},async()=>new Response(JSON.stringify({code:200,data:[{url:'https://example.com/a#section-2',title:'A',content:'a'},{url:'https://example.com/b#access_token=secret',title:'B',content:'b'}]})));
+ assert.deepEqual(result.results[0].original_urls,['https://example.com/a#section-2']);
+ assert.equal(result.results[1].original_urls,undefined);
+});

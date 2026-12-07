@@ -84,3 +84,12 @@ for(const [stage,budget]of [['doc',5000],['rss',3000]]){
 }
 
 test('GDELT DOC locally ranks simple titles and deduplicates without requesting additional rows',async()=>{let calls=0;await mock(async url=>{calls++;assert.equal(new URL(url).searchParams.get('maxrecords'),'3');return j({articles:[{url:'https://example.com/1',title:'News bulletin'},{url:'https://example.com/1?utm_source=feed',title:'News bulletin'},{url:'https://example.com/2',title:'Climate change'}]});},async()=>{const r=await gdeltNews({},{query:'"climate change"',limit:3});assert.deepEqual(r.results.map(x=>x.url),['https://example.com/2','https://example.com/1']);assert.equal(r.coverage.duplicates_suppressed,1);assert.equal(r.partial,true);assert.equal(calls,1);});});
+
+test('YOU search retains safe section citations and strips sensitive fragments',async()=>{
+ await mock(async(url,init)=>{
+  const req=JSON.parse(init.body);
+  if(req.method==='initialize')return j({jsonrpc:'2.0',id:1,result:{protocolVersion:'2025-06-18'}},200,{'mcp-session-id':'fixture'});
+  if(req.method==='notifications/initialized')return new Response(null,{status:202});
+  return j({jsonrpc:'2.0',id:2,result:{structuredContent:{results:{web:[{url:'https://example.com/a#section-2',title:'A'},{url:'https://example.com/b#access_token=secret',title:'B'}]}}}});
+ },async()=>{const result=await youSearch({},{query:'test'});assert.deepEqual(result.results[0].original_urls,['https://example.com/a#section-2']);assert.equal(result.results[1].original_urls,undefined);});
+});

@@ -5,6 +5,8 @@
 // call is answered by a local stub.
 // Recorded request outputs (merge-request-outputs.json) were written with the code at
 // 48926db:  node tests/fixtures/merge-scenarios.mjs --record <src dir> <output.json>
+// Re-recorded for D16 source URL identity; the only change is original_urls on the
+// rows of two scenarios cited with tracking parameters.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
