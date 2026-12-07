@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {selectPassages,sentenceSegments,PASSAGE_SELECTION} from '../src/research/passages.js';
+import {selectPassages,sentenceSegments,inOrder,PASSAGE_SELECTION} from '../src/research/passages.js';
 import {segmentPages,segmentScenarios,mixedShortLines,SEGMENT_QUERIES} from '../scripts/benchmarks/passage-cpu-segments.mjs';
 import {measureSelectionCpu} from '../scripts/benchmarks/passage-cpu.mjs';
 
@@ -155,4 +155,22 @@ test('passage-cpu-segments: the scenarios are deterministic and the harness time
  for(const s of scenarios)for(const c of s.calls)assert.equal(c.text.length,2000);
  const result=measureSelectionCpu({modules:[{name:'reference',selectPassages},{name:'current',selectPassages}],scenarios,runs:2,warmup:1});
  for(const s of scenarios)for(const m of ['reference','current'])assert.ok(result.scenarios[s.name].modules[m].median_ms>=0,s.name+' '+m);
+});
+
+// A deterministic non-monotonic candidate order exposes eager sorting, even when
+// tokenization and substring counts remain identical. Only consume three results.
+test('lazy candidate order bounds comparator work when selecting three passages',()=>{
+ for(const n of [1024,4096,16384]){
+  let state=7;
+  const candidates=Array.from({length:n},(_,i)=>({i,rank:(state=(Math.imul(state,1664525)+1013904223)>>>0)}));
+  const cmp=(a,b)=>b.rank-a.rank||a.i-b.i;
+  const expected=[...candidates].sort(cmp).slice(0,3);
+  let comparisons=0;
+  const got=[];
+  for(const candidate of inOrder(candidates,(a,b)=>{comparisons++;return cmp(a,b);})){
+   got.push(candidate);if(got.length===3)break;
+  }
+  assert.deepEqual(got,expected);
+  assert.ok(comparisons<=2*n+6*Math.ceil(Math.log2(n)),comparisons+' comparisons for '+n+' candidates');
+ }
 });

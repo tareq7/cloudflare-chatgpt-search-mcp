@@ -100,7 +100,7 @@ export const foldPlural=t=>{
 const WINDOW=900,STEP=600,NO_HITS=Object.freeze([]);
 // The items of `heap` in `cmp` order, which must be a total order, sorted lazily as a binary heap
 // (the array is reordered in place): a caller that stops after a few items does not sort the rest.
-function* inOrder(heap,cmp){
+export function* inOrder(heap,cmp){
  const down=i=>{for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&cmp(heap[l],heap[m])<0)m=l;if(r<heap.length&&cmp(heap[r],heap[m])<0)m=r;if(m===i)return;const t=heap[i];heap[i]=heap[m];heap[m]=t;i=m;}};
  for(let i=(heap.length>>1)-1;i>=0;i--)down(i);
  while(heap.length){const top=heap[0],end=heap.pop();if(heap.length){heap[0]=end;down(0);}yield top;}
