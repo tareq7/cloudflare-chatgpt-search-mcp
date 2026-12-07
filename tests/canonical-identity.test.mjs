@@ -11,8 +11,8 @@ const urlsOf=rows=>rows.map(r=>r.source_urls);
 
 test('canonicalSource keeps every non-tracking parameter byte for byte, in order',()=>{
  const signed='https://bucket.s3.amazonaws.com/report.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA/20261201/us-east-1/s3/aws4_request&X-Amz-Date=20261201T000000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=0a1b2c';
- assert.equal(canonicalSource(signed+'&utm_source=newsletter'),signed);
- assert.equal(canonicalSource('https://cdn.example.com/f?utm_medium=x&sig=a/b+c~d%20e&token=abc==&se=2026-12-06T00:00:00Z'),'https://cdn.example.com/f?sig=a/b+c~d%20e&token=abc==&se=2026-12-06T00:00:00Z');
+ assert.equal(canonicalSource(signed+'&utm_source=newsletter'),signed+'&utm_source=newsletter');
+ assert.equal(canonicalSource('https://cdn.example.com/f?utm_medium=x&sig=a/b+c~d%20e&token=abc==&se=2026-12-06T00:00:00Z'),'https://cdn.example.com/f?utm_medium=x&sig=a/b+c~d%20e&token=abc==&se=2026-12-06T00:00:00Z');
  assert.equal(canonicalSource('https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32024R1689&utm_source=x&fbclid=1'),'https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32024R1689');
  // Order is meaningful (sorting would break it), as are valueless and repeated keys.
  assert.equal(canonicalSource('https://example.com/s?b=2&a=1&utm_campaign=c&a=0&c=3'),'https://example.com/s?b=2&a=1&a=0&c=3');
@@ -29,12 +29,11 @@ test('canonicalSource removes only proven tracking parameters and routing detail
  for(const u of ['https://github.com/o/r/blob/x.md?ref=v2.0','https://docs.example.com/a?version=3','https://docs.example.com/a?edition=enterprise','https://learn.example.com/a?view=azure-cli-2.0'])assert.equal(canonicalSource(u),u);
 });
 
-test('mergeEvidence merges a tracking alias of a signed URL and keeps the exact signed URL',()=>{
+test('mergeEvidence preserves potentially signed tracking parameters rather than breaking signatures',()=>{
  const signed='https://cdn.example.com/f.pdf?sig=a/b+c&exp=2026-12-06T00:00:00Z';
  const out=mergeEvidence([{provider:'tavily',query:'q',results:[{url:signed,title:'F',content:'x'}]},{provider:'jina',query:'q',results:[{url:signed+'&utm_source=feed',title:'F',content:'x'}]}]);
- assert.equal(out.length,1);
- assert.equal(out[0].url,signed);
- assert.deepEqual(out[0].providers,['jina','tavily']);
+ assert.equal(out.length,2);
+ assert.deepEqual(new Set(out.map(r=>r.url)),new Set([signed,signed+'&utm_source=feed']));
 });
 
 test('mergeEvidence keeps the URLs a source was cited from',()=>{
@@ -146,4 +145,37 @@ test('identical text under two versions is not independent corroboration',()=>{
  const result=verifyClaims([a,b],[claim(a),claim(b)]);
  assert.equal(result.claims[0].values[0].distinct_content_families,1);
  assert.equal(result.claims[0].status,'single_evidence_family');
+});
+
+test('explicit Git refs, docs views, and case-sensitive ref values distinguish versions',()=>{
+ for(const [a,b] of [
+ ['https://github.com/o/r/blob/release-1/INSTALL.md','https://github.com/o/r/blob/release-2/INSTALL.md'],
+ ['https://learn.microsoft.com/en-us/dotnet?a=1&view=net-8.0','https://learn.microsoft.com/en-us/dotnet?a=1&view=net-9.0'],
+ ['https://gitlab.com/o/r?ref=Release','https://gitlab.com/o/r?ref=release']])assert.equal(dedupeContent([page(a),page(b)]).length,2);
+ assert.equal(dedupeContent([page('https://docs.example.com/v2/install'),page('https://mirror.example.net/install?version=2')]).length,1);
+ assert.equal(dedupeContent([page('https://example.com/install?ref=news'),page('https://mirror.example.net/install?ref=mail')]).length,1);
+ assert.equal(canonicalSource('https://example.com/a?utm_source=x&'), 'https://example.com/a?');
+});
+test('conflicting version record cannot merge with an unversioned identical copy',()=>{
+ const a=page('https://docs.example.com/install',{source_urls:['https://docs.example.com/v1/install','https://docs.example.com/v2/install']});
+ assert.equal(dedupeContent([a,page('https://mirror.example.com/install')]).length,2);
+});
+test('short version excerpts are not independent, and sensitive fragments are stripped',()=>{
+ const text='The client supports 12 regions.';
+ const a={url:'https://docs.example.com/v1/regions',content:text},b={url:'https://mirror.example.net/v2/regions',content:text};
+ const claim=row=>({subject:'The client',metric:'regions',value:'12',source_url:row.url,quote:text});
+ assert.equal(verifyClaims([a,b],[claim(a),claim(b)]).claims[0].values[0].distinct_content_families,1);
+ const rows=mergeEvidence([{provider:'jina',query:'q',results:[{url:'https://example.com/a#access_token=secret',title:'A',content:text}]}]);
+ assert.equal(rows[0].original_urls,undefined);
+ const r={url:'https://example.com/a',original_urls:['https://example.com/a?utm_source=x#section-2'],content:text};
+ assert.equal(verifyClaims([r],[{...claim(r),source_url:r.original_urls[0]}]).claims.length,1);
+});
+
+test('contradictory path and query selectors never form a shared version family',()=>{
+ const a=page('https://docs.example.com/v2/install?version=1'),b=page('https://mirror.example.net/v1/install?version=2');
+ assert.equal(dedupeContent([a,b]).length,2);
+});
+test('deduplication never emits a sensitive fragment on the primary citation',()=>{
+ const [row]=dedupeContent([page('https://example.com/a#access_token=secret')]);
+ assert.equal(row.url,'https://example.com/a');assert.equal(row.original_urls,undefined);
 });

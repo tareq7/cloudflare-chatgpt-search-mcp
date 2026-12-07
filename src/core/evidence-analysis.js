@@ -1,6 +1,6 @@
 import {quoteNorm} from './quote-normalization.js';
 import {sourceIdentity,SOURCE_IDENTITY_LIMITATIONS} from './source-identity.js';
-import {withoutTracking,recordIdentity,mergeIdentity} from './source-url.js';
+import {withoutTracking,recordIdentity,mergeIdentity,safeCitedUrl} from './source-url.js';
 // Local evidence signals are attributed observations, never a truth verdict.
 function normalizeKeepCase(text) {
   return String(text || '').normalize('NFKC')
@@ -31,7 +31,7 @@ function sourcesOf(r) {
 function citedOf(r, urls) {
   const cited = [];
   for (const raw of [r.url, ...(r.original_urls || [])]) {
-    try { const href = new URL(raw).href; if (!urls.includes(href) && !cited.includes(href)) cited.push(href); } catch {}
+    try { const href = safeCitedUrl(raw); if (!urls.includes(href) && !cited.includes(href)) cited.push(href); } catch {}
   }
   return cited;
 }
@@ -88,7 +88,7 @@ export function dedupeContent(results = [], described = null) {
   // overlapping URL aliases can connect more than one existing content family.
   const records = results.slice(0,100).filter(r=>r && sourceUrl(r.url));
   // keys: one per source, so tracking aliases of a URL are the same source.
-  const describe = r => { const urls = sourcesOf(r); return {raw:r,urls,keys:unique(urls.map(withoutTracking)),identity:recordIdentity(urls),body:describeContent(r)}; };
+  const describe = r => { const urls = sourcesOf(r); return {raw:r,urls,keys:unique(urls.map(withoutTracking)),identity:recordIdentity(urls),body:describeContent(r),short:null}; };
   const nodes = records.map(r=>{
     if (!described) return describe(r);
     let node = described.get(r);
@@ -100,8 +100,15 @@ export function dedupeContent(results = [], described = null) {
   const {find,union} = unionFind(nodes.length), edges = [], variants = [], identity = nodes.map(n=>n.identity);
   for (let i=0;i<nodes.length;i++) for(let j=0;j<i;j++) {
     const method=nodes[i].keys.some(u=>nodes[j].keys.includes(u))?'same_source_url':mirrors(nodes[i].body,nodes[j].body);
-    if(!method)continue;
     const a=find(i),b=find(j);
+    if(!method){
+      // Record identical short, complete excerpts as version variants only.
+      if(a!==b&&!mergeIdentity(identity[a],identity[b])&&!nodes[i].raw.truncated&&!nodes[i].raw.content_truncated&&!nodes[j].raw.truncated&&!nodes[j].raw.content_truncated){
+        const x=nodes[i].short??=normalizeContent(contentOf(nodes[i].raw)),y=nodes[j].short??=normalizeContent(contentOf(nodes[j].raw));
+        if(x&&x===y)variants.push([i,j]);
+      }
+      continue;
+    }
     if(a!==b){
       const merged=mergeIdentity(identity[a],identity[b]);
       if(!merged){variants.push([i,j]);continue;}
@@ -131,7 +138,7 @@ export function dedupeContent(results = [], described = null) {
     for(const i of members)for(const date of nodes[i].raw.publication_dates || []){
       if(!publication_dates.some(d=>d.provider===date.provider&&d.date===date.date))publication_dates.push({...date});
     }
-    const out={...first,content:contentOf(selected),source_urls,providers,
+    const out={...first,url:sourceUrl(first.url),content:contentOf(selected),source_urls,providers,
       evidence_family:'content-'+index,mirror_count:Math.max(0,unique(members.flatMap(i=>nodes[i].keys)).length-1),
       duplicate_method:methods.length===1?methods[0]:methods.length?'transitive_family':null};
     if(source_urls.length>1)out.alternate_urls=source_urls.filter(u=>u!==first.url);
@@ -475,7 +482,7 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     const ids=[...new Set(sourcesOf(selected).map(url=>familyByUrl.get(url)).filter(i=>i!==undefined))];
     for(let i=1;i<ids.length;i++)union(ids[0],ids[i]);
   }
-  for(let i=0;i<families.length;i++)for(const url of families[i].source_urls){
+  for(let i=0;i<families.length;i++)for(const url of unique([...families[i].source_urls,...(families[i].original_urls||[]).map(sourceUrl)])){
     byUrl.set(url,{...families[i],evidence_family:'verification-'+find(i)});
   }
   const automaticInput = claims.length===0;
@@ -490,11 +497,12 @@ export function verifyClaims(results = [], claims = [], selectedFamilies = []) {
     }
     // Attribute evidence to the actual input result. An alias does not provide
     // permission to relabel an excerpt as another publisher's independent claim.
-    const original = results.find(r => sourceUrl(r.url) === url && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
+    const sameCitation=r=>sourceUrl(r.url)===url||(r.original_urls||[]).some(u=>sourceUrl(u)===url&&withoutTracking(sourceUrl(u))===withoutTracking(sourceUrl(r.url)));
+    const original = results.find(r => sameCitation(r) && quoteNorm(normalizeContent(contentOf(r))).includes(quoteNorm(normalizeContent(quote))));
     if (!original || !mentions(quote,value)) {
       // A truncated excerpt cannot establish absence from the full source.
       // Absence is only established when the matching result explicitly reports verified completeness.
-      const matching=results.filter(r=>sourceUrl(r.url)===url);
+      const matching=results.filter(sameCitation);
       const truncated=matching.some(r=>r.content_truncated||r.truncated||r.source_truncated||r.truncation?.source_truncated);
       const verifiedComplete=!truncated&&matching.length>0&&matching.every(r=>r.absence_conclusive===true||r.truncation?.quote_absence_conclusive===true);
       rejected.push({source_url:url, reason:'quotation_or_value_not_in_source',...(truncated?{source_excerpt_truncated:true}:{}),...(!verifiedComplete?{absence_not_established:true}:{})}); continue;

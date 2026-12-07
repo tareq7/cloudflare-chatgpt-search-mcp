@@ -1,3 +1,4 @@
+import {safeCitedUrl} from '../core/source-url.js';
 import {quoteNorm} from '../core/quote-normalization.js';
 const languageNames=new Intl.DisplayNames(['en'],{type:'language'});
 import {commonCrawlSearch,extractWarc,boundArchiveResult} from './common-crawl.js';
@@ -72,7 +73,7 @@ export async function youSearch(env,{query,limit=10}){
  const data=value.results||value;
  const rows=[...(data.web||[]),...(data.news||[])];
  if(!Array.isArray(data.web)&&!Array.isArray(data.news))throw failure('INVALID_RESPONSE','YOU.COM response does not contain search results.');
- return {provider:'you_free',results:rows.slice(0,limitOf(limit)).flatMap(r=>{try{return [{url:publicUrl(r.url),title:String(r.title||'').slice(0,300),content:String(r.description||r.snippets?.join(' ')||'').slice(0,1500),published_date:r.published_date||null}];}catch{return [];}}),retrieved_at:now()};
+ return {provider:'you_free',results:rows.slice(0,limitOf(limit)).flatMap(r=>{try{const url=publicUrl(r.url),cited=safeCitedUrl(r.url);return [{url,...(cited!==url?{original_urls:[cited]}:{}),title:String(r.title||'').slice(0,300),content:String(r.description||r.snippets?.join(' ')||'').slice(0,1500),published_date:r.published_date||null}];}catch{return [];}}),retrieved_at:now()};
 }
 export async function archiveSearch(env,args){
  const {url,provider='both',limit=10}=args;
