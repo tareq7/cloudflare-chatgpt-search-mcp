@@ -1,0 +1,76 @@
+{
+ "schema": 1,
+ "id": "d03-d07-ranking-strategies",
+ "registered_on": "2026-12-06",
+ "status": "Registered and committed before the comparison code existed and before any strategy in this file was scored. Results known beforehand are listed under prior_knowledge.",
+ "prior_knowledge": [
+  "docs/ranking-ablation.md: on BEIR development the BM25 input order scores nDCG@10 0.6551 against 0.6184 for mergeEvidence; on MIRACL development the dataset order scores 0.5628 against 0.5631, with Arabic -0.0109. The lexical cap (tau=0.3) was selected on development data and rejected by the pre-registered holdout gate.",
+  "docs/benchmarks.md (ranking view): on source-choice-real-dev, MRR of the first primary result is 0.880 in search order against 0.612 after mergeEvidence."
+ ],
+ "metrics": {
+  "primary": "ndcg_at_10",
+  "secondary": ["mrr_at_10", "recall_at_3"],
+  "k": 10,
+  "grades": {
+   "source-choice-real-dev": {"primary": 1, "secondary": 0},
+   "source-choice-fixtures": {"primary": 2, "secondary": 1, "copy": 0}
+  },
+  "ordering_only": "Every strategy returns the full candidate order: no limit and no per-domain cap (the baseline calls mergeEvidence with limit and maxPerDomain equal to the candidate count), so the comparison measures order, not truncation."
+ },
+ "statistics": {
+  "bootstrap_resamples": 2000,
+  "bootstrap_seed_label": "d03-d07:<pool>:<group>:<metric>:<strategy>-vs-baseline",
+  "interval": "95% percentile bootstrap of paired per-query differences (scripts/lib/paired-stats.mjs); source-choice-real pools resample whole entities (Wikidata QID)",
+  "regression_rule": "docs/benchmarks.md: a mean drop larger than 0.01, or any drop whose whole 95% interval lies below zero",
+  "tolerance": 0.01
+ },
+ "baseline": "current production order: mergeEvidence from src/providers/aggregate.js, imported read-only",
+ "strategies": [
+  {"id": "baseline", "family": "baseline", "params": {}},
+  {"id": "preserve", "family": "preserve", "params": {"merge": "round-robin over provider lists in the order given, first occurrence kept"}},
+  {"id": "rrf:k=60", "family": "rrf", "params": {"k": 60, "ties": "best single-list rank, then preserve order"}},
+  {"id": "tiebreak:eps=0", "family": "tiebreak", "params": {"k": 60, "eps": 0}},
+  {"id": "tiebreak:eps=0.005", "family": "tiebreak", "params": {"k": 60, "eps": 0.005}},
+  {"id": "authority:M=1", "family": "authority", "params": {"k": 60, "max_shift": 1}},
+  {"id": "authority:M=3", "family": "authority", "params": {"k": 60, "max_shift": 3}},
+  {"id": "pool:global-N=3", "family": "pool", "params": {"k": 60, "policy": "global", "size": 3}},
+  {"id": "pool:global-N=5", "family": "pool", "params": {"k": 60, "policy": "global", "size": 5}},
+  {"id": "pool:per-provider-n=2", "family": "pool", "params": {"k": 60, "policy": "per_provider", "size": 2}},
+  {"id": "pool:per-provider-n=3", "family": "pool", "params": {"k": 60, "policy": "per_provider", "size": 3}}
+ ],
+ "strategy_notes": {
+  "rrf": "k=60 is the constant mergeEvidence already uses for rank_score; it is fixed, not tuned.",
+  "tiebreak": "Sort by RRF k=60. Consecutive candidates whose RRF score is within eps (relative to the first candidate of the block) form a tie block; only inside a block are candidates ordered by lexicalScore, then by RRF order. eps=0 means exact ties (absolute difference <= 1e-12). eps=0.005 is below the relative gap between any two adjacent positions of one list (1/(61+i) > 0.005 for i < 139), so it never reorders a single provider list. Unlike the rejected cap, the lexical score never multiplies the sort key and cannot move a candidate past one with a clearly higher fused score.",
+  "authority": "Rule-based intent from query keywords (English, French, Arabic lexicon in the code) mapped to host-category priors in [0,1] (sourceKind from src/core/source-kind.js, read-only, plus a docs-host rule for software documentation). Effective position = RRF position - max_shift * prior; a candidate moves up at most max_shift positions. The rules use no entity names and no registrable-domain match, so they cannot read the mechanical labels of source-choice-real (official domain of the entity).",
+  "pool": "Choose a rerank pool from the RRF k=60 order (global top N, or the top n of each provider list), reorder only the pool with the production sort key rank_score*(0.45+0.70*lexical_relevance), and append the other candidates in RRF order. This mirrors the runSearch structure (pool reranked, the rest kept) with the only offline final ranker available; no reranking provider is called."
+ },
+ "pools": [
+  {"id": "source-choice-real-dev", "path": "scripts/benchmarks/source-choice-real-dev.json", "class": ["c: real captured search result lists", "a-like: mechanical proxy labels (Wikidata official domain), not relevance judgments"], "independent_judgments": false, "role": "primary development pool (proxy labels)"},
+  {"id": "source-choice-real-dev-sim2", "path": "derived from source-choice-real-dev", "class": ["b: synthetic second provider list (seeded perturbation of the real list)", "same proxy labels"], "independent_judgments": false, "role": "consistency across seeds; exercises fusion and ties", "seeds": [1, 2, 3], "noise_sd_positions": 2, "drop_probability": 0.25},
+  {"id": "source-choice-fixtures", "path": "scripts/benchmarks/source-choice-fixtures.json", "class": ["b: synthetic hand-labeled lists written by the author of the selection heuristic"], "independent_judgments": false, "role": "consistency"},
+  {"id": "synthetic-multiprovider-suite", "path": "tests/fixtures/relevance-judgments.json", "class": ["b: synthetic hand-authored judgments, two providers"], "independent_judgments": false, "role": "consistency"},
+  {"id": "d21-replay-synthetic-dev", "path": "tests/fixtures/d21-replay.synthetic.json", "class": ["b: synthetic interface fixture, dev split only"], "independent_judgments": false, "role": "consistency (3 queries, interface smoke only)"},
+  {"id": "beir-dev", "path": "scripts/benchmarks/beir-baseline.json (committed dev per-group results only)", "class": ["a: BM25 proxy candidates with BEIR public qrels"], "independent_judgments": "public qrels, not provider candidates", "role": "BEIR-style no-regression gate"},
+  {"id": "miracl-dev", "path": "scripts/benchmarks/miracl-baseline.json (committed dev per-language results only)", "class": ["dataset-provided candidates with MIRACL public qrels"], "independent_judgments": "public qrels, not provider candidates", "role": "BEIR-style no-regression gate"}
+ ],
+ "beir_style_rule": "The BEIR and MIRACL development candidate files are produced by beir.py and miracl.py from Hugging Face downloads and are not committed. No network is used here, so they cannot be re-scored. A strategy is scored on them only when it provably returns the input order on one provider list with benchmark URLs (checked in code on constructed single-list items before use); its result is then the committed input-order result of the development baseline (beir-baseline.json bm25 vs mcp; miracl-baseline.json original vs lexical). Otherwise the BEIR-style gate is not evaluable, which counts as not passed.",
+ "excluded": [
+  {"path": "scripts/benchmarks/source-choice-real-holdout.json", "reason": "reserved holdout (has a reserved field); the loader refuses it"},
+  {"path": "scripts/benchmarks/beir-holdout-baseline.json", "reason": "holdout"},
+  {"path": "scripts/benchmarks/miracl-holdout-baseline.json", "reason": "holdout"},
+  {"path": "scripts/benchmarks/passages-holdout-baseline.json", "reason": "holdout, and a passage benchmark rather than ranking"},
+  {"path": "d21 holdout queries and tests/fixtures/judged-pool.synthetic.json holdout/fresh rows", "reason": "only dev records are ingested (ingestReplay default splits ['dev'])"},
+  {"path": "scripts/benchmarks/miracl-jina-v35-rankings.json", "reason": "permutations without text or grades; scoring them needs the uncommitted MIRACL sample"}
+ ],
+ "gates": [
+  {"id": "G1", "name": "primary improvement", "rule": "On source-choice-real-dev (all), nDCG@10 minus baseline >= +0.02 and the lower bound of its 95% interval > 0."},
+  {"id": "G2", "name": "secondary metrics", "rule": "On source-choice-real-dev (all), no regression of MRR@10 or Recall@3 against baseline under the regression rule."},
+  {"id": "G3", "name": "per language", "rule": "On source-choice-real-dev, no regression of nDCG@10 in English, Arabic or French against baseline under the regression rule."},
+  {"id": "G4", "name": "BEIR-style subsets", "rule": "No regression against the current code under the regression rule for nDCG@10, MRR@10 or P@10 in any BEIR development group (SciFact, NFCorpus, FiQA, all) or MIRACL development group (Arabic, English, French, all). Where the committed baseline gives no interval (MIRACL), the practical clause is applied to the committed means. Not evaluable = not passed."},
+  {"id": "G5", "name": "consistency across pools and seeds", "rule": "nDCG@10 change against baseline is > 0 on source-choice-real-dev-sim2 for every seed, and no nDCG@10 regression under the regression rule on any seed or on source-choice-fixtures, synthetic-multiprovider-suite and d21-replay-synthetic-dev."},
+  {"id": "G6", "name": "existing behaviour probes", "rule": "Probes P1-P3 of ranking-ablation.mjs (behaviours pinned by existing tests) all pass; otherwise a production change would have to change existing tests."},
+  {"id": "G7", "name": "label independence", "rule": "G1 must hold on a development pool of real provider candidate lists with independent human or public relevance judgments. Proxy-only labels cannot promote."},
+  {"id": "G8", "name": "fresh validation available", "rule": "An untouched holdout or independent judgments must exist for one future single-shot validation of a proposed change."}
+ ],
+ "decision_rule": "A production change is proposed in writing (never coded in src/) only if one strategy passes G1-G7 and G8 holds. Otherwise the report states no promotion and lists the gates each strategy failed. If several pass, the one with the largest G1 change is proposed. All strategies are reported, including losers."
+}

@@ -1,0 +1,6 @@
+{
+ "schema": 1,
+ "confirmation_set": {"path": "scripts/benchmarks/source-choice-real-holdout.json", "sha256": "e7f0cc5385a2b439dbfc29ded46467dde1816d28e958a4b35d9882d207357c04"},
+ "note": "Written only by strategy-comparison.mjs --confirm, before scoring. An entry means the set has been used and can never confirm again. Do not remove entries.",
+ "uses": []
+}

@@ -10,11 +10,12 @@ These benchmarks score the MCP's own steps on labeled public data. They never ca
 | SciFact passages (`passages.mjs`) | `verifyPassages` passage selection and quote matching | SciFact claims with annotated evidence sentences (`scifact_passages.py`) | development: validation claims (209 pairs, 188 claims); holdout: train claims (564 pairs) |
 | MIRACL ranking (`miracl-ranking.mjs`) | `mergeEvidence` on dataset-provided candidates, Arabic, English, French | MTEB MIRACLReranking | development, holdout, fresh |
 | Ranking ablation (`ranking-ablation.mjs`) | each signal of the `mergeEvidence` order, blend/cap/prior grids, deduplication and recorded Jina rankings | the BEIR and MIRACL samples above | development via `ablate`; holdout and fresh only via `confirm` |
+| D03/D07 strategy comparison (`strategy-comparison.mjs`, `npm run benchmark:strategies`) | benchmark-only alternatives to the `mergeEvidence` order (provider order, RRF, lexical tie-break, authority intent, rerank pool), never `src/` | source-choice real development set, a seeded two-provider simulation of it, synthetic pools; committed BEIR/MIRACL development results | development only; all previously exposed holdouts refused as confirmation |
 | D16 canonicalization (`canonicalization.mjs`) | `mergeEvidence` URL merging and `reconciledCandidates` content deduplication | 8 labelled candidate lists, 39 candidates (`canonicalization-fixtures.json`), including the IANA diagnostic variants and Kubernetes versioned subdomains | one set, acceptance thresholds in the file |
 | D21 portable replay (`d21-replay-ingest.mjs`) | ingest of recorded provider results into a judged pool; no scoring of its own | 30 hand-written queries (`d21-manifest.json`) and replay files recorded against them | development 15; holdout 15, only with `--holdout` |
 | D21 collection orchestration (`d21-collect.mjs`) | request planning, pre-dispatch budget and entitlement checks, Brave sanitizing, replay export and a per-dimension report; no scoring of its own | the D21 manifest; mocked runs use the synthetic transport only | development 15 by default; holdout only with `--holdout` at every step |
 
-The ranking ablation, its pre-registered decision rule and its results are in [ranking-ablation.md](ranking-ablation.md).
+The ranking ablation, its pre-registered decision rule and its results are in [ranking-ablation.md](ranking-ablation.md). The D03/D07 strategy comparison, its pre-registered gates and its decision (no promotion: proxy-only labels) are in [d03-d07-ranking-investigation.md](d03-d07-ranking-investigation.md).
 
 The CPU cost of the merge step is measured separately (`merge-cpu.mjs`, no baseline): see `docs/performance.md`.
 
