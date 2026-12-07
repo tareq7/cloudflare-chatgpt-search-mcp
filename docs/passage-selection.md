@@ -387,6 +387,8 @@ Two runs, each against its own 2c07939 copy:
 
 After the change every scenario is within the 1.20 guard (largest 0.970). Pages: `punct_space` and `one_char_lines` as in the QA report; `mixed_short_lines` lines of 0 to 4 words from a fixed vocabulary from a fixed-seed generator, ending with a period, an exclamation mark or nothing; `dense_hits` a query hit in every 26-character line; `punct_space_frequent_quote` the `punct_space` page with the quote `. .`, found at every segment.
 
+Review of PR #103. `sentenceSegments` allocated its three arrays at the page length, 9 bytes per character whatever the number of segments (9 MB for a 1,000,000-character page of 1,667 segments). They now start at 1,024 entries (at most the page length) and at least double when full, so they hold at most twice the segments or 1,024 entries. The scan returns to grow them and resumes at the segment that did not fit: replacing the arrays inside the loop made it about 20% slower on pages of 25,000 segments. The guard tests now also compare the results of the calls they count with f07556c, so a selector that skips work by returning nothing fails, and bound the work per segment and per added character from 12,500 to 200,000 characters, so n log n work, which the 2.1 times bound allows, fails. The output is unchanged: identical to 5d5a0add on 8,220 random calls (pages up to 1,100,194 characters) and to f07556c on 3,100. CPU against 2c07939: largest ratio 0.956; against 5d5a0add: `one_char_lines` 1.102, `punct_space` 1.061, the others at most 1.003.
+
 ## Limitations
 
 - Pages are built from SciFact abstracts. Real web pages carry navigation, boilerplate and longer, less regular text; the long-page variant approximates distractors with similar abstracts only.
