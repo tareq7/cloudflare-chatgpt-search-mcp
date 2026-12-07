@@ -21,6 +21,7 @@
 import {validateManifest,validateUsage,validatePlans,checkBudgets,strictKeys,PROVIDER_POLICY,USAGE_FIELDS,D21_SPLITS} from './benchmark-manifest.mjs';
 import {ingestReplay,REPLAY_ORIGINS,BRAVE_AGGREGATE_FIELDS} from './replay-ingest.mjs';
 import {stableJson,sha256} from './replay.mjs';
+import {openBudgetJournal} from './d21-budget-journal.mjs';
 import {registrableDomain} from '../../src/core/source-identity.js';
 
 export const BACKEND_KINDS=Object.freeze(['direct','remote_mcp']);
@@ -180,7 +181,7 @@ export function createDirectBackend(provider,transport){
  if(!adapter)throw new Error('No direct adapter for provider '+safeId(provider));
  if(typeof transport?.send!=='function')throw new Error('createDirectBackend needs an injected transport with send(); there is no default network transport');
  return Object.freeze({kind:'direct',provider,async dispatch(request){
-  const res=await transport.send({provider,endpoint:adapter.endpoint,params:adapter.params(request)});
+  const res=await transport.send({provider,endpoint:adapter.endpoint,params:adapter.params(request),signal:request.signal,idempotency_key:request.idempotency_key});
   if(!status2xx(res?.status))return {usage:res?.usage,error_class:'http_status'};
   return {usage:res.usage,rows:adapter.rows(res.body)};
  }});
@@ -192,7 +193,7 @@ export function createRemoteMcpBackend(provider,transport){
  if(!tool)throw new Error('No remote MCP tool for provider '+safeId(provider));
  if(typeof transport?.callTool!=='function')throw new Error('createRemoteMcpBackend needs an injected transport with callTool(); there is no default network transport');
  return Object.freeze({kind:'remote_mcp',provider,async dispatch(request){
-  const res=await transport.callTool({name:tool.tool,arguments:tool.args(request)});
+  const res=await transport.callTool({name:tool.tool,arguments:tool.args(request),signal:request.signal,idempotency_key:request.idempotency_key});
   if(res?.result?.isError===true)return {usage:res.usage,error_class:'tool_error'};
   return {usage:res?.usage,rows:res?.result?.structuredContent?.results};
  }});
@@ -242,7 +243,7 @@ function reranked(list,candidates,maxResults){
 // ---- Collector -------------------------------------------------------------
 
 export const REQUEST_STATUSES=Object.freeze(['ok','error','refused','skipped','aborted']);
-const REASONS=Object.freeze({ok:[null],error:['transport_error','http_status','tool_error','invalid_response'],refused:['budget_refused','entitlement_refused'],skipped:['no_candidates','candidate_failed'],aborted:['usage_unknown','usage_exceeds_reservation']});
+const REASONS=Object.freeze({ok:[null],error:['transport_error','request_timeout','http_status','tool_error','invalid_response'],refused:['budget_refused','entitlement_refused','entitlement_check_error'],skipped:['no_candidates','candidate_failed'],aborted:['usage_unknown','usage_exceeds_reservation']});
 const USAGE_BASES=Object.freeze(['metered','reserved_unmetered']);
 const RECORD_BASE=['seq','query_id','query_sha256','language','split','provider','backend','max_results','status','reason','latency_ms','reserved','actual','usage_basis'];
 const COLLECTION_KEYS=['schema','kind','origin','recorded_at','manifest','plan_sha256','splits','budgets','entitlements','planned','status','halt','usage','requests'];
@@ -251,14 +252,14 @@ const COLLECTION_KEYS=['schema','kind','origin','recorded_at','manifest','plan_s
 // changes mid-run (a trial ending, pay-as-you-go switched on) stops dispatch.
 // It must be a known no-charge plan, paygo false, and the plan declared.
 function entitled(entitlement,provider,declared){
+ let s;try{s=entitlement(provider);}catch{return 'entitlement_check_error';}
  try{
-  const s=entitlement(provider);
   validatePlans({[provider]:s},[provider],m=>{throw new Error(m);});
-  return s.plan===declared.plan&&s.paygo===false;
- }catch{return false;}
+  return s.plan===declared.plan&&s.paygo===false?null:'entitlement_refused';
+ }catch{return 'entitlement_refused';}
 }
 
-export async function collect(manifestInput,plan,{backends,entitlement,priorUsage,clock,origin,recordedAt}={}){
+export async function collect(manifestInput,plan,{backends,entitlement,priorUsage,clock,origin,recordedAt,journalPath,requestTimeoutMs=30000}={}){
  const {manifest,queries}=validateManifest(manifestInput);
  verifyPlan(manifest,plan);
  const fail=m=>{throw new Error('D21 collect: '+m);};
@@ -270,36 +271,48 @@ export async function collect(manifestInput,plan,{backends,entitlement,priorUsag
   const b=backends?.[p.provider];
   if(!b||b.provider!==p.provider||b.kind!==p.backend||typeof b.dispatch!=='function')fail('provider '+p.provider+' needs an injected '+p.backend+' backend');
  }
+ if(!Number.isInteger(requestTimeoutMs)||requestTimeoutMs<1||requestTimeoutMs>120000)fail('invalid request timeout');
+ if(origin==='recorded'&&!journalPath)fail('recorded collection requires a shared durable budget journal');
  const ledger=createBudgetLedger(plan.budgets,priorUsage);
+ const journal=journalPath?openBudgetJournal(journalPath,plan,priorUsage):null;
+ try{
  const declared=Object.fromEntries(plan.providers.map(p=>[p.provider,p.entitlement]));
  // Candidate text for a pending rerank, by query; deleted once used.
  const candidates=new Map();
  const requests=[];let status='complete',halt=null;
  for(const e of plan.requests){
   const record=(fields,data={})=>{requests.push({seq:e.seq,query_id:e.query_id,query_sha256:e.query_sha256,language:e.language,split:e.split,provider:e.provider,backend:e.backend,max_results:e.max_results,
-   latency_ms:null,reserved:null,actual:null,usage_basis:null,reason:null,...fields,...data});};
+   latency_ms:null,reserved:null,actual:null,usage_basis:null,reason:null,...fields,...data});journal?.record(orderRecord(requests.at(-1)));};
   const stop=(s,reason)=>{status=s;halt={seq:e.seq,reason};};
-  const searches=PROVIDER_ROLE[e.provider]==='search';
+  const searches=PROVIDER_ROLE[e.provider]==='search'&&PROVIDER_POLICY[e.provider].data==='ranked_urls';
+  const candidateKey=p=>e.query_id+'\0'+p;
   let docs=null;
   if(e.candidates_from){
-   docs=candidates.get(e.query_id);candidates.delete(e.query_id);
+   docs=candidates.get(candidateKey(e.candidates_from));candidates.delete(candidateKey(e.candidates_from));
    if(!docs?.length){record({status:'skipped',reason:docs?'no_candidates':'candidate_failed'});continue;}
   }
-  if(!entitled(entitlement,e.provider,declared[e.provider])){record({status:'refused',reason:'entitlement_refused'});stop('halted','entitlement_refused');break;}
+  const entitlementError=entitled(entitlement,e.provider,declared[e.provider]);
+  if(entitlementError){record({status:'refused',reason:entitlementError});stop('halted',entitlementError);break;}
   const hold=ledger.reserve(e.reserve);
   if(!hold){record({status:'refused',reason:'budget_refused'});stop('halted','budget_refused');break;}
   const query=queries.get(e.query_id).query,started=clock.now();
-  let out,thrown=false;
-  try{out=await backends[e.provider].dispatch({query,max_results:e.max_results,...(docs?{documents:docs.map(d=>d.text)}:{})});}catch{thrown=true;}
+  let out,thrown=false,timedOut=false,timer;
+  const idempotency_key=journal?.reserve(e)??plan.plan_sha256+':'+e.seq;
+  const controller=new AbortController();
+  try{
+   const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;controller.abort();reject(new Error('request timeout'));},requestTimeoutMs);});
+   out=await Promise.race([backends[e.provider].dispatch({query,max_results:e.max_results,signal:controller.signal,idempotency_key,...(docs?{documents:docs.map(d=>d.text)}:{})}),timeout]);
+  }catch{thrown=true;}finally{clearTimeout(timer);}
+
   const timing={latency_ms:clock.now()-started,reserved:{...hold.cost}};
   // A transport that threw cannot meter: the reservation is charged in full.
-  if(thrown){ledger.settle(hold,hold.cost);record({status:'error',reason:'transport_error',...timing,actual:{...hold.cost},usage_basis:'reserved_unmetered'});if(searches)candidates.set(e.query_id,null);continue;}
+  if(thrown){ledger.settle(hold,hold.cost);record({status:'error',reason:timedOut?'request_timeout':'transport_error',...timing,actual:{...hold.cost},usage_basis:'reserved_unmetered'});if(searches)candidates.set(candidateKey(e.provider),null);if(timedOut){stop('halted','request_timeout');break;}continue;}
   // Unknown usage: the ledger charges the full reservation and throws; the run stops here.
   if(!isUsage(out?.usage)){try{ledger.settle(hold,out?.usage);}catch{}record({status:'aborted',reason:'usage_unknown',...timing,actual:{...hold.cost},usage_basis:'reserved_unmetered'});stop('aborted','usage_unknown');break;}
   const actual=usageVector(out.usage,'usage',fail);
   try{ledger.settle(hold,actual);}catch{record({status:'aborted',reason:'usage_exceeds_reservation',...timing,actual,usage_basis:'metered'});stop('aborted','usage_exceeds_reservation');break;}
   const metered={...timing,actual,usage_basis:'metered'};
-  if(out.error_class){record({status:'error',reason:out.error_class,...metered});if(searches)candidates.set(e.query_id,null);continue;}
+  if(out.error_class){record({status:'error',reason:out.error_class,...metered});if(searches)candidates.set(candidateKey(e.provider),null);continue;}
   // Reduce the response to what may be kept, then let it go.
   if(PROVIDER_POLICY[e.provider].data==='aggregate_counts'){
    const aggregate=braveAggregate(out.rows,e.max_results);
@@ -307,8 +320,8 @@ export async function collect(manifestInput,plan,{backends,entitlement,priorUsag
    record({status:'ok',...metered},{aggregate});
   }else{
    const r=docs?reranked(out.rows,docs,e.max_results):rankedUrls(out.rows,e.max_results);
-   if(!r){record({status:'error',reason:'invalid_response',...metered});if(searches)candidates.set(e.query_id,null);continue;}
-   if(searches)candidates.set(e.query_id,r.candidates);
+   if(!r){record({status:'error',reason:'invalid_response',...metered});if(searches)candidates.set(candidateKey(e.provider),null);continue;}
+   if(searches)candidates.set(candidateKey(e.provider),r.candidates);
    record({status:'ok',...metered},{ranking:r.ranking,dropped_results:r.dropped_results});
   }
  }
@@ -318,7 +331,8 @@ export async function collect(manifestInput,plan,{backends,entitlement,priorUsag
   planned:{requests:plan.requests.length,by_provider:byProvider,usage:{...plan.planned_totals}},
   status,halt,usage:{prior:usageVector(priorUsage,'prior usage',fail),spent:ledger.spent()},
   requests:requests.map(orderRecord)};
- return collection;
+ journal?.finish(collection);return collection;
+ }finally{journal?.close();}
 }
 const orderRecord=r=>{const o=Object.fromEntries(RECORD_BASE.map(k=>[k,r[k]]));for(const k of ['aggregate','ranking','dropped_results'])if(Object.hasOwn(r,k))o[k]=r[k];return o;};
 
@@ -347,12 +361,15 @@ export function validateCollection(manifestInput,c){
  if(c.status==='complete'&&c.halt!==null)fail('a complete collection has no halt');
  if(c.status!=='complete'){
   strictKeys(c.halt,['seq','reason'],'halt',fail);
-  const reasons=c.status==='halted'?REASONS.refused:REASONS.aborted;
+  const reasons=c.status==='halted'?[...REASONS.refused,'request_timeout']:REASONS.aborted;
   if(!Number.isInteger(c.halt.seq)||!reasons.includes(c.halt.reason)||c.requests?.at?.(-1)?.seq!==c.halt.seq||c.requests.at(-1).reason!==c.halt.reason)fail('halt must name the last request and why the run stopped');
  }
  strictKeys(c.usage,['prior','spent'],'usage',fail);
  const prior=usageVector(c.usage.prior,'prior usage',fail),spent=usageVector(c.usage.spent,'spent usage',fail);
  if(!Array.isArray(c.requests)||c.requests.length>c.planned.requests)fail('requests must be an array no longer than the plan');
+ const expected=manifest.queries.filter(q=>c.splits.includes(q.split)).length;
+ if(manifest.providers.some(p=>c.planned.by_provider[p]!==expected)||c.planned.requests!==expected*manifest.providers.length)fail('planned counts do not match manifest');
+ if(c.status==='complete'&&c.requests.length!==c.planned.requests)fail('complete collection missing planned requests');
  const sum=zero(),pairs=new Set();let last=0;
  for(const [i,r] of c.requests.entries()){
   const where='request '+i,brave=PROVIDER_POLICY[r?.provider]?.data==='aggregate_counts';
@@ -361,7 +378,7 @@ export function validateCollection(manifestInput,c){
   const data=r.status==='ok'?(brave?['aggregate']:['ranking','dropped_results']):[];
   if(brave)for(const k of Object.keys(r))if(!RECORD_BASE.includes(k)&&!data.includes(k))fail(where+' (Brave, aggregate counts only): unknown key; Brave records may not carry URLs, titles, snippets or other result text');
   strictKeys(r,[...RECORD_BASE,...data],where,fail);
-  if(!Number.isInteger(r.seq)||r.seq<=last)fail(where+': seq must increase');
+  if(!Number.isInteger(r.seq)||r.seq!==last+1)fail(where+': seq must increase');
   last=r.seq;
   const q=queries.get(r.query_id);
   if(!q)fail(where+': unknown query id '+safeId(r.query_id));
@@ -398,8 +415,14 @@ export function validateCollection(manifestInput,c){
 // independent provenance is refused: trusted labels go through a separately
 // reviewed pool.
 const LABEL_ORIGINS=Object.freeze(['synthetic_fixture','public_qrels']);
-function judgmentSource(src,fail){
+function judgmentSource(src,manifest,fail){
  if(!isObject(src)||!Object.hasOwn(src,'judgments'))fail('a judgments source is required (an existing synthetic_fixture or public_qrels judged source); the collector emits no labels');
+ if(stableJson(src.manifest)!==stableJson({benchmark:manifest.benchmark,version:manifest.version,content_sha256:manifest.content_sha256}))fail('judgment source manifest mismatch');
+ if(typeof src.license!=='string'||!src.license.trim())fail('judgment source license required');
+ const hashes=new Map(manifest.queries.map(q=>[q.id,q.sha256]));
+ const proof=new Map();
+ for(const r of src.records||[])if(hashes.get(r.query_id)===r.query_sha256)proof.set(r.query_id,r.query_sha256);else fail('judgment source query hash mismatch');
+ for(const q of src.queries||[]){const m=manifest.queries.find(x=>x.id===q.id);if(!m||m.query!==q.query||m.language!==q.language||m.split!==q.split)fail('judgment source query mismatch');proof.set(q.id,m.sha256);}
  if(src.judgment_origin==='independent_human')fail('self-declared independent human judgment provenance is unverified and refused; import trusted labels through a separately reviewed pool');
  if(!LABEL_ORIGINS.includes(src.judgment_origin))fail('judgment_origin of the judgments source must be one of '+LABEL_ORIGINS.join(', '));
  if(!Array.isArray(src.assessors)||!src.assessors.length)fail('the judgments source must declare at least one assessor');
@@ -413,11 +436,12 @@ function judgmentSource(src,fail){
  if(!Array.isArray(src.judgments))fail('the judgments source must carry a judgments array');
  for(const [i,j] of src.judgments.entries()){
   strictKeys(j,['query_id','document','assessor','grade'],'judgment '+i,fail);
+  if(!proof.has(j.query_id))fail('judgment source missing query hash proof');
   if(!ids.has(j.assessor))fail('judgment '+i+' is by an undeclared assessor');
   if(!Number.isInteger(j.grade)||j.grade<0||j.grade>3)fail('judgment '+i+' grade must be an integer 0..3');
  }
  if(src.limitations!==undefined&&(!Array.isArray(src.limitations)||src.limitations.some(x=>typeof x!=='string'||!x.trim())))fail('limitations of the judgments source must be strings');
- return {judgment_origin:src.judgment_origin,assessors:src.assessors.map(a=>({id:a.id,kind:a.kind,independent:a.independent})),
+ return {license:src.license,judgment_origin:src.judgment_origin,assessors:src.assessors.map(a=>({id:a.id,kind:a.kind,independent:a.independent})),
   judgments:src.judgments.map(j=>({query_id:j.query_id,document:j.document,assessor:j.assessor,grade:j.grade})),limitations:[...(src.limitations||[])]};
 }
 
@@ -432,19 +456,25 @@ export function exportReplay(manifestInput,collectionInput,{judgments,k,rankingP
  if(c.splits.includes('holdout')&&!holdout)fail('the collection includes the holdout split; export it only with an explicit holdout opt-in');
  const kept=r=>r.status==='ok'||(r.status==='skipped'&&r.reason==='no_candidates');
  const missing=c.requests.filter(r=>!kept(r)),unrecorded=c.planned.requests-c.requests.length;
- const partial=c.status!=='complete'||missing.length>0;
+ const partial=c.status!=='complete'||missing.length>0||unrecorded>0;
  if(partial&&!allowPartial)fail('the collection is partial ('+missing.length+' requests without data, '+unrecorded+' not reached); allow partial export to keep only the successful records');
- const labels=judgmentSource(judgments,fail);
+ const labels=judgmentSource(judgments,manifest,fail);
  const records=c.requests.filter(kept).map(r=>{
   const base={query_id:r.query_id,query_sha256:r.query_sha256,provider:r.provider};
   // No candidates means an empty rerank: no request was made and nothing was spent.
   if(r.status==='skipped')return {...base,usage:zero(),ranking:[]};
   return PROVIDER_POLICY[r.provider].data==='aggregate_counts'?{...base,usage:{...r.actual},aggregate:{...r.aggregate}}:{...base,usage:{...r.actual},ranking:[...r.ranking]};
  });
- const ranked=[...new Set(c.requests.filter(r=>PROVIDER_POLICY[r.provider].data==='ranked_urls').map(r=>r.provider))];
+ const ranked=manifest.providers.filter(p=>PROVIDER_POLICY[p].data==='ranked_urls');
+ const covered=new Set(manifest.queries.filter(q=>c.splits.includes(q.split)&&ranked.every(p=>records.some(r=>r.query_id===q.id&&r.provider===p&&Array.isArray(r.ranking)))).map(q=>q.id));
+ const scoped=labels.judgments.filter(j=>manifest.queries.some(q=>q.id===j.query_id&&c.splits.includes(q.split)));
+ const excluded=[...new Set(scoped.filter(j=>!covered.has(j.query_id)).map(j=>j.query_id))].sort();
+ if(excluded.length&&!partial)fail('missing ranked coverage for judged queries');
+ if(license!==undefined&&license!==labels.license)fail('license must match judgment source license');
  const provider=rankingProvider??ranked.find(p=>PROVIDER_ROLE[p]==='search')??ranked[0];
  if(!ranked.includes(provider))fail('ranking_provider must be a ranked provider in the collection');
- const cutoff=k??Math.min(...c.requests.filter(r=>ranked.includes(r.provider)).map(r=>r.max_results));
+ const sizes=c.requests.filter(r=>ranked.includes(r.provider)).map(r=>r.max_results);
+ const cutoff=k??(sizes.length?Math.min(...sizes):10);
  if(c.origin==='recorded'&&(typeof license!=='string'||!license.trim()))fail('a license must be stated for recorded provider data');
  const charged=zero();for(const r of missing)if(r.actual)addUsage(charged,r.actual);
  const limitations=[
@@ -452,11 +482,12 @@ export function exportReplay(manifestInput,collectionInput,{judgments,k,rankingP
   ...(c.origin==='synthetic_fixture'?['Collected through a synthetic or fake transport: rankings and counts are generated test values, not provider output.']:[]),
   'Relevance labels are copied unchanged from an existing '+labels.judgment_origin+' source; the collector emits no labels.',
   ...labels.limitations.map(x=>'Label source: '+x),
+  ...(excluded.length?['Excluded judged queries lacking complete ranked coverage: '+excluded.join(', ')]:[]),
   ...(partial?['Partial collection: '+missing.length+' requests have no record ('+[...new Set(missing.map(r=>r.status+':'+r.reason))].sort().join(', ')+') and '+unrecorded+' planned requests were not reached. Usage charged to requests without a record '+JSON.stringify(charged)+' is in the collection, not in these records.']:[]),
  ];
- const replay={schema:1,kind:'d21-replay',manifest:{...c.manifest},origin:c.origin,license:license??'CC0-1.0',recorded_at:c.recorded_at,
+ const replay={schema:1,kind:'d21-replay',manifest:{...c.manifest},origin:c.origin,license:license??labels.license,recorded_at:c.recorded_at,
   plans:Object.fromEntries(manifest.providers.map(p=>[p,{...c.entitlements[p]}])),ranking_provider:provider,k:cutoff,judgment_origin:labels.judgment_origin,
-  limitations,assessors:labels.assessors,judgments:labels.judgments,records};
+  limitations,assessors:labels.assessors,judgments:scoped.filter(j=>covered.has(j.query_id)),records};
  ingestReplay(manifest,replay,{splits:c.splits});
  return replay;
 }

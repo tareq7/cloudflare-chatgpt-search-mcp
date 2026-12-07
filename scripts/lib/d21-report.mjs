@@ -5,8 +5,9 @@
 // Anything the recorded data cannot support is listed as not measured.
 import {validateManifest,PROVIDER_POLICY,USAGE_FIELDS,D21_LANGUAGES} from './benchmark-manifest.mjs';
 import {evaluatePool} from './judgments.mjs';
-import {validateCollection} from './d21-collection.mjs';
-import {stableJson} from './replay.mjs';
+import {ingestReplay} from './replay-ingest.mjs';
+import {validateCollection,exportReplay} from './d21-collection.mjs';
+import {stableJson,sha256} from './replay.mjs';
 import {sourceKind,institutionalDomain} from '../../src/core/source-kind.js';
 
 export const REPORT_TABLES=Object.freeze(['authority','relevance','latency','reliability','resource_usage']);
@@ -30,20 +31,19 @@ function authorityTable(c,providers){
 
 // The pool must be the one ingested from this collection's export: same
 // manifest and recording, and the same recorded rankings.
-function checkPool(c,pool){
- if(pool?.manifest?.content_sha256!==c.manifest.content_sha256||pool?.replay?.recorded_at!==c.recorded_at||pool?.replay?.origin!==c.origin)fail('the judged pool was not ingested from this collection (manifest, origin or recorded_at differ)');
- if(!Array.isArray(pool.replay.splits)||pool.replay.splits.some(s=>!c.splits.includes(s)))fail('the judged pool covers splits outside this collection');
- for(const [p,byQuery] of Object.entries(pool.rankings_by_provider||{}))for(const [qid,ranking] of Object.entries(byQuery)){
-  const r=c.requests.find(x=>x.provider===p&&x.query_id===qid);
-  const recorded=r?.status==='ok'?r.ranking:r?.status==='skipped'&&r.reason==='no_candidates'?[]:null;
-  if(!recorded||stableJson(recorded)!==stableJson(ranking))fail('the judged pool rankings differ from the recorded rankings ('+p+')');
- }
+function checkPool(manifest,c,pool,judgments){
+ if(!judgments)fail('the original judgments source is required with a judged pool');
+ const replay=exportReplay(manifest,c,{judgments,k:pool.k,rankingProvider:pool.ranking_provider,license:pool.license,allowPartial:true,holdout:c.splits.includes('holdout')});
+ const expected=ingestReplay(manifest,replay,{splits:c.splits});
+ const {replay_sha256,...actual}=pool;
+ if(replay_sha256!==undefined&&replay_sha256!==sha256(JSON.stringify(replay,null,1)+'\n'))fail('the judged pool replay hash differs from the canonical collection export');
+ if(stableJson(expected)!==stableJson(actual))fail('the judged pool differs from this collection export (labels, rankings, metadata or splits)');
 }
 
-async function relevanceTable(c,pool,providers){
+async function relevanceTable(manifest,c,pool,providers,judgments){
  const columns=['provider','language','scored_queries','ndcg_at_k','mrr_at_k','precision_at_k','judged_coverage'];
  if(!pool)return table(columns,[],['No judged pool supplied: relevance is not measured.']);
- checkPool(c,pool);
+ checkPool(manifest,c,pool,judgments);
  const rows=[];
  for(const p of providers.filter(p=>ranked(p)&&pool.rankings_by_provider?.[p])){
   const report=await evaluatePool(pool,q=>{const r=pool.rankings_by_provider[p][q.id];if(!Array.isArray(r))fail('missing ranking for '+q.id+' from '+p);return r;},{splits:pool.replay.splits});
@@ -109,12 +109,12 @@ function unsupported(c,pool){
  return list;
 }
 
-export async function buildReport(manifestInput,collectionInput,{pool,holdout=false}={}){
+export async function buildReport(manifestInput,collectionInput,{pool,judgments,holdout=false}={}){
  const {manifest}=validateManifest(manifestInput);
  const c=validateCollection(manifest,collectionInput);
  if(c.splits.includes('holdout')&&!holdout)fail('the collection includes the holdout split; analyse it only with an explicit holdout opt-in');
  const providers=manifest.providers.filter(p=>c.planned.by_provider[p]>0);
- const tables={authority:authorityTable(c,providers),relevance:await relevanceTable(c,pool,providers),latency:latencyTable(c,providers),reliability:reliabilityTable(c,providers),resource_usage:resourceTable(c,providers)};
+ const tables={authority:authorityTable(c,providers),relevance:await relevanceTable(manifest,c,pool,providers,judgments),latency:latencyTable(c,providers),reliability:reliabilityTable(c,providers),resource_usage:resourceTable(c,providers)};
  return {schema:1,kind:'d21-report',manifest:{...c.manifest},origin:c.origin,recorded_at:c.recorded_at,plan_sha256:c.plan_sha256,splits:[...c.splits],status:c.status,halt:c.halt,
   judgment_origin:pool?pool.judgment_origin:null,tables,unsupported:unsupported(c,pool),
   notes:['Each table stands alone; no table is combined with another into a single number.',...(c.origin==='synthetic_fixture'?['Synthetic collection: every number here comes from fake transports and generated data, not from providers.']:[])]};

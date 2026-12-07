@@ -39,6 +39,9 @@ The CPU cost of the merge step is measured separately (`merge-cpu.mjs`, no basel
 
 `scripts/benchmarks/d21-collect.mjs` (library: `scripts/lib/d21-collection.mjs`, `scripts/lib/d21-report.mjs`) turns the D21 manifest into a request plan, runs the plan through an injected backend, exports the recorded data in the replay format above and reports on it. **No live collection has been performed.** The repository ships no live transport: the CLI collects only with `--mock`, which uses the synthetic transport (`scripts/lib/d21-synthetic-transport.mjs`, generated results on `example.org` hosts). A real collection needs a separately authorized run. That run must declare and verify free-plan entitlements and inject its own transport through the library.
 
+Recorded collection requires a shared durable journal (`journalPath`) on a local filesystem supporting exclusive creation, atomic rename and fsync. All processes using the same budget must use the same canonical journal path. The journal reserves the full declared cost before transport dispatch, records settled usage and keeps completed collection audits. An interrupted, timed-out or accounting-aborted run fails closed until an operator reconciles the journal with provider billing; automatic replay is prohibited. Do not delete orphan locks or reset the ledger to bypass accounting. The mock CLI remains offline. Reports using a judged pool must also supply its original judgment source (`--judgments`); exports preserve the source license and reject mismatches. Output files are create-only.
+
+
 **Plan.** `buildRequestPlan(manifest, config, {splits})` is pure and deterministic. It verifies the manifest hashes first. It then lists one request per query and provider, in manifest query order and then config provider order. Each request carries the query ID and hash, language, split, provider, backend kind, `max_results` and the declared cost it will reserve. The plan carries the budgets and planned totals, and `plan_sha256` over its own content. The provider config (`tests/fixtures/d21-provider-config.mock.json` shows the format) must declare each manifest provider once, with:
 
 - a backend: `direct` or `remote_mcp`;
@@ -105,7 +108,7 @@ node scripts/benchmarks/d21-collect.mjs plan --config tests/fixtures/d21-provide
 node scripts/benchmarks/d21-collect.mjs collect --plan /tmp/d21-plan.json --mock --fresh-budget --output /tmp/d21-collection.json
 node scripts/benchmarks/d21-collect.mjs export --collection /tmp/d21-collection.json --judgments tests/fixtures/d21-replay.synthetic.json --output /tmp/d21-replay.json
 node scripts/benchmarks/d21-replay-ingest.mjs --replay /tmp/d21-replay.json --output /tmp/d21-pool.json
-node scripts/benchmarks/d21-collect.mjs report --collection /tmp/d21-collection.json --pool /tmp/d21-pool.json
+node scripts/benchmarks/d21-collect.mjs report --collection /tmp/d21-collection.json --pool /tmp/d21-pool.json --judgments tests/fixtures/d21-replay.synthetic.json
 ```
 
 Every output is byte-stable for the same inputs. The synthetic run uses a fake clock and the fixed timestamp `2000-01-01T00:00:00Z`. `collect` writes the collection even when the run halts or aborts, for audit, and then exits non-zero. Limitations:

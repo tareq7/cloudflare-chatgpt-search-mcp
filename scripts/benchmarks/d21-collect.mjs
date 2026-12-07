@@ -10,7 +10,7 @@
 // collect exits non-zero when the run halts or aborts, after writing the
 // collection for audit. Format and rules: docs/benchmarks.md (D21 collection).
 import {parseArgs} from 'node:util';
-import {readFileSync,realpathSync,statSync,existsSync} from 'node:fs';
+import {readFileSync,realpathSync,statSync,existsSync,linkSync,unlinkSync} from 'node:fs';
 import {resolve,dirname,basename,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {writeFileAtomic} from '../lib/atomic-write.mjs';
@@ -26,7 +26,7 @@ const COMMANDS={
  plan:{config:{type:'string'}},
  collect:{plan:{type:'string'},mock:{type:'boolean',default:false},'fresh-budget':{type:'boolean',default:false},'prior-usage':{type:'string'}},
  export:{collection:{type:'string'},judgments:{type:'string'},k:{type:'string'},'ranking-provider':{type:'string'},license:{type:'string'},'allow-partial':{type:'boolean',default:false}},
- report:{collection:{type:'string'},pool:{type:'string'},format:{type:'string',default:'markdown'}},
+ report:{collection:{type:'string'},pool:{type:'string'},judgments:{type:'string'},format:{type:'string',default:'markdown'}},
 };
 const required=(values,name)=>{if(!values[name]?.trim())throw new Error('--'+name+' is required');return values[name];};
 // Writes atomically, never over an input file (directly or through an alias).
@@ -39,7 +39,9 @@ function emit(text,output,inputs){
    const sameFile=existsSync(target)&&statSync(target).dev===statSync(source).dev&&statSync(target).ino===statSync(source).ino;
    if(canonical===source||sameFile)throw new Error('Output must not overwrite an input file');
   }
-  writeFileAtomic(output,text);
+  // Publish without replacing an existing output, even during a concurrent run.
+  const temp=target+'.'+process.pid+'.stage';
+  try{writeFileAtomic(temp,text);linkSync(temp,target);}finally{if(existsSync(temp))unlinkSync(temp);}
  }
  process.stdout.write(text);
 }
@@ -79,7 +81,7 @@ try{
  }else{
   const collectionPath=required(values,'collection');
   if(!['markdown','json'].includes(values.format))throw new Error('--format must be markdown or json');
-  const report=await buildReport(manifest,readJson(collectionPath,'Collection'),{pool:values.pool?readJson(values.pool,'Pool'):undefined,holdout:values.holdout});
-  emit(values.format==='json'?asJson(report):renderReportMarkdown(report),values.output,[manifestPath,collectionPath,...(values.pool?[values.pool]:[])]);
+  const report=await buildReport(manifest,readJson(collectionPath,'Collection'),{pool:values.pool?readJson(values.pool,'Pool'):undefined,judgments:values.judgments?readJson(values.judgments,'Judgments source'):undefined,holdout:values.holdout});
+  emit(values.format==='json'?asJson(report):renderReportMarkdown(report),values.output,[manifestPath,collectionPath,...(values.pool?[values.pool]:[]),...(values.judgments?[values.judgments]:[])]);
  }
 }catch(e){process.stderr.write(e.message+'\n');process.exitCode=1;}

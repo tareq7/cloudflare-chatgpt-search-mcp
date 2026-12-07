@@ -18,6 +18,7 @@ const {buildReport,renderReportMarkdown,REPORT_TABLES}=await import('../scripts/
 const {createSyntheticTransport,createFakeClock,SYNTHETIC_RECORDED_AT}=await import('../scripts/lib/d21-synthetic-transport.mjs');
 const {ingestReplay}=await import('../scripts/lib/replay-ingest.mjs');
 const {stableJson}=await import('../scripts/lib/replay.mjs');
+const {openBudgetJournal}=await import('../scripts/lib/d21-budget-journal.mjs');
 
 const root=fileURLToPath(new URL('..',import.meta.url));
 const json=p=>JSON.parse(readFileSync(join(root,p),'utf8'));
@@ -32,7 +33,7 @@ const providerOf=(c,p)=>c.providers.find(x=>x.provider===p);
 const devQueries=manifest.queries.filter(q=>q.split==='dev');
 const byText=new Map(manifest.queries.map(q=>[q.query,q]));
 // Judgments from the existing synthetic replay fixture: the only allowed label source used here.
-const fixtureJudgments={judgment_origin:replayFixture.judgment_origin,assessors:replayFixture.assessors,judgments:replayFixture.judgments,limitations:replayFixture.limitations};
+const fixtureJudgments={manifest:replayFixture.manifest,license:replayFixture.license,records:replayFixture.records,judgment_origin:replayFixture.judgment_origin,assessors:replayFixture.assessors,judgments:replayFixture.judgments,limitations:replayFixture.limitations};
 
 const SECRET_URL='https://secret-brave.example.net/raw-result';
 const SECRET_TITLE='SECRET raw Brave title';
@@ -42,7 +43,7 @@ const SECRET_EXTRA='SECRET raw Brave extra snippet';
 // handler decides the response. Brave responses carry raw result text on purpose.
 function spyTransport(handler=defaultResponse){
  const calls=[];
- const record=async(kind,req)=>{calls.push({kind,provider:req.provider??toolProvider(req.name)});return handler(kind,req,calls.length);};
+ const record=async(kind,req)=>{calls.push({kind,provider:req.provider??toolProvider(req.name),query:req.params?.q??req.params?.query??req.arguments?.query});return handler(kind,req,calls.length);};
  return {calls,send:req=>record('direct',req),callTool:req=>record('remote_mcp',req)};
 }
 const toolProvider=name=>Object.entries(REMOTE_MCP_TOOLS).find(([,t])=>t.tool===name)?.[0];
@@ -60,7 +61,7 @@ function defaultResponse(kind,req){
   return kind==='direct'?{status:200,body:{results:rows},usage}:{result:{structuredContent:{results:rows}},usage};
  }
  const docs=req.params?.documents??req.arguments?.documents;
- const rows=docs.map((_,i)=>({index:i,relevance_score:i===0?0.9:0.1*(docs.length-i)}));
+ const rows=docs.map((_,i)=>({index:i,relevance_score:i===1?0.9:0.1*(docs.length-i)}));
  return kind==='direct'?{status:200,body:{results:rows},usage}:{result:{structuredContent:{provider:'jina',model:'fake',results:rows}},usage};
 }
 function backendsFor(plan,transport){
@@ -206,12 +207,13 @@ test('collect: every planned request is dispatched once through the injected tra
   const c=await run(plan,t);
   assert.equal(c.status,'complete');assert.equal(t.calls.length,plan.requests.length);
   assert.ok(t.calls.every(x=>x.kind===plan.providers[0].backend));
+  assert.deepEqual(t.calls.map(x=>x.query),plan.requests.map(r=>manifest.queries.find(q=>q.id===r.query_id).query));
   assert.deepEqual(c.usage.spent,plan.planned_totals);
   assert.ok(c.requests.every(r=>r.status==='ok'&&r.usage_basis==='metered'&&Number.isFinite(r.latency_ms)));
   assert.doesNotThrow(()=>validateCollection(manifest,c));
   // Jina reranks the Tavily candidates for the same query.
   const tav=c.requests.find(r=>r.provider==='tavily'),jina=c.requests.find(r=>r.provider==='jina'&&r.query_id===tav.query_id);
-  assert.deepEqual([...jina.ranking].sort(),[...tav.ranking].sort());
+  assert.deepEqual(jina.ranking,[tav.ranking[1],tav.ranking[0],...tav.ranking.slice(2)]);
  }
 });
 
@@ -246,7 +248,7 @@ test('collect: entitlement is checked before each dispatch; a refused provider n
  // An entitlement that throws is refused too.
  let t=spyTransport();
  let c=await run(plan,t,{entitlement:()=>{throw new Error('quota lookup failed');}});
- assert.equal(t.calls.length,0);assert.equal(c.halt.reason,'entitlement_refused');
+ assert.equal(t.calls.length,0);assert.equal(c.halt.reason,'entitlement_check_error');
  // Pay-as-you-go switched on mid-run: dispatch stops at the next request.
  t=spyTransport();let asked=0;
  c=await run(plan,t,{entitlement:()=>(++asked>2?{plan:'free',paygo:true}:FREE())});
@@ -370,7 +372,7 @@ test('exported data with disallowed content is rejected by the existing strict i
 test('report: separate authority, relevance, latency, reliability and resource tables, an unsupported section, and no composite score',async()=>{
  const c=await run(buildRequestPlan(manifest,config),spyTransport());
  const pool=ingestReplay(manifest,exportReplay(manifest,c,{judgments:fixtureJudgments}));
- const report=await buildReport(manifest,c,{pool});
+ const report=await buildReport(manifest,c,{pool,judgments:fixtureJudgments});
  assert.deepEqual(REPORT_TABLES,['authority','relevance','latency','reliability','resource_usage']);
  assert.deepEqual(Object.keys(report.tables),REPORT_TABLES);
  for(const t of REPORT_TABLES){assert.ok(Array.isArray(report.tables[t].columns)&&Array.isArray(report.tables[t].rows),t);for(const r of report.tables[t].rows)assert.deepEqual(Object.keys(r),report.tables[t].columns,t);}
@@ -392,13 +394,13 @@ test('report: separate authority, relevance, latency, reliability and resource t
  // Markdown has one section per table and the unsupported section, and is byte-stable.
  const md=renderReportMarkdown(report);
  for(const h of ['## Authority','## Relevance','## Latency','## Reliability','## Resource usage','## Unsupported / not measured'])assert.ok(md.includes(h),h);
- assert.equal(renderReportMarkdown(await buildReport(manifest,clone(c),{pool:clone(pool)})),md);
+ assert.equal(renderReportMarkdown(await buildReport(manifest,clone(c),{pool:clone(pool),judgments:fixtureJudgments})),md);
  // Without a pool, relevance is reported as not measured rather than zero.
  const bare=await buildReport(manifest,c);
  assert.equal(bare.tables.relevance.rows.length,0);assert.match(bare.unsupported.map(u=>u.metric).join(' '),/^relevance|relevance \(no judged pool/im);
  // A pool from different recorded data is refused.
  const other=clone(pool);other.rankings_by_provider.tavily['d21-en-dev-01']=[...other.rankings_by_provider.tavily['d21-en-dev-01']].reverse();
- await assert.rejects(()=>buildReport(manifest,c,{pool:other}),/pool/);
+ await assert.rejects(()=>buildReport(manifest,c,{pool:other,judgments:fixtureJudgments}),/pool/);
  // Holdout data is not analysed without an explicit opt-in.
  const h=await run(buildRequestPlan(manifest,config,{splits:['dev','holdout']}),spyTransport());
  await assert.rejects(()=>buildReport(manifest,h),/holdout/);
@@ -411,7 +413,7 @@ test('synthetic transport: deterministic, exercises the Brave sanitizer, and dri
  assert.equal(JSON.stringify(a.c),JSON.stringify(b.c));assert.equal(a.c.status,'complete');assert.equal(a.t.calls,plan.requests.length);
  assert.ok(!JSON.stringify(a.c).includes('Synthetic raw'),'raw synthetic titles and snippets are not retained');
  const pool=ingestReplay(manifest,exportReplay(manifest,a.c,{judgments:fixtureJudgments}));
- const report=await buildReport(manifest,a.c,{pool});
+ const report=await buildReport(manifest,a.c,{pool,judgments:fixtureJudgments});
  assert.ok(report.tables.latency.rows.every(r=>r.samples===15&&r.p50_ms>0));
 });
 
@@ -439,9 +441,9 @@ test('CLI: plan, mocked collect, export, ingest and report end to end, byte-stab
   assert.notEqual(cli(['export','--collection',f('collection.json')]).status,0,'export needs a judgments source');
   const e=cli(['export','--collection',f('collection.json'),'--judgments','tests/fixtures/d21-replay.synthetic.json','--output',f('replay.json')]);assert.equal(e.status,0,e.stderr);
   const i=spawnSync(process.execPath,[join(root,'scripts/benchmarks/d21-replay-ingest.mjs'),'--replay',f('replay.json'),'--output',f('pool.json')],{encoding:'utf8',timeout:20000,cwd:root});assert.equal(i.status,0,i.stderr);
-  const r=cli(['report','--collection',f('collection.json'),'--pool',f('pool.json')]);assert.equal(r.status,0,r.stderr);
+  const r=cli(['report','--collection',f('collection.json'),'--pool',f('pool.json'),'--judgments','tests/fixtures/d21-replay.synthetic.json']);assert.equal(r.status,0,r.stderr);
   assert.match(r.stdout,/## Unsupported \/ not measured/);assert.doesNotMatch(r.stdout,/composite score:/i);
-  const rj=cli(['report','--collection',f('collection.json'),'--pool',f('pool.json'),'--format','json']);assert.equal(rj.status,0,rj.stderr);assert.deepEqual(Object.keys(JSON.parse(rj.stdout).tables),REPORT_TABLES);
+  const rj=cli(['report','--collection',f('collection.json'),'--pool',f('pool.json'),'--judgments','tests/fixtures/d21-replay.synthetic.json','--format','json']);assert.equal(rj.status,0,rj.stderr);assert.deepEqual(Object.keys(JSON.parse(rj.stdout).tables),REPORT_TABLES);
   for(const n of ['plan.json','collection.json','refused.json','replay.json','pool.json'])assert.ok(!readFileSync(f(n),'utf8').includes('Synthetic raw'),n+' carries no raw result text');
   // Inputs are never overwritten, and unknown options are refused.
   const raw=readFileSync(f('plan.json'),'utf8');
@@ -454,3 +456,71 @@ test('CLI: plan, mocked collect, export, ingest and report end to end, byte-stab
 });
 
 test('D21 collection tests never invoked fetch',()=>{assert.deepEqual(fetchCalls,[]);});
+
+test('recorded run requires a durable journal and concurrent runs cannot dispatch against the same budget',async()=>{
+ const plan=buildRequestPlan(manifest,config),dir=mkdtempSync(join(tmpdir(),'d21-journal-')),path=join(dir,'ledger.json');
+ try{
+  const blocked=spyTransport();await assert.rejects(run(plan,blocked,{origin:'recorded'}),/journal/);assert.equal(blocked.calls.length,0);
+  let release,entered;const started=new Promise(r=>entered=r),gate=new Promise(r=>release=r);
+  const first=spyTransport(async(kind,req,n)=>{if(n===1){const state=JSON.parse(readFileSync(path,'utf8'));assert.equal(state.pending.seq,1);assert.equal(state.committed.upstream_searches,1);entered();await gate;}return defaultResponse(kind,req);});
+  const running=run(plan,first,{journalPath:path});await started;
+  const second=spyTransport();await assert.rejects(run(plan,second,{journalPath:path}),/EEXIST/);assert.equal(second.calls.length,0);
+  release();const c=await running;assert.equal(c.status,'complete');
+  const persisted=JSON.parse(readFileSync(path,'utf8'));assert.deepEqual(persisted.committed,c.usage.spent);assert.deepEqual(persisted.runs[0].collection,c);
+  await assert.rejects(run(plan,second,{journalPath:path}),/prior usage/);
+  await assert.rejects(run(plan,second,{journalPath:path,priorUsage:c.usage.spent}),/replay/);
+  assert.equal(second.calls.length,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('timeout aborts the transport, charges the reservation and blocks restart until reconciliation',async()=>{
+ const plan=buildRequestPlan(manifest,config),dir=mkdtempSync(join(tmpdir(),'d21-timeout-')),path=join(dir,'ledger.json');
+ try{
+  let signal;const t=spyTransport((kind,req)=>{signal=req.signal;return new Promise(()=>{});});
+  const c=await run(plan,t,{journalPath:path,requestTimeoutMs:20});
+  assert.equal(t.calls.length,1);assert.equal(signal.aborted,true);assert.equal(c.halt.reason,'request_timeout');
+  assert.deepEqual(c.usage.spent,c.requests[0].reserved);
+  assert.doesNotThrow(()=>validateCollection(manifest,c));
+  const state=JSON.parse(readFileSync(path,'utf8'));assert.equal(state.active,plan.plan_sha256);
+  await assert.rejects(run(plan,spyTransport(),{journalPath:path,priorUsage:state.committed}),/reconciliation/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('interrupted reservation is persisted and a subsequent invocation cannot repeat it',()=>{
+ const plan=buildRequestPlan(manifest,config),dir=mkdtempSync(join(tmpdir(),'d21-interrupted-')),path=join(dir,'ledger.json');
+ try{
+  const journal=openBudgetJournal(path,plan,ZERO);journal.reserve(plan.requests[0]);journal.close();
+  const state=JSON.parse(readFileSync(path,'utf8'));assert.equal(state.pending.seq,1);assert.deepEqual(state.committed,plan.requests[0].reserve);
+  assert.throws(()=>openBudgetJournal(path,plan,state.committed),/reconciliation/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('partial export drops only uncovered judgments and reports the excluded query',async()=>{
+ const plan=buildRequestPlan(manifest,config);
+ const c=await run(plan,spyTransport((kind,req,n)=>n===2?{status:500,body:{},usage:METER.tavily}:defaultResponse(kind,req)));
+ const r=exportReplay(manifest,c,{judgments:fixtureJudgments,allowPartial:true});
+ assert.ok(r.limitations.some(x=>x.includes('Excluded judged queries')&&x.includes(plan.requests[1].query_id)));
+ assert.ok(!r.judgments.some(j=>j.query_id===plan.requests[1].query_id));
+ assert.doesNotThrow(()=>ingestReplay(manifest,r));
+ const bad=clone(c);const last=bad.requests.pop();for(const k of Object.keys(ZERO))bad.usage.spent[k]-=last.actual?.[k]||0;
+ assert.throws(()=>validateCollection(manifest,bad),/missing planned/);
+});
+test('Brave failure does not erase an earlier Tavily candidate list',async()=>{
+ const cfg=mutateConfig(c=>{c.providers.sort((a,b)=>['tavily','brave','jina'].indexOf(a.provider)-['tavily','brave','jina'].indexOf(b.provider));});
+ const plan=buildRequestPlan(manifest,cfg),c=await run(plan,spyTransport((kind,req,n)=>n===2?{status:500,body:{},usage:METER.brave}:defaultResponse(kind,req)));
+ assert.deepEqual(c.requests.slice(0,3).map(r=>r.status),['ok','error','ok']);
+ assert.deepEqual(c.requests[2].ranking,[c.requests[0].ranking[1],c.requests[0].ranking[0],...c.requests[0].ranking.slice(2)]);
+});
+test('judgment provenance, source license and exact report pool are enforced',async()=>{
+ const c=await run(buildRequestPlan(manifest,config),spyTransport());
+ const source={...fixtureJudgments,license:'CC-BY-4.0'};
+ const replay=exportReplay(manifest,c,{judgments:source});assert.equal(replay.license,'CC-BY-4.0');
+ assert.throws(()=>exportReplay(manifest,c,{judgments:source,license:'CC0-1.0'}),/license/);
+ assert.throws(()=>exportReplay(manifest,c,{judgments:{...source,manifest:{...source.manifest,content_sha256:'0'.repeat(64)}}}),/manifest/);
+ const bad=clone(source);bad.records[0].query_sha256='0'.repeat(64);assert.throws(()=>exportReplay(manifest,c,{judgments:bad}),/hash/);
+ const pool=ingestReplay(manifest,replay);
+ const report=await buildReport(manifest,c,{pool,judgments:source});
+ const authority=report.tables.authority.rows.find(r=>r.provider==='tavily');assert.equal(authority.other_domain,60);assert.equal(authority.institutional_share,0);
+ const rel=report.tables.relevance.rows.find(r=>r.provider==='tavily'&&r.language==='all');assert.ok(Number.isFinite(rel.ndcg_at_k));assert.equal(rel.mrr_at_k,1);
+ const changed=clone(pool);changed.judgments[0].grade=changed.judgments[0].grade===0?3:0;
+ await assert.rejects(buildReport(manifest,c,{pool:changed,judgments:source}),/pool/);
+ const missing=clone(pool);delete missing.rankings_by_provider.tavily[Object.keys(missing.rankings_by_provider.tavily)[0]];
+ await assert.rejects(buildReport(manifest,c,{pool:missing,judgments:source}),/pool/);
+});
