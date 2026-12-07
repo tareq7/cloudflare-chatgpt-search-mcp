@@ -26,18 +26,29 @@ function isConsentBanner(el) {
 // ends a line, <br>/<hr> break it and a table cell is followed by a space (with tables, by " | "
 // before the next cell of its row), so adjacent text never joins without whitespace. A
 // superscript or subscript digit never joins the number before it ("45<sup>1</sup>" is not 451).
-const BLOCKS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "dt", "dd", "tr", "pre", "blockquote", "section", "div", "article", "figcaption", "caption", "address", "summary"]);
-const firstText = node => { while (node?.children?.length) node = node.children[0]; return node?.type === "text" ? node.data : ""; };
+const BLOCKS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "dt", "dd", "tr", "pre", "blockquote", "section", "div", "article", "figure", "figcaption", "caption", "address", "summary"]);
+// Only inspect emitted text, skipping empty wrappers and comments.
+const firstText = node => {
+ const stack=[node];
+ while(stack.length){
+  const n=stack.pop();
+  if(n?.type==='text'&&n.data)return n.data;
+  if(n?.type==='comment')continue;
+  for(let i=(n?.children?.length||0)-1;i>=0;i--)stack.push(n.children[i]);
+ }
+ return '';
+};
 const isCell = node => node.type === "tag" && (node.name === "td" || node.name === "th");
 function blockText(root, { pipes = false, skipTables = false } = {}) {
   // `last` is the latest non-empty piece: reading the end of `out` itself would flatten it every time.
   let out = "", last = "";
   const emit = piece => { if (piece) { out += piece; last = piece; } };
-  const stack = [], lastCells = new Map();
+  const stack = [], lastCells = new Map(), blockExit=Symbol("blockExit");
   const pushChildren = node => { for (let i = (node.children?.length || 0) - 1; i >= 0; i--) stack.push(node.children[i]); };
   pushChildren(root);
   while (stack.length) {
     const node = stack.pop();
+    if (node===blockExit) { if(last&&!last.endsWith("\n"))emit("\n"); continue; }
     if (typeof node === "string") { emit(node); continue; }
     if (node.type === "text") { emit(node.data); continue; }
     if (node.type === "cdata") { pushChildren(node); continue; }
@@ -50,7 +61,7 @@ function blockText(root, { pipes = false, skipTables = false } = {}) {
       const row = node.parent;
       if (pipes && row?.name === "tr" && !lastCells.has(row)) lastCells.set(row, row.children.findLast(isCell));
       stack.push(pipes && row?.name === "tr" && lastCells.get(row) !== node ? " | " : " ");
-    } else if (BLOCKS.has(name)) stack.push("\n");
+    } else if (BLOCKS.has(name)) { if(last&&!last.endsWith("\n"))emit("\n"); stack.push(blockExit); }
     pushChildren(node);
   }
   return out;
@@ -202,7 +213,33 @@ export async function fetchPage(env, {
     if(dates?.published_date&&!metadata?.published_date)metadata={...metadata,published_date:dates.published_date};
     if(dates?.modified_date&&dates.date_evidence?.modified?.basis!=='http_last_modified'&&!metadata?.modified_date)metadata={...metadata,modified_date:dates.modified_date};
     $('script,style,noscript,nav,header,footer,aside,form,[role="navigation"],[aria-hidden="true"]').remove();
-    $(CONSENT_SELECTOR).filter((_,el)=>isConsentBanner(el)&&!$(el).find('main,article,[role="main"],h1').length).remove();
+    // Mark the protected element itself and its ancestor chain once. Each
+    // ancestor is visited at most once, even in deeply nested markup.
+    const protectedNodes=new Set(),semantic=$('main,article,[role="main"]').toArray();
+    for(const el of semantic){
+      for(let n=el;n&&!protectedNodes.has(n);n=n.parent)protectedNodes.add(n);
+    }
+    const consent=$(CONSENT_SELECTOR).toArray().filter(isConsentBanner);
+    if(consent.length){
+      // Retain an article's sole substantive wrapper rather than erase it.
+      // Compute subtree text presence once, even for nested candidates.
+      const hasText=new Map(),stack=[[ $('body')[0],false ]];
+      while(stack.length){
+        const [n,exit]=stack.pop();if(!n)continue;
+        if(!exit){stack.push([n,true]);for(const child of n.children||[])stack.push([child,false]);}
+        else hasText.set(n,n.type==='text'?Boolean(n.data?.trim()):(n.children||[]).some(c=>hasText.get(c)));
+      }
+      const visited=new Set();
+      for(const el of semantic){
+        for(let n=el;n&&!visited.has(n);){
+          visited.add(n);
+          const children=(n.children||[]).filter(c=>hasText.get(c));
+          if(children.length!==1||children[0].type!=='tag')break;
+          n=children[0];protectedNodes.add(n);
+        }
+      }
+      $(consent.filter(el=>!protectedNodes.has(el))).remove();
+    }
     const candidates=$('main,article,[role="main"]').toArray().sort((a,b)=>$(b).text().length-$(a).text().length);
     const root=candidates.length?$(candidates[0]):$('body');extraction=candidates.length?'main':'body';
     if(options.includeTables){

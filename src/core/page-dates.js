@@ -25,14 +25,14 @@ const toDay=raw=>typeof raw==='string'&&raw.length<=80?notFuture(utcDay(slashDat
 // independently: finding one never stops the search for the other. dateCreated
 // is not a publication date and is not used.
 function jsonLdDates($){
- const found={published:null,modified:null};
+ const found={published:[],modified:[]};
  const blocks=$('script[type="application/ld+json"]').slice(0,MAX_JSONLD_BLOCKS).toArray();
  let visited=0;
  const walk=(node,depth)=>{
   if(!node||typeof node!=='object'||depth>4||++visited>MAX_NODES)return;
-  if(Array.isArray(node)){for(const x of node)walk(x,depth+1);return;}
-  if(!found.published){const d=toDay(node.datePublished);if(d)found.published=d;}
-  if(!found.modified){const d=toDay(node.dateModified);if(d)found.modified=d;}
+  if(Array.isArray(node)){for(const x of node){if(visited>=MAX_NODES)break;walk(x,depth+1);}return;}
+  {const d=toDay(node.datePublished);if(d)found.published.push(d);}
+  {const d=toDay(node.dateModified);if(d)found.modified.push(d);}
   if(node['@graph'])walk(node['@graph'],depth+1);
   if(node.mainEntity)walk(node.mainEntity,depth+1);
  };
@@ -40,16 +40,19 @@ function jsonLdDates($){
   const text=$(block).text();
   if(!text||text.length>MAX_JSONLD_CHARS)continue;
   try{walk(JSON.parse(text),0);}catch{/* Invalid JSON-LD is ignored. */}
-  if(found.published&&found.modified)break;
+
  }
  return found;
 }
-// One pass over <meta>: the first tag per attribute/value pair, as a repeated filter would find it.
+// One pass over relevant meta tags, preserving repeated declarations in document order.
 function metaTags($){
  const tags=new Map();
+ const allowed=new Set([...PUBLISHED_META,...MODIFIED_META].map(([a,v])=>a+'\0'+v.toLowerCase()));
  for(const m of $('meta').toArray())for(const attr of ['property','name','itemprop']){
   const key=attr+'\0'+String(m.attribs?.[attr]||'').toLowerCase();
-  if(!tags.has(key))tags.set(key,m);
+  if(!allowed.has(key))continue;
+  if(!tags.has(key))tags.set(key,[]);
+  tags.get(key).push(m);
  }
  return tags;
 }
@@ -57,9 +60,10 @@ function metaTags($){
 function metaDates(tags,pairs){
  const out=[];
  for(const [attr,value] of pairs){
-  const m=tags.get(attr+'\0'+value.toLowerCase());
-  const day=m&&toDay(m.attribs.content||m.attribs.datetime);
-  if(day)out.push({date:day,basis:'meta:'+value});
+  for(const m of tags.get(attr+'\0'+value.toLowerCase())||[]){
+   const day=toDay(m.attribs.content||m.attribs.datetime);
+   if(day)out.push({date:day,basis:'meta:'+value});
+  }
  }
  return out;
 }
@@ -122,17 +126,17 @@ function timeKind($,node){
  return null;
 }
 function htmlTimeDates($){
- const found={published:null,modified:null};
+ const found={published:[],modified:[]};
  // Exclude clearly marked comments, navigation and embedded widgets.
  const unrelated='nav,aside,footer,[role="navigation"],[role="comment"],[itemprop="comment"],[itemtype$="/Comment"],.comment,.comments,.comment-list,.comment-thread,.widget,.embedded-content,[id^="comment-"]';
  for(const node of $('article time[datetime],main time[datetime]').slice(0,128).toArray()){
   const el=$(node);
   if(el.closest(unrelated).length||el.parents('article').length>1)continue;
   const kind=timeKind($,node);
-  if(!kind||found[kind])continue;
+  if(!kind)continue;
   const day=toDay($(node).attr('datetime'));
-  if(day)found[kind]={date:day,basis:'html_time_element'};
-  if(found.published&&found.modified)break;
+  if(day)found[kind].push({date:day,basis:'html_time_element'});
+
  }
  return found;
 }
@@ -142,11 +146,11 @@ function htmlTimeDates($){
 // published_date and modified_date is a day string or null, with its own basis in
 // date_evidence.
 export function extractPageDates($,headers){
- const ld=$?jsonLdDates($):{published:null,modified:null};
- const tags=$?metaTags($):null,times=$?htmlTimeDates($):{published:null,modified:null};
+ const ld=$?jsonLdDates($):{published:[],modified:[]};
+ const tags=$?metaTags($):null,times=$?htmlTimeDates($):{published:[],modified:[]};
  // Candidates in priority order: JSON-LD, meta tags, then a labelled <time>. The first is
  // reported; a different day from another page-declared source is kept as a conflict.
- const candidates=(day,meta,time)=>[...(day?[{date:day,basis:'json_ld'}]:[]),...(tags?metaDates(tags,meta):[]),...(time?[time]:[])];
+ const candidates=(days,meta,times)=>[...days.map(date=>({date,basis:'json_ld'})),...(tags?metaDates(tags,meta):[]),...times];
  const declared={published:candidates(ld.published,PUBLISHED_META,times.published),modified:candidates(ld.modified,MODIFIED_META,times.modified)};
  let published=declared.published[0]||null,modified=declared.modified[0]||null;
  if(!modified){const day=toDay(headers?.get?.('last-modified'));if(day)modified={date:day,basis:'http_last_modified'};}
@@ -166,7 +170,7 @@ export function dateConflicts(reported,candidates){
   const key=c.field+'\0'+c.date+'\0'+c.basis;
   if(!c.date||c.basis==='http_last_modified'||c.date===reported[c.field]?.date||seen.has(key))continue;
   seen.add(key);out.push({field:c.field,date:c.date,basis:c.basis});
-  if(out.length>=8)break;
+
  }
  return out;
 }

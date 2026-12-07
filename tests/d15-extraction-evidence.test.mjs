@@ -177,5 +177,27 @@ test('HTML extraction of a 1-2 MB page stays bounded',async()=>{
  assert.ok(html.length>1_000_000&&html.length<2_000_000,String(html.length));
  const started=performance.now();const p=await page(html,{includeTables:true});const ms=performance.now()-started;
  assert.ok(p.content.startsWith('Item | 1 2 | 3\n4'));
+ assert.equal(p.truncated,true);assert.equal(p.content.length,50000);assert.ok(p.content.includes('Item | 1 2 | 3\n4\nItem | 1 2 | 3\n4'));
  assert.ok(ms<8000,'took '+ms.toFixed(0)+' ms');
+});
+
+test('HTML: protect consent-named main content but remove consent banners with their own heading',async()=>{
+ for(const tag of ['article','main','div role="main"']){
+  const name=tag.split(' ')[0];
+  const p=await page('<body><'+tag+' class="cookie-notice">Actual evidence.</'+name+'></body>');
+  assert.equal(p.content,'Actual evidence.');
+ }
+ const p=await page('<body><div class="cookie-banner"><h1>Consent heading</h1>Cookie preferences</div><p>Actual evidence.</p></body>');
+ assert.equal(p.content,'Actual evidence.');
+});
+test('HTML: entry and exit boundaries prevent joining numbers, figure text and wrapped footnotes',async()=>{
+ const p=await page('<body><main>123<div>45</div>67<figure>Figure one</figure><figure>Figure two</figure><p>45<sup><span></span><!--x-->1</sup></p></main></body>');
+ assert.deepEqual(p.content.split(/\s+/),['123','45','67','Figure','one','Figure','two','45','1']);
+});
+test('dates: repeated metadata, JSON-LD and time declarations remain visible beyond eight conflicts',async()=>{
+ const tags=Array.from({length:12},(_,i)=>'<meta property="article:published_time" content="2024-01-'+String(i+1).padStart(2,'0')+'">').join('');
+ const p=await page('<html><head>'+tags+'<script type="application/ld+json">'+JSON.stringify([ {datePublished:'2024-02-01'}, {datePublished:'2024-02-02'} ])+'</script></head><body><main>Evidence.<time itemprop="dateModified" datetime="2024-03-01"></time><time itemprop="dateModified" datetime="2024-03-02"></time></main></body></html>');
+ assert.equal(p.date_evidence.conflicts.length,14);
+ assert.ok(p.date_evidence.conflicts.some(c=>c.date==='2024-03-02'));
+ assert.ok(p.date_evidence.conflicts.some(c=>c.date==='2024-02-02'));
 });
