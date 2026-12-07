@@ -16,13 +16,15 @@ import {utcDay} from '../core/search-quality.js';
 import {sourceKind} from '../core/source-kind.js';
 import {VERSION} from '../catalog.js';
 import {independenceUnit} from '../core/source-identity.js';
+import {withoutNonContent,sourceKey,signedUrl,safeCitedUrl} from '../core/source-url.js';
 import {LEGAL_RESTRICTION_STATUSES,extractionQuality} from '../research/passages.js';
 
 const safeError=(e)=>({code:e?.code||'PROVIDER_FAILED',message:'Provider or source request failed.',...(Number.isInteger(e?.status??e?.http_status)?{http_status:e.status??e.http_status}:{}),...((e?.retryAfter??e?.retry_after)?{retry_after:String(e.retryAfter??e.retry_after).slice(0,100)}:{})});
+// The fetch form of a provider URL: the public URL without its fragment and without
+// tracking and diagnostic parameters (unless signed); the rest of the query is kept
+// byte for byte (src/core/source-url.js).
 export function canonicalSource(raw){
- const u=new URL(publicUrl(raw));
- for(const k of [...u.searchParams.keys()])if(/^utm_/i.test(k)||['fbclid','gclid','msclkid'].includes(k.toLowerCase()))u.searchParams.delete(k);
- return u.href;
+ return withoutNonContent(publicUrl(raw));
 }
 function normalizeDomainList(list){
  if(!Array.isArray(list))return [];
@@ -95,8 +97,8 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
  for(const {provider,query,results} of [...groups].sort((a,b)=>a.provider.localeCompare(b.provider)||a.query.localeCompare(b.query))){
   const scored=new Set(),queryTerms=terms(query);
   for(let i=0;i<(results||[]).length;i++){
-   const r=results[i];if(!r||blockedEvidence(r))continue;let url;try{url=canonicalSource(r.url);}catch{continue;}
-   const parsed=new URL(url);
+   const r=results[i];if(!r||blockedEvidence(r))continue;let url,cited;try{url=canonicalSource(r.url);cited=safeCitedUrl(r.url);}catch{continue;}
+   const parsed=new URL(url),key=sourceKey(url);
    if(incDomains.length&&!hostMatchesDomain(parsed.hostname,incDomains))continue;
    if(excDomains.length&&hostMatchesDomain(parsed.hostname,excDomains))continue;
    const typeMatch=filters.filetype?filetypeMatch(parsed,filters.filetype):null;
@@ -106,14 +108,16 @@ export function mergeEvidence(groups,limit=10,maxPerDomain=3,maxChars=1000,filte
    const title=String(r.title||'').slice(0,300),normalizedTitle=title.trim().replace(/\s+/g,' ').toLowerCase();
    // A non-root single trailing slash may be a routing alias. Require corroborating
    // title metadata and retain each original source URL; do not rewrite citation URLs.
-   const slashKey=parsed.pathname!=='/'&&!parsed.pathname.endsWith('//')&&normalizedTitle
+   const slashKey=!signedUrl(url)&&parsed.pathname!=='/'&&!parsed.pathname.endsWith('//')&&normalizedTitle
      ?JSON.stringify([parsed.origin,parsed.pathname.replace(/\/$/,''),parsed.search,normalizedTitle]):null;
-   let e=entries.get(url);
+   let e=entries.get(key);
    if(!e&&slashKey)e=slashAliases.get(slashKey);
    if(!e){e={url,title,content,content_truncated,providers:[],queries:[],rank_score:0,lexical_relevance:0,source_kind:sourceKind(parsed.hostname),publication_dates:[]};}
    if(typeMatch)e.filetype_match=e.filetype_match==='url_hint'?'url_hint':typeMatch;
    if(e.url!==url){e.alternate_urls??=[];if(!e.alternate_urls.includes(url))e.alternate_urls.push(url);}
-   entries.set(url,e);
+   // The citation is the URL a provider returned; keep it when url differs from it.
+   for(const raw of [cited,...(r.original_urls||[])])try{const c=safeCitedUrl(raw);if(c!==url&&sourceKey(canonicalSource(c))===key){e.original_urls??=[];if(!e.original_urls.includes(c))e.original_urls.push(c);}}catch{}
+   entries.set(key,e);
    if(slashKey&&!slashAliases.has(slashKey))slashAliases.set(slashKey,e);
    if(!e.providers.includes(provider))e.providers.push(provider);
    if(!e.queries.includes(query))e.queries.push(query);

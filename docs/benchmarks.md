@@ -10,11 +10,27 @@ These benchmarks score the MCP's own steps on labeled public data. They never ca
 | SciFact passages (`passages.mjs`) | `verifyPassages` passage selection and quote matching | SciFact claims with annotated evidence sentences (`scifact_passages.py`) | development: validation claims (209 pairs, 188 claims); holdout: train claims (564 pairs) |
 | MIRACL ranking (`miracl-ranking.mjs`) | `mergeEvidence` on dataset-provided candidates, Arabic, English, French | MTEB MIRACLReranking | development, holdout, fresh |
 | Ranking ablation (`ranking-ablation.mjs`) | each signal of the `mergeEvidence` order, blend/cap/prior grids, deduplication and recorded Jina rankings | the BEIR and MIRACL samples above | development via `ablate`; holdout and fresh only via `confirm` |
+| D16 canonicalization (`canonicalization.mjs`) | `mergeEvidence` URL merging and `reconciledCandidates` content deduplication | 8 labelled candidate lists, 39 candidates (`canonicalization-fixtures.json`), including the IANA diagnostic variants and Kubernetes versioned subdomains | one set, acceptance thresholds in the file |
 | D21 portable replay (`d21-replay-ingest.mjs`) | ingest of recorded provider results into a judged pool; no scoring of its own | 30 hand-written queries (`d21-manifest.json`) and replay files recorded against them | development 15; holdout 15, only with `--holdout` |
 
 The ranking ablation, its pre-registered decision rule and its results are in [ranking-ablation.md](ranking-ablation.md).
 
 The CPU cost of the merge step is measured separately (`merge-cpu.mjs`, no baseline): see `docs/performance.md`.
+
+## D16 canonicalization and deduplication
+
+`npm run benchmark:canonicalization` (`node scripts/benchmarks/canonicalization.mjs --check`) runs each case of `canonicalization-fixtures.json` through the real `mergeEvidence` and `reconciledCandidates` and reports the spec §22 measurements. Every candidate carries a gold `source` label (one URL resource), a `family` label (the same content for the same version), and a `relevant` label. The implementing agent assigned these labels by machine from URL semantics; they are not independent human judgments. Pairs are counted within a case and summed over cases.
+
+| Metric | Before (22668e8) | After |
+| --- | --- | --- |
+| Canonicalization precision / recall (pairs in one merged row vs same `source`) | 1 / 0.4348 | 1 / 1 |
+| Duplicate-detection precision / recall (pairs in one content family vs same `family`) | 0.8 / 0.9333 | 1 / 0.9667 |
+| False-merge rate (different-family pairs placed in one family) | 0.1 | 0 |
+| Unique relevant sources (families with a relevant candidate; expected 16) | 18 | 17 |
+| Relevant candidates lost through deduplication (of 33) | 0 | 0 |
+| Citations retained (safe citation URL listed in its row) | 1 | 1 |
+
+Before, the three IANA diagnostic variants were three rows, and Kubernetes 1.32, 1.33 and 1.34 subdomains with identical text were one family. The remaining duplicate-recall miss and the extra relevant row both come from one case. A signed S3 URL with an added `utm_source` stays a separate row, because its signature may cover that parameter. `--check` fails when a metric misses the file's `acceptance` block. `tests/canonicalization-benchmark.test.mjs` runs the same check.
 
 ## No paid API use
 

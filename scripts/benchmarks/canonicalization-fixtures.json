@@ -1,0 +1,102 @@
+{
+ "benchmark": "canonicalization",
+ "version": 1,
+ "judgment_origin": "Labels were assigned by the implementing agent (machine-generated) from URL semantics and the fixture texts. They are not independent human judgments.",
+ "labels": {
+  "source": "Candidates with the same source label are one URL resource: fetching either returns the same document, so they should be one result row before content deduplication.",
+  "family": "Candidates with the same family label carry the same content for the same version or edition, so content deduplication should group them. Identical text under two versions is two families.",
+  "relevant": "Whether the candidate answers the case query. For a version-specific query, other versions are not relevant."
+ },
+ "limitations": [
+  "Candidate lists are written by hand to resemble provider output, including the IANA diagnostic variants of spec 5.5 and the Kubernetes versioned subdomains; they are not captured provider responses.",
+  "Written by the author of the canonicalization code, so the set is a regression test of known cases, not an estimate of accuracy on live traffic.",
+  "Gold labels treat a signed URL with an added tracking parameter as a different source, because the signature may cover it; the document is still labelled one family. Short snippets cannot prove that, so duplicate-detection recall below 1 there is expected."
+ ],
+ "acceptance": {
+  "canonicalization_precision": 1,
+  "canonicalization_recall_min": 1,
+  "duplicate_precision": 1,
+  "duplicate_recall_min": 0.95,
+  "false_merge_rate": 0,
+  "relevant_candidates_lost": 0,
+  "citations_retained": 1,
+  "unique_relevant_sources_max_excess": 1
+ },
+ "texts": {
+  "iana-reserved": "IANA-managed Reserved Domains. Certain domains are set aside, and nominally registered to IANA, for specific policy or technical purposes. Example domains: as described in RFC 2606 and RFC 6761, a number of domains such as example.com and example.org are maintained for documentation purposes.",
+  "iana-help": "Example Domains. As described in RFC 2606 and RFC 6761, a number of domains are maintained for documentation purposes. These domains may be used as illustrative examples in documents without prior coordination with us. They are not available for registration or transfer.",
+  "scribd-copy": "IANA reserved domains PDF. Uploaded by a user. Read online for free or download this document as a PDF or text file. Related documents and similar uploads are listed below the reader window on this page.",
+  "k8s-pod": "Pod Lifecycle. This page describes the lifecycle of a Pod. Pods follow a defined lifecycle, starting in the Pending phase, moving through Running if at least one of its primary containers starts OK, and then through either the Succeeded or Failed phases depending on whether any container in the Pod terminated in failure.",
+  "k8s-current": "Pod Lifecycle. This page describes the lifecycle of a Pod and the new pod generation field. Pods follow a defined lifecycle, starting in the Pending phase. The kubelet now reports observed generation in the pod status, so controllers can tell whether the latest spec has been acted on before reading the phase.",
+  "bdf-page-1": "Publications of the Banque de France, page one: monetary policy bulletins, the annual report and the financial stability review.",
+  "bdf-page-2": "Publications of the Banque de France, page two: economic letters, working papers and the regional business surveys.",
+  "livret-a": "Livret A: the rate is set by the Minister of the Economy on a proposal from the Banque de France, using the formula in the regulation.",
+  "search-fr": "Résultats de recherche pour livret A, en français: taux, plafond et calcul des intérêts.",
+  "search-en": "Search results for livret A, in English: rate, ceiling and interest calculation.",
+  "celex-1689": "Regulation (EU) 2024/1689 laying down harmonised rules on artificial intelligence.",
+  "celex-2554": "Regulation (EU) 2022/2554 on digital operational resilience for the financial sector.",
+  "s3-report": "Annual report 2025. Consolidated financial statements and notes.",
+  "rate-release": "The Monetary Policy Committee voted to hold Bank Rate at 4.25 percent. The Committee judged that inflation pressures were easing gradually and that a restrictive stance remained appropriate while wage growth and services inflation moderated over the coming quarters.",
+  "rate-altered": "The Monetary Policy Committee voted to hold Bank Rate at 4.5 percent. The Committee judged that inflation pressures were easing gradually and that a restrictive stance remained appropriate while wage growth and services inflation moderated over the coming quarters.",
+  "youm7": "البنك المركزي المصري يثبت سعر الفائدة في اجتماعه الأخير.",
+  "guide": "Guide: install the command line client, configure credentials and run the first query.",
+  "install-readme": "Install the client library with the package manager, then configure a service account. The client reads credentials from the environment and retries transient errors. See the configuration reference for every option and the changelog for upgrade notes between releases."
+ },
+ "cases": [
+  {"id":"iana-diagnostic","query":"IANA reserved example domains","description":"Spec 5.5: Tavily returned iana.org/domains/reserved with diagnostic parameters next to a Scribd copy.","candidates":[
+   {"provider":"tavily","url":"https://www.scribd.com/document/12345/IANA-Reserved-Domains","title":"IANA Reserved Domains | PDF","text":"scribd-copy","source":"scribd","family":"scribd","relevant":false},
+   {"provider":"tavily","url":"https://www.iana.org/domains/reserved?hermes_probe=1791820710-3","title":"IANA-managed Reserved Domains","text":"iana-reserved","source":"iana-reserved","family":"iana-reserved","relevant":true},
+   {"provider":"tavily","url":"https://www.iana.org/domains/reserved?direct_tavily_verify=20260812e","title":"IANA-managed Reserved Domains","text":"iana-reserved","source":"iana-reserved","family":"iana-reserved","relevant":true},
+   {"provider":"tavily","url":"https://www.iana.org/domains/reserved?hermes_recovery_probe=20261117","title":"IANA-managed Reserved Domains","text":"iana-reserved","source":"iana-reserved","family":"iana-reserved","relevant":true},
+   {"provider":"tavily","url":"https://www.iana.org/domains/reserved?utm_source=newsletter","title":"IANA-managed Reserved Domains","text":"iana-reserved","source":"iana-reserved","family":"iana-reserved","relevant":true},
+   {"provider":"jina","url":"https://www.iana.org/domains/reserved","title":"IANA-managed Reserved Domains","text":"iana-reserved","source":"iana-reserved","family":"iana-reserved","relevant":true},
+   {"provider":"jina","url":"https://www.iana.org/domains/reserved#example","title":"IANA-managed Reserved Domains","text":"iana-reserved","source":"iana-reserved","family":"iana-reserved","relevant":true},
+   {"provider":"jina","url":"https://www.iana.org/help/example-domains","title":"Example Domains","text":"iana-help","source":"iana-help","family":"iana-help","relevant":true}
+  ]},
+  {"id":"kubernetes-versions","query":"Kubernetes v1.33 pod lifecycle","description":"Versioned documentation subdomains with identical text: 1.33 must not be merged into 1.34 or 1.32.","candidates":[
+   {"provider":"jina","url":"https://v1-33.docs.kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/","title":"Pod Lifecycle | Kubernetes","text":"k8s-pod","source":"k8s-133","family":"k8s-1.33","relevant":true},
+   {"provider":"jina","url":"https://v1-34.docs.kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/","title":"Pod Lifecycle | Kubernetes","text":"k8s-pod","source":"k8s-134","family":"k8s-1.34","relevant":false},
+   {"provider":"jina","url":"https://v1-32.docs.kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/","title":"Pod Lifecycle | Kubernetes","text":"k8s-pod","source":"k8s-132","family":"k8s-1.32","relevant":false},
+   {"provider":"tavily","url":"https://v1-33.docs.kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/?utm_source=search","title":"Pod Lifecycle | Kubernetes","text":"k8s-pod","source":"k8s-133","family":"k8s-1.33","relevant":true},
+   {"provider":"tavily","url":"https://mirror.example.net/kubernetes/v1.33/pod-lifecycle/","title":"Pod Lifecycle (mirror)","text":"k8s-pod","source":"mirror-133","family":"k8s-1.33","relevant":true},
+   {"provider":"tavily","url":"https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/","title":"Pod Lifecycle | Kubernetes","text":"k8s-current","source":"k8s-current","family":"k8s-current","relevant":false}
+  ]},
+  {"id":"kubernetes-unversioned-mirror","query":"Kubernetes pod lifecycle","description":"False split check: the unversioned current page and the same text on its own versioned subdomain are one family.","candidates":[
+   {"provider":"jina","url":"https://v1-34.docs.kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/","title":"Pod Lifecycle | Kubernetes","text":"k8s-pod","source":"k8s-134","family":"k8s-1.34","relevant":true},
+   {"provider":"tavily","url":"https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/","title":"Pod Lifecycle | Kubernetes","text":"k8s-pod","source":"k8s-current","family":"k8s-1.34","relevant":true}
+  ]},
+  {"id":"content-defining-parameters","query":"Banque de France livret A publications","description":"Pagination, language and id parameters define content; a tracking parameter and a trailing-slash alias do not.","candidates":[
+   {"provider":"tavily","url":"https://www.banque-france.fr/fr/publications?page=1","title":"Publications","text":"bdf-page-1","source":"bdf-p1","family":"bdf-p1","relevant":true},
+   {"provider":"tavily","url":"https://www.banque-france.fr/fr/publications?page=2","title":"Publications","text":"bdf-page-2","source":"bdf-p2","family":"bdf-p2","relevant":true},
+   {"provider":"jina","url":"https://www.banque-france.fr/fr/publications?page=2&utm_campaign=social","title":"Publications","text":"bdf-page-2","source":"bdf-p2","family":"bdf-p2","relevant":true},
+   {"provider":"jina","url":"https://www.banque-france.fr/fr/livret-a","title":"Livret A","text":"livret-a","source":"livret-a","family":"livret-a","relevant":true},
+   {"provider":"tavily","url":"https://www.banque-france.fr/fr/livret-a/","title":"Livret A","text":"livret-a","source":"livret-a","family":"livret-a","relevant":true},
+   {"provider":"jina","url":"https://www.service-public.fr/recherche?q=livret+a&hl=fr","title":"Recherche","text":"search-fr","source":"search-fr","family":"search-fr","relevant":true},
+   {"provider":"jina","url":"https://www.service-public.fr/recherche?q=livret+a&hl=en","title":"Recherche","text":"search-en","source":"search-en","family":"search-en","relevant":true},
+   {"provider":"tavily","url":"https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32024R1689","title":"EUR-Lex","text":"celex-1689","source":"celex-1689","family":"celex-1689","relevant":false},
+   {"provider":"tavily","url":"https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:32022R2554","title":"EUR-Lex","text":"celex-2554","source":"celex-2554","family":"celex-2554","relevant":false}
+  ]},
+  {"id":"signed-urls","query":"annual report 2025 pdf","description":"A signed URL keeps every parameter, including a tracking-named one its signature may cover.","candidates":[
+   {"provider":"tavily","url":"https://bucket.s3.amazonaws.com/report.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA/20261201/us-east-1/s3/aws4_request&X-Amz-Date=20261201T000000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=0a1b2c","title":"Annual report 2025","text":"s3-report","source":"s3-signed","family":"s3-report","relevant":true},
+   {"provider":"jina","url":"https://bucket.s3.amazonaws.com/report.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA/20261201/us-east-1/s3/aws4_request&X-Amz-Date=20261201T000000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=0a1b2c&utm_source=feed","title":"Annual report 2025","text":"s3-report","source":"s3-signed-utm","family":"s3-report","relevant":true}
+  ]},
+  {"id":"mirrors-and-altered-copies","query":"Bank Rate decision","description":"A press release mirrored on another site is one family; a copy with a changed number is not.","candidates":[
+   {"provider":"tavily","url":"https://www.bankofengland.co.uk/monetary-policy-summary/2026/november-2026","title":"Monetary Policy Summary, November 2026","text":"rate-release","source":"boe","family":"rate-release","relevant":true},
+   {"provider":"jina","url":"https://www.bankofengland.co.uk/monetary-policy-summary/2026/november-2026?fbclid=IwAR0abc","title":"Monetary Policy Summary, November 2026","text":"rate-release","source":"boe","family":"rate-release","relevant":true},
+   {"provider":"jina","url":"https://news.example.com/markets/boe-holds-rate","title":"Bank of England holds rate","text":"rate-release","source":"news-copy","family":"rate-release","relevant":true},
+   {"provider":"tavily","url":"https://blog.example.org/boe-november","title":"BoE November decision","text":"rate-altered","source":"blog-altered","family":"rate-altered","relevant":true}
+  ]},
+  {"id":"fragments-and-encoding","query":"سعر الفائدة البنك المركزي","description":"Percent-encoding case and fragments, including one carrying a token, do not make a new source.","candidates":[
+   {"provider":"tavily","url":"https://www.youm7.com/story/2025/10/2/%D8%A7%D9%84%D8%A8%D9%86%D9%83-%D8%A7%D9%84%D9%85%D8%B1%D9%83%D8%B2%D9%8A","title":"البنك المركزي","text":"youm7","source":"youm7","family":"youm7","relevant":true},
+   {"provider":"jina","url":"https://www.youm7.com/story/2025/10/2/%d8%a7%d9%84%d8%a8%d9%86%d9%83-%d8%a7%d9%84%d9%85%d8%b1%d9%83%d8%b2%d9%8a","title":"البنك المركزي","text":"youm7","source":"youm7","family":"youm7","relevant":true},
+   {"provider":"tavily","url":"https://docs.example.org/guide#install","title":"Guide","text":"guide","source":"guide","family":"guide","relevant":true},
+   {"provider":"jina","url":"https://docs.example.org/guide#configure","title":"Guide","text":"guide","source":"guide","family":"guide","relevant":true},
+   {"provider":"jina","url":"https://docs.example.org/guide#access_token=eyJhbGciOiJIUzI1NiJ9abcdef","title":"Guide","text":"guide","source":"guide","family":"guide","relevant":true}
+  ]},
+  {"id":"git-refs","query":"client library install readme","description":"Identical files on two Git refs are two families; the raw file of one ref joins that ref.","candidates":[
+   {"provider":"jina","url":"https://github.com/example/client/blob/main/INSTALL.md","title":"INSTALL.md","text":"install-readme","source":"gh-main","family":"readme-main","relevant":true},
+   {"provider":"jina","url":"https://github.com/example/client/blob/v1.2.0/INSTALL.md","title":"INSTALL.md","text":"install-readme","source":"gh-v120","family":"readme-v1.2.0","relevant":true},
+   {"provider":"tavily","url":"https://raw.githubusercontent.com/example/client/main/INSTALL.md","title":"INSTALL.md","text":"install-readme","source":"raw-main","family":"readme-main","relevant":true}
+  ]}
+ ]
+}
