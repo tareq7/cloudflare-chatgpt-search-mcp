@@ -50,6 +50,24 @@ test('HTTP 429 with Retry-After opens the provider circuit for the requested tim
  assert.ok(second.value.results.length>=1,'the other provider still answers');
 });
 
+test('credit accounting: a cooldown refusal is counted as refused locally, not as a request sent (D20)',async()=>{
+ const {creditAccounting}=await import('../../src/core/telemetry.js');
+ const c=coordinator();
+ route=u=>{
+  if(u.hostname==='api.tavily.com')return j({detail:'slow down'},429,{'retry-after':'120'});
+  if(u.hostname==='s.jina.ai')return j({code:200,data:[jinaRow(1)]});
+  throw new Error('Unexpected '+u);
+ };
+ await c.execute('web_search',{query:'nu widget throughput'});
+ const sent=count('api.tavily.com');
+ await c.execute('web_search',{query:'xi widget throughput'});
+ assert.equal(count('api.tavily.com'),sent,'the second call is refused by the open circuit');
+ const t=creditAccounting(c.requestTelemetry.snapshot()).providers.tavily;
+ assert.equal(t.requests_sent,sent,JSON.stringify(t));
+ assert.ok(t.refused_locally>=1,JSON.stringify(t));
+ assert.equal(t.attempts,t.requests_sent+t.refused_locally);
+});
+
 test('HTTP 500, 503 and 521 are bounded transient failures: classified unavailable, circuit opened, never cached',async()=>{
  for(const status of [500,503,521]){
   const c=coordinator();hits.length=0;
