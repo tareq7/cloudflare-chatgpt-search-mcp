@@ -99,6 +99,11 @@ test('malformed XML: a non-Atom body or truncated feed is a parsing failure, not
  for(const body of ['<html><body>Service temporarily unavailable</body></html>',atom(entry).slice(0,-('</entry></feed>'.length+5))]){
   await offline(arxivWith(body),()=>assert.rejects(scholarlySearch({},{query:'widget throughput',source:'arxiv'}),{code:'INVALID_RESPONSE'},body.slice(0,40)));
  }
+ // A complete empty feed, including the self-closing form, is a successful empty result.
+ for(const body of ['<feed/>','<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>']){
+  const out=await offline(arxivWith(body),()=>scholarlySearch({},{query:'widget throughput',source:'arxiv'}));
+  assert.equal(out.results.length,0,body);
+ }
 });
 
 // ---- §29 research orchestration (ResearchSessions with an injected executor and clock) ----

@@ -126,12 +126,19 @@ test('multiple provider failures: the remaining provider results are returned, f
  route=u=>{
   if(u.hostname==='api.tavily.com')return j({error:'x'},503);
   if(u.hostname==='s.jina.ai')return j({code:200,data:[jinaRow(1),jinaRow(2)]});
+  // GitHub fails explicitly (503), so its error is asserted rather than a mock throw.
+  if(u.hostname==='api.github.com')return j({message:'Service unavailable'},503);
   throw new Error('Unexpected '+u);
  };
+ hits.length=0;
  const r=await c.execute('web_search',{query:'theta widget throughput',providers:['tavily','jina','github']});
  assert.equal(r.ok,true);assert.equal(r.value.partial,true);
  assert.ok(r.value.results.length>=2);
- assert.ok(errorOf(r.value,'tavily'));
+ // Both failing providers were called and are reported, each with its own code.
+ assert.ok(count('api.tavily.com')>=1&&count('api.github.com')>=1,JSON.stringify(hits));
+ const tavily=errorOf(r.value,'tavily'),github=errorOf(r.value,'github');
+ assert.ok(tavily&&github,JSON.stringify(r.value.errors));
+ assert.notEqual(github.code,undefined);assert.equal(r.value.no_results_reason,undefined);
 });
 
 const allDown=u=>{

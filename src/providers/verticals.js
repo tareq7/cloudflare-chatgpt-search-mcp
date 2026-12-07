@@ -185,7 +185,7 @@ async function arxivQuery({query,limit,year_from,year_to}){
  assertSafeXml(res.text);
  // A successful answer must be a complete Atom feed: an HTML error page or a truncated
  // body is a parsing failure, never an empty result.
- if(!/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<feed\b[^>]*>/i.test(res.text)||!/<\/feed>\s*$/i.test(res.text)||(res.text.match(/<entry\b/gi)||[]).length!==(res.text.match(/<\/entry>/gi)||[]).length)
+ if(!/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<feed\b[^>]*>/i.test(res.text)||!(/<\/feed>\s*$/i.test(res.text)||/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<feed\b[^>]*\/>\s*$/i.test(res.text))||(res.text.match(/<entry\b/gi)||[]).length!==(res.text.match(/<\/entry>/gi)||[]).length)
   throw failure('INVALID_RESPONSE','arXiv returned a body that is not a complete Atom feed.');
  const entries=[...res.text.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)].slice(0,limit);
  const results=[];
