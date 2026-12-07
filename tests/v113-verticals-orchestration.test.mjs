@@ -277,7 +277,7 @@ test('SearchCoordinator caches new verticals and records them in evidence_ledger
   assert.equal(ledger.value.records.length,2);
   assert.ok(ledger.value.records[0].sources.includes('https://www.npmjs.com/package/cheerio'));
   const snap=await call('snapshot');
-  assert.equal(snap.version,'1.14.0');
+  assert.equal(snap.version,'1.15.0');
   assert.equal(snap.tools.length,25);
   assert.ok(snap.providers.npm_registry&&snap.providers.openalex&&snap.providers.sec_edgar&&snap.providers.wikipedia);
  }finally{await mf?.dispose();await rm(root,{recursive:true,force:true});}

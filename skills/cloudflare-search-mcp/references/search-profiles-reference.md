@@ -1,4 +1,4 @@
-# Search profiles and parameters reference (v1.14.0)
+# Search profiles and parameters reference (v1.15.0)
 
 There are no named search "profiles" to select. `web_search`, `deep_search`, and `search_and_verify` classify each query into a routing category and choose providers automatically; callers shape results with the parameters below. The earlier `multi_search` tool and its profiles are retired. Since v1.14.0, `search` is a different, simpler tool: up to 10 `{id, title, url, text}` results for ChatGPT deep research, read with `fetch`. (`TOOL_PROFILE` is a server setting that chooses which tools are listed; see the README.)
 
