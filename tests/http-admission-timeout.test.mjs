@@ -75,3 +75,11 @@ test('redirects cannot reset and multiply the network budget',async()=>{
  assert.equal(dispatched,2);
  assert.equal(releases.at(-1).metadata.timed_out,true);
 });
+
+test('503 headers with a stalled body never authorize a retry or suppress cooldown',async()=>{
+ const releases=[];let retryChecks=0;
+ await assert.rejects(withDeadline(1000,()=>httpText('https://example.com/',{
+  timeoutMs:30,fetcher:async()=>new Response(new ReadableStream({start(){}}),{status:503}),retryOnStatus:()=>{retryChecks++;return true;}
+ }),3,{beforeFetch:async()=> (status,headers,metadata)=>releases.push({status,metadata,outcome:networkOutcome(status,metadata)})}),{code:'DEADLINE_EXCEEDED'});
+ assert.equal(retryChecks,0);assert.equal(releases.length,1);assert.equal(releases[0].status,503);assert.equal(releases[0].metadata.timed_out,true);assert.notEqual(releases[0].metadata.retry_pending,true);assert.deepEqual(releases[0].outcome,{status:503,abandon:false});
+});
