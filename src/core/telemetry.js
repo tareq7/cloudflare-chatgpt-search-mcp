@@ -41,6 +41,8 @@ export function latencyBucket(ms){
 }
 // Quantiles from a histogram are only known to lie at or below a bucket bound.
 // Overflow quantiles are reported as null with an explicit flag, never guessed.
+// Below 100 observations the 99th percentile is decided by a single request.
+export const SMALL_SAMPLE_COUNT=100;
 export function histogramSummary(buckets){
  const counts=Array.from({length:LATENCY_BUCKETS},(_,i)=>Math.max(0,Number(buckets?.[i])||0));
  const count=counts.reduce((a,b)=>a+b,0);
@@ -50,7 +52,10 @@ export function histogramSummary(buckets){
   return null;
  };
  const p50=quantile(.5),p95=quantile(.95),p99=quantile(.99);
- return {count,p50_le_ms:p50,p95_le_ms:p95,p99_le_ms:p99,overflow:counts[LATENCY_BOUNDS_MS.length],quantile_exceeds_max_bound:count>0&&(p50===null||p95===null||p99===null)};
+ // Values are bucket upper bounds, never exact latencies (quantile_basis). Fewer than
+ // SMALL_SAMPLE_COUNT observations cannot support a P95 or P99: small_sample says so.
+ return {count,p50_le_ms:p50,p95_le_ms:p95,p99_le_ms:p99,overflow:counts[LATENCY_BOUNDS_MS.length],quantile_exceeds_max_bound:count>0&&(p50===null||p95===null||p99===null),
+  quantile_basis:'histogram_bucket_upper_bound',small_sample:count<SMALL_SAMPLE_COUNT};
 }
 export function bucketLabels(){return [...LATENCY_BOUNDS_MS.map(b=>'le_'+b),'gt_'+LATENCY_BOUNDS_MS.at(-1)];}
 
@@ -86,6 +91,8 @@ export function classifyOutcome(value,error){
  if(error)return classifyError(error);
  if(!value||typeof value!=='object')return 'unclassified_error';
  if(CACHED.has(value.cache?.status))return 'cache_hit';
+ // Every provider failed: no usable coverage is a failure, not a partial success (D12, FI-01).
+ if(value.no_results_reason==='sources_failed')return 'upstream_error';
  if(value.partial||value.incomplete_results||value.errors?.length||value.failed_results?.length)return 'partial';
  if(Array.isArray(value.results)&&value.results.length===0)return 'empty';
  return 'success';
@@ -165,6 +172,29 @@ export class RequestTelemetry{
   for(const [section,rows] of this.sections)out[section]=[...rows].sort(([a],[b])=>a.localeCompare(b)).map(([key,row])=>({key,count:row.count,outcomes:{...row.outcomes},...Object.fromEntries([...row.phases].map(([phase,p])=>[phase,{count:p.count,total_ms:p.total_ms,max_ms:p.max_ms,mean_ms:Math.round(p.total_ms/p.count),...histogramSummary(p.buckets)}]))}));
   return out;
  }
+}
+
+// Credit accounting (spec §25.5), derived from passive request telemetry only: no
+// provider usage endpoint is called. Each quantity is reported separately and is
+// never summed into a cost: requests admitted to a provider, responses it answered,
+// and the provider's own usage report, which only the tavily_usage tool fetches
+// (its result is cached for 60 seconds). An unchanged reported counter is not proof of zero cost:
+// providers may account late, and cached answers make no request.
+export const CREDIT_PROVIDERS=Object.freeze(['tavily','jina_search','jina_reader','jina_rerank','brave','you_free']);
+export function creditAccounting(requestSnapshot){
+ const rows=new Map((requestSnapshot?.providers||[]).map(r=>[r.key,r]));
+ const providers={};
+ for(const name of CREDIT_PROVIDERS){
+  // Only a dispatched request records network_ms, so its count separates requests sent
+  // upstream from attempts refused locally (cooldown, recovery, busy, budget).
+  const r=rows.get(name),o=r?.outcomes||{},attempts=r?.count||0,sent=Math.min(attempts,r?.network_ms?.count||0);
+  const answered=(o.ok||0)+(o.empty||0)+(o.partial||0);
+  providers[name]={attempts,requests_sent:sent,refused_locally:attempts-sent,upstream_responses:answered,failed_after_sending:Math.max(0,sent-answered),estimated_credits:null};
+ }
+ return {schema:1,since:requestSnapshot?.since??null,basis:'passive_request_telemetry_in_memory',providers,
+  reported_usage:{source:'tavily_usage tool (Tavily /usage; its result is cached by the coordinator for 60 seconds); not fetched by health',value:null},
+  estimated_credits_note:'Not estimated: the credit cost of a request depends on options (for example Tavily search depth) that request telemetry does not record.',
+  caveats:['An unchanged provider usage counter is not proof that no credits were used: providers can account late.','Cache hits and coalesced requests make no upstream request and are not counted here.','Counts reset when the Durable Object restarts.']};
 }
 
 // Page extraction outcomes. One count per attempted page; skipped/invalid

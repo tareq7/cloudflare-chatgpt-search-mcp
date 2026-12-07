@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TelemetryWriteBudget,TELEMETRY_DAILY_WRITE_CAPS,baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
+import {creditAccounting,TelemetryWriteBudget,TELEMETRY_DAILY_WRITE_CAPS,baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
 
 test('deployment class: production only on a public origin, explicit binding limited to known classes',()=>{
  assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://x.example.com'}),'production');
@@ -33,7 +33,10 @@ test('histogram quantiles are upper bounds and refuse to guess overflow values',
  assert.equal(s.count,100);assert.equal(s.p50_le_ms,100);assert.equal(s.p95_le_ms,1000);assert.equal(s.p99_le_ms,5000);assert.equal(s.quantile_exceeds_max_bound,false);
  const over=new Array(12).fill(0);over[0]=90;over[11]=10;
  const o=histogramSummary(over);assert.equal(o.p50_le_ms,100);assert.equal(o.p95_le_ms,null);assert.equal(o.p99_le_ms,null);assert.equal(o.overflow,10);assert.equal(o.quantile_exceeds_max_bound,true);
- assert.deepEqual(histogramSummary([]),{count:0,p50_le_ms:null,p95_le_ms:null,p99_le_ms:null,overflow:0,quantile_exceeds_max_bound:false});
+ assert.deepEqual(histogramSummary([]),{count:0,p50_le_ms:null,p95_le_ms:null,p99_le_ms:null,overflow:0,quantile_exceeds_max_bound:false,quantile_basis:'histogram_bucket_upper_bound',small_sample:true});
+ // D20: bucket bounds are labelled as such, and small samples are flagged.
+ assert.equal(s.quantile_basis,'histogram_bucket_upper_bound');assert.equal(s.small_sample,false);
+ const few=new Array(12).fill(0);few[2]=99;assert.equal(histogramSummary(few).small_sample,true);
 });
 test('outcomes are classified from typed codes; uncoded failures are not guessed',()=>{
  assert.equal(classifyOutcome({results:[{url:'https://a.example.org/'}]}),'success');
@@ -199,4 +202,23 @@ test('telemetry write budget: per-class daily caps, drops counted, bounded state
  assert.equal(restarted.take('synthetic',1),false,'persisted usage survives a restart');
  const broken=new TelemetryWriteBudget({caps:{production:2,synthetic:1,test:1},load:()=>{throw new Error('sql');},save:()=>{throw new Error('sql');}});
  assert.equal(broken.take('production',1,2),true,'storage failures never block or throw');assert.equal(broken.take('production',1),false);
+});
+
+test('D20: credit accounting keeps admissions, responses and reported usage separate and never claims zero cost',()=>{
+ // 7 attempts: 5 sent (network_ms recorded), 2 refused locally by a cooldown.
+ const snap={since:1,providers:[{key:'tavily',count:7,outcomes:{ok:3,empty:1,partial:0,timeout:1,skipped:2},network_ms:{count:5}},{key:'not-a-credit-provider',count:9,outcomes:{ok:9}}]};
+ const c=creditAccounting(snap);
+ assert.deepEqual(c.providers.tavily,{attempts:7,requests_sent:5,refused_locally:2,upstream_responses:4,failed_after_sending:1,estimated_credits:null});
+ assert.equal(c.providers.jina_rerank.attempts,0);
+ assert.match(c.reported_usage.source,/60 seconds/);
+ assert.ok(!('not-a-credit-provider' in c.providers));
+ assert.equal(c.reported_usage.value,null);
+ assert.ok(c.caveats.some(x=>/not proof/.test(x)));
+ assert.equal(creditAccounting(undefined).providers.tavily.attempts,0);
+});
+
+test('D12: a search where every provider failed is an upstream error, not a partial success',()=>{
+ assert.equal(classifyOutcome({results:[],errors:[{provider:'tavily',code:'UPSTREAM_HTTP'}],partial:true,no_results_reason:'sources_failed'}),'upstream_error');
+ assert.equal(classifyOutcome({results:[{url:'https://a.example/'}],errors:[{provider:'jina',code:'UPSTREAM_HTTP'}],partial:true}),'partial');
+ assert.equal(classifyOutcome({results:[],partial:true,no_results_reason:'no_matches'}),'partial');
 });
