@@ -352,9 +352,12 @@ export class SearchCoordinator extends DurableObject {
     throwIfAborted(cancellation);
     if(cacheable){const hit=!fresh&&this.readCache(key);if(hit&&!((tool==='fetch_page'||tool==='jina_read')?challengeReason(hit.value):tool==='batch_read'&&(hit.value?.results||[]).some(r=>challengeReason(r))))return{...hit.value,cache:{status:hit.value.partial?'hit_partial':'hit',age_ms:Math.max(0,Date.now()-hit.created)}};const entry=this.inFlight.get(key);if(entry&&!entry.controller.signal.aborted){const shared=await this.subscribe(entry,deadline,cancellation);return {...shared,cache:{status:"coalesced",age_ms:0}};}}
     const now=Date.now();
+    // Shared work has its own bounded lifetime; each subscriber has its own deadline.
+    const workBudget=cacheable?TOOL_BUDGETS[tool][0]:timing[0];
+    const workDeadline=now+workBudget;
     if(cacheable){
       this.ctx.storage.sql.exec('DELETE FROM operation_claims WHERE key IN (SELECT key FROM operation_claims WHERE expires<=? ORDER BY expires LIMIT 8)',now);
-      const claimed=this.ctx.storage.sql.exec('INSERT INTO operation_claims VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires WHERE expires<=? RETURNING key',key,deadline,now).toArray().length;
+      const claimed=this.ctx.storage.sql.exec('INSERT INTO operation_claims VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires WHERE expires<=? RETURNING key',key,workDeadline,now).toArray().length;
       if(!claimed)throw failure('BUSY','Identical operation is still pending.');
     }
     const pageHostGate=host=>{
@@ -425,7 +428,7 @@ export class SearchCoordinator extends DurableObject {
       for(const row of this.ctx.storage.sql.exec("SELECT provider,SUM(successes+errors) samples,SUM(successes) successes,SUM(latency_ms) latency_ms,SUM(latency_samples) latency_samples FROM search_quality_v2 WHERE day>=? AND traffic IN (?,?) AND provider IN ('tavily','jina') GROUP BY provider",qualityDay(Date.now())-6,this.trafficBase(),LEGACY_TRAFFIC).toArray())routingObservations[row.provider]={...row,mean_latency_ms:row.latency_samples?row.latency_ms/row.latency_samples:0};
     }catch{/* Existing routing remains available. */}}
     const entry={controller:new AbortController(),subscribers:0};
-    entry.promise=withDeadline(timing[0],async()=>{
+    entry.promise=withDeadline(workBudget,async()=>{
       const tasks={...SPECIALIZED,search:searchForTool,fetch:fetchForTool,fetch_page:fetchPage,github_search:githubSearch,jina_read:jinaRead,jina_search:jinaSearch,jina_rerank:jinaRerank,web_search:webSearch,deep_search:deepSearch,batch_read:batchRead,verify_passages:verifyPassages,search_and_verify:searchAndVerify,tavily_search:tv.tavilySearch,tavily_extract:tv.tavilyExtract,tavily_map:tv.tavilyMap,tavily_crawl:tv.tavilyCrawl,tavily_research:tv.tavilyResearch,tavily_research_status:tv.tavilyResearchStatus,tavily_usage:tv.tavilyUsage,tavily_logs:tv.tavilyLogs,tavily_feedback:tv.tavilyFeedback};
       const value=await tasks[tool](this.env,args);
       const complete=completeValue(value);

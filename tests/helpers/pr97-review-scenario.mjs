@@ -61,6 +61,28 @@ test('shared work: the first caller cancelling does not abort the request a coal
  assert.equal(tools.outcomes.cancelled,1);assert.equal(tools.outcomes.cache_hit,1,'the coalesced caller');
 });
 
+test('shared work: a short first deadline does not limit a later subscriber',async()=>{
+ const c=new SearchCoordinator(sqlContext().ctx,ENV);const before=timers();
+ let calls=0,upstream,answer;
+ route=(u,init)=>{calls++;upstream=init.signal;return new Promise((resolve,reject)=>{answer=()=>resolve(j({code:200,data:[jinaRow(4)]}));init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});});};
+ const a=c.executeValue('jina_search',{query:'independent shared deadline'},undefined,{deadlineAt:Date.now()+400}).then(value=>({value}),error=>({error}));
+ await until(()=>calls===1);
+ const b=c.execute('jina_search',{query:'independent shared deadline'});
+ await until(()=>[...c.inFlight.values()][0]?.subscribers===2);
+ const ra=await within(a,1500);
+ assert.equal(ra.error?.code,'DEADLINE_EXCEEDED');
+ await sleep(100);
+ assert.equal(upstream.aborted,false);
+ answer();
+ const rb=await within(b,1000);
+ assert.equal(rb.ok,true,JSON.stringify(rb));
+ assert.equal(rb.value.cache.status,'coalesced');
+ assert.deepEqual(rb.value.results.map(r=>r.url),['https://jina4.example/doc']);
+ assert.equal(calls,1);
+ await settled(c,before);
+ assert.equal(cacheRows(c).length,1);
+});
+
 test('shared work: a coalesced caller cancelling leaves the first caller\'s request running',async()=>{
  const c=new SearchCoordinator(sqlContext().ctx,ENV);const before=timers();
  let calls=0,upstream,answer;
