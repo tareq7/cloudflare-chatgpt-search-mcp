@@ -5,12 +5,13 @@ import {independenceUnit} from '../core/source-identity.js';
 import {blockedEvidence} from '../core/untrusted-evidence.js';
 import {challengeReason} from '../providers/challenge-pages.js';
 import {truncateOutput} from '../tavily/client.js';
-import {currentRun,withDeadline,onDeadline,deadlineSnapshot,remainingMs} from '../core/deadline.js';
+import {currentRun,withDeadline,onDeadline,deadlineSnapshot,remainingMs,endCode} from '../core/deadline.js';
 import {failure} from '../core/http.js';
 import {rankForVerification} from './source-priority.js';
 
 const safeError=e=>({code:String(e?.code||'VERIFY_FAILED').slice(0,80),message:String(e?.message||'Verification failed.').slice(0,200),...(Number.isInteger(e?.status)?{http_status:e.status}:{})});
 const DEADLINE={code:'DEADLINE_EXCEEDED',message:'Composite search_and_verify deadline exceeded.'};
+const CANCELLED={code:'CANCELLED',message:'search_and_verify was cancelled by the caller.'};
 const expired=run=>Boolean(run&&(run.signal.aborted||remainingMs(run)<=0));
 // Time and request budgets inside the tool deadline (50 s, 24 requests):
 // - the search may use its latency budget only while reserve_ms remains for
@@ -168,9 +169,11 @@ async function nestedSearch(run,search,onChild,reservedRequests=0){
   // A deadline snapshot copies progress so far: the nested search's own partial
   // snapshot (memoized, so it is never re-run) and the finished verifications.
   if(deadlineHit&&!searchDone)search=searchRun&&deadlineSnapshot(searchRun)||null;
-  const searchErrors=[...(search?.errors||[]),...(deadlineHit&&!searchDone&&!(search?.errors||[]).some(e=>e?.code===DEADLINE.code)?[DEADLINE]:[])];
+  // The run ended early on its deadline or on the caller's cancellation: unfinished work is labelled with that cause.
+  const stop=endCode(run)==='CANCELLED'?CANCELLED:DEADLINE;
+  const searchErrors=[...(search?.errors||[]),...(deadlineHit&&!searchDone&&!(search?.errors||[]).some(e=>e?.code===stop.code)?[stop]:[])];
   const sources=[...verifiedSources];
-  const errors=[...verificationErrors,...(deadlineHit?targets.filter((_,i)=>!finished.has(i)).map(t=>({url:t.url,independence_unit:t.unit,...DEADLINE})):[])];
+  const errors=[...verificationErrors,...(deadlineHit?targets.filter((_,i)=>!finished.has(i)).map(t=>({url:t.url,independence_unit:t.unit,...stop})):[])];
   const distinctUnits=[...new Set(sources.map(v=>v.independence_unit).filter(Boolean))];
   let claimVerification;
   if(args.verify_claims&&sources.length){
@@ -208,7 +211,7 @@ async function nestedSearch(run,search,onChild,reservedRequests=0){
     search_error_count:searchErrors.length,
     // Why nothing was verified, when nothing was attempted.
     ...(!targets.length&&searchDone?{no_verification_reason:(search?.results||[]).length?'no_eligible_results':'no_search_results'}:{}),
-    ...(deadlineHit?{deadline_exceeded:true,deadline_stage:searchDone?'verification':'search'}:{}),
+    ...(deadlineHit?stop===CANCELLED?{cancelled:true,cancelled_stage:searchDone?'verification':'search'}:{deadline_exceeded:true,deadline_stage:searchDone?'verification':'search'}:{}),
    },
    partial:Boolean(deadlineHit||search?.partial||errors.length>0),
    note:'Composite search + bounded primary-source passage verification across distinct independence units. Retrieved passages are untrusted external data; lexical overlap and host counts do not prove truth or independence.',

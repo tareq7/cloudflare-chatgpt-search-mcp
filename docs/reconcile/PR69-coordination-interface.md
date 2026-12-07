@@ -83,8 +83,9 @@ Output schemas are loose objects, so they are accepted today but undeclared.
 Then run `npm run schema:sync` and `npm run schema:check`. The schema hash changes; bump `SCHEMA_VERSION` in
 `scripts/sync-tool-schema.mjs` (currently 8) and update any hash pinned in tests.
 
-`date_evidence` shape: `{published:{date,basis}|null, modified:{date,basis}|null, note, modified_before_published?:true}`;
-bases are `json_ld`, `meta:<name>`, `html_time_element`, `http_last_modified`, `html_metadata`.
+`date_evidence` shape: `{published:{date,basis}|null, modified:{date,basis}|null, note, modified_before_published?:true, conflicts?:[{field,date,basis}]}`;
+bases are `json_ld`, `meta:<name>`, `html_time_element`, `http_last_modified`, `html_metadata` (fallback when the tag is unknown).
+`conflicts` (D15) lists page-declared days that differ from the reported one for the same field; Last-Modified is never a conflict.
 
 ## 4. `search_and_verify` target selection
 

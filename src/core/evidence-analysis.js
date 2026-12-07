@@ -40,8 +40,8 @@ function shingleSet(tokens) {
   for (let i = 0; i + 4 < tokens.length; i++) out.add(tokens.slice(i, i + 5).join(' '));
   return out;
 }
-const NUMBER = String.raw`[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?`, NEGATION = String.raw`\b(?:no|not|never|without|false|ne|pas|jamais|sans|non)\b`,
-  CONTRACTION = String.raw`(?<![\p{L}\p{N}])\p{L}*n['\u2019]t(?![\p{L}\p{N}])`, ARABIC_NEGATION = String.raw`(?:^|\s)(?:لا|ليس|لم|لن|دون|غير)(?=\s|$)`;
+const NUMBER = String.raw`[-+]?\p{Nd}+(?:[.,\u066b\u066c]\p{Nd}+)*(?:%|٪)?`, NEGATION = String.raw`\b(?:no|not|never|without|false|cannot|none|nothing|nobody|neither|nor|ne|pas|jamais|sans|non|aucun|aucune|rien|ni|nicht|kein|keine|keinen|keinem|keiner|keines|nie|niemals)\b`,
+  CONTRACTION = String.raw`(?<![\p{L}\p{N}])\p{L}*n['\u2019]t(?![\p{L}\p{N}])`, ARABIC_NEGATION = String.raw`(?:^|\s)[وف]?(?:لا|ليس|ليست|لم|لن|دون|بدون|غير)(?=\s|$)`;
 const SENSITIVE = new RegExp([NUMBER, NEGATION, CONTRACTION, ARABIC_NEGATION].join('|'), 'gu');
 // The contraction alternative cannot match a text without n't or n’t, and an
 // alternative that matches nowhere changes no other match, so it is left out there.

@@ -17,7 +17,7 @@ export function canonicalCacheArgs(value,key){
 // with the shared namespace: a later shared bump (e.g. v14 -> v15) still applies.
 // sec_edgar_search 'results-v2': document_role, primary-first ordering and
 // primary_documents_missing (PR #91 follow-up).
-export const TOOL_CACHE_VERSIONS=Object.freeze({sec_edgar_search:'results-v2'});
+export const TOOL_CACHE_VERSIONS=Object.freeze({sec_edgar_search:'results-v2',world_bank_indicator:'results-v2',federal_register_search:'relevance-v2'});
 export const cacheToolTag=tool=>Object.hasOwn(TOOL_CACHE_VERSIONS,tool)?tool+'#'+TOOL_CACHE_VERSIONS[tool]:tool;
 export async function sha256Hex(value){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value)));
