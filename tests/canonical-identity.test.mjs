@@ -242,3 +242,10 @@ test('versioned documentation subdomains: no false merges, no false splits',()=>
   assert.equal(dedupeContent([page(k(33)),page(other)]).length,1,other);
  assert.equal(dedupeContent([page('https://v8.dev/docs/x'),page('https://mirror.example.net/v8-docs/x')]).length,1);
 });
+
+test('a provider section link passed as original_urls reaches the merged row and its family',()=>{
+ // Jina and YOU.com adapters return the fragment-free url plus the cited section link.
+ const rows=mergeEvidence([{provider:'jina',query:'q',results:[{url:'https://example.com/a',original_urls:['https://example.com/a#section-2','https://other.example/b#x'],title:'A',content:'x'}]}]);
+ assert.deepEqual(rows[0].original_urls,['https://example.com/a#section-2'],'only citations of the same source are kept');
+ assert.deepEqual(dedupeContent(rows)[0].original_urls,['https://example.com/a#section-2']);
+});
