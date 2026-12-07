@@ -77,9 +77,12 @@ export function verificationPriority(row,terms){
   }else reasons.push('primary_signal_without_query_terms',...(snippet?[]:['snippet_empty']));
  }
  // A URL that repeats most of the query is often a generated copy of other
- // pages. Only a named or institutional domain that shows relevance is exempt.
+ // pages. A domain that shows relevance and is named by the query, is
+ // institutional, or whose registrable label is a query term (ir.tesla.com for
+ // "Tesla ...") is exempt: official sites use descriptive paths too (D02).
+ // Lookalikes are not exempt: their label (iana-support) is not a query term.
  const echoed=matches(formsOf(words(path)));
- if(!((isNamed||KIND_SCORE[kind])&&relevant)&&termForms.size>=3&&echoed>=3&&echoed/termForms.size>=0.6){score-=2;reasons.push('url_repeats_query');}
+ if(!((isNamed||labelMatch||KIND_SCORE[kind])&&relevant)&&termForms.size>=3&&echoed>=3&&echoed/termForms.size>=0.6){score-=2;reasons.push('url_repeats_query');}
  const first=host.split('.')[0];
  if(host!==registrable&&NON_PRODUCTION_HOST.test(first)){score-=1;reasons.push('non_production_host');}
  return {score,reasons};
@@ -105,7 +108,7 @@ export function rankForVerification(rows,queries){
 // stale and must be recomputed. Besides the version, the fingerprint covers the
 // tables and the scores of fixed probes, so a rule change that forgets to bump
 // the version still invalidates stored priorities.
-const POLICY_VERSION=3;
+const POLICY_VERSION=4;
 const POLICY_PROBES=[
  ['IANA reserved domains','https://www.iana.org/domains/reserved','IANA reserved domains',''],
  ['IANA reserved domains list','https://www.iana.org/iana-reserved-domains-list','',''],
@@ -116,7 +119,9 @@ const POLICY_PROBES=[
  ['vaccine schedule','https://vaccines.gov/schedule','Vaccines','Schedule'],
  ['Node.js release schedule','https://nodejs.org/en/about/previous-releases','Node releases','Release schedule'],
  ['Québec vaccination calendrier','https://www.quebec.ca/sante','Vaccination au Quebec','Calendrier'],
- ['research staging','https://staging.research.mit.edu/x','Research staging','']
+ ['research staging','https://staging.research.mit.edu/x','Research staging',''],
+ // D02: a relevant domain whose label is a query term keeps its descriptive path.
+ ['Tesla Q3 2025 vehicle deliveries press release','https://ir.tesla.com/press-release/tesla-third-quarter-2025-production-deliveries','Tesla Third Quarter 2025 Production, Deliveries','Tesla press release: in Q3 2025 we delivered vehicles.']
 ];
 const fnv1a=text=>{let h=0x811c9dc5;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return h.toString(16).padStart(8,'0');};
 export const PRIORITY_POLICY='source-priority/'+POLICY_VERSION+'#'+fnv1a(JSON.stringify([

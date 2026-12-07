@@ -91,6 +91,8 @@ export function classifyOutcome(value,error){
  if(error)return classifyError(error);
  if(!value||typeof value!=='object')return 'unclassified_error';
  if(CACHED.has(value.cache?.status))return 'cache_hit';
+ // Every provider failed: no usable coverage is a failure, not a partial success (D12, FI-01).
+ if(value.no_results_reason==='sources_failed')return 'upstream_error';
  if(value.partial||value.incomplete_results||value.errors?.length||value.failed_results?.length)return 'partial';
  if(Array.isArray(value.results)&&value.results.length===0)return 'empty';
  return 'success';
