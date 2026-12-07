@@ -33,7 +33,10 @@ test('histogram quantiles are upper bounds and refuse to guess overflow values',
  assert.equal(s.count,100);assert.equal(s.p50_le_ms,100);assert.equal(s.p95_le_ms,1000);assert.equal(s.p99_le_ms,5000);assert.equal(s.quantile_exceeds_max_bound,false);
  const over=new Array(12).fill(0);over[0]=90;over[11]=10;
  const o=histogramSummary(over);assert.equal(o.p50_le_ms,100);assert.equal(o.p95_le_ms,null);assert.equal(o.p99_le_ms,null);assert.equal(o.overflow,10);assert.equal(o.quantile_exceeds_max_bound,true);
- assert.deepEqual(histogramSummary([]),{count:0,p50_le_ms:null,p95_le_ms:null,p99_le_ms:null,overflow:0,quantile_exceeds_max_bound:false});
+ assert.deepEqual(histogramSummary([]),{count:0,p50_le_ms:null,p95_le_ms:null,p99_le_ms:null,overflow:0,quantile_exceeds_max_bound:false,quantile_basis:'histogram_bucket_upper_bound',small_sample:true});
+ // D20: bucket bounds are labelled as such, and small samples are flagged.
+ assert.equal(s.quantile_basis,'histogram_bucket_upper_bound');assert.equal(s.small_sample,false);
+ const few=new Array(12).fill(0);few[2]=99;assert.equal(histogramSummary(few).small_sample,true);
 });
 test('outcomes are classified from typed codes; uncoded failures are not guessed',()=>{
  assert.equal(classifyOutcome({results:[{url:'https://a.example.org/'}]}),'success');
