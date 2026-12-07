@@ -135,7 +135,8 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
   if (!zod) throw new Error("Tavily registration requires Zod: pass { zod: z } from the authenticated Worker.");
   const useZod = true;
   if(typeof execute!=="function")throw new Error("Tavily registration requires an execution boundary.");
-  const invoke = (name,fn,args) => execute(name,args,()=>fn(env,args));
+  // ctx is the MCP handler context: its request signal cancels the call (src/server.js).
+  const invoke = (name,fn,args,ctx) => execute(name,args,()=>fn(env,args),ctx);
 
   // Helper to define schemas with or without zod
   const S = {
@@ -200,9 +201,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
         openWorldHint: true,
       },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_search",tavilySearch,args);
+        const result = await invoke("tavily_search",tavilySearch,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -238,9 +239,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_extract",tavilyExtract,args);
+        const result = await invoke("tavily_extract",tavilyExtract,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -279,9 +280,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_map",tavilyMap,args);
+        const result = await invoke("tavily_map",tavilyMap,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -325,9 +326,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_crawl",tavilyCrawl,args);
+        const result = await invoke("tavily_crawl",tavilyCrawl,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -362,9 +363,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_research",tavilyResearch,args);
+        const result = await invoke("tavily_research",tavilyResearch,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -392,9 +393,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_research_status",tavilyResearchStatus,args);
+        const result = await invoke("tavily_research_status",tavilyResearchStatus,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -422,9 +423,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_usage",tavilyUsage,args);
+        const result = await invoke("tavily_usage",tavilyUsage,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -456,9 +457,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
           },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_logs",tavilyLogs,args);
+        const result = await invoke("tavily_logs",tavilyLogs,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);
@@ -498,9 +499,9 @@ export function registerTavilyTools(server, env, ownerContext, { zod: injectedZo
         openWorldHint: false,
       },
     },
-    async (args) => {
+    async (args, ctx) => {
       try {
-        const result = await invoke("tavily_feedback",tavilyFeedback,args);
+        const result = await invoke("tavily_feedback",tavilyFeedback,args,ctx);
         return jsonResult(result);
       } catch (e) {
         return errorResult(e);

@@ -1,11 +1,14 @@
 import {failure,publicUrl} from '../core/http.js';
+import {abortError,throwIfAborted} from '../core/cancellation.js';
 import {injectionIndicators} from '../core/untrusted-evidence.js';
 import {expandQueries} from '../core/evidence-analysis.js';
 import {queryTerms,evidenceTokens} from './passages.js';
 import {sourcePriority} from '../core/source-kind.js';
-import {queryTerms as authorityTerms,verificationPriority} from './source-priority.js';
+import {priorityForQueries,PRIORITY_POLICY} from './source-priority.js';
 import {independenceUnit} from '../core/source-identity.js';
 const MAX_ROUNDS=8,TTL=7*86400000, LEASE=90000, RETAINED_SESSIONS=128;
+// A further step of a multi-step advance starts only with at least this much of the request deadline left.
+const MIN_STEP_MS=10000;
 const admissionErrors=new Set(['BUSY','ADMISSION_TIMEOUT','ADMISSION_RETRY','QUEUE_FULL','RESERVATION_EXISTS','PROVIDER_RECOVERING']);
 const terminal=new Set(['complete','exhausted','cancelled']);
 const clamp=(v,min,max,def)=>Number.isInteger(v)?Math.max(min,Math.min(max,v)):def;
@@ -122,8 +125,9 @@ async function verifyExistingStart(row,args,now){
 function usable(s){return s.verification?.passages?.some(p=>!p.quarantined&&p.matched_terms>=(s.verification.minimum_matching_terms||1))&&!s.verification?.source_flags?.length;}
 const candidateDomain=(state,x)=>optedIn(state)?independenceUnit(x.url)||x.domain:x.domain;
 // Preserve a compact authority signal at discovery time, without retaining the
-// untrusted snippet. Older stored candidates fall back to their title and URL.
-const candidatePriority=(state,x)=>Number.isFinite(x.verification_priority)?x.verification_priority:verificationPriority(x,authorityTerms([x.verification_query||state.query])).score;
+// untrusted snippet. Older stored candidates, and priorities stored under
+// another scoring policy, are rescored from their title and URL.
+const candidatePriority=(state,x)=>Number.isFinite(x.verification_priority)&&x.verification_priority_policy===PRIORITY_POLICY?x.verification_priority:priorityForQueries(x,[state.query,x.verification_query,x.verification_priority_query]).score;
 const compareSourceQuality=(state,a,b)=>candidatePriority(state,b)-candidatePriority(state,a)||(b.search_rank_score||0)-(a.search_rank_score||0)||sourcePriority(b.domain)-sourcePriority(a.domain);
 function domains(s){const hashes=new Set(),hosts=new Set(),useUnit=optedIn(s);for(const x of s.sources.filter(usable)){const h=x.verification.extraction_sha256;if(hashes.has(h))continue;if(h)hashes.add(h);const d=useUnit?(independenceUnit(x.verification?.url||x.url)||x.verified_domain):x.verified_domain;if(d)hosts.add(d);}return [...hosts];}
 // Only original user query tokens and fixed localized suffixes may generate
@@ -362,20 +366,29 @@ export function addSources(state,results,step){
  for(const r of results||[]){
   try{
    const url=publicUrl(r.url);if(url.length>2048)continue;
-   if(seen.has(url)){
-    // Record additional finders of a stored URL without rewriting its provenance.
-    const existing=state.schema===2&&step.method?state.sources.find(x=>x.url===url):null;
-    if(existing&&existing.found_by!==step.method&&!existing.also_found_by?.includes(step.method)&&(existing.also_found_by?.length||0)<6)existing.also_found_by=[...(existing.also_found_by||[]),step.method];
-    continue;
-   }
    const title=String(r.title||'').slice(0,240);
    const flags=[...new Set([...injectionIndicators(title),...(Array.isArray(r.source_flags)?r.source_flags:[])])];
+   if(seen.has(url)){
+    // Preserve first-discovery provenance and quarantine state. A later clean
+    // result may provide stronger relevance evidence; keep only the compact
+    // priority and safe title, never the untrusted snippet.
+    const existing=state.schema===2?state.sources.find(x=>x.url===url):null;
+    if(existing&&step.method&&existing.found_by!==step.method&&!existing.also_found_by?.includes(step.method)&&(existing.also_found_by?.length||0)<6)existing.also_found_by=[...(existing.also_found_by||[]),step.method];
+    if(existing&&!existing.checked&&!flags.length&&!existing.title_flags?.length){
+     const next=priorityForQueries({url,title,content:String(r.content||r.snippet||'').slice(0,3000)},[state.query,step.query]);
+     if(next.score>candidatePriority(state,existing)){
+      if(title)existing.title=title;
+      existing.verification_priority=next.score;existing.verification_priority_reasons=next.reasons;existing.verification_priority_policy=PRIORITY_POLICY;existing.verification_priority_query=step.query||state.query;
+     }
+    }
+    continue;
+   }
    const source={url,domain:host(url),title:flags.length?'[quarantined source title]':title,title_flags:flags,search_rank_score:Number.isFinite(r.semantic_rank_score)?r.semantic_rank_score:0,verification_query:isCallerAngle(step)||['curated_term_substitution','caller_objective'].includes(step.method)?step.query:state.query,...(state.schema===2&&step.method?{found_by:step.method}:{}),...(optedIn(state)&&(r.content_truncated||r.truncated)?{result_truncated:true}:{}),checked:false};
    if(state.schema===2){
     // Use the finding query for localized/caller angles; keep the original
     // query as an additional cue when the same authority is named there.
-    const {score,reasons}=verificationPriority({url,title,content:flags.length?'':String(r.content||r.snippet||'').slice(0,3000)},authorityTerms([state.query,step.query||state.query]));
-    source.verification_priority=score;source.verification_priority_reasons=reasons;
+    const {score,reasons}=priorityForQueries({url,title:flags.length?'':title,content:flags.length?'':String(r.content||r.snippet||'').slice(0,3000)},[state.query,step.query]);
+    source.verification_priority=score;source.verification_priority_reasons=reasons;source.verification_priority_policy=PRIORITY_POLICY;source.verification_priority_query=step.query||state.query;
    }
    if(state.sources.length>=48){
     if(state.schema!==2||flags.length)continue;
@@ -414,7 +427,12 @@ export function initializeResearch(sql){
 export class ResearchSessions{
  constructor(storage,execute,clock=Date.now,options={}){this.storage=storage;this.sql=storage.sql;this.execute=execute;this.clock=clock;this.options=options||{};}
  read(id,now){const row=this.sql.exec('SELECT * FROM research_sessions WHERE id=? AND expires>?',id,now).toArray()[0];if(!row)throw failure('RESEARCH_NOT_FOUND','Research session missing or expired.');return row;}
- async run(args){
+ // request.signal is the caller's cancellation and request.deadlineAt the request deadline (both
+ // optional): nested tool calls receive them, no further step starts once either has ended, and a
+ // cancelled step is never committed.
+ async run(args,request={}){
+  const {signal,deadlineAt}=request||{};
+  throwIfAborted(signal);
   const now=this.clock(),action=args.action;
   this.sql.exec('DELETE FROM research_sessions WHERE id IN (SELECT id FROM research_sessions WHERE expires<=? ORDER BY expires LIMIT 8)',now);
   if(action==='start'){
@@ -456,17 +474,18 @@ export class ResearchSessions{
   const maxSteps=Math.max(1,Math.min(3,Number.isInteger(args.max_steps)?args.max_steps:1)),started=this.clock();
   let expected=args.expected_revision,response,steps=0,searches=0;
   for(;;){
-   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0});
+   const r=await this.advanceOnce(id,{...args,expected_revision:expected},{allowSearch:searches===0,signal,deadlineAt});
    response=r.response;
    if(!r.step)break;
    steps++;if(r.step==='search')searches++;
    if(steps>=maxSteps||terminal.has(response.status)||response.stale_step_discarded||response.retryable||response.in_flight||response.revision_changed||this.clock()-started>30000)break;
+   if(signal?.aborted||Number.isFinite(deadlineAt)&&deadlineAt-Date.now()<MIN_STEP_MS)break;
    expected=response.revision;
   }
   return maxSteps>1?{...response,steps_run:steps}:response;
  }
  // One research step: claim it under a lease, run it, commit it.
- async advanceOnce(id,args,{allowSearch=true}={}){
+ async advanceOnce(id,args,{allowSearch=true,signal,deadlineAt}={}){
   const now=this.clock();
   const claimed=this.storage.transactionSync(()=>{
    const row=this.read(id,now),s=JSON.parse(row.state);
@@ -483,14 +502,21 @@ export class ResearchSessions{
   // Without a Jina key, requesting rerank only adds a JINA_KEY_REQUIRED partial that would block opt-in completion; skip it explicitly instead of filtering errors afterwards.
   const rerank=typeof this.options.rerankAvailable==='function'?this.options.rerankAvailable()!==false:true;
   try{
-   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true});
+   const request={signal,deadlineAt};
+   if(step.type==='search')result=await this.execute('web_search',{query:step.query,language:step.language,limit:12,fresh:true,rerank,content_dedup:true},request);
    else if(step.type==='batch_read'){
     batchOutcomes=await Promise.all(step.targets.map(async target=>{
-     try{return {target,value:await this.execute('verify_passages',{url:target.url,query:target.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank})};}
+     try{return {target,value:await this.execute('verify_passages',{url:target.url,query:target.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank},request)};}
      catch(e){return {target,error:safeError(e)};}
     }));
-   }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank});
+   }else result=await this.execute('verify_passages',{url:step.url,query:step.verification_query||s.query,max_passages:2,semantic_rerank:s.schema===2&&rerank},request);
   }catch(e){error=safeError(e);}
+  // A cancelled request never commits its step (a partial or failed result caused by the caller
+  // leaving): the lease is released and the same step runs on the next advance.
+  if(signal?.aborted&&abortError(signal.reason).code==='CANCELLED'){
+   this.storage.transactionSync(()=>{this.sql.exec('UPDATE research_sessions SET lease=NULL,lease_until=0 WHERE id=? AND lease=?',id,lease);});
+   throw abortError(signal.reason);
+  }
   // A late result must never overwrite a cancelled, expired or newer step.
   const response=this.storage.transactionSync(()=>{
    const end=this.clock(),row=this.read(id,end),current=JSON.parse(row.state);

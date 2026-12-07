@@ -1,3 +1,4 @@
+import {isCancellation} from './cancellation.js';
 // Pure, bounded, low-cardinality operational telemetry. No queries, URLs,
 // titles, content, hosts or provider payloads enter any value returned here.
 // Every dimension is drawn from a fixed enumeration so storage stays bounded.
@@ -66,6 +67,7 @@ const TIMEOUT=new Set(['DEADLINE_EXCEEDED']);
 const QUOTA=new Set(['QUOTA_EXHAUSTED','BUDGET_EXHAUSTED','JINA_AUTH_FAILED','JINA_CREDITS_EXHAUSTED','RESEARCH_STORAGE_FULL']);
 const CACHED=new Set(['hit','hit_partial','coalesced']);
 export function classifyError(error){
+ if(isCancellation(error))return 'skipped';
  const code=typeof error?.code==='string'?error.code:'';
  const status=Number.isInteger(error?.status)?error.status:Number.isInteger(error?.http_status)?error.http_status:undefined;
  if(SKIPPED.has(code))return 'skipped';
@@ -100,7 +102,7 @@ const CANCEL=new Set(['CANCELLED']),LATE=new Set(['DEADLINE_EXCEEDED','LATENCY_B
 export function requestOutcome(value,error){
  if(error){
   const code=typeof error?.code==='string'?error.code:'',raw=error?.status??error?.http_status,status=Number.isInteger(raw)?raw:undefined;
-  if(CANCEL.has(code))return 'cancelled';
+  if(CANCEL.has(code)||isCancellation(error))return 'cancelled';
   if(LATE.has(code))return 'timeout';
   if(BUSY.has(code))return 'busy';
   if(SKIPPED.has(code))return 'skipped';
@@ -114,12 +116,22 @@ export function requestOutcome(value,error){
  if(Array.isArray(value.results)&&value.results.length===0)return 'empty';
  return 'ok';
 }
+// One outcome per aggregate provider attempt (provider and query). A group's outcome already
+// reflects its own errors (partial), so an error for the same attempt is not counted again,
+// and several errors for one failed attempt count once.
+const attemptKey=x=>String(x?.provider)+'\u0000'+String(x?.query??'');
+export function providerAttemptOutcomes(groups,errors){
+ const out=[],seen=new Set();
+ for(const g of groups||[]){if(typeof g?.provider!=='string')continue;const k=attemptKey(g);if(seen.has(k))continue;seen.add(k);out.push([g.provider,requestOutcome(g)]);}
+ for(const e of errors||[]){if(typeof e?.provider!=='string')continue;const k=attemptKey(e);if(seen.has(k))continue;seen.add(k);out.push([e.provider,requestOutcome(undefined,e)]);}
+ return out;
+}
 // One network attempt, from the admission release metadata of core/http.js. An upstream
 // status wins over a later abort; an abort is a cancellation only with a CANCELLED reason.
 export function fetchOutcome(status,metadata={},reason){
  if(status===429)return 'rate_limited';
  if(status>=500)return 'unavailable';
- if(metadata?.cancelled)return reason?.code==='CANCELLED'?'cancelled':'timeout';
+ if(metadata?.cancelled)return isCancellation(reason)?'cancelled':'timeout';
  if(metadata?.timed_out)return 'timeout';
  if(metadata?.dispatched===false)return 'skipped';
  if(status>=200&&status<400)return 'ok';

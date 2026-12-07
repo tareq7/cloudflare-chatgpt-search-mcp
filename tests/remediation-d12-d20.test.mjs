@@ -184,7 +184,7 @@ test('[fails-on-base] a cancellation is stored as skipped, never as a tool-healt
 });
 
 // The MCP SDK aborts ctx.mcpReq.signal on notifications/cancelled and on a closed connection.
-test('[fails-on-base] the MCP request signal reaches the in-process coordinator; RPC stubs keep the two-argument call',async()=>{
+test('[fails-on-base] the MCP request signal reaches the in-process coordinator; RPC stubs get plain data, never an AbortSignal',async()=>{
  const {createServer}=await import('../src/server.js');
  const seen=[];const execute=async(tool,args,meta)=>{seen.push({tool,meta});return {ok:true,value:{results:[],partial:false}};};
  const controller=new AbortController();
@@ -197,7 +197,13 @@ test('[fails-on-base] the MCP request signal reaches the in-process coordinator;
  assert.equal(seen[1].meta?.signal,controller.signal);
  const remote=createServer({PUBLIC_ORIGIN:'https://fixture.example.com',OWNER_ID:'o',SEARCH_COORDINATOR:{getByName:()=>({execute})}});
  await remote._registeredTools.web_search.handler(tool.inputSchema.parse({query:'kappa'}),{mcpReq:{signal:controller.signal}});
- assert.equal(seen[2].meta,undefined,'an AbortSignal is never sent over Durable Object RPC');
+ // PR #97 review: the remote call carries a cancel id and a bounded deadline as plain data.
+ const meta=seen[2].meta;
+ assert.ok(meta&&!Object.values(meta).some(v=>v instanceof AbortSignal),'an AbortSignal is never sent over Durable Object RPC');
+ assert.deepEqual(Object.keys(meta).sort(),['request_id','timeout_ms']);
+ assert.match(meta.request_id,/^[A-Za-z0-9_-]{8,64}$/);
+ assert.equal(meta.timeout_ms,55000,'the web_search request budget');
+ assert.deepEqual(structuredClone(meta),meta,'RPC arguments are structured-clonable');
 });
 
 test('[fails-on-base] without a coordinator, a cancelled MCP request aborts the local in-flight fetch',async()=>{

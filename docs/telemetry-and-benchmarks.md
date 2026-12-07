@@ -33,9 +33,18 @@ Reports are available through the coordinator's `telemetryReport()` and a 7-day 
 
 - `tools`: per tool, `queue_ms` (wait for a tool slot) and `run_ms` (admitted execution).
 - `providers`: per network resource (`tavily`, `jina_search`, `page` and so on), `queue_ms` (provider gate, request spacing and global network gate) and `network_ms` (dispatch until the response is released). A request aborted while waiting only has `queue_ms`.
-- `provider_results`: per aggregate provider (`tavily`, `jina`, `you_free` and so on), the result outcome reported by `web_search`, `deep_search` and `search_and_verify`.
+- `provider_results`: per aggregate provider (`tavily`, `jina`, `you_free` and so on), the result outcome reported by `web_search`, `deep_search` and `search_and_verify`. There is one outcome per provider attempt (provider and query): an attempt's own errors make its result `partial` and are not counted a second time.
 
 Its outcome classes are `ok`, `empty`, `partial`, `cache_hit`, `rate_limited` (HTTP 429), `unavailable` (HTTP 5xx), `timeout` (deadline or latency budget), `cancelled` (the client cancelled), `busy`, `skipped` and `failed`. This vocabulary is separate from the stored `tool_latency` classes, which are unchanged. In stored telemetry a cancelled call (`CANCELLED`) is `skipped`. It is not a tool-health failure or an extraction attempt, and it never lowers a provider's search-quality success rate, which routing uses for its health ordering. Every section holds at most 64 keys. Each key has fixed outcome counters and one fixed 12-bucket histogram per phase, so memory does not grow with traffic or queries. Recording never throws and never changes a result. No queries, URLs, hosts or content are kept.
+
+## Cancellation and deadlines
+
+- The MCP request signal (`ctx.mcpReq.signal`, aborted on `notifications/cancelled` or a closed connection) reaches every tool, Tavily and research included, and through the request's run every provider fetch.
+- Every abort reason (an `AbortError`, the SDK's string reason or coded connection error, a `TimeoutError`) is normalized by `src/core/cancellation.js` to `CANCELLED` or, for timeouts, `DEADLINE_EXCEEDED`. A cancellation is never reported as a provider failure or as a deadline.
+- Identical cacheable calls share one run, which is not tied to any one caller. A caller that cancels or reaches its deadline while others still wait leaves alone. The last caller to leave aborts the shared run and receives its partial snapshot. A caller that cancels before a cache lookup gets `CANCELLED`, not a cached result.
+- A cancelled call that returns a partial snapshot is stored as `skipped`, as a `cancelled` request outcome, and is never cached.
+- One `research_session` call (`research_start`, `research_next` and the other research tools) is one request: its nested tool calls share a 60 s deadline and the caller's cancellation. A cancelled step is not committed, and its lease is released so the next advance runs it again.
+- When the front Worker reaches the coordinator through Durable Object RPC, it cannot pass an `AbortSignal`: Workers RPC only accepts structured-clonable values, functions, `RpcTarget`s and streams. An RPC call that is running is also not interrupted when its caller stops waiting. The call therefore carries plain data, `request_id` and `timeout_ms` (the tool's request budget), and the coordinator enforces `timeout_ms` with its own `AbortController`. On cancellation the front Worker stops waiting at once and calls `cancelRequest(request_id)` in a second RPC call. That call is best-effort: if the client connection closes first it can be lost, and the remote work then runs until `timeout_ms` or its own tool budget ends it.
 
 ## Deterministic replay
 

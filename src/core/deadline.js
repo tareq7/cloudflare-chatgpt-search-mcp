@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { abortError } from './cancellation.js';
+export { abortError, isCancellation, throwIfAborted, endCode } from './cancellation.js';
 const storage = new AsyncLocalStorage();
 export const currentRun = () => storage.getStore();
 export function bindRun(task) { const run=currentRun(); return (...args)=>storage.run(run,()=>task(...args)); }
@@ -36,8 +38,8 @@ export function deadlineSnapshot(run) {
   return value;
 }
 // options.signal is a caller's cancellation (client abort) for a new run: aborting it aborts
-// the run like a parent abort, with a CANCELLED reason unless it carries its own string code.
-const cancelled = signal => typeof signal.reason?.code === 'string' ? signal.reason : Object.assign(new Error('Request cancelled.'), { code: 'CANCELLED' });
+// the run like a parent abort, with the reason normalized by abortError.
+const cancelled = signal => abortError(signal.reason);
 export async function withDeadline(milliseconds, task, maxAttempts = Infinity, options = {}) {
   const parent = currentRun(), controller = new AbortController(), external = options.signal;
   if (external?.aborted && (!parent || options.forceNew)) { const reason = cancelled(external); controller.abort(reason); throw reason; }
