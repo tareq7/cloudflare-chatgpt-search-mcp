@@ -172,6 +172,26 @@ export class RequestTelemetry{
  }
 }
 
+// Credit accounting (spec §25.5), derived from passive request telemetry only: no
+// provider usage endpoint is called. Each quantity is reported separately and is
+// never summed into a cost: requests admitted to a provider, responses it answered,
+// and the provider's own usage report, which only the tavily_usage tool fetches
+// (cached up to 8 minutes). An unchanged reported counter is not proof of zero cost:
+// providers may account late, and cached answers make no request.
+export const CREDIT_PROVIDERS=Object.freeze(['tavily','jina_search','jina_reader','jina_rerank','brave','you_free']);
+export function creditAccounting(requestSnapshot){
+ const rows=new Map((requestSnapshot?.providers||[]).map(r=>[r.key,r]));
+ const providers={};
+ for(const name of CREDIT_PROVIDERS){
+  const r=rows.get(name),o=r?.outcomes||{};
+  providers[name]={requests_admitted:r?.count||0,upstream_responses:(o.ok||0)+(o.empty||0)+(o.partial||0),failed_or_refused:(r?.count||0)-((o.ok||0)+(o.empty||0)+(o.partial||0)),estimated_credits:null};
+ }
+ return {schema:1,since:requestSnapshot?.since??null,basis:'passive_request_telemetry_in_memory',providers,
+  reported_usage:{source:'tavily_usage tool (Tavily /usage, cached up to 8 minutes); not fetched by health',value:null},
+  estimated_credits_note:'Not estimated: the credit cost of a request depends on options (for example Tavily search depth) that request telemetry does not record.',
+  caveats:['An unchanged provider usage counter is not proof that no credits were used: providers can account late.','Cache hits and coalesced requests make no upstream request and are not counted here.','Counts reset when the Durable Object restarts.']};
+}
+
 // Page extraction outcomes. One count per attempted page; skipped/invalid
 // requests are not extraction attempts and are not counted. Cache hits are
 // excluded because they do not re-measure extraction.

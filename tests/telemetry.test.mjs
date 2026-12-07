@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TelemetryWriteBudget,TELEMETRY_DAILY_WRITE_CAPS,baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
+import {creditAccounting,TelemetryWriteBudget,TELEMETRY_DAILY_WRITE_CAPS,baseTraffic,requestTraffic,latencyBucket,histogramSummary,LATENCY_BOUNDS_MS,LATENCY_BUCKETS,BUCKET_COLUMNS,bucketLabels,classifyOutcome,classifyError,OUTCOME_CLASSES,extractionOutcomes,EXTRACTION_OUTCOMES,TRAFFIC_CLASSES} from '../src/core/telemetry.js';
 
 test('deployment class: production only on a public origin, explicit binding limited to known classes',()=>{
  assert.equal(baseTraffic({PUBLIC_ORIGIN:'https://x.example.com'}),'production');
@@ -202,4 +202,15 @@ test('telemetry write budget: per-class daily caps, drops counted, bounded state
  assert.equal(restarted.take('synthetic',1),false,'persisted usage survives a restart');
  const broken=new TelemetryWriteBudget({caps:{production:2,synthetic:1,test:1},load:()=>{throw new Error('sql');},save:()=>{throw new Error('sql');}});
  assert.equal(broken.take('production',1,2),true,'storage failures never block or throw');assert.equal(broken.take('production',1),false);
+});
+
+test('D20: credit accounting keeps admissions, responses and reported usage separate and never claims zero cost',()=>{
+ const snap={since:1,providers:[{key:'tavily',count:5,outcomes:{ok:3,empty:1,partial:0,timeout:1}},{key:'not-a-credit-provider',count:9,outcomes:{ok:9}}]};
+ const c=creditAccounting(snap);
+ assert.deepEqual(c.providers.tavily,{requests_admitted:5,upstream_responses:4,failed_or_refused:1,estimated_credits:null});
+ assert.equal(c.providers.jina_rerank.requests_admitted,0);
+ assert.ok(!('not-a-credit-provider' in c.providers));
+ assert.equal(c.reported_usage.value,null);
+ assert.ok(c.caveats.some(x=>/not proof/.test(x)));
+ assert.equal(creditAccounting(undefined).providers.tavily.requests_admitted,0);
 });
